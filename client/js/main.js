@@ -2,6 +2,10 @@
 import { Net } from './net.js';
 import { GameClient } from './game.js';
 import { esc, money } from './hud.js';
+import { loadAssets } from './assets.js';
+
+// Modele 3D wczytujemy od razu w tle (menu/lobby), żeby start gry był natychmiastowy.
+const assetsReady = loadAssets((f) => { const el = document.getElementById('loadBar'); if (el) el.style.width = Math.round(f * 100) + '%'; });
 
 const $ = (id) => document.getElementById(id);
 const net = new Net();
@@ -104,10 +108,14 @@ net.on('error', (m) => { $('menuError').textContent = m.text; toast(m.text); });
 net.on('info', (m) => toast(m.text));
 net.on('chat', (m) => toast(`${m.from}: ${m.text}`));
 net.on('lobby', renderLobby);
-net.on('gameStart', (m) => {
+net.on('gameStart', async (m) => {
   if (app.game) app.game.dispose();
   show('game');
+  $('loading').classList.remove('hidden');
+  await assetsReady;
+  await new Promise((r) => setTimeout(r, 30)); // pozwól przeglądarce narysować ekran ładowania
   app.game = new GameClient(net, m.setup, m.you);
+  $('loading').classList.add('hidden');
 });
 net.on('s', (m) => app.game?.onSnapshot(m));
 net.on('tp', (m) => app.game?.onTeleport(m));

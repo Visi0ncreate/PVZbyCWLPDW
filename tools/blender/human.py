@@ -96,8 +96,9 @@ for n in order: obj.data.materials.append(mats[n])
 for p in obj.data.polygons:
     c = obj.matrix_world @ p.center
     x, y, z = abs(c.x), c.y, c.z
-    if z > 1.49:
+    if z > 1.49 and x < 0.085:
         m = 'Hair' if (z > 1.69 or (z > 1.6 and y > 0.03)) else 'Skin'
+    elif z > 1.49: m = 'Shirt'                      # barki (bez "łat" skóry)
     elif x > 0.29 and z < 1.0: m = 'Skin'          # dłonie
     elif z < 0.13: m = 'Shoes'
     elif z < 0.96: m = 'Pants'

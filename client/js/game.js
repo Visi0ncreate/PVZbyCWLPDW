@@ -1,13 +1,15 @@
 // Klient rundy: render Three.js, sterowanie, przewidywanie ruchu, interpolacja innych graczy,
 // strzelanie (wysyłane na serwer), efekty, HUD. Serwer ma ostatnie słowo we wszystkim.
 import * as THREE from 'three';
-import { generateMap, resolveCircle, inBase } from '/shared/map.js';
+import { generateMap, resolveCircle, inBase, heightAt, collidersInBox } from '/shared/map.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { stepFoot, stepVehicle } from '/shared/physics.js';
 import { VEHICLE_BY_ID, vehicleRadius } from '/shared/vehicles.js';
 import { WEAPON_BY_ID, weaponsForTeam } from '/shared/weapons.js';
 import { rayAabb, raySphere, dist, wrapAngle } from '/shared/geom.js';
 import { buildWorld, textSprite } from './world.js';
-import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, animateVehicle } from './models.js';
+import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, animateVehicle, blobShadow, HUMAN_SIT_PELVIS } from './models.js';
+import { Npcs } from './npc.js';
 import { Hud } from './hud.js';
 import { Shop } from './shop.js';
 import * as sfx from './audio.js';
@@ -53,15 +55,19 @@ export class GameClient {
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: window.devicePixelRatio <= 1, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     r.setSize(window.innerWidth, window.innerHeight);
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
     $('view').innerHTML = ''; $('view').appendChild(r.domElement);
     const scene = this.scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xa7c7e7);
-    scene.fog = new THREE.Fog(0xa7c7e7, 260, 720);
-    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x5b6b45, 1.9));
-    const sun = new THREE.DirectionalLight(0xfff4e0, 1.6); sun.position.set(300, 500, 200); scene.add(sun);
-    this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 800);
+    scene.background = new THREE.Color(0xc9dcee);
+    scene.fog = new THREE.Fog(0xc9dcee, 380, 1450);
+    scene.add(new THREE.HemisphereLight(0xe0ecff, 0x5d6b48, 1.7));
+    const sun = new THREE.DirectionalLight(0xfff1d6, 2.1); sun.position.set(400, 600, 250); scene.add(sun);
+    const pmrem = new THREE.PMREMGenerator(r);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.55;
+    this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 2600);
     const w = buildWorld(this.map, this.team);
     scene.add(w.root); this.world = w;
+    this.npcs = new Npcs(scene, this.map);
     this.camFlash = new Map();
     this.tracerMat = new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9 });
     this.onResize = () => { r.setSize(window.innerWidth, window.innerHeight); this.camera.aspect = window.innerWidth / window.innerHeight; this.camera.updateProjectionMatrix(); };
@@ -76,14 +82,15 @@ export class GameClient {
       seen.add(sp.id);
       let p = this.players.get(sp.id);
       if (!p) {
-        p = { id: sp.id, team: sp.tm === 1 ? 'police' : 'thieves', obj: buildCharacter(sp.tm === 1 ? 'police' : 'thieves'), x: sp.x, y: sp.y, z: sp.z, yaw: sp.yaw, recoil: 0, melee: 0 };
+        p = { id: sp.id, team: sp.tm === 1 ? 'police' : 'thieves', obj: buildCharacter(sp.tm === 1 ? 'police' : 'thieves', { seed: [...sp.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) }), x: sp.x, y: sp.y, z: sp.z, yaw: sp.yaw, recoil: 0, melee: 0 };
         const tag = textSprite(this.names.get(sp.id) || '?', { size: 34, color: p.team === 'police' ? '#bfdbfe' : '#fecaca', scale: 0.55 });
-        tag.position.y = 2.35; p.obj.add(tag); p.tag = tag;
+        tag.position.y = 2.3; p.obj.add(tag); p.tag = tag;
+        p.shadow = blobShadow(1, 1); p.obj.add(p.shadow);
         const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.6, 20), new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.8 }));
         ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15; ring.visible = false; p.obj.add(ring); p.spotRing = ring;
         this.scene.add(p.obj); this.players.set(sp.id, p);
       }
-      Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch });
+      Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch, stn: sp.stn });
     }
     for (const [id, p] of this.players) if (!seen.has(id)) { this.scene.remove(p.obj); this.players.delete(id); }
 
@@ -124,7 +131,7 @@ export class GameClient {
     if (m.vid && m.driver) {
       const v = this.vehicles.get(m.vid);
       const src = v || this.me;
-      this.local = { x: src.tx ?? this.me.x, y: src.ty ?? 0, z: src.tz ?? this.me.z, yaw: src.tyaw ?? this.me.yaw, speed: 0, side: 0, defId: v ? v.d : null, vid: m.vid };
+      this.local = { x: src.tx ?? this.me.x, y: src.ty ?? this.me.y, z: src.tz ?? this.me.z, yaw: src.tyaw ?? this.me.yaw, speed: 0, side: 0, defId: v ? v.d : null, vid: m.vid };
       this.camYaw = this.local.yaw;
     } else this.local = null;
   }
@@ -136,6 +143,7 @@ export class GameClient {
     if (m.by !== this.myId && !w.melee) for (const e of m.e) this.addTracer(m.o, e);
     const d = dist(this.me.x, this.me.z, m.o[0], m.o[2]);
     if (m.by !== this.myId) sfx.playShot(m.w, Math.max(0, 1 - d / 250));
+    if (!w.melee) this.npcs?.panic(m.o[0], m.o[2]);
   }
 
   onHit() { const h = $('hitmarker'); h.classList.add('on'); sfx.playHit(); clearTimeout(this._hm); this._hm = setTimeout(() => h.classList.remove('on'), 120); }
@@ -191,7 +199,7 @@ export class GameClient {
     if (k === 'KeyF') this.toggleVehicle();
     if (k === 'KeyH') this.net.send({ t: 'siren' });
     if (k === 'KeyE' && !(this.driving && this.local && VEHICLE_BY_ID[this.local.defId]?.kind === 'heli')) this.interact();
-    const slot = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5 }[k];
+    const slot = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit6: 6 }[k];
     if (slot) {
       const w = weaponsForTeam(this.team).find((x) => x.slot === slot);
       if (w && this.snap?.me.w[w.id]) { this.net.send({ t: 'weapon', id: w.id }); this.snap.me.cur = w.id; this.localMag = this.snap.me.w[w.id][0]; this.reloadingUntil = 0; }
@@ -222,7 +230,7 @@ export class GameClient {
     for (const v of this.vehicles.values()) {
       if (v.def.team !== this.team) continue;
       const d = dist(this.me.x, this.me.z, v.x, v.z);
-      if (d < vehicleRadius(v.def) + 3.5 && d < bd && v.y < 3) { bd = d; best = v; }
+      if (d < vehicleRadius(v.def) + 3.5 && d < bd && this.alt(v) < 3) { bd = d; best = v; }
     }
     return best;
   }
@@ -257,10 +265,9 @@ export class GameClient {
       for (const p of this.players.values()) {
         if (p.team !== 'thieves' || p.v || p.st === 'jailed') continue;
         if (dist(p.x, p.z, this.me.x, this.me.z) > this.setup.cuffRange) continue;
-        const weak = p.st === 'downed' || p.hp <= this.setup.cuffHpThreshold;
+        const weak = p.st === 'downed' || p.hp <= this.setup.cuffHpThreshold || p.stn;
         if (!weak) continue;
-        return me.w.baton ? { text: `[E] Skuj: ${this.names.get(p.id)}`, action: () => this.net.send({ t: 'interact' }) }
-          : { text: p.st === 'downed' ? 'Traf powalonego, by go zatrzymać (kajdanki kupisz w sklepie)' : 'Osłabiony złodziej – kajdanki kupisz w sklepie z bronią' };
+        return { text: `[E] Skuj kajdankami: ${this.names.get(p.id)}`, action: () => this.net.send({ t: 'interact' }) };
       }
     }
     const v = this.nearestVehicle();
@@ -278,7 +285,7 @@ export class GameClient {
   // ---------------------------------------------------------------- strzelanie
   tryShoot(now) {
     const me = this.snap?.me; const myP = this.players.get(this.myId);
-    if (!me || !myP || me.st !== 'alive' || this.shop.open) return;
+    if (!me || !myP || me.st !== 'alive' || this.shop.open || me.stun > 0) return;
     const w = WEAPON_BY_ID[me.cur];
     if (!w) return;
     if (myP.v && (this.driving || w.melee)) return;
@@ -304,8 +311,9 @@ export class GameClient {
   // Punkt celowania: pierwsze trafienie promienia z kamery (budynki, wrogowie, pojazdy).
   aimPoint(o, d, start, range) {
     let best = start + range;
-    for (const c of this.map.colliders) {
-      const t = rayAabb(o.x, o.y, o.z, d.x, d.y, d.z, c.minX, 0, c.minZ, c.maxX, c.h, c.maxZ);
+    const ex = o.x + d.x * best, ez = o.z + d.z * best;
+    for (const c of collidersInBox(this.map, Math.min(o.x, ex), Math.min(o.z, ez), Math.max(o.x, ex), Math.max(o.z, ez))) {
+      const t = rayAabb(o.x, o.y, o.z, d.x, d.y, d.z, c.minX, c.y0, c.minZ, c.maxX, c.y0 + c.h, c.maxZ);
       if (t > start && t < best) best = t;
     }
     for (const p of this.players.values()) {
@@ -318,7 +326,9 @@ export class GameClient {
       const t = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, v.x, v.y + 1, v.z, vehicleRadius(v.def) * 0.85);
       if (t > start && t < best) best = t;
     }
-    if (d.y < -0.001) { const tg = -o.y / d.y; if (tg > start && tg < best) best = tg; } // ziemia
+    for (let t = start; t < best; t += 2) { // teren
+      if (o.y + d.y * t < heightAt(this.map, o.x + d.x * t, o.z + d.z * t)) { best = Math.max(start, t - 1); break; }
+    }
     return o.clone().addScaledVector(d, best);
   }
 
@@ -326,7 +336,7 @@ export class GameClient {
   addBeacon(ev) {
     const color = ev.kind === 'camera' ? 0xfacc15 : ev.kind === 'spot' ? 0xfde68a : 0xef4444;
     const m = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 160, 8, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-    m.position.set(ev.x, 80, ev.z);
+    m.position.set(ev.x, heightAt(this.map, ev.x, ev.z) + 80, ev.z);
     this.scene.add(m);
     this.beacons.push({ m, until: performance.now() / 1000 + Math.min(ev.ttl || 12, 30) });
   }
@@ -364,7 +374,8 @@ export class GameClient {
   step(dt, now) {
     const myP = this.players.get(this.myId);
     const meS = this.snap.me;
-    const inp = this.shop.open ? { f: 0, r: 0, yaw: this.camYaw, throttle: 0, steer: 0, up: 0, strafe: 0 } : this.input();
+    const stunned = meS.stun > 0;
+    const inp = this.shop.open || stunned ? { f: 0, r: 0, yaw: this.camYaw, throttle: 0, steer: 0, up: 0, strafe: 0 } : this.input();
     let myVeh = this.myVehicle;
 
     // --- ruch lokalny ---
@@ -409,7 +420,7 @@ export class GameClient {
       if (mine) { Object.assign(v, { x: this.local.x, y: this.local.y, z: this.local.z, yaw: this.local.yaw, ln: this.local.lean || 0, pt: this.local.pitch || 0, rl: this.local.roll || 0, s: this.local.speed }); }
       else { v.x += (v.tx - v.x) * a; v.y += (v.ty - v.y) * a; v.z += (v.tz - v.z) * a; v.yaw += wrapAngle(v.tyaw - v.yaw) * a; }
       v.obj.position.set(v.x, v.y, v.z); v.obj.rotation.y = v.yaw;
-      animateVehicle(v.obj, v.def, dt, now, { speed: v.s, siren: v.sir, y: v.y, lean: v.ln, pitch: v.pt, roll: v.rl, driven: !!v.drv });
+      animateVehicle(v.obj, v.def, dt, now, { speed: v.s, siren: v.sir, alt: this.alt(v), lean: v.ln, pitch: v.pt, roll: v.rl, driven: !!v.drv, steer: mine ? (inp.steer || 0) * 0.45 : 0 });
     }
     for (const p of this.players.values()) {
       const isMe = p.id === this.myId;
@@ -421,8 +432,9 @@ export class GameClient {
       p.obj.visible = !hidden;
       if (veh && vdef.kind === 'moto') {
         const seat = (veh.occ || []).indexOf(p.id);
-        const back = seat > 0 ? -0.55 : -0.1;
-        p.obj.position.set(veh.x + Math.sin(veh.yaw) * back, veh.y + (veh.obj.userData.seatY || 0.6) - 0.55, veh.z + Math.cos(veh.yaw) * back);
+        const back = seat > 0 ? -0.5 : -0.05;
+        const glb = p.obj.userData.glb;
+        p.obj.position.set(veh.x + Math.sin(veh.yaw) * back, veh.y + (veh.obj.userData.seatY || 0.6) - (glb ? HUMAN_SIT_PELVIS : 0.55), veh.z + Math.cos(veh.yaw) * back);
         p.obj.rotation.set(0, veh.yaw, veh.ln || 0);
       } else {
         p.obj.position.set(p.x, p.y, p.z); p.obj.rotation.set(0, p.yaw, 0);
@@ -435,7 +447,10 @@ export class GameClient {
       const reloadLeft = isMe ? this.reloadingUntil - now : (p.rl ? 1 : -1);
       const reloadPhase = isMe ? (reloadLeft > 0 ? 1 - reloadLeft / w.reload : -1) : (p.rl ? (now * 0.6) % 1 : -1);
       const spd = isMe ? Math.hypot(this.me.speed || 0) : p.s || 0;
-      animateCharacter(p.obj, dt, { speed: veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh });
+      const stn = isMe ? meS.stun > 0 : !!p.stn;
+      animateCharacter(p.obj, dt, { speed: veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh, noAim: stn });
+      if (stn && !veh) { p.obj.rotation.z = Math.sin(now * 40) * 0.05; p.obj.rotation.x = 0.25; }
+      if (p.shadow) p.shadow.visible = !veh;
       p.spotRing.visible = this.team === 'police' && !!p.sp && p.team === 'thieves';
       p.tag.visible = !isMe && (p.team === this.team || dist(p.x, p.z, this.me.x, this.me.z) < 45);
     }
@@ -455,6 +470,16 @@ export class GameClient {
 
     // --- kamera ---
     this.updateCamera(dt);
+    this.world.sky.position.copy(this.camera.position);
+
+    // --- NPC (kosmetyczne, lokalne) ---
+    const obstacles = [];
+    for (const p of this.players.values()) if (p.st !== 'jailed') obstacles.push({ x: p.x, z: p.z, r: 0.5 });
+    for (const v of this.vehicles.values()) obstacles.push({ x: v.x, z: v.z, r: vehicleRadius(v.def) });
+    let myCar = null;
+    if (this.driving && VEHICLE_BY_ID[this.local.defId]?.kind !== 'heli') myCar = { x: this.local.x, z: this.local.z, r: vehicleRadius(VEHICLE_BY_ID[this.local.defId]), speed: this.local.speed };
+    this.npcs.update(dt, this.camera.position, obstacles, myCar);
+    if (myCar && myCar.hit && Math.abs(this.local.speed) > 2) { this.local.speed *= 0.35; if (this.local.vx != null) { this.local.vx *= 0.35; this.local.vz *= 0.35; } }
 
     // --- dźwięk ---
     let sirenVol = 0;
@@ -475,9 +500,9 @@ export class GameClient {
 
   vehicleCollisions(def, now) {
     const L = this.local, r = vehicleRadius(def) * 0.8;
-    if (def.kind === 'heli' && L.y > 3) return;
+    if (def.kind === 'heli' && L.y - heightAt(this.map, L.x, L.z) > 3) return;
     for (const v of this.vehicles.values()) {
-      if (v.id === L.vid || v.y > 3) continue;
+      if (v.id === L.vid || this.alt(v) > 3) continue;
       const rr = r + vehicleRadius(v.def) * 0.8;
       const d = dist(L.x, L.z, v.x, v.z);
       if (d >= rr || d < 1e-3) continue;
@@ -497,12 +522,12 @@ export class GameClient {
 
   pushOutOfVehicles() {
     for (const v of this.vehicles.values()) {
-      if (v.y > 2) continue;
+      if (this.alt(v) > 2) continue;
       const rr = vehicleRadius(v.def) * 0.75 + 0.4;
       const d = dist(this.me.x, this.me.z, v.x, v.z);
       if (d < rr && d > 1e-3) { this.me.x = v.x + ((this.me.x - v.x) / d) * rr; this.me.z = v.z + ((this.me.z - v.z) / d) * rr; }
     }
-    const res = resolveCircle(this.map, this.me.x, this.me.z, 0.5, 0);
+    const res = resolveCircle(this.map, this.me.x, this.me.z, 0.5, this.me.y + 0.5);
     this.me.x = res.x; this.me.z = res.z;
   }
 
@@ -517,13 +542,17 @@ export class GameClient {
     const right = new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
     const target = new THREE.Vector3(this.me.x, this.me.y + h, this.me.z).addScaledVector(right, shoulder);
     const pos = target.clone().addScaledVector(f, -distC);
-    if (pos.y < 0.4) pos.y = 0.4;
+    const gy = heightAt(this.map, pos.x, pos.z) + 0.5;
+    if (pos.y < gy) pos.y = gy;
     this.camera.position.copy(pos);
     this.camera.lookAt(pos.clone().add(f));
   }
 
+  alt(v) { return v.y - heightAt(this.map, v.x, v.z); }
+
   dispose() {
     this.alive = false;
+    this.npcs?.dispose();
     sfx.setSiren(0); sfx.setEngine(0, false);
     const canvas = this.renderer.domElement;
     canvas.removeEventListener('click', this.h.click);

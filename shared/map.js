@@ -148,7 +148,7 @@ export function generateMap(opts = {}) {
     }
     if (hillTown) { // wzgórze pod miastem
       const d2 = (x - hillTown.x) ** 2 + (z - hillTown.z) ** 2;
-      h += 38 * Math.exp(-d2 / (2 * 230 * 230));
+      h += 58 * Math.exp(-d2 / (2 * 175 * 175));
     }
     return h;
   };
@@ -484,6 +484,9 @@ function buildHeight(map) {
         const follow = lerp(lin, map.raw(r.ax + vx * t, r.az + vz * t), 0.35 * mid);
         h = lerp(follow, h, smoothstep(r.w / 2 + 2, 40, d));
       }
+      // wnętrze miast i baz idealnie płaskie (drogi nie mogą go podnieść)
+      for (const t of towns) if (x > t.minX - 12 && x < t.maxX + 12 && z > t.minZ - 12 && z < t.maxZ + 12) h = t.plateau;
+      for (const team of ['thieves', 'police']) { const b = map.bases[team]; if (Math.abs(x - b.x) < b.halfW + 10 && Math.abs(z - b.z) < b.halfD + 10) h = b.y; }
       data[j * n + i] = h;
     }
   }
