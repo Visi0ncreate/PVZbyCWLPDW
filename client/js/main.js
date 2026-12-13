@@ -1,0 +1,122 @@
+// Aplikacja: przełączanie ekranów (menu → lobby → gra → podsumowanie) i obsługa lobby.
+import { Net } from './net.js';
+import { GameClient } from './game.js';
+import { esc, money } from './hud.js';
+
+const $ = (id) => document.getElementById(id);
+const net = new Net();
+const app = { pid: null, code: null, lobby: null, game: null };
+window.__pvz = app; // pomocne przy debugowaniu w konsoli
+
+function show(screen) {
+  for (const s of document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === screen);
+}
+function toast(text, ms = 3500) {
+  const el = document.createElement('div'); el.className = 'toast'; el.textContent = text;
+  $('toasts').appendChild(el); setTimeout(() => el.remove(), ms);
+}
+
+// ---------------- menu
+$('nameInput').value = localStorage.getItem('pvz_name') || '';
+const name = () => { const n = $('nameInput').value.trim(); localStorage.setItem('pvz_name', n); return n; };
+$('createBtn').onclick = () => net.send({ t: 'create', name: name() });
+$('joinBtn').onclick = () => {
+  const code = $('codeInput').value.trim().toUpperCase();
+  if (code.length < 4) { $('menuError').textContent = 'Wpisz kod lobby.'; return; }
+  net.send({ t: 'join', code, name: name() });
+};
+$('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
+const urlCode = new URLSearchParams(location.search).get('code');
+if (urlCode) $('codeInput').value = urlCode.toUpperCase();
+
+// ---------------- lobby
+$('copyCode').onclick = () => {
+  const link = `${location.origin}/?code=${app.code}`;
+  navigator.clipboard?.writeText(link).then(() => toast('Skopiowano link z kodem: ' + link), () => toast('Kod: ' + app.code));
+};
+$('leaveBtn').onclick = () => { net.send({ t: 'leave' }); net.forget(); app.code = null; show('menu'); };
+$('startBtn').onclick = () => net.send({ t: 'start' });
+const sendSettings = () => net.send({ t: 'settings', settings: { townCount: +$('setTowns').value, lootThreshold: +$('setLoot').value, roundMinutes: +$('setMin').value, mapSeed: +$('setSeed').value, allowMoneyTransfer: $('setTransfer').checked } });
+for (const id of ['setTowns', 'setLoot', 'setMin', 'setSeed', 'setTransfer']) $(id).addEventListener('change', sendSettings);
+
+function renderLobby(l) {
+  app.lobby = l;
+  const isHost = l.hostId === app.pid;
+  $('lobbyCode').textContent = l.code;
+  $('lobbyInfo').innerHTML = `${isHost ? '<b>Jesteś hostem.</b> Przypisz graczy do drużyn i kliknij Start.' : 'Czekaj, aż host przypisze drużyny i rozpocznie grę.'}<br>Graczy: ${l.players.length}`;
+  for (const col of document.querySelectorAll('.team-col')) {
+    const team = col.dataset.team || null;
+    const ul = col.querySelector('ul');
+    ul.innerHTML = l.players.filter((p) => (p.team || null) === team).map((p) => `
+      <li class="${p.id === app.pid ? 'me' : ''} ${p.connected ? '' : 'off'}">
+        <span class="nm">${esc(p.name)}</span>
+        ${p.id === l.hostId ? '<span class="tag">host</span>' : ''}
+        ${!p.connected ? '<span class="tag">rozłączony</span>' : ''}
+        ${isHost && l.state === 'lobby' ? `
+          ${team !== 'police' ? `<button class="btn small" data-as="police" data-pid="${p.id}" title="Do policji">🚓</button>` : ''}
+          ${team !== null ? `<button class="btn small ghost" data-as="" data-pid="${p.id}" title="Wypisz">↺</button>` : ''}
+          ${team !== 'thieves' ? `<button class="btn small red" data-as="thieves" data-pid="${p.id}" title="Do złodziei">💰</button>` : ''}
+          ${p.id !== app.pid ? `<button class="btn small ghost" data-kick="${p.id}" title="Wyrzuć">✕</button>` : ''}` : ''}
+      </li>`).join('');
+  }
+  document.querySelectorAll('[data-as]').forEach((b) => b.onclick = () => net.send({ t: 'assign', pid: b.dataset.pid, team: b.dataset.as || null }));
+  document.querySelectorAll('[data-kick]').forEach((b) => b.onclick = () => net.send({ t: 'kick', pid: b.dataset.kick }));
+  const s = l.settings;
+  for (const [id, val] of [['setTowns', s.townCount], ['setLoot', s.lootThreshold], ['setMin', s.roundMinutes], ['setSeed', s.mapSeed]]) if (document.activeElement !== $(id)) $(id).value = val;
+  $('setTransfer').checked = s.allowMoneyTransfer;
+  for (const el of $('settings').querySelectorAll('input,select')) el.disabled = !isHost;
+  $('lobbyErrors').innerHTML = l.errors.map((e) => `<li>${esc(e)}</li>`).join('');
+  $('startBtn').disabled = !isHost || l.errors.length > 0;
+  $('startBtn').textContent = isHost ? 'Start' : 'Czekam na hosta…';
+  // podsumowanie: przycisk tylko dla hosta
+  $('backLobbyBtn').classList.toggle('hidden', !isHost);
+  $('waitHost').textContent = isHost ? '' : 'Host może wrócić do lobby.';
+  if (l.state === 'lobby' && !app.game) show('lobby');
+  if (l.state === 'lobby' && document.getElementById('summary').classList.contains('active')) show('lobby');
+}
+
+// ---------------- podsumowanie
+const REASONS = {
+  all_jailed: 'Wszyscy złodzieje jednocześnie trafili do aresztu.',
+  time: 'Upłynął czas rundy.',
+  forfeit: 'Drużyna przeciwna opuściła grę (walkower).',
+};
+function renderSummary(r) {
+  const thievesWin = r.winner === 'thieves';
+  $('winner').innerHTML = thievesWin ? '<span class="thf">WYGRYWAJĄ ZŁODZIEJE</span>' : '<span class="pol">WYGRYWA POLICJA</span>';
+  $('reason').textContent = REASONS[r.reason] + (r.reason === 'time' ? ` Łup ${money(r.totalLoot)} ${r.totalLoot >= r.threshold ? '≥' : '<'} próg ${money(r.threshold)}.` : '');
+  const mm = Math.floor(r.durationSec / 60), ss = String(r.durationSec % 60).padStart(2, '0');
+  $('sumStats').innerHTML = `<div><b>${money(r.totalLoot)}</b>łączny łup</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)</div><div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji)</div><div><b>${mm}:${ss}</b>czas rundy · ${r.cameraFlashes} fotoradarów</div>`;
+  $('bestPlayer').innerHTML = r.best ? `🏆 Najlepszy gracz: <b>${esc(r.best.name)}</b> (${r.best.team === 'police' ? 'policja' : 'złodzieje'}) – ${r.best.score} pkt` : '';
+  $('sumTable').innerHTML = '<tr><th>Gracz</th><th>Drużyna</th><th>Łup</th><th>Napady</th><th>Zatrzymania</th><th>Powalenia</th><th>Punkty</th></tr>' +
+    r.players.map((p) => `<tr><td>${esc(p.name)}${p.connected ? '' : ' <span class="muted">(rozł.)</span>'}</td><td class="${p.team === 'police' ? 'pol' : 'thf'}">${p.team === 'police' ? 'Policja' : 'Złodzieje'}</td><td>${p.team === 'thieves' ? money(p.stolen) : '–'}</td><td>${p.team === 'thieves' ? p.heists : '–'}</td><td>${p.team === 'police' ? p.arrests : '–'}</td><td>${p.downs}</td><td><b>${p.score}</b></td></tr>`).join('');
+  show('summary');
+}
+$('backLobbyBtn').onclick = () => net.send({ t: 'backToLobby' });
+
+// ---------------- sieć
+net.on('_open', () => $('conn').classList.add('hidden'));
+net.on('_close', () => $('conn').classList.remove('hidden'));
+net.on('welcome', (m) => { app.pid = m.pid; app.code = m.code; $('menuError').textContent = ''; if (!m.resumed) show('lobby'); });
+net.on('resumeFailed', () => show('menu'));
+net.on('kicked', () => { toast('Host usunął cię z lobby.'); show('menu'); });
+net.on('error', (m) => { $('menuError').textContent = m.text; toast(m.text); });
+net.on('info', (m) => toast(m.text));
+net.on('chat', (m) => toast(`${m.from}: ${m.text}`));
+net.on('lobby', renderLobby);
+net.on('gameStart', (m) => {
+  if (app.game) app.game.dispose();
+  show('game');
+  app.game = new GameClient(net, m.setup, m.you);
+});
+net.on('s', (m) => app.game?.onSnapshot(m));
+net.on('tp', (m) => app.game?.onTeleport(m));
+net.on('seat', (m) => app.game?.onSeat(m));
+net.on('shot', (m) => app.game?.onShot(m));
+net.on('hit', (m) => app.game?.onHit(m));
+net.on('ev', (m) => { if (app.game) app.game.onEvent(m.ev); if (m.ev.kind === 'error' && !app.game) toast(m.ev.text); });
+net.on('end', (m) => {
+  if (app.game) { app.game.dispose(); app.game = null; }
+  renderSummary(m.result);
+});
+net.connect();

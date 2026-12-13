@@ -1,0 +1,257 @@
+// Lobby: kody, host, przypisywanie drużyn, start, powrót do lobby, reconnect.
+import { randomBytes, randomUUID } from 'node:crypto';
+import { CONFIG, TEAMS } from '../shared/config.js';
+import { Game } from './game.js';
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // bez 0/O/1/I
+const NAME_MAX = 16;
+
+export function makeCode(len = CONFIG.codeLength) {
+  const bytes = randomBytes(len);
+  let s = '';
+  for (let i = 0; i < len; i++) s += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+  return s;
+}
+
+export function cleanName(n) {
+  const s = String(n ?? '').replace(/[<>&"'`]/g, '').trim().slice(0, NAME_MAX);
+  return s || `Gracz${Math.floor(Math.random() * 900 + 100)}`;
+}
+
+export class LobbyManager {
+  constructor({ tickRate = CONFIG.tickRate, configOverrides = {}, autoTick = true } = {}) {
+    this.lobbies = new Map();      // code -> lobby
+    this.sessions = new Map();     // token -> { lobbyCode, playerId }
+    this.tickRate = tickRate;
+    this.configOverrides = configOverrides;
+    this.autoTick = autoTick;
+  }
+
+  // conn: { send(obj), close() } – abstrakcja nad WebSocketem
+  handle(conn, msg) {
+    if (!msg || typeof msg.t !== 'string') return;
+    if (msg.t === 'create') return this.create(conn, msg.name);
+    if (msg.t === 'join') return this.join(conn, msg.code, msg.name);
+    if (msg.t === 'resume') return this.resume(conn, msg.token);
+    const ctx = conn.ctx;
+    if (!ctx) return conn.send({ t: 'error', text: 'Najpierw utwórz lub dołącz do lobby.' });
+    const lobby = this.lobbies.get(ctx.code);
+    if (!lobby) return;
+    const me = lobby.players.get(ctx.pid);
+    if (!me) return;
+    switch (msg.t) {
+      case 'assign': return this.assign(lobby, me, msg.pid, msg.team);
+      case 'settings': return this.settings(lobby, me, msg.settings);
+      case 'start': return this.start(lobby, me);
+      case 'backToLobby': return this.backToLobby(lobby, me);
+      case 'kick': return this.kick(lobby, me, msg.pid);
+      case 'leave': return this.leave(conn);
+      case 'chat': return this.chat(lobby, me, msg.text);
+      default:
+        if (lobby.state === 'game' && lobby.game) lobby.game.handle(me.id, msg);
+    }
+  }
+
+  create(conn, name) {
+    if (conn.ctx) this.leave(conn);
+    let code; do code = makeCode(); while (this.lobbies.has(code));
+    const lobby = {
+      code, hostId: null, state: 'lobby', players: new Map(), game: null, loop: null, lastResult: null,
+      settings: { townCount: CONFIG.townCount, lootThreshold: CONFIG.lootThreshold, roundMinutes: CONFIG.roundDurationSec / 60, allowMoneyTransfer: CONFIG.allowMoneyTransfer, mapSeed: CONFIG.mapSeed },
+    };
+    this.lobbies.set(code, lobby);
+    const p = this.addPlayer(lobby, conn, name);
+    lobby.hostId = p.id;
+    this.broadcastLobby(lobby);
+    return lobby;
+  }
+
+  join(conn, code, name) {
+    code = String(code || '').toUpperCase().trim();
+    const lobby = this.lobbies.get(code);
+    if (!lobby) return conn.send({ t: 'error', text: `Nie ma lobby o kodzie ${code}.` });
+    if (lobby.state !== 'lobby') return conn.send({ t: 'error', text: 'Gra w tym lobby już trwa. Poczekaj na koniec rundy.' });
+    if (lobby.players.size >= CONFIG.maxPlayers) return conn.send({ t: 'error', text: 'Lobby jest pełne.' });
+    if (conn.ctx) this.leave(conn);
+    this.addPlayer(lobby, conn, name);
+    this.broadcastLobby(lobby);
+    return lobby;
+  }
+
+  addPlayer(lobby, conn, name) {
+    let n = cleanName(name);
+    const names = new Set([...lobby.players.values()].map((p) => p.name));
+    for (let i = 2; names.has(n); i++) n = `${cleanName(name).slice(0, NAME_MAX - 2)}${i}`;
+    const p = { id: randomUUID().slice(0, 8), name: n, team: null, conn, token: randomUUID(), connected: true, dropTimer: null };
+    lobby.players.set(p.id, p);
+    this.sessions.set(p.token, { code: lobby.code, pid: p.id });
+    conn.ctx = { code: lobby.code, pid: p.id };
+    conn.send({ t: 'welcome', pid: p.id, token: p.token, code: lobby.code });
+    return p;
+  }
+
+  resume(conn, token) {
+    const s = this.sessions.get(token);
+    const lobby = s && this.lobbies.get(s.code);
+    const p = lobby && lobby.players.get(s.pid);
+    if (!p) return conn.send({ t: 'resumeFailed' });
+    if (p.conn && p.conn !== conn) { p.conn.ctx = null; try { p.conn.close(); } catch { /* */ } }
+    clearTimeout(p.dropTimer);
+    p.conn = conn; p.connected = true;
+    conn.ctx = { code: lobby.code, pid: p.id };
+    conn.send({ t: 'welcome', pid: p.id, token: p.token, code: lobby.code, resumed: true });
+    if (lobby.state === 'game' && lobby.game) {
+      conn.send({ t: 'gameStart', setup: lobby.game.publicSetup(), you: p.id });
+      lobby.game.setDisconnected(p.id, false);
+    } else if (lobby.state === 'summary') conn.send({ t: 'end', result: lobby.lastResult });
+    this.broadcastLobby(lobby);
+  }
+
+  // Wywoływane przy zamknięciu połączenia.
+  disconnect(conn) {
+    const ctx = conn.ctx;
+    if (!ctx) return;
+    const lobby = this.lobbies.get(ctx.code);
+    const p = lobby && lobby.players.get(ctx.pid);
+    if (!p || p.conn !== conn) return;
+    p.connected = false; p.conn = null;
+    if (lobby.state === 'game' && lobby.game) {
+      lobby.game.setDisconnected(p.id, true);
+      // Gracz ma chwilę na powrót (odświeżenie strony / zerwane łącze).
+      p.dropTimer = setTimeout(() => this.removePlayer(lobby, p.id), CONFIG.reconnectGraceSec * 1000);
+    } else {
+      p.dropTimer = setTimeout(() => this.removePlayer(lobby, p.id), 8000);
+    }
+    this.broadcastLobby(lobby);
+  }
+
+  leave(conn) {
+    const ctx = conn.ctx;
+    if (!ctx) return;
+    conn.ctx = null;
+    const lobby = this.lobbies.get(ctx.code);
+    if (lobby) this.removePlayer(lobby, ctx.pid);
+  }
+
+  removePlayer(lobby, pid) {
+    const p = lobby.players.get(pid);
+    if (!p) return;
+    clearTimeout(p.dropTimer);
+    lobby.players.delete(pid);
+    this.sessions.delete(p.token);
+    if (p.conn) { p.conn.ctx = null; }
+    if (lobby.game && lobby.state === 'game') lobby.game.setDisconnected(pid, true);
+    if (lobby.players.size === 0) return this.destroy(lobby);
+    if (lobby.hostId === pid) {
+      const next = [...lobby.players.values()].find((q) => q.connected) || [...lobby.players.values()][0];
+      lobby.hostId = next.id;
+      this.sendLobbyEvent(lobby, `${next.name} jest teraz hostem.`);
+    }
+    this.broadcastLobby(lobby);
+  }
+
+  destroy(lobby) {
+    clearInterval(lobby.loop);
+    for (const p of lobby.players.values()) { clearTimeout(p.dropTimer); this.sessions.delete(p.token); }
+    this.lobbies.delete(lobby.code);
+  }
+
+  assign(lobby, me, pid, team) {
+    if (me.id !== lobby.hostId || lobby.state !== 'lobby') return;
+    const p = lobby.players.get(pid);
+    if (!p) return;
+    p.team = team === TEAMS.POLICE || team === TEAMS.THIEVES ? team : null;
+    this.broadcastLobby(lobby);
+  }
+
+  settings(lobby, me, s) {
+    if (me.id !== lobby.hostId || lobby.state !== 'lobby' || !s) return;
+    const st = lobby.settings;
+    if (s.townCount != null) st.townCount = Math.min(8, Math.max(5, Math.round(+s.townCount) || 6));
+    if (s.lootThreshold != null) st.lootThreshold = Math.min(1e7, Math.max(1000, Math.round(+s.lootThreshold) || CONFIG.lootThreshold));
+    if (s.roundMinutes != null) st.roundMinutes = Math.min(30, Math.max(1, Math.round(+s.roundMinutes) || 30));
+    if (s.allowMoneyTransfer != null) st.allowMoneyTransfer = !!s.allowMoneyTransfer;
+    if (s.mapSeed != null) st.mapSeed = Math.abs(Math.round(+s.mapSeed) || 1) % 1e9;
+    this.broadcastLobby(lobby);
+  }
+
+  validate(lobby) {
+    const ps = [...lobby.players.values()].filter((p) => p.connected);
+    const errors = [];
+    if (!ps.some((p) => p.team === TEAMS.POLICE)) errors.push('Potrzebny co najmniej 1 policjant.');
+    if (!ps.some((p) => p.team === TEAMS.THIEVES)) errors.push('Potrzebny co najmniej 1 złodziej.');
+    const un = ps.filter((p) => !p.team);
+    if (un.length) errors.push(`Nieprzypisani gracze: ${un.map((p) => p.name).join(', ')}.`);
+    return errors;
+  }
+
+  start(lobby, me) {
+    if (me.id !== lobby.hostId || lobby.state !== 'lobby') return;
+    const errors = this.validate(lobby);
+    if (errors.length) return me.conn?.send({ t: 'error', text: errors.join(' ') });
+    // gracze rozłączeni w lobby nie wchodzą do gry
+    for (const p of [...lobby.players.values()]) if (!p.connected) this.removePlayer(lobby, p.id);
+    const s = lobby.settings;
+    const config = { ...this.configOverrides, townCount: s.townCount, lootThreshold: s.lootThreshold, roundDurationSec: s.roundMinutes * 60, allowMoneyTransfer: s.allowMoneyTransfer, mapSeed: s.mapSeed };
+    lobby.game = new Game({
+      players: [...lobby.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team })),
+      config,
+      send: (pid, m) => { const p = lobby.players.get(pid); if (p && p.conn) p.conn.send(m); },
+      onEnd: (result) => this.onGameEnd(lobby, result),
+    });
+    lobby.state = 'game';
+    for (const p of lobby.players.values()) p.conn?.send({ t: 'gameStart', setup: lobby.game.publicSetup(), you: p.id });
+    if (this.autoTick) {
+      const ms = 1000 / this.tickRate;
+      lobby.loop = setInterval(() => {
+        const g = lobby.game;
+        if (!g) return;
+        g.tick();
+        if (!g.ended) g.broadcastSnapshots();
+      }, ms);
+    }
+    this.broadcastLobby(lobby);
+  }
+
+  onGameEnd(lobby, result) {
+    clearInterval(lobby.loop); lobby.loop = null;
+    lobby.state = 'summary';
+    lobby.lastResult = result;
+    this.broadcastLobby(lobby);
+  }
+
+  backToLobby(lobby, me) {
+    if (me.id !== lobby.hostId || lobby.state !== 'summary') return;
+    lobby.state = 'lobby'; lobby.game = null;
+    for (const p of [...lobby.players.values()]) if (!p.connected) this.removePlayer(lobby, p.id);
+    if (!this.lobbies.has(lobby.code)) return;
+    this.broadcastLobby(lobby);
+  }
+
+  kick(lobby, me, pid) {
+    if (me.id !== lobby.hostId || pid === me.id || lobby.state !== 'lobby') return;
+    const p = lobby.players.get(pid);
+    if (!p) return;
+    p.conn?.send({ t: 'kicked' });
+    this.removePlayer(lobby, pid);
+  }
+
+  chat(lobby, me, text) {
+    const t = String(text || '').replace(/[<>]/g, '').trim().slice(0, 140);
+    if (!t) return;
+    for (const p of lobby.players.values()) p.conn?.send({ t: 'chat', from: me.name, team: me.team, text: t });
+  }
+
+  sendLobbyEvent(lobby, text) {
+    for (const p of lobby.players.values()) p.conn?.send({ t: 'info', text });
+  }
+
+  broadcastLobby(lobby) {
+    const base = {
+      t: 'lobby', code: lobby.code, hostId: lobby.hostId, state: lobby.state, settings: lobby.settings,
+      players: [...lobby.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, connected: p.connected })),
+      errors: this.validate(lobby),
+    };
+    for (const p of lobby.players.values()) p.conn?.send(base);
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "pvz-policja-vs-zlodzieje",
+  "version": "1.0.0",
+  "description": "PVZ – Policja vs Złodzieje. Multiplayer low-poly w przeglądarce (Three.js + Node.js + WebSocket).",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "three": "0.187.0",
+    "ws": "8.23.2"
+  }
+}

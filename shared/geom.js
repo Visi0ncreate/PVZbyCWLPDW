@@ -1,0 +1,73 @@
+// Drobne narzędzia matematyczne współdzielone przez serwer i klienta.
+
+export function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function rand() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const dist2 = (ax, az, bx, bz) => { const dx = ax - bx, dz = az - bz; return dx * dx + dz * dz; };
+export const dist = (ax, az, bx, bz) => Math.sqrt(dist2(ax, az, bx, bz));
+
+export function wrapAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+// Odległość punktu od odcinka (2D, płaszczyzna XZ).
+export function pointSegDist(px, pz, ax, az, bx, bz) {
+  const vx = bx - ax, vz = bz - az;
+  const len2 = vx * vx + vz * vz;
+  let t = len2 > 0 ? ((px - ax) * vx + (pz - az) * vz) / len2 : 0;
+  t = clamp(t, 0, 1);
+  return dist(px, pz, ax + vx * t, az + vz * t);
+}
+
+// Przecięcie promienia z kulą. Zwraca t (odległość) lub -1.
+export function raySphere(ox, oy, oz, dx, dy, dz, cx, cy, cz, r) {
+  const lx = cx - ox, ly = cy - oy, lz = cz - oz;
+  const tca = lx * dx + ly * dy + lz * dz;
+  const d2 = lx * lx + ly * ly + lz * lz - tca * tca;
+  const r2 = r * r;
+  if (d2 > r2) return -1;
+  const thc = Math.sqrt(r2 - d2);
+  let t = tca - thc;
+  if (t < 0) t = tca + thc;
+  return t >= 0 ? t : -1;
+}
+
+// Przecięcie promienia z prostopadłościanem (AABB). Zwraca t wejścia lub -1.
+export function rayAabb(ox, oy, oz, dx, dy, dz, minX, minY, minZ, maxX, maxY, maxZ) {
+  let tmin = -Infinity, tmax = Infinity;
+  const o = [ox, oy, oz], d = [dx, dy, dz], mn = [minX, minY, minZ], mx = [maxX, maxY, maxZ];
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(d[i]) < 1e-9) {
+      if (o[i] < mn[i] || o[i] > mx[i]) return -1;
+    } else {
+      let t1 = (mn[i] - o[i]) / d[i], t2 = (mx[i] - o[i]) / d[i];
+      if (t1 > t2) { const s = t1; t1 = t2; t2 = s; }
+      if (t1 > tmin) tmin = t1;
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) return -1;
+    }
+  }
+  if (tmax < 0) return -1;
+  return tmin >= 0 ? tmin : 0;
+}
+
+const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+// Kierunek z wektora ruchu. Konwencja mapy: -Z = północ (baza złodziei), +X = wschód.
+export function compassFromVec(vx, vz) {
+  const ang = Math.atan2(vx, -vz); // 0 = N, rośnie zgodnie z ruchem wskazówek
+  const idx = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8;
+  return COMPASS[idx];
+}
+export const COMPASS_PL = { N: 'północ', NE: 'północny wschód', E: 'wschód', SE: 'południowy wschód', S: 'południe', SW: 'południowy zachód', W: 'zachód', NW: 'północny zachód' };

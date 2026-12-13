@@ -1,0 +1,64 @@
+// Pojazdy. Jednostki: maxSpeed w km/h, accel w m/s², handling 0..1 (zwrotność),
+// hp = wytrzymałość, seats = liczba miejsc, mass = masa względna (taranowanie).
+// Zasada balansu: droższe = szybsze LUB wytrzymalsze, ale zwykle kosztem prowadzenia,
+// miejsc albo zdolności terenowych. Najtańsze auto każdej drużyny jest darmowe.
+//
+// kind: 'moto' | 'car' | 'heli'; body: kształt modelu low-poly w kliencie.
+
+const V = (o) => Object.freeze({ offroad: 0.55, mass: 1, ...o });
+
+export const VEHICLES = [
+  // ===== POLICJA – motocykle =====
+  V({ id: 'p_scout',   team: 'police', kind: 'moto', name: 'Patrol Scout 125',   price: 1500,  maxSpeed: 95,  accel: 7.5, handling: 1.00, hp: 60,  seats: 1, mass: 0.3, body: 'moto_small', desc: 'Tani motor patrolowy. Bardzo zwrotny, ale wolny.' }),
+  V({ id: 'p_rider',   team: 'police', kind: 'moto', name: 'Patrol Rider 250',   price: 3500,  maxSpeed: 125, accel: 8.0, handling: 0.88, hp: 75,  seats: 2, mass: 0.35, body: 'moto_road', desc: 'Standardowy motor drogowy, zabiera pasażera.' }),
+  V({ id: 'p_inter',   team: 'police', kind: 'moto', name: 'Interceptor 400',    price: 7000,  maxSpeed: 155, accel: 10.5,handling: 0.80, hp: 80,  seats: 1, mass: 0.35, body: 'moto_sport', desc: 'Szybki motor pościgowy, świetne przyspieszenie.' }),
+  V({ id: 'p_hawk',    team: 'police', kind: 'moto', name: 'Highway Hawk 650',   price: 11000, maxSpeed: 180, accel: 9.0, handling: 0.60, hp: 95,  seats: 2, mass: 0.45, body: 'moto_tour', desc: 'Na długie proste. Wysoka prędkość, słabo skręca w mieście.' }),
+  V({ id: 'p_enduro',  team: 'police', kind: 'moto', name: 'Enduro Guard',       price: 8000,  maxSpeed: 120, accel: 8.5, handling: 0.85, hp: 85,  seats: 1, mass: 0.35, offroad: 0.97, body: 'moto_dirt', desc: 'Terenowy: poza drogą prawie nie traci prędkości.' }),
+  V({ id: 'p_thunder', team: 'police', kind: 'moto', name: 'Thunder Cop 1000',   price: 18000, maxSpeed: 205, accel: 12.0,handling: 0.62, hp: 90,  seats: 1, mass: 0.45, body: 'moto_sport', desc: 'Najszybszy motor policji. Drogi i nerwowy.' }),
+  // ===== POLICJA – auta =====
+  V({ id: 'p_compact', team: 'police', kind: 'car',  name: 'Patrol Compact',     price: 0,     maxSpeed: 115, accel: 5.5, handling: 0.78, hp: 160, seats: 2, mass: 1.0, body: 'hatch', desc: 'Darmowy miejski radiowóz na start.' }),
+  V({ id: 'p_sedan',   team: 'police', kind: 'car',  name: 'Patrol Sedan',       price: 6000,  maxSpeed: 140, accel: 6.5, handling: 0.72, hp: 210, seats: 4, mass: 1.2, body: 'sedan', desc: 'Standardowy radiowóz, 4 miejsca.' }),
+  V({ id: 'p_coupe',   team: 'police', kind: 'car',  name: 'Pursuit Coupe',      price: 14000, maxSpeed: 175, accel: 9.0, handling: 0.72, hp: 170, seats: 2, mass: 1.1, body: 'coupe', desc: 'Sportowy radiowóz do szybkich pościgów.' }),
+  V({ id: 'p_suv',     team: 'police', kind: 'car',  name: 'SUV Enforcer',       price: 12000, maxSpeed: 135, accel: 6.0, handling: 0.55, hp: 360, seats: 4, mass: 2.0, offroad: 0.85, body: 'suv', desc: 'Wytrzymały, ciężki. Idealny do blokad i taranowania.' }),
+  V({ id: 'p_van',     team: 'police', kind: 'car',  name: 'Van Tactical',       price: 10000, maxSpeed: 115, accel: 4.5, handling: 0.45, hp: 320, seats: 8, mass: 2.2, body: 'van', desc: 'Duży, 8 miejsc. Przerzut całego oddziału.' }),
+  V({ id: 'p_gt',      team: 'police', kind: 'car',  name: 'Interceptor GT',     price: 25000, maxSpeed: 200, accel: 10.5,handling: 0.66, hp: 220, seats: 2, mass: 1.2, body: 'super', desc: 'Najszybszy radiowóz. Bardzo drogi.' }),
+  // ===== POLICJA – helikopter =====
+  V({ id: 'p_heli',    team: 'police', kind: 'heli', name: 'Sky Sentinel',       price: 30000, maxSpeed: 165, accel: 6.0, handling: 0.60, hp: 220, seats: 2, mass: 1.5, offroad: 1, body: 'heli', spotlight: true, desc: 'Lekki helikopter obserwacyjny z reflektorem: podświetla złodziei na mapie całej policji. Brak uzbrojenia z miejsca.' }),
+
+  // ===== ZŁODZIEJE – motocykle =====
+  V({ id: 't_rat',     team: 'thieves', kind: 'moto', name: 'Street Rat 125',    price: 1200,  maxSpeed: 95,  accel: 7.5, handling: 1.00, hp: 55,  seats: 1, mass: 0.3, body: 'moto_small', desc: 'Tani i zwrotny.' }),
+  V({ id: 't_alley',   team: 'thieves', kind: 'moto', name: 'Alley Runner 250',  price: 3500,  maxSpeed: 120, accel: 8.5, handling: 0.98, hp: 65,  seats: 1, mass: 0.3, body: 'moto_road', desc: 'Najlepszy w wąskich uliczkach: ostre skręty przy prędkości.' }),
+  V({ id: 't_viper',   team: 'thieves', kind: 'moto', name: 'Night Viper 400',   price: 7500,  maxSpeed: 155, accel: 10.5,handling: 0.80, hp: 75,  seats: 2, mass: 0.35, body: 'moto_sport', desc: 'Szybki motor uliczny z miejscem dla wspólnika.' }),
+  V({ id: 't_ghost',   team: 'thieves', kind: 'moto', name: 'Dirt Ghost',        price: 8000,  maxSpeed: 118, accel: 9.0, handling: 0.88, hp: 80,  seats: 1, mass: 0.35, offroad: 0.98, body: 'moto_dirt', desc: 'Terenowy: ucieczka przez pola, gdzie radiowozy grzęzną.' }),
+  V({ id: 't_chopper', team: 'thieves', kind: 'moto', name: 'Outlaw Chopper',    price: 9000,  maxSpeed: 130, accel: 6.5, handling: 0.55, hp: 140, seats: 2, mass: 0.6, body: 'moto_chopper', desc: 'Wytrzymały, wolniejszy. Kufry: pasażer i duża odporność na ostrzał.' }),
+  V({ id: 't_phantom', team: 'thieves', kind: 'moto', name: 'Phantom 1000',      price: 19000, maxSpeed: 210, accel: 12.0,handling: 0.62, hp: 85,  seats: 1, mass: 0.45, body: 'moto_sport', desc: 'Najszybszy motor złodziei. Najdroższy.' }),
+  // ===== ZŁODZIEJE – auta =====
+  V({ id: 't_rusty',   team: 'thieves', kind: 'car',  name: 'Rusty Hatch',       price: 0,     maxSpeed: 110, accel: 5.0, handling: 0.75, hp: 150, seats: 2, mass: 1.0, body: 'hatch', desc: 'Darmowy grat na start.' }),
+  V({ id: 't_getaway', team: 'thieves', kind: 'car',  name: 'Getaway Sedan',     price: 6000,  maxSpeed: 145, accel: 7.0, handling: 0.72, hp: 190, seats: 4, mass: 1.2, body: 'sedan', desc: 'Standardowe auto ucieczkowe na 4 osoby.' }),
+  V({ id: 't_muscle',  team: 'thieves', kind: 'car',  name: 'Muscle Bandit',     price: 13000, maxSpeed: 185, accel: 10.0,handling: 0.48, hp: 200, seats: 2, mass: 1.4, body: 'muscle', desc: 'Mocne i szybkie na prostej, słabo skręca.' }),
+  V({ id: 't_heist',   team: 'thieves', kind: 'car',  name: 'Heist Van',         price: 10000, maxSpeed: 112, accel: 4.5, handling: 0.45, hp: 300, seats: 8, mass: 2.2, body: 'van', desc: 'Duża pojemność, wolny. Dla całej ekipy.' }),
+  V({ id: 't_armored', team: 'thieves', kind: 'car',  name: 'Armored Crook',     price: 16000, maxSpeed: 125, accel: 5.5, handling: 0.52, hp: 450, seats: 4, mass: 2.4, offroad: 0.75, body: 'armored', desc: 'Opancerzone i bardzo wytrzymałe, ale wolniejsze.' }),
+  V({ id: 't_shadow',  team: 'thieves', kind: 'car',  name: 'Shadow Supercar',   price: 28000, maxSpeed: 215, accel: 11.5,handling: 0.68, hp: 180, seats: 2, mass: 1.1, body: 'super', desc: 'Najszybsze auto złodziei. Bardzo drogie.' }),
+  // ===== ZŁODZIEJE – helikopter =====
+  V({ id: 't_heli',    team: 'thieves', kind: 'heli', name: 'Black Raven',       price: 32000, maxSpeed: 185, accel: 7.0, handling: 0.65, hp: 200, seats: 4, mass: 1.5, offroad: 1, body: 'heli', desc: 'Szybka ucieczka i przerzut 4-osobowej ekipy między miasteczkami.' }),
+];
+
+export const VEHICLE_BY_ID = Object.fromEntries(VEHICLES.map((v) => [v.id, v]));
+
+export function vehiclesForTeam(team) {
+  return VEHICLES.filter((v) => v.team === team);
+}
+
+export function freeVehicleFor(team) {
+  return VEHICLES.find((v) => v.team === team && v.price === 0);
+}
+
+// Promień kolizji / trafienia pojazdu (m) wg typu.
+export function vehicleRadius(def) {
+  if (def.kind === 'moto') return 1.1;
+  if (def.kind === 'heli') return 3.2;
+  if (def.body === 'van' || def.body === 'armored') return 2.6;
+  return 2.2;
+}
+
+export const KMH = 1 / 3.6; // km/h -> m/s

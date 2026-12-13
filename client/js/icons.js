@@ -1,0 +1,93 @@
+// Ikonki do sklepów renderowane z tych samych modeli 3D (jeden ukryty renderer),
+// oraz mały podgląd 3D obracającego się pojazdu/broni.
+import * as THREE from 'three';
+import { buildVehicle, buildWeapon } from './models.js';
+
+let renderer, scene, camera;
+const cache = new Map();
+
+function setup() {
+  if (renderer) return;
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setSize(160, 110);
+  scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2));
+  const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(3, 5, 4); scene.add(d);
+  camera = new THREE.PerspectiveCamera(30, 160 / 110, 0.05, 100);
+}
+
+function frame(obj) {
+  const bb = new THREE.Box3().setFromObject(obj);
+  const size = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
+  const r = Math.max(size.x, size.y, size.z);
+  camera.position.set(c.x + r * 1.25, c.y + r * 0.7, c.z + r * 1.5);
+  camera.lookAt(c);
+}
+
+export function vehicleIcon(def) {
+  const key = 'v:' + def.id;
+  if (cache.has(key)) return cache.get(key);
+  setup();
+  const obj = buildVehicle(def);
+  obj.rotation.y = -0.5;
+  scene.add(obj); frame(obj);
+  renderer.render(scene, camera);
+  const url = renderer.domElement.toDataURL();
+  scene.remove(obj);
+  cache.set(key, url);
+  return url;
+}
+
+export function weaponIcon(w) {
+  const key = 'w:' + w.id;
+  if (cache.has(key)) return cache.get(key);
+  setup();
+  const obj = buildWeapon(w.model);
+  obj.rotation.y = -Math.PI / 2 + 0.25; obj.rotation.z = 0.1;
+  scene.add(obj); frame(obj);
+  camera.position.set(camera.position.x * 0.2, camera.position.y, camera.position.z);
+  const bb = new THREE.Box3().setFromObject(obj); camera.lookAt(bb.getCenter(new THREE.Vector3()));
+  renderer.render(scene, camera);
+  const url = renderer.domElement.toDataURL();
+  scene.remove(obj);
+  cache.set(key, url);
+  return url;
+}
+
+// Podgląd 3D w sklepie: obracający się model w podanym <canvas>.
+export class Preview {
+  constructor(canvas) {
+    this.r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    this.r.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.scene = new THREE.Scene();
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2));
+    const d = new THREE.DirectionalLight(0xffffff, 1.5); d.position.set(3, 5, 4); this.scene.add(d);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 32), new THREE.MeshLambertMaterial({ color: 0x2a3140 }));
+    floor.rotation.x = -Math.PI / 2; this.scene.add(floor);
+    this.cam = new THREE.PerspectiveCamera(35, 1, 0.05, 200);
+    this.obj = null; this.running = false;
+  }
+  show(kind, def) {
+    if (this.current === kind + def.id) { if (!this.running) { this.running = true; this.loop(); } return; }
+    this.current = kind + def.id;
+    if (this.obj) this.scene.remove(this.obj);
+    this.obj = kind === 'vehicle' ? buildVehicle(def) : buildWeapon(def.model);
+    if (kind === 'weapon') { this.obj.scale.setScalar(4); this.obj.position.y = 1; }
+    this.scene.add(this.obj);
+    const bb = new THREE.Box3().setFromObject(this.obj);
+    const size = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
+    const r = Math.max(size.x, size.y, size.z);
+    this.cam.position.set(r * 1.2, c.y + r * 0.6, r * 1.4); this.cam.lookAt(c);
+    if (!this.running) { this.running = true; this.loop(); }
+  }
+  loop() {
+    if (!this.running) return;
+    const cv = this.r.domElement;
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (w && (cv.width !== w || cv.height !== h)) { this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+    if (this.obj) { this.obj.rotation.y += 0.01; const u = this.obj.userData; if (u.rotor) u.rotor.rotation.y += 0.2; }
+    this.r.render(this.scene, this.cam);
+    requestAnimationFrame(() => this.loop());
+  }
+  stop() { this.running = false; }
+}

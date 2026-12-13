@@ -1,0 +1,154 @@
+// Walka: strzały hitscan liczone na serwerze, obrażenia, przeładowanie, powalenie.
+import { WEAPON_BY_ID, maxReserve } from '../../shared/weapons.js';
+import { VEHICLE_BY_ID, vehicleRadius } from '../../shared/vehicles.js';
+import { raySphere, rayAabb, dist } from '../../shared/geom.js';
+import { TEAMS } from '../../shared/config.js';
+
+const BODY_Y = 1.0, BODY_R = 0.85;
+
+export function switchWeapon(g, p, id) {
+  if (!p.weapons[id]) return;
+  p.cur = id; p.reloadUntil = 0;
+}
+
+export function startReload(g, p) {
+  const w = WEAPON_BY_ID[p.cur], a = p.weapons[p.cur];
+  if (!w || w.melee || p.state !== 'alive' || p.reloadUntil > g.now) return;
+  if (a.mag >= w.mag || (!w.infiniteReserve && a.reserve <= 0)) return;
+  p.reloadUntil = g.now + w.reload;
+  p.reloadWeapon = p.cur;
+}
+
+function finishReload(p) {
+  const w = WEAPON_BY_ID[p.reloadWeapon], a = p.weapons[p.reloadWeapon];
+  p.reloadUntil = 0;
+  if (!w || !a) return;
+  const need = w.mag - a.mag;
+  const take = w.infiniteReserve ? need : Math.min(need, a.reserve);
+  a.mag += take;
+  if (!w.infiniteReserve) a.reserve -= take;
+}
+
+export function update(g, now) {
+  for (const p of g.players.values()) {
+    if (p.reloadUntil && p.reloadUntil <= now) finishReload(p);
+    if (p.state === 'downed') {
+      const limit = p.team === TEAMS.THIEVES ? g.cfg.thiefDownedSec : g.cfg.policeDownedSec;
+      if (now - p.downedAt >= limit) respawnAtBase(g, p, p.team === TEAMS.THIEVES ? 'Wykrwawiłeś się – wracasz do bazy.' : 'Wracasz do służby w siedzibie.');
+    }
+  }
+}
+
+export function respawnAtBase(g, p, text) {
+  const b = g.map.bases[p.team];
+  p.state = 'alive'; p.hp = g.cfg.playerHp;
+  g.teleport(p, b.spawn.x + (g.random() - 0.5) * 6, 0, b.spawn.z + (g.random() - 0.5) * 6, b.facing);
+  if (text) g.notifyPlayer(p, { kind: 'info', text });
+}
+
+export function shoot(g, p, m) {
+  const now = g.now;
+  if (p.state !== 'alive') return;
+  const w = WEAPON_BY_ID[p.cur], a = p.weapons[p.cur];
+  if (!w || !a) return;
+  const veh = p.vehicleId ? g.vehicles.get(p.vehicleId) : null;
+  if (veh && veh.driver === p.id) return;           // kierowca nie strzela
+  if (veh && w.melee) return;                       // z pojazdu tylko broń palna
+  if (now - p.lastShot < w.fireInterval * 0.85) return;
+  if (p.reloadUntil > now) return;
+  if (!w.melee && a.mag <= 0) return;
+  const ox = +m.ox, oy = +m.oy, oz = +m.oz;
+  let dx = +m.dx, dy = +m.dy, dz = +m.dz;
+  if (![ox, oy, oz, dx, dy, dz].every(Number.isFinite)) return;
+  const len = Math.hypot(dx, dy, dz); if (len < 1e-6) return;
+  dx /= len; dy /= len; dz /= len;
+  // Początek strzału musi być przy graczu (anty-cheat).
+  if (dist(ox, oz, p.x, p.z) > (veh ? 6 : 3) || Math.abs(oy - (p.y + 1.4)) > 4) return;
+
+  p.lastShot = now;
+  if (!w.melee) a.mag--;
+  if (p.team === TEAMS.THIEVES && w.id !== 'crowbar') p.flaggedUntil = Math.max(p.flaggedUntil, now + 10);
+
+  const tracers = [];
+  for (let i = 0; i < w.pellets; i++) {
+    let ddx = dx, ddy = dy, ddz = dz;
+    if (w.spread > 0) {
+      ddx += (g.random() - 0.5) * 2 * w.spread; ddy += (g.random() - 0.5) * 2 * w.spread; ddz += (g.random() - 0.5) * 2 * w.spread;
+      const l = Math.hypot(ddx, ddy, ddz); ddx /= l; ddy /= l; ddz /= l;
+    }
+    const hit = raycast(g, p, ox, oy, oz, ddx, ddy, ddz, w.range + (w.melee ? 0.6 : 0));
+    const t = hit ? hit.t : w.range;
+    tracers.push([r1(ox + ddx * t), r1(oy + ddy * t), r1(oz + ddz * t)]);
+    if (!hit) continue;
+    if (hit.player) {
+      applyDamage(g, hit.player, w.damage, p.id, { weapon: w });
+      g.send(p.id, { t: 'hit', pid: hit.player.id });
+    } else if (hit.vehicle) {
+      g._vehicles.damageVehicle(g, hit.vehicle, w.damage * 0.8, p.id);
+      g.send(p.id, { t: 'hit', vid: hit.vehicle.id });
+    }
+  }
+  for (const q of g.players.values()) if (q.connected) g.send(q.id, { t: 'shot', by: p.id, w: w.id, o: [r1(ox), r1(oy), r1(oz)], e: tracers });
+}
+
+// Najbliższe trafienie: wrogi gracz, wrogi pojazd albo budynek (blokuje).
+export function raycast(g, p, ox, oy, oz, dx, dy, dz, range) {
+  let best = null;
+  for (const q of g.players.values()) {
+    if (q.team === p.team || !q.connected || q.state === 'jailed') continue;
+    if (q.vehicleId) {
+      const v = g.vehicles.get(q.vehicleId);
+      if (v && VEHICLE_BY_ID[v.def].kind !== 'moto') continue; // w aucie/heli chroni karoseria
+    }
+    const t = raySphere(ox, oy, oz, dx, dy, dz, q.x, q.y + BODY_Y + (q.vehicleId ? 0.4 : 0), q.z, BODY_R);
+    if (t >= 0 && t <= range && (!best || t < best.t)) best = { t, player: q };
+  }
+  for (const v of g.vehicles.values()) {
+    if (v.team === p.team) continue;
+    const def = VEHICLE_BY_ID[v.def];
+    const r = vehicleRadius(def) * (def.kind === 'moto' ? 0.6 : 0.85);
+    const t = raySphere(ox, oy, oz, dx, dy, dz, v.x, v.y + (def.kind === 'heli' ? 2 : 0.9), v.z, r);
+    if (t >= 0 && t <= range && (!best || t < best.t)) best = { t, vehicle: v };
+  }
+  const maxT = best ? best.t : range;
+  for (const c of g.map.colliders) {
+    // szybkie odrzucenie po odległości
+    const cx = (c.minX + c.maxX) / 2, cz = (c.minZ + c.maxZ) / 2;
+    const rad = Math.max(c.maxX - c.minX, c.maxZ - c.minZ);
+    if (dist(cx, cz, ox, oz) > maxT + rad) continue;
+    const t = rayAabb(ox, oy, oz, dx, dy, dz, c.minX, 0, c.minZ, c.maxX, c.h, c.maxZ);
+    if (t >= 0 && t < maxT - 0.01 && (!best || t < best.t)) best = { t, wall: true };
+  }
+  return best && !best.wall ? best : best && best.wall ? { t: best.t, wall: true } : null;
+}
+
+export function applyDamage(g, q, amount, byId, info = {}) {
+  if (q.state === 'jailed' || amount <= 0) return;
+  const by = byId ? g.players.get(byId) : null;
+  // Policjant trafia POWALONEGO złodzieja -> zatrzymanie.
+  if (q.state === 'downed') {
+    if (q.team === TEAMS.THIEVES && by && by.team === TEAMS.POLICE && !info.explosion) g._arrests.arrest(g, q, by);
+    return;
+  }
+  q.hp -= amount;
+  if (q.team === TEAMS.THIEVES && by) q.flaggedUntil = Math.max(q.flaggedUntil, g.now + 5);
+  if (q.hp > 0) return;
+  q.hp = 0; q.state = 'downed'; q.downedAt = g.now; q.reloadUntil = 0;
+  if (by) by.downs++;
+  g._heists.cancelFor(g, q, 'downed');
+  if (q.vehicleId) g._vehicles.exit(g, q, true);
+  const who = by ? by.name : 'wypadek';
+  if (q.team === TEAMS.THIEVES) {
+    g.notifyTeam(TEAMS.POLICE, { kind: 'downed', text: `${q.name} powalony (${who}). Skuj go lub traf ponownie!`, x: q.x, z: q.z, pid: q.id });
+    g.notifyPlayer(q, { kind: 'downed', text: `Jesteś powalony! Policja może cię skuć. Za ${g.cfg.thiefDownedSec} s wrócisz do bazy.` });
+  } else {
+    g.notifyPlayer(q, { kind: 'downed', text: `Jesteś powalony. Powrót do siedziby za ${g.cfg.policeDownedSec} s.` });
+    g.notifyTeam(TEAMS.POLICE, { kind: 'info', text: `${q.name} ranny (${who}).`, x: q.x, z: q.z });
+  }
+}
+
+export function refillAll(p) {
+  for (const [id, a] of Object.entries(p.weapons)) { const w = WEAPON_BY_ID[id]; a.mag = w.mag; a.reserve = maxReserve(w); }
+}
+
+function r1(v) { return Math.round(v * 10) / 10; }

@@ -1,0 +1,159 @@
+// Pojazdy: garaż, wyjmowanie, wsiadanie/wysiadanie, uszkodzenia, taranowanie.
+import { VEHICLE_BY_ID, vehicleRadius } from '../../shared/vehicles.js';
+import { maxPlausibleSpeed } from '../../shared/physics.js';
+import { dist } from '../../shared/geom.js';
+
+export const plausibleSpeed = maxPlausibleSpeed;
+const ZONE_R = 10;
+
+export function spawnFromGarage(g, p, defId) {
+  const def = VEHICLE_BY_ID[defId];
+  if (!def || def.team !== p.team || p.state !== 'alive' || p.vehicleId) return;
+  if (!p.garage.has(defId)) return g.notifyPlayer(p, { kind: 'error', text: 'Nie masz tego pojazdu w garażu.' });
+  const base = g.map.bases[p.team];
+  const nearGarage = dist(p.x, p.z, base.garage.zone.x, base.garage.zone.z) < ZONE_R + 4 || dist(p.x, p.z, base.vehicleShop.zone.x, base.vehicleShop.zone.z) < ZONE_R;
+  if (!nearGarage) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do garażu w bazie.' });
+  if (p.vehicleReadyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Pojazd będzie gotowy za ${Math.ceil(p.vehicleReadyAt - g.now)} s.` });
+  if (p.activeVehicle) despawn(g, p.activeVehicle);
+  let pos;
+  if (def.kind === 'heli') pos = base.helipad;
+  else {
+    pos = base.pads.find((pad) => ![...g.vehicles.values()].some((v) => dist(v.x, v.z, pad.x, pad.z) < 3.5)) || base.pads[0];
+  }
+  const v = {
+    id: g.nextVehicleId++, def: defId, team: p.team, owner: p.id,
+    x: pos.x, y: 0, z: pos.z, yaw: base.facing, speed: 0, lean: 0, pitch: 0, roll: 0,
+    hp: def.hp, driver: null, occupants: new Array(def.seats).fill(null), siren: false,
+  };
+  g.vehicles.set(v.id, v);
+  p.activeVehicle = v.id;
+  g.notifyPlayer(p, { kind: 'info', text: `${def.name} czeka na ${def.kind === 'heli' ? 'lądowisku' : 'stanowisku przed garażem'}.` });
+  return v;
+}
+
+export function despawn(g, vid) {
+  const v = g.vehicles.get(vid);
+  if (!v) return;
+  for (const pid of v.occupants) if (pid) exit(g, g.players.get(pid), true);
+  g.vehicles.delete(vid);
+  const owner = g.players.get(v.owner);
+  if (owner && owner.activeVehicle === vid) owner.activeVehicle = null;
+}
+
+export function enter(g, p, vid) {
+  if (p.state !== 'alive' || p.vehicleId) return;
+  let v = vid != null ? g.vehicles.get(vid) : null;
+  if (!v) { // najbliższy pojazd własnej drużyny
+    let bd = Infinity;
+    for (const c of g.vehicles.values()) { const d = dist(p.x, p.z, c.x, c.z); if (c.team === p.team && d < bd) { bd = d; v = c; } }
+  }
+  if (!v || v.team !== p.team) return;
+  const def = VEHICLE_BY_ID[v.def];
+  if (dist(p.x, p.z, v.x, v.z) > vehicleRadius(def) + 4 || v.y > 3) return;
+  const seat = v.occupants.indexOf(null);
+  if (seat < 0) return g.notifyPlayer(p, { kind: 'error', text: 'Brak wolnych miejsc.' });
+  v.occupants[seat] = p.id;
+  if (!v.driver) v.driver = p.id;
+  // kierowca zawsze na miejscu 0
+  if (v.driver === p.id && seat !== 0) { const other = v.occupants[0]; v.occupants[0] = p.id; v.occupants[seat] = other; }
+  p.vehicleId = v.id; p.seat = v.occupants.indexOf(p.id);
+  p.reloadUntil = 0;
+  const heists = g._heists; if (heists) heists.cancelFor(g, p, 'vehicle');
+  g.teleport(p, v.x, v.y, v.z, v.yaw);
+  g.send(p.id, { t: 'seat', vid: v.id, driver: v.driver === p.id, speed: v.speed });
+}
+
+export function exit(g, p, force = false) {
+  if (!p || !p.vehicleId) return;
+  const v = g.vehicles.get(p.vehicleId);
+  p.vehicleId = null; p.seat = -1;
+  if (!v) return;
+  if (!force && v.y > 4) { // nie wyskakujemy z lecącego helikoptera
+    p.vehicleId = v.id; p.seat = v.occupants.indexOf(p.id);
+    return g.notifyPlayer(p, { kind: 'error', text: 'Wyląduj, zanim wysiądziesz.' });
+  }
+  const i = v.occupants.indexOf(p.id);
+  if (i >= 0) v.occupants[i] = null;
+  if (v.driver === p.id) {
+    v.driver = null; v.speed = 0;
+    // pasażer z przodu przejmuje kierownicę tylko gdy sam przesiądzie się (wyjdź/wejdź)
+  }
+  const def = VEHICLE_BY_ID[v.def];
+  const off = vehicleRadius(def) + 1.2;
+  const x = v.x - Math.cos(v.yaw) * off, z = v.z + Math.sin(v.yaw) * off;
+  g.teleport(p, x, 0, z, v.yaw);
+  g.send(p.id, { t: 'seat', vid: null });
+}
+
+export function syncOccupants(g, v) {
+  for (const pid of v.occupants) {
+    if (!pid || pid === v.driver) continue;
+    const q = g.players.get(pid);
+    if (q) { q.x = v.x; q.y = v.y; q.z = v.z; q.speed = v.speed; }
+  }
+}
+
+export function toggleSiren(g, p) {
+  const v = p.vehicleId && g.vehicles.get(p.vehicleId);
+  if (!v || v.driver !== p.id || v.team !== 'police') return;
+  v.siren = !v.siren;
+}
+
+export function damageVehicle(g, v, amount, by) {
+  if (amount <= 0 || !g.vehicles.has(v.id)) return;
+  v.hp -= amount;
+  if (v.hp <= 0) destroy(g, v, by);
+}
+
+export function destroy(g, v, by) {
+  const def = VEHICLE_BY_ID[v.def];
+  const occ = v.occupants.filter(Boolean).map((id) => g.players.get(id));
+  despawn(g, v.id);
+  const owner = g.players.get(v.owner);
+  if (owner) owner.vehicleReadyAt = g.now + g.cfg.vehicleRespawnCooldownSec;
+  g.notifyAll({ kind: 'boom', text: `${def.name} został zniszczony!`, x: v.x, z: v.z });
+  for (const q of occ) if (q) g._combat.applyDamage(g, q, 35, by, { explosion: true });
+}
+
+// Uderzenie w budynek zgłoszone przez kierowcę.
+export function crash(g, p, impact) {
+  const v = p.vehicleId && g.vehicles.get(p.vehicleId);
+  if (!v || v.driver !== p.id || !Number.isFinite(impact)) return;
+  const def = VEHICLE_BY_ID[v.def];
+  const imp = Math.min(Math.abs(impact), plausibleSpeed(def));
+  if (imp < 9) return;
+  damageVehicle(g, v, (imp - 8) * 1.5 / Math.max(0.5, def.mass), null);
+}
+
+// Taranowanie pojazdu lub pieszego. Serwer sprawdza odległość i prędkość.
+export function ram(g, p, m) {
+  const v = p.vehicleId && g.vehicles.get(p.vehicleId);
+  if (!v || v.driver !== p.id) return;
+  const def = VEHICLE_BY_ID[v.def];
+  const imp = Math.min(Math.abs(+m.impact || 0), Math.abs(v.speed) + 3, plausibleSpeed(def));
+  if (imp < 4) return;
+  const key = `${m.kind}:${m.id}`;
+  if ((p.lastRam.get(key) || 0) > g.now - 1) return;
+  p.lastRam.set(key, g.now);
+  if (m.kind === 'v') {
+    const o = g.vehicles.get(m.id);
+    if (!o || o.id === v.id || o.y > 3 || v.y > 3) return;
+    const od = VEHICLE_BY_ID[o.def];
+    if (dist(v.x, v.z, o.x, o.z) > vehicleRadius(def) + vehicleRadius(od) + 3) return;
+    const ratio = def.mass / od.mass;
+    const dmgOther = Math.min(g.cfg.maxRamDamage * 1.5, (imp - 3) * 2.2 * ratio);
+    const dmgSelf = Math.min(g.cfg.maxRamDamage, (imp - 3) * 2.2 / ratio * 0.5);
+    if (o.team !== v.team) damageVehicle(g, o, dmgOther, p.id);
+    damageVehicle(g, v, dmgSelf, null);
+  } else if (m.kind === 'p') {
+    const q = g.players.get(m.id);
+    if (!q || q.team === p.team || q.vehicleId || q.state !== 'alive') return;
+    if (dist(v.x, v.z, q.x, q.z) > vehicleRadius(def) + 3) return;
+    g._combat.applyDamage(g, q, Math.min(80, imp * 3.5 * Math.min(2, def.mass + 0.5)), p.id, { ram: true });
+  }
+}
+
+export function update(g) {
+  // pojazdy bez kierowcy hamują; nic więcej – ruch liczy klient kierowcy.
+  for (const v of g.vehicles.values()) if (!v.driver) v.speed = 0;
+}
