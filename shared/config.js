@@ -4,7 +4,7 @@ export const CONFIG = {
   // --- Mapa ---
   townCount: 6,            // 5..8
   mapSeed: 1337,           // ziarno generatora (ta sama mapa u wszystkich)
-  mapHalfSize: 1250,       // mapa ma 2500 x 2500 m
+  mapHalfSize: 1100,       // mapa ma 2200 x 2200 m
   maxSpeedCameras: 5,
 
   // --- Runda ---
@@ -14,7 +14,7 @@ export const CONFIG = {
 
   // --- Ekonomia ---
   startMoney: { police: 0, thieves: 0 },
-  policeSalary: 2000,           // stały dodatek dla każdego policjanta...
+  policeSalary: 2500,           // stały dodatek dla każdego policjanta...
   policeSalaryIntervalSec: 120, // ...co tyle sekund
   arrestBaseReward: 500,        // nagroda za zatrzymanie + część gotówki złodzieja
   arrestCashShare: 0.5,         // policjant dostaje 50% gotówki, którą złodziej miał przy sobie
@@ -25,8 +25,8 @@ export const CONFIG = {
   heistAlertAfterSec: 5,
   heistCooldownSec: 180,
   heistRadius: 7,
-  lootPawn: [8000, 12000],
-  lootShop: [3000, 5000],
+  lootPawn: [6000, 9000],
+  lootShop: [1500, 2500],
 
   // --- Walka / zdrowie ---
   playerHp: 100,
@@ -34,6 +34,7 @@ export const CONFIG = {
   policeDownedSec: 10,    // powalony policjant odradza się w bazie po tym czasie
   cuffHpThreshold: 40,    // kajdanki działają na powalonego LUB osłabionego (HP <= 40) złodzieja
   cuffRange: 3,
+  taserStunSec: 3.5,      // tyle sekund trafiony taserem nie może się ruszać ani strzelać
 
   // --- Kaucja ---
   bailShare: 0.5,         // 50% kwoty ukradzionej w tej rundzie

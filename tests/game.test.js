@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeGame } from './helpers.js';
 import { KMH } from '../shared/vehicles.js';
+import { heightAt } from '../shared/map.js';
 
 const firstTarget = (game, type) => game.map.targets.find((t) => t.type === type);
 
@@ -21,7 +22,7 @@ test('napad: 20 s, alarm po 5 s, łup i cooldown', () => {
   advance(14.6);
   assert.equal(P('t0').money, 0, 'łup przed czasem');
   advance(0.3);
-  assert.ok(P('t0').money >= 8000 && P('t0').money <= 12000, `łup lombardu: ${P('t0').money}`);
+  assert.ok(P('t0').money >= 6000 && P('t0').money <= 9000, `łup lombardu: ${P('t0').money}`);
   assert.equal(game.stats.heists, 1);
   assert.equal(P('t0').stolen, P('t0').money);
   // cooldown
@@ -80,12 +81,10 @@ test('walka: powalenie, a strzał w powalonego = zatrzymanie, nagroda zależy od
   assert.ok(Math.abs(th.x - j.x) < j.w / 2 && Math.abs(th.z - j.z) < j.d / 2, 'złodziej w celi');
 });
 
-test('kajdanki: osłabiony złodziej (HP ≤ 40) skuty pałką', () => {
+test('kajdanki: każdy policjant skuwa osłabionego złodzieja (HP ≤ 40)', () => {
   const { game, place } = makeGame();
   const cop = place('c0', 0, 0), th = place('t0', 0, 2);
-  game.handle('c0', { t: 'interact' });
-  assert.equal(th.state, 'alive', 'bez kajdanek nie skuwa');
-  cop.weapons.baton = { mag: 0, reserve: 0 };
+  assert.ok(cop.weapons.glock && cop.weapons.taser, 'policja startuje z Glockiem i taserem');
   th.hp = 80;
   game.handle('c0', { t: 'interact' });
   assert.equal(th.state, 'alive', 'zdrowego nie skuwa');
@@ -186,7 +185,7 @@ test('sklepy: zakup tylko w sklepie i za własne pieniądze; darmowe auto w gara
   const cop = P('c0');
   assert.ok(cop.garage.has('p_compact'));
   const b = game.map.bases.police;
-  cop.money = 5000;
+  cop.money = 8500;
   place('c0', 0, 0);
   game.handle('c0', { t: 'buyWeapon', id: 'shotgun' });
   assert.equal(cop.weapons.shotgun, undefined, 'poza sklepem');
@@ -200,7 +199,7 @@ test('sklepy: zakup tylko w sklepie i za własne pieniądze; darmowe auto w gara
   assert.equal(cop.money, 1000);
   // pojazdy
   place('c0', b.vehicleShop.zone.x, b.vehicleShop.zone.z);
-  cop.money = 2000;
+  cop.money = 4000;
   game.handle('c0', { t: 'buyVehicle', id: 'p_scout' });
   assert.ok(cop.garage.has('p_scout'));
   game.handle('c0', { t: 'spawnVehicle', id: 'p_scout' });
@@ -248,8 +247,24 @@ test('przelewy domyślnie wyłączone', () => {
 test('reflektor helikoptera podświetla złodzieja', () => {
   const { game, advance, P, evs } = makeGame();
   const th = P('t0'); th.x = 300; th.z = 0;
-  game.vehicles.set(950, { id: 950, def: 'p_heli', team: 'police', owner: 'c0', x: 305, y: 30, z: 0, yaw: 0, speed: 0, hp: 200, driver: 'c0', occupants: ['c0', null], siren: false });
+  game.vehicles.set(950, { id: 950, def: 'p_heli', team: 'police', owner: 'c0', x: 305, y: heightAt(game.map, 305, 0) + 30, z: 0, yaw: 0, speed: 0, hp: 200, driver: 'c0', occupants: ['c0', null], siren: false });
   advance(0.1);
   assert.ok(th.spottedUntil > game.now);
   assert.equal(evs('c1', 'spot').length, 1);
+});
+
+test('taser: paraliżuje złodzieja, który nie może strzelać ani się ruszać, i pozwala go skuć', () => {
+  const { game, place, advance } = makeGame();
+  const cop = place('c0', 0, 0), th = place('t0', 0, 6);
+  cop.cur = 'taser';
+  const hp0 = th.hp;
+  game.handle('c0', { t: 'shoot', ox: cop.x, oy: cop.y + 1.4, oz: cop.z, dx: 0, dy: (th.y - cop.y - 0.4) / 6, dz: 1 });
+  assert.ok(th.stunnedUntil > game.now, 'złodziej sparaliżowany');
+  assert.ok(th.hp >= hp0 - 10, 'taser nie zabija');
+  game.handle('t0', { t: 'shoot', ox: th.x, oy: th.y + 1.5, oz: th.z, dx: 0, dy: 0, dz: -1 });
+  assert.equal(th.lastShot, -99, 'nie strzela');
+  place('c0', 0, 4.5);
+  game.handle('c0', { t: 'interact' });
+  assert.equal(th.state, 'jailed', 'sparaliżowanego można skuć');
+  assert.equal(th.stunnedUntil, 0);
 });

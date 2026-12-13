@@ -3,6 +3,7 @@
 import { dist, compassFromVec, COMPASS_PL } from '../../shared/geom.js';
 import { VEHICLE_BY_ID, KMH } from '../../shared/vehicles.js';
 import { TEAMS } from '../../shared/config.js';
+import { heightAt } from '../../shared/map.js';
 
 export function update(g, now) {
   const limit = g.cfg.cameraSpeedLimitKmh * KMH;
@@ -11,7 +12,7 @@ export function update(g, now) {
     for (const v of g.vehicles.values()) {
       if (v.team !== TEAMS.THIEVES || !v.driver) continue; // policji nie zgłaszamy
       const def = VEHICLE_BY_ID[v.def];
-      if (def.kind === 'heli' && v.y > 2) continue;     // helikopter leci nad radarem
+      if (def.kind === 'heli' && v.y - heightAt(g.map, v.x, v.z) > 2) continue;     // helikopter leci nad radarem
       if (Math.abs(v.speed) <= limit) continue;
       if (dist(v.x, v.z, cam.rx, cam.rz) > g.cfg.cameraRadius) continue;
       flash(g, cam, v, def, now);

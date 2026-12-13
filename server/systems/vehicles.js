@@ -2,6 +2,9 @@
 import { VEHICLE_BY_ID, vehicleRadius } from '../../shared/vehicles.js';
 import { maxPlausibleSpeed } from '../../shared/physics.js';
 import { dist } from '../../shared/geom.js';
+import { heightAt } from '../../shared/map.js';
+
+const alt = (g, v) => v.y - heightAt(g.map, v.x, v.z);
 
 export const plausibleSpeed = maxPlausibleSpeed;
 const ZONE_R = 10;
@@ -22,7 +25,7 @@ export function spawnFromGarage(g, p, defId) {
   }
   const v = {
     id: g.nextVehicleId++, def: defId, team: p.team, owner: p.id,
-    x: pos.x, y: 0, z: pos.z, yaw: base.facing, speed: 0, lean: 0, pitch: 0, roll: 0,
+    x: pos.x, y: heightAt(g.map, pos.x, pos.z), z: pos.z, yaw: base.facing, speed: 0, lean: 0, pitch: 0, roll: 0,
     hp: def.hp, driver: null, occupants: new Array(def.seats).fill(null), siren: false,
   };
   g.vehicles.set(v.id, v);
@@ -49,7 +52,7 @@ export function enter(g, p, vid) {
   }
   if (!v || v.team !== p.team) return;
   const def = VEHICLE_BY_ID[v.def];
-  if (dist(p.x, p.z, v.x, v.z) > vehicleRadius(def) + 4 || v.y > 3) return;
+  if (dist(p.x, p.z, v.x, v.z) > vehicleRadius(def) + 4 || alt(g, v) > 3) return;
   const seat = v.occupants.indexOf(null);
   if (seat < 0) return g.notifyPlayer(p, { kind: 'error', text: 'Brak wolnych miejsc.' });
   v.occupants[seat] = p.id;
@@ -68,7 +71,7 @@ export function exit(g, p, force = false) {
   const v = g.vehicles.get(p.vehicleId);
   p.vehicleId = null; p.seat = -1;
   if (!v) return;
-  if (!force && v.y > 4) { // nie wyskakujemy z lecącego helikoptera
+  if (!force && alt(g, v) > 4) { // nie wyskakujemy z lecącego helikoptera
     p.vehicleId = v.id; p.seat = v.occupants.indexOf(p.id);
     return g.notifyPlayer(p, { kind: 'error', text: 'Wyląduj, zanim wysiądziesz.' });
   }
@@ -81,7 +84,7 @@ export function exit(g, p, force = false) {
   const def = VEHICLE_BY_ID[v.def];
   const off = vehicleRadius(def) + 1.2;
   const x = v.x - Math.cos(v.yaw) * off, z = v.z + Math.sin(v.yaw) * off;
-  g.teleport(p, x, 0, z, v.yaw);
+  g.teleport(p, x, null, z, v.yaw);
   g.send(p.id, { t: 'seat', vid: null });
 }
 
@@ -137,7 +140,7 @@ export function ram(g, p, m) {
   p.lastRam.set(key, g.now);
   if (m.kind === 'v') {
     const o = g.vehicles.get(m.id);
-    if (!o || o.id === v.id || o.y > 3 || v.y > 3) return;
+    if (!o || o.id === v.id || alt(g, o) > 3 || alt(g, v) > 3) return;
     const od = VEHICLE_BY_ID[o.def];
     if (dist(v.x, v.z, o.x, o.z) > vehicleRadius(def) + vehicleRadius(od) + 3) return;
     const ratio = def.mass / od.mass;

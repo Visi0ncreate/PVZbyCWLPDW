@@ -5,28 +5,30 @@
 const W = (o) => Object.freeze({ pellets: 1, spread: 0.01, melee: false, infiniteReserve: false, reserveMags: 4, ...o });
 
 export const WEAPONS = [
-  // ===== POLICJA =====
+  // ===== POLICJA (taser i kajdanki są w wyposażeniu za darmo) =====
   W({ id: 'glock', team: 'police', slot: 1, name: 'Glock 17', price: 0, damage: 18, fireInterval: 0.22, range: 60, mag: 17, reload: 1.6, infiniteReserve: true, model: 'pistol',
       desc: 'Startowy pistolet. Nieskończona amunicja zapasowa.' }),
-  W({ id: 'baton', team: 'police', slot: 2, name: 'Pałka teleskopowa i kajdanki', price: 800, damage: 20, fireInterval: 0.8, range: 2.8, mag: 0, reload: 0, melee: true, nonLethal: true, cuffs: true, model: 'baton',
-      desc: 'Obrażenia nieśmiertelne. Kajdanki [E] skuwają powalonego lub osłabionego złodzieja (HP ≤ 40).' }),
-  W({ id: 'shotgun', team: 'police', slot: 3, name: 'Strzelba patrolowa', price: 4000, damage: 10, pellets: 8, spread: 0.07, fireInterval: 0.9, range: 22, mag: 6, reload: 3.0, model: 'shotgun',
+  W({ id: 'taser', team: 'police', slot: 2, name: 'Taser + kajdanki', price: 0, damage: 5, fireInterval: 1.2, range: 12, mag: 1, reload: 2.5, infiniteReserve: true, nonLethal: true, stun: true, spread: 0.02, model: 'taser',
+      desc: 'Darmowy. Paraliżuje złodzieja na kilka sekund (nie zabija). Sparaliżowanego, powalonego lub osłabionego złodzieja skujesz kajdankami [E].' }),
+  W({ id: 'baton', team: 'police', slot: 3, name: 'Pałka teleskopowa', price: 600, damage: 22, fireInterval: 0.75, range: 2.8, mag: 0, reload: 0, melee: true, nonLethal: true, model: 'baton',
+      desc: 'Tania broń biała. Obrażenia nieśmiertelne, bez amunicji.' }),
+  W({ id: 'shotgun', team: 'police', slot: 4, name: 'Strzelba patrolowa', price: 7500, damage: 10, pellets: 8, spread: 0.07, fireInterval: 0.9, range: 22, mag: 6, reload: 3.0, model: 'shotgun',
       desc: 'Ogromne obrażenia z bliska, krótki zasięg.' }),
-  W({ id: 'carbine', team: 'police', slot: 4, name: 'Karabinek szturmowy', price: 9000, damage: 14, fireInterval: 0.1, range: 90, mag: 30, reload: 2.4, spread: 0.018, model: 'rifle',
+  W({ id: 'carbine', team: 'police', slot: 5, name: 'Karabinek szturmowy', price: 16000, damage: 14, fireInterval: 0.1, range: 90, mag: 30, reload: 2.4, spread: 0.018, model: 'rifle',
       desc: 'Uniwersalny: dobry zasięg i szybkostrzelność.' }),
-  W({ id: 'sniper', team: 'police', slot: 5, name: 'Karabin snajperski', price: 16000, damage: 85, fireInterval: 1.6, range: 250, mag: 5, reload: 3.5, spread: 0.0, model: 'sniper',
-      desc: 'Bardzo duży zasięg, wolny, drogi. Przebija opony z daleka.' }),
+  W({ id: 'sniper', team: 'police', slot: 6, name: 'Karabin snajperski', price: 28000, damage: 85, fireInterval: 1.6, range: 250, mag: 5, reload: 3.5, spread: 0.0, model: 'sniper',
+      desc: 'Bardzo duży zasięg, wolny, drogi.' }),
 
   // ===== ZŁODZIEJE =====
   W({ id: 'crowbar', team: 'thieves', slot: 1, name: 'Łom', price: 0, damage: 8, fireInterval: 0.7, range: 2.6, mag: 0, reload: 0, melee: true, model: 'crowbar',
       desc: 'Startowy. Służy do napadów [E] i słabych ataków wręcz.' }),
-  W({ id: 'revolver', team: 'thieves', slot: 2, name: 'Rewolwer', price: 1500, damage: 40, fireInterval: 0.8, range: 55, mag: 6, reload: 2.8, model: 'revolver',
+  W({ id: 'revolver', team: 'thieves', slot: 2, name: 'Rewolwer', price: 1200, damage: 40, fireInterval: 0.8, range: 55, mag: 6, reload: 2.8, model: 'revolver',
       desc: 'Tani, mocny, wolny.' }),
-  W({ id: 'smg', team: 'thieves', slot: 3, name: 'Pistolet maszynowy', price: 5000, damage: 11, fireInterval: 0.07, range: 35, mag: 32, reload: 2.0, spread: 0.035, model: 'smg',
+  W({ id: 'smg', team: 'thieves', slot: 3, name: 'Pistolet maszynowy', price: 9000, damage: 11, fireInterval: 0.07, range: 35, mag: 32, reload: 2.0, spread: 0.035, model: 'smg',
       desc: 'Duża szybkostrzelność, mały zasięg.' }),
-  W({ id: 'sawnoff', team: 'thieves', slot: 4, name: 'Obrzyn', price: 3500, damage: 12, pellets: 7, spread: 0.11, fireInterval: 0.5, range: 12, mag: 2, reload: 2.2, model: 'sawnoff',
+  W({ id: 'sawnoff', team: 'thieves', slot: 4, name: 'Obrzyn', price: 6500, damage: 12, pellets: 7, spread: 0.11, fireInterval: 0.5, range: 12, mag: 2, reload: 2.2, model: 'sawnoff',
       desc: 'Bardzo krótki zasięg, bardzo wysokie obrażenia.' }),
-  W({ id: 'rifle', team: 'thieves', slot: 5, name: 'Karabin szturmowy', price: 12000, damage: 15, fireInterval: 0.1, range: 85, mag: 30, reload: 2.5, spread: 0.02, model: 'rifle',
+  W({ id: 'rifle', team: 'thieves', slot: 5, name: 'Karabin szturmowy', price: 22000, damage: 15, fireInterval: 0.1, range: 85, mag: 30, reload: 2.5, spread: 0.02, model: 'rifle',
       desc: 'Najdroższa broń złodziei.' }),
 ];
 
@@ -38,6 +40,11 @@ export function weaponsForTeam(team) {
 
 export function starterWeaponFor(team) {
   return WEAPONS.find((w) => w.team === team && w.price === 0);
+}
+
+// Całe darmowe wyposażenie startowe drużyny (policja: Glock + taser).
+export function starterWeaponsFor(team) {
+  return WEAPONS.filter((w) => w.team === team && w.price === 0);
 }
 
 // Cena uzupełnienia amunicji do pełna (zapas): 10% ceny broni, min 100.

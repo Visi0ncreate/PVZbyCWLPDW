@@ -30,7 +30,7 @@ function fail(g, h, why) {
   g.stats.heistsFailed++;
   const t = g.map.targets[h.targetId];
   const p = g.players.get(h.thiefId);
-  const reasons = { left: 'opuściłeś strefę', downed: 'zostałeś powalony', arrested: 'zostałeś zatrzymany', weapon: 'schowałeś łom', vehicle: 'wsiadłeś do pojazdu', disconnect: 'rozłączenie' };
+  const reasons = { left: 'opuściłeś strefę', downed: 'zostałeś powalony', arrested: 'zostałeś zatrzymany', weapon: 'schowałeś łom', vehicle: 'wsiadłeś do pojazdu', disconnect: 'rozłączenie', stunned: 'trafił cię taser' };
   if (p) g.notifyPlayer(p, { kind: 'heistFail', text: `Napad przerwany: ${reasons[why] || why}. Brak łupu.`, tg: t.id });
   if (h.alerted) g.notifyTeam(TEAMS.POLICE, { kind: 'heistEnd', text: `Napad na ${t.name} przerwany.`, tg: t.id, x: t.x, z: t.z });
 }

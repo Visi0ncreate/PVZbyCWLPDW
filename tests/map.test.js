@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateMap, adjacency, isOnRoad, resolveCircle } from '../shared/map.js';
 import { VEHICLES, vehiclesForTeam, freeVehicleFor } from '../shared/vehicles.js';
-import { WEAPONS, weaponsForTeam, starterWeaponFor } from '../shared/weapons.js';
+import { WEAPONS, weaponsForTeam, starterWeaponFor, starterWeaponsFor } from '../shared/weapons.js';
 
 for (const n of [5, 6, 7, 8]) {
   for (const seed of [1337, 1, 2, 3, 42]) {
@@ -65,11 +65,14 @@ test('pojazdy: 6 motocykli, 6 aut, 1 helikopter na drużynę, darmowe najtańsze
   }
 });
 
-test('bronie: 5 na drużynę, pierwsza darmowa', () => {
-  assert.equal(WEAPONS.length, 10);
+test('bronie: 6 policji (w tym darmowy taser), 5 złodziei, startowe darmowe', () => {
+  assert.equal(WEAPONS.length, 11);
+  assert.deepEqual(starterWeaponsFor('police').map((w) => w.id), ['glock', 'taser']);
+  assert.ok(WEAPONS.find((w) => w.id === 'glock').price === 0);
   for (const team of ['police', 'thieves']) {
     const w = weaponsForTeam(team);
-    assert.equal(w.length, 5);
+    assert.equal(w.length, team === 'police' ? 6 : 5);
+    for (const s of starterWeaponsFor(team)) assert.equal(s.price, 0);
     assert.equal(starterWeaponFor(team).price, 0);
     for (const x of w) for (const k of ['name', 'price', 'damage', 'fireInterval', 'range', 'mag', 'reload']) assert.ok(x[k] !== undefined);
   }

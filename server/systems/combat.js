@@ -2,6 +2,7 @@
 import { WEAPON_BY_ID, maxReserve } from '../../shared/weapons.js';
 import { VEHICLE_BY_ID, vehicleRadius } from '../../shared/vehicles.js';
 import { raySphere, rayAabb, dist } from '../../shared/geom.js';
+import { collidersInBox, terrainBlocks } from '../../shared/map.js';
 import { TEAMS } from '../../shared/config.js';
 
 const BODY_Y = 1.0, BODY_R = 0.85;
@@ -42,13 +43,14 @@ export function update(g, now) {
 export function respawnAtBase(g, p, text) {
   const b = g.map.bases[p.team];
   p.state = 'alive'; p.hp = g.cfg.playerHp;
-  g.teleport(p, b.spawn.x + (g.random() - 0.5) * 6, 0, b.spawn.z + (g.random() - 0.5) * 6, b.facing);
+  p.stunnedUntil = 0;
+  g.teleport(p, b.spawn.x + (g.random() - 0.5) * 6, null, b.spawn.z + (g.random() - 0.5) * 6, b.facing);
   if (text) g.notifyPlayer(p, { kind: 'info', text });
 }
 
 export function shoot(g, p, m) {
   const now = g.now;
-  if (p.state !== 'alive') return;
+  if (p.state !== 'alive' || p.stunnedUntil > now) return;
   const w = WEAPON_BY_ID[p.cur], a = p.weapons[p.cur];
   if (!w || !a) return;
   const veh = p.vehicleId ? g.vehicles.get(p.vehicleId) : null;
@@ -81,6 +83,11 @@ export function shoot(g, p, m) {
     tracers.push([r1(ox + ddx * t), r1(oy + ddy * t), r1(oz + ddz * t)]);
     if (!hit) continue;
     if (hit.player) {
+      if (w.stun && hit.player.state === 'alive') {
+        hit.player.stunnedUntil = now + g.cfg.taserStunSec;
+        g._heists.cancelFor(g, hit.player, 'stunned');
+        g.notifyPlayer(hit.player, { kind: 'downed', text: `Taser! Jesteś sparaliżowany przez ${g.cfg.taserStunSec} s.` });
+      }
       applyDamage(g, hit.player, w.damage, p.id, { weapon: w });
       g.send(p.id, { t: 'hit', pid: hit.player.id });
     } else if (hit.vehicle) {
@@ -111,15 +118,13 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range) {
     if (t >= 0 && t <= range && (!best || t < best.t)) best = { t, vehicle: v };
   }
   const maxT = best ? best.t : range;
-  for (const c of g.map.colliders) {
-    // szybkie odrzucenie po odległości
-    const cx = (c.minX + c.maxX) / 2, cz = (c.minZ + c.maxZ) / 2;
-    const rad = Math.max(c.maxX - c.minX, c.maxZ - c.minZ);
-    if (dist(cx, cz, ox, oz) > maxT + rad) continue;
-    const t = rayAabb(ox, oy, oz, dx, dy, dz, c.minX, 0, c.minZ, c.maxX, c.h, c.maxZ);
+  const ex = ox + dx * maxT, ez = oz + dz * maxT;
+  for (const c of collidersInBox(g.map, Math.min(ox, ex), Math.min(oz, ez), Math.max(ox, ex), Math.max(oz, ez))) {
+    const t = rayAabb(ox, oy, oz, dx, dy, dz, c.minX, c.y0, c.minZ, c.maxX, c.y0 + c.h, c.maxZ);
     if (t >= 0 && t < maxT - 0.01 && (!best || t < best.t)) best = { t, wall: true };
   }
-  return best && !best.wall ? best : best && best.wall ? { t: best.t, wall: true } : null;
+  if (best && !best.wall && terrainBlocks(g.map, ox, oy, oz, ox + dx * best.t, oy + dy * best.t, oz + dz * best.t)) return { t: best.t, wall: true };
+  return best;
 }
 
 export function applyDamage(g, q, amount, byId, info = {}) {

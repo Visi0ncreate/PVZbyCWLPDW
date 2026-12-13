@@ -2,6 +2,7 @@
 import { dist } from '../../shared/geom.js';
 import { TEAMS } from '../../shared/config.js';
 import { VEHICLE_BY_ID } from '../../shared/vehicles.js';
+import { heightAt } from '../../shared/map.js';
 
 export function bailAmount(g, thief) {
   return Math.max(g.cfg.bailMin, Math.round((thief.stolen * g.cfg.bailShare) / 50) * 50);
@@ -10,16 +11,10 @@ export function bailAmount(g, thief) {
 // Kajdanki: policjant z pałką/kajdankami, złodziej powalony lub osłabiony.
 export function tryCuff(g, cop) {
   if (cop.team !== TEAMS.POLICE || cop.state !== 'alive' || cop.vehicleId) return;
-  if (!cop.weapons.baton) {
-    // bez kajdanek można skuć tylko strzałem w powalonego – podpowiedź
-    const any = [...g.players.values()].some((q) => q.team === TEAMS.THIEVES && q.state === 'downed' && dist(q.x, q.z, cop.x, cop.z) < g.cfg.cuffRange);
-    if (any) g.notifyPlayer(cop, { kind: 'error', text: 'Nie masz kajdanek (sklep z bronią). Traf powalonego złodzieja, aby go zatrzymać.' });
-    return;
-  }
   let target = null, bd = Infinity;
   for (const q of g.players.values()) {
     if (q.team !== TEAMS.THIEVES || !q.connected || q.vehicleId) continue;
-    if (!(q.state === 'downed' || (q.state === 'alive' && q.hp <= g.cfg.cuffHpThreshold))) continue;
+    if (!(q.state === 'downed' || (q.state === 'alive' && (q.hp <= g.cfg.cuffHpThreshold || q.stunnedUntil > g.now)))) continue;
     const d = dist(q.x, q.z, cop.x, cop.z);
     if (d <= g.cfg.cuffRange && d < bd) { bd = d; target = q; }
   }
@@ -37,7 +32,8 @@ export function arrest(g, thief, cop) {
   thief.state = 'jailed'; thief.jailedAt = g.now; thief.hp = g.cfg.playerHp; thief.reloadUntil = 0;
   g.stats.arrests++;
   const j = g.map.bases.police.jail;
-  g.teleport(thief, j.x + (g.random() - 0.5) * (j.w - 4), 0, j.z + (g.random() - 0.5) * (j.d - 4), 0);
+  thief.stunnedUntil = 0;
+  g.teleport(thief, j.x + (g.random() - 0.5) * (j.w - 4), null, j.z + (g.random() - 0.5) * (j.d - 4), 0);
   g.notifyTeam(TEAMS.POLICE, { kind: 'arrest', text: `${cop.name} zatrzymał: ${thief.name}. Nagroda +$${reward.toLocaleString('pl-PL')} (przejęto $${seized.toLocaleString('pl-PL')}).` });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'arrest', text: `${thief.name} trafił do aresztu! Kaucja: $${bailAmount(g, thief).toLocaleString('pl-PL')} [B].`, pid: thief.id });
 }
@@ -57,17 +53,18 @@ export function payBail(g, payer, targetId) {
 export function release(g, t) {
   const b = g.map.bases.thieves;
   t.state = 'alive'; t.hp = g.cfg.playerHp;
-  g.teleport(t, b.spawn.x + (g.random() - 0.5) * 6, 0, b.spawn.z + (g.random() - 0.5) * 6, b.facing);
+  g.teleport(t, b.spawn.x + (g.random() - 0.5) * 6, null, b.spawn.z + (g.random() - 0.5) * 6, b.facing);
 }
 
 export function update(g, now) {
   // reflektor helikoptera policji
   for (const v of g.vehicles.values()) {
     const def = VEHICLE_BY_ID[v.def];
-    if (!def.spotlight || !v.driver || v.y < g.cfg.spotlightMinAltitude) continue;
+    const va = v.y - heightAt(g.map, v.x, v.z);
+    if (!def.spotlight || !v.driver || va < g.cfg.spotlightMinAltitude) continue;
     for (const q of g.players.values()) {
       if (q.team !== TEAMS.THIEVES || q.state === 'jailed' || !q.connected) continue;
-      if (dist(q.x, q.z, v.x, v.z) <= g.cfg.spotlightRadius + v.y * 0.15) {
+      if (dist(q.x, q.z, v.x, v.z) <= g.cfg.spotlightRadius + va * 0.15) {
         if (q.spottedUntil < now) g.notifyTeam(TEAMS.POLICE, { kind: 'spot', text: `Reflektor: widać ${q.name}!`, x: q.x, z: q.z, pid: q.id, ttl: 6 });
         q.spottedUntil = now + 4;
       }

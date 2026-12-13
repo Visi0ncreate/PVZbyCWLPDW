@@ -1,0 +1,24 @@
+<!doctype html><html><body style="margin:0;background:#9ab">
+<script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three-addons/" } }</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+const s = new THREE.Scene(); s.background = new THREE.Color(0x99aabb);
+s.add(new THREE.HemisphereLight(0xffffff, 0x445544, 2)); const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(3,5,4); s.add(d);
+const cam = new THREE.PerspectiveCamera(35, innerWidth/innerHeight, 0.1, 100);
+const g = await new GLTFLoader().loadAsync(q.get('m'));
+const n = +(q.get('n') || 1);
+const clips = g.animations; window.clips = clips.map(c => c.name);
+const anims = (q.get('a') || '').split(',');
+for (let i = 0; i < n; i++) {
+  const o = i === 0 ? g.scene : (await import('three/addons/utils/SkeletonUtils.js')).clone(g.scene);
+  o.position.x = (i - (n - 1) / 2) * (+q.get('sp') || 1.2); o.rotation.y = +(q.get('ry') || 0.5); s.add(o);
+  if (clips.length && anims[i]) { const m = new THREE.AnimationMixer(o); const c = THREE.AnimationClip.findByName(clips, anims[i]); if (c) { const a = m.clipAction(c); a.play(); m.setTime(+(q.get('t') || 0.3)); } }
+}
+const box = new THREE.Box3().setFromObject(s.children[s.children.length-1]); const c = box.getCenter(new THREE.Vector3());
+const dist = +(q.get('d') || 4);
+cam.position.set(c.x + dist*0.2, c.y + dist*0.25, c.z + dist); cam.lookAt(0, c.y, 0);
+r.render(s, cam); window.done = true;
+</script></body></html>

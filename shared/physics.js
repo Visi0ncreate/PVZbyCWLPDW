@@ -1,73 +1,127 @@
-// Prosta, arkadowa fizyka ruchu. Konwencja: yaw = 0 -> przód w +Z,
-// wektor przodu = (sin yaw, cos yaw). Prawo względem przodu = (-cos yaw, sin yaw).
+// Fizyka ruchu v2: teren (wysokość, nachylenie), poślizg boczny i hamulec ręczny,
+// przechyły nadwozia (zawieszenie), helikopter z bezwładnością.
+// Konwencja: yaw = 0 -> przód w +Z, przód = (sin yaw, cos yaw), prawo = (-cos yaw, sin yaw).
+// Wysokość y jest bezwzględna (poziom terenu + wysokość nad nim).
 import { clamp } from './geom.js';
-import { resolveCircle, isOnRoad } from './map.js';
+import { resolveCircle, isOnRoad, heightAt, slopeAt } from './map.js';
 import { KMH, vehicleRadius } from './vehicles.js';
 
-export const FOOT_SPEED = 5.5;
-export const SPRINT_SPEED = 8.5;
-export const PLAYER_RADIUS = 0.5;
-export const HELI_MAX_ALT = 90;
-export const HELI_CLIMB = 9;
+export const FOOT_SPEED = 5.2;
+export const SPRINT_SPEED = 8.3;
+export const PLAYER_RADIUS = 0.45;
+export const HELI_MAX_ALT = 120;
+export const HELI_CLIMB = 10;
+const G = 9.81;
 
-// Pieszy. input: { f: -1..1 (przód/tył), r: -1..1 (prawo/lewo), yaw (kierunek kamery), sprint }
+// Pieszy. input: { f, r, yaw (kamera), sprint }
 export function stepFoot(s, input, dt, map) {
-  const spd = input.sprint ? SPRINT_SPEED : FOOT_SPEED;
+  let spd = input.sprint ? SPRINT_SPEED : FOOT_SPEED;
   let f = input.f || 0, r = input.r || 0;
   const len = Math.hypot(f, r);
   if (len > 1) { f /= len; r /= len; }
+  if (f < 0) spd *= 0.7; // cofanie wolniej
   const sy = Math.sin(input.yaw), cy = Math.cos(input.yaw);
-  const vx = (sy * f - cy * r) * spd, vz = (cy * f + sy * r) * spd;
-  let x = s.x + vx * dt, z = s.z + vz * dt;
-  const res = resolveCircle(map, x, z, PLAYER_RADIUS, 0);
-  s.x = res.x; s.z = res.z; s.y = 0;
-  s.speed = len > 0.01 ? spd * Math.min(1, len) : 0;
-  if (len > 0.01) s.yaw = Math.atan2(vx, vz);
+  let vx = (sy * f - cy * r) * spd, vz = (cy * f + sy * r) * spd;
+  // stromizna spowalnia
+  const sl = slopeAt(map, s.x, s.z);
+  const up = (vx * sl.dx + vz * sl.dz) / Math.max(0.01, spd);
+  if (up > 0.35) { vx *= 0.5; vz *= 0.5; }
+  // płynne przyspieszanie
+  s.vx = (s.vx || 0) + (vx - (s.vx || 0)) * Math.min(1, dt * 12);
+  s.vz = (s.vz || 0) + (vz - (s.vz || 0)) * Math.min(1, dt * 12);
+  const res = resolveCircle(map, s.x + s.vx * dt, s.z + s.vz * dt, PLAYER_RADIUS, heightAt(map, s.x, s.z) + 0.5);
+  s.x = res.x; s.z = res.z; s.y = heightAt(map, s.x, s.z);
+  s.speed = Math.hypot(s.vx, s.vz);
+  if (s.speed > 0.3) s.moveYaw = Math.atan2(s.vx, s.vz);
   return s;
 }
 
-// Auto / motocykl. input: { throttle -1..1, steer -1..1 (prawo = +1), brake bool }
-// Zwraca siłę uderzenia w przeszkodę (m/s) – do obrażeń pojazdu.
+// Auto / motocykl. input: { throttle, steer (prawo=+1), brake (ręczny) }.
+// Stan: x,y,z,yaw, vx,vz (prędkość w świecie), speed (składowa do przodu), yawRate, pitch, roll, lean.
+// Zwraca siłę uderzenia w przeszkodę (m/s).
 export function stepGround(s, def, input, dt, map) {
   const onRoad = isOnRoad(map, s.x, s.z);
   const vmax = def.maxSpeed * KMH * (onRoad ? 1 : def.offroad);
+  const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -fz, rz = fx;
+  let vx = s.vx ?? fx * (s.speed || 0), vz = s.vz ?? fz * (s.speed || 0);
+  let vF = vx * fx + vz * fz, vR = vx * rx + vz * rz;
   const thr = clamp(input.throttle || 0, -1, 1);
-  let v = s.speed || 0;
-  if (input.brake) v = approach(v, 0, 22 * dt);
-  else if (thr > 0) {
-    if (v < 0) v = approach(v, 0, 16 * dt);
-    else if (v < vmax) v = Math.min(vmax, v + def.accel * thr * (1 - 0.5 * (v / vmax)) * dt * 1.4);
+  const moto = def.kind === 'moto';
+  let accel = 0;
+  if (thr > 0) {
+    if (vF < -0.5) accel = 14;
+    else if (vF < vmax) accel = def.accel * thr * (1.25 - 0.75 * (vF / vmax));
   } else if (thr < 0) {
-    if (v > 0.5) v = approach(v, 0, 16 * dt);
-    else v = Math.max(-vmax * 0.3, v - def.accel * 0.6 * -thr * dt);
-  } else v = approach(v, 0, (2 + Math.abs(v) * 0.08) * dt);
-  if (v > vmax) v = approach(v, vmax, 9 * dt); // np. zjazd z drogi w pole
-
-  const absV = Math.abs(v);
+    if (vF > 0.5) accel = -15;
+    else if (vF > -vmax * 0.3) accel = -def.accel * 0.6 * -thr;
+  } else accel = -Math.sign(vF) * Math.min(Math.abs(vF) / dt, 1.5 + Math.abs(vF) * 0.06);
+  if (input.brake) accel += -Math.sign(vF) * Math.min(Math.abs(vF) / dt, 9);
+  if (vF > vmax) accel = Math.min(accel, -6);
+  // grawitacja na zboczu
+  const sl = slopeAt(map, s.x, s.z, 2);
+  const slopeF = sl.dx * fx + sl.dz * fz, slopeR = sl.dx * rx + sl.dz * rz;
+  accel -= G * slopeF * 0.75;
+  vF += accel * dt;
+  // przyczepność boczna: wysoka normalnie, niska na ręcznym i poza drogą -> poślizg
+  let grip = (moto ? 10 : 7.5) * (0.6 + def.handling * 0.6) * (onRoad ? 1 : 0.65);
+  if (input.brake && Math.abs(vF) > 6) grip *= 0.18;
+  vR *= Math.exp(-grip * dt);
+  vR -= G * slopeR * 0.3 * dt;
+  // skręt
+  const absV = Math.abs(vF);
   const vref = def.maxSpeed * KMH;
-  const grip = clamp(absV / 5, 0, 1) * (1 - 0.5 * clamp(absV / vref, 0, 1));
-  const turn = def.handling * (def.kind === 'moto' ? 2.6 : 2.1) * grip;
-  s.yaw -= clamp(input.steer || 0, -1, 1) * turn * Math.sign(v) * dt;
-  s.lean = def.kind === 'moto' ? -clamp(input.steer || 0, -1, 1) * grip * 0.45 : 0;
-
-  const nx = s.x + Math.sin(s.yaw) * v * dt, nz = s.z + Math.cos(s.yaw) * v * dt;
-  const res = resolveCircle(map, nx, nz, vehicleRadius(def) * 0.85, 0);
+  const steerAmt = clamp(input.steer || 0, -1, 1);
+  const steerGrip = clamp(absV / 4, 0, 1) * (1 - 0.55 * clamp(absV / vref, 0, 1));
+  const targetRate = -steerAmt * def.handling * (moto ? 2.5 : 2.0) * steerGrip * Math.sign(vF || 1) * (input.brake ? 1.35 : 1);
+  s.yawRate = (s.yawRate || 0) + (targetRate - (s.yawRate || 0)) * Math.min(1, dt * (moto ? 9 : 6));
+  s.yaw += s.yawRate * dt;
+  const nfx = Math.sin(s.yaw), nfz = Math.cos(s.yaw), nrx = -nfz, nrz = nfx;
+  vx = nfx * vF + nrx * vR; vz = nfz * vF + nrz * vR;
+  // ruch + kolizje
+  const groundY = heightAt(map, s.x, s.z);
+  const res = resolveCircle(map, s.x + vx * dt, s.z + vz * dt, vehicleRadius(def) * 0.85, groundY + 0.5);
   let impact = 0;
-  if (res.hit) { impact = absV; v *= -0.2; }
-  s.x = res.x; s.z = res.z; s.y = 0; s.speed = v;
+  if (res.hit) {
+    const vn = vx * res.nx + vz * res.nz; // składowa w stronę ściany (ujemna)
+    impact = Math.max(0, -vn);
+    if (vn < 0) { vx -= vn * 1.25 * res.nx; vz -= vn * 1.25 * res.nz; }
+    vx *= 0.7; vz *= 0.7;
+  }
+  s.x = res.x; s.z = res.z;
+  s.vx = vx; s.vz = vz;
+  s.speed = vx * nfx + vz * nfz;
+  s.y = heightAt(map, s.x, s.z);
+  // nadwozie: nachylenie terenu + "zawieszenie" (kiwnięcie przy przyspieszaniu, przechył w zakręcie)
+  const sl2 = slopeAt(map, s.x, s.z, moto ? 1 : 2);
+  const terrPitch = Math.atan(sl2.dx * nfx + sl2.dz * nfz);
+  const terrRoll = Math.atan(sl2.dx * nrx + sl2.dz * nrz);
+  const latAcc = s.yawRate * s.speed;
+  s.pitch = (s.pitch || 0) + ((-terrPitch + clamp(-accel * 0.012, -0.08, 0.08)) - (s.pitch || 0)) * Math.min(1, dt * 8);
+  if (moto) {
+    s.lean = (s.lean || 0) + (clamp(-latAcc * 0.06, -0.7, 0.7) - (s.lean || 0)) * Math.min(1, dt * 8);
+    s.roll = s.lean - terrRoll * 0.3;
+  } else {
+    s.roll = (s.roll || 0) + ((-terrRoll + clamp(latAcc * 0.008, -0.09, 0.09)) - (s.roll || 0)) * Math.min(1, dt * 8);
+    s.lean = 0;
+  }
+  s.drift = Math.abs(vR) > 3 ? Math.abs(vR) : 0;
   return impact;
 }
 
-// Helikopter. input: { throttle (przód/tył), steer (obrót), strafe, up -1..1 }
+// Helikopter. input: { throttle, steer (obrót), strafe, up -1..1 }
 export function stepHeli(s, def, input, dt, map) {
-  s.y = clamp((s.y || 0) + (input.up || 0) * HELI_CLIMB * dt, 0, HELI_MAX_ALT);
-  const airborne = s.y > 1.5;
+  const ground = heightAt(map, s.x, s.z);
+  s.y = clamp((s.y ?? ground) + (input.up || 0) * HELI_CLIMB * dt, ground, ground + HELI_MAX_ALT);
+  const alt = s.y - ground;
+  const airborne = alt > 1.5;
   const vmax = def.maxSpeed * KMH;
   const targetF = airborne ? clamp(input.throttle || 0, -0.5, 1) * vmax : 0;
   const targetS = airborne ? clamp(input.strafe || 0, -1, 1) * vmax * 0.35 : 0;
-  s.speed = approach(s.speed || 0, targetF, def.accel * dt * 1.6);
+  s.speed = approach(s.speed || 0, targetF, def.accel * dt * 1.4);
   s.side = approach(s.side || 0, targetS, def.accel * dt);
-  if (airborne) s.yaw -= clamp(input.steer || 0, -1, 1) * 1.4 * def.handling * dt;
+  if (airborne) s.yawRate = (s.yawRate || 0) + ((-clamp(input.steer || 0, -1, 1) * 1.3 * def.handling) - (s.yawRate || 0)) * Math.min(1, dt * 3);
+  else s.yawRate = 0;
+  s.yaw += s.yawRate * dt;
   const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
   const nx = s.x + (sy * s.speed - cy * s.side) * dt;
   const nz = s.z + (cy * s.speed + sy * s.side) * dt;
@@ -75,7 +129,11 @@ export function stepHeli(s, def, input, dt, map) {
   let impact = 0;
   if (res.hit) { impact = Math.abs(s.speed); s.speed *= -0.3; s.side = 0; }
   s.x = res.x; s.z = res.z;
-  s.pitch = (s.speed / vmax) * 0.25; s.roll = -(s.side / vmax) * 0.6;
+  const g2 = heightAt(map, s.x, s.z);
+  if (s.y < g2) { if (airborne && (s.speed > 12)) impact = Math.max(impact, s.speed); s.y = g2; }
+  s.vx = sy * s.speed - cy * s.side; s.vz = cy * s.speed + sy * s.side;
+  s.pitch = (s.pitch || 0) + ((s.speed / vmax) * 0.28 - (s.pitch || 0)) * Math.min(1, dt * 3);
+  s.roll = (s.roll || 0) + ((-(s.side / vmax) * 0.6 + s.yawRate * 0.15) - (s.roll || 0)) * Math.min(1, dt * 3);
   return impact;
 }
 
@@ -83,13 +141,9 @@ export function stepVehicle(s, def, input, dt, map) {
   return def.kind === 'heli' ? stepHeli(s, def, input, dt, map) : stepGround(s, def, input, dt, map);
 }
 
-function approach(v, target, step) {
-  if (v < target) return Math.min(target, v + step);
-  return Math.max(target, v - step);
-}
+function approach(v, target, step) { return v < target ? Math.min(target, v + step) : Math.max(target, v - step); }
 
-// Maksymalna wiarygodna prędkość (m/s) używana przez serwer do walidacji ruchu.
 export function maxPlausibleSpeed(def) {
   if (!def) return SPRINT_SPEED * 1.3 + 1;
-  return def.maxSpeed * KMH * 1.2 + 3;
+  return def.maxSpeed * KMH * 1.25 + 4; // zapas na zjazd z górki
 }
