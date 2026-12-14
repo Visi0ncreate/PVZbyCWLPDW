@@ -2,6 +2,7 @@
 // oraz mały podgląd 3D obracającego się pojazdu/broni.
 import * as THREE from 'three';
 import { buildVehicle, buildWeapon } from './models.js';
+import { ITEM_BY_ID } from '/shared/items.js';
 
 let renderer, scene, camera;
 const cache = new Map();
@@ -90,4 +91,11 @@ export class Preview {
     requestAnimationFrame(() => this.loop());
   }
   stop() { this.running = false; }
+}
+
+// Ikonka dowolnego przedmiotu ekwipunku (broń, kajdanki, apteczka, wytrych).
+export function itemIcon(id) {
+  const def = ITEM_BY_ID[id];
+  if (!def) return '';
+  try { return weaponIcon({ id: def.id, model: def.model }); } catch { return ''; }
 }

@@ -1,4 +1,5 @@
 import { Game } from '../server/game.js';
+import { heightAt } from '../shared/map.js';
 
 export function makeGame({ thieves = 2, police = 2, config = {} } = {}) {
   const clock = { t: 1000 };
@@ -19,6 +20,6 @@ export function makeGame({ thieves = 2, police = 2, config = {} } = {}) {
   };
   const msgs = (pid, t) => (inbox.get(pid) || []).filter((m) => !t || m.t === t);
   const evs = (pid, kind) => msgs(pid, 'ev').map((m) => m.ev).filter((e) => !kind || e.kind === kind);
-  const place = (pid, x, z) => { const p = game.players.get(pid); p.x = x; p.z = z; p.y = 0; return p; };
+  const place = (pid, x, z) => { const p = game.players.get(pid); p.x = x; p.z = z; p.y = heightAt(game.map, x, z); return p; };
   return { game, clock, advance, msgs, evs, place, P: (id) => game.players.get(id) };
 }

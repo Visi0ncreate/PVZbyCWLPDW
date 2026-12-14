@@ -1,50 +1,83 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateMap, adjacency, isOnRoad, resolveCircle } from '../shared/map.js';
+import { generateMap, adjacency, isOnRoad, resolveCircle, isDeepWater, baseAt, heightAt } from '../shared/map.js';
 import { VEHICLES, vehiclesForTeam, freeVehicleFor } from '../shared/vehicles.js';
-import { WEAPONS, weaponsForTeam, starterWeaponFor } from '../shared/weapons.js';
+import { WEAPONS, weaponsForTeam, starterWeaponFor, starterWeaponsFor } from '../shared/weapons.js';
 
-for (const n of [5, 6, 7, 8]) {
-  for (const seed of [1337, 1, 2, 3, 42]) {
-    test(`mapa: ${n} miasteczek, seed ${seed}`, () => {
-      const m = generateMap({ seed, townCount: n });
-      assert.equal(m.towns.length, n);
-      const adj = adjacency(m);
-      // każde miasteczko co najmniej 2 połączenia
-      for (const t of m.towns) assert.ok(adj.get(t.id).size >= 2, `${t.name} ma ${adj.get(t.id).size} połączeń`);
-      // obie bazy podłączone
-      assert.ok(adj.get('thieves').size >= 2);
-      assert.ok(adj.get('police').size >= 2);
-      // spójność grafu (BFS z bazy złodziei)
-      const seen = new Set(['thieves']); const q = ['thieves'];
-      while (q.length) for (const nb of adj.get(q.shift())) if (!seen.has(nb)) { seen.add(nb); q.push(nb); }
-      assert.equal(seen.size, n + 2, 'graf dróg niespójny');
-      // fotoradary
-      assert.ok(m.cameras.length <= 5 && m.cameras.length >= 1);
-      for (const c of m.cameras) { const r = m.roads[c.roadId]; assert.equal(r.kind, 'highway'); assert.equal(typeof r.from, 'number'); assert.equal(typeof r.to, 'number'); }
-      // miasteczka: lombard + 1..3 sklepy, unikalne nazwy
-      assert.equal(new Set(m.towns.map((t) => t.name)).size, n);
-      for (const t of m.towns) {
-        const tg = t.targets.map((id) => m.targets[id]);
-        assert.equal(tg.filter((x) => x.type === 'pawn').length, 1);
-        const shops = tg.filter((x) => x.type === 'shop').length;
-        assert.ok(shops >= 1 && shops <= 3, `${t.name}: ${shops} sklepów`);
-        // strefa napadu nie jest w środku budynku
-        for (const x of tg) assert.equal(resolveCircle(m, x.x, x.z, 0.5).hit, false, `strefa ${x.name} w ścianie`);
-      }
-      // bazy po przeciwnych stronach i z kompletnym wyposażeniem
-      assert.ok(m.bases.thieves.z < -800 && m.bases.police.z > 800);
-      for (const b of [m.bases.thieves, m.bases.police]) for (const k of ['spawn', 'garage', 'weaponShop', 'vehicleShop', 'helipad']) assert.ok(b[k], k);
-      assert.ok(m.bases.police.jail);
-      assert.ok(isOnRoad(m, m.towns[0].x, m.towns[0].z));
-    });
+// Mapa v3 jest STAŁA (shared/island.js) – bez ziarna i bez losowania.
+const M = generateMap();
+
+test('mapa: stała, identyczna przy każdym wywołaniu i bez parametrów losowych', () => {
+  assert.equal(generateMap(), M, 'wynik jest zapamiętany (ta sama mapa dla wszystkich)');
+  // wygenerowanie od zera daje dokładnie to samo
+  const fresh = generateMap({ fresh: true });
+  assert.deepEqual(fresh.buildings.slice(0, 50), M.buildings.slice(0, 50));
+  assert.deepEqual(fresh.targets, M.targets);
+  assert.deepEqual(fresh.trees.length, M.trees.length);
+});
+
+test('mapa: wszystkie lokacje z obrazka', () => {
+  const names = M.towns.map((t) => t.name);
+  for (const n of ['Sunrise City', 'Oakridge City', 'Maplewood Town', 'Riverview Town']) assert.ok(names.includes(n), n);
+  assert.equal(M.towns.filter((t) => t.size === 'city').length, 3, 'trzy duże strefy miejskie');
+  const areas = M.areas.map((a) => a.name);
+  for (const n of ['Police Headquarters', 'Thief Base #1', 'Thief Base #2', 'Thief Base #3', 'Fuel Stop', 'General Store',
+    'Greenfield Farm', 'Misty Swamp', 'Pinewood Forest', 'Rocky Ridge Mountains']) assert.ok(areas.includes(n), n);
+  assert.ok(M.pois.lighthouse, 'latarnia');
+  assert.ok(M.rivers.length >= 2, 'rzeki');
+  assert.ok(M.bridges.length >= 5, `mosty: ${M.bridges.length}`);
+  let top = -Infinity;
+  for (let x = -M.half; x <= M.half; x += 20) for (let z = -M.half; z <= M.half; z += 20) top = Math.max(top, heightAt(M, x, z));
+  assert.ok(top > 150, `wysokie góry (max ${top.toFixed(0)} m)`);
+});
+
+test('mapa: drogi tworzą jedną spójną sieć i dochodzą do miast, baz i napadów', () => {
+  const adj = adjacency(M);
+  const start = adj.keys().next().value;
+  const seen = new Set([start]); const q = [start];
+  while (q.length) for (const nb of adj.get(q.shift())) if (!seen.has(nb)) { seen.add(nb); q.push(nb); }
+  assert.equal(seen.size, adj.size, 'graf dróg niespójny');
+  for (const t of M.towns) assert.ok(isOnRoad(M, t.x, t.z), `${t.name} bez drogi`);
+  for (const b of M.allBases) assert.ok(isOnRoad(M, b.spawn.x, b.spawn.z), `${b.name} bez drogi`);
+  assert.ok(M.cameras.length >= 1 && M.cameras.length <= 5);
+  for (const c of M.cameras) assert.equal(M.roads[c.roadId].kind, 'highway');
+});
+
+test('mapa: cele napadów (lombardy, sklepy, Fuel Stop, General Store)', () => {
+  for (const t of M.towns) {
+    const tg = t.targets.map((id) => M.targets[id]);
+    assert.equal(tg.filter((x) => x.type === 'pawn').length, 1, t.name);
+    assert.ok(tg.filter((x) => x.type === 'shop').length >= 1, t.name);
   }
-}
+  assert.equal(M.targets.filter((t) => t.type === 'fuel').length, 1);
+  assert.equal(M.targets.filter((t) => t.type === 'store').length, 1);
+  for (const x of M.targets) {
+    assert.equal(resolveCircle(M, x.x, x.z, 0.5).hit, false, `strefa ${x.name} w ścianie`);
+    assert.equal(isDeepWater(M, x.x, x.z), false, `strefa ${x.name} w wodzie`);
+  }
+});
 
-test('mapa jest deterministyczna', () => {
-  const a = generateMap({ seed: 5, townCount: 6 }), b = generateMap({ seed: 5, townCount: 6 });
-  assert.deepEqual(a.buildings, b.buildings);
-  assert.deepEqual(a.targets, b.targets);
+test('mapa: komenda policji i 3 kryjówki złodziei z kompletnym wyposażeniem', () => {
+  assert.equal(M.thiefBases.length, 3);
+  assert.equal(M.bases.thieves, M.thiefBases[0]);
+  for (const b of M.allBases) {
+    for (const k of ['spawn', 'garage', 'vehicleShop', 'helipad', 'npc', 'pads']) assert.ok(b[k], `${b.name}.${k}`);
+    assert.equal(baseAt(M, b.team, b.spawn.x, b.spawn.z), b);
+    assert.equal(resolveCircle(M, b.npc.x, b.npc.z, 0.4).hit, false, `${b.name}: NPC w ścianie`);
+    assert.equal(isDeepWater(M, b.x, b.z), false);
+  }
+  for (const b of M.thiefBases) {
+    assert.ok(b.safe && b.safe.zone, `${b.name}: sejf`);
+    assert.equal(resolveCircle(M, b.safe.zone.x, b.safe.zone.z, 0.4).hit, false, `${b.name}: strefa sejfu w ścianie`);
+  }
+  const P = M.bases.police;
+  assert.ok(P.jail && P.jailDoor);
+  assert.equal(resolveCircle(M, P.jailDoor.x, P.jailDoor.z, 0.4).hit, false, 'drzwi aresztu dostępne');
+  // kryjówki są daleko od siebie
+  for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
+    const a = M.thiefBases[i], b = M.thiefBases[j];
+    assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 500);
+  }
 });
 
 test('pojazdy: 6 motocykli, 6 aut, 1 helikopter na drużynę, darmowe najtańsze auto', () => {
@@ -65,11 +98,14 @@ test('pojazdy: 6 motocykli, 6 aut, 1 helikopter na drużynę, darmowe najtańsze
   }
 });
 
-test('bronie: 5 na drużynę, pierwsza darmowa', () => {
-  assert.equal(WEAPONS.length, 10);
+test('bronie: 6 policji (w tym darmowy taser), 5 złodziei, startowe darmowe', () => {
+  assert.equal(WEAPONS.length, 11);
+  assert.deepEqual(starterWeaponsFor('police').map((w) => w.id), ['glock', 'taser']);
+  assert.ok(WEAPONS.find((w) => w.id === 'glock').price === 0);
   for (const team of ['police', 'thieves']) {
     const w = weaponsForTeam(team);
-    assert.equal(w.length, 5);
+    assert.equal(w.length, team === 'police' ? 6 : 5);
+    for (const s of starterWeaponsFor(team)) assert.equal(s.price, 0);
     assert.equal(starterWeaponFor(team).price, 0);
     for (const x of w) for (const k of ['name', 'price', 'damage', 'fireInterval', 'range', 'mag', 'reload']) assert.ok(x[k] !== undefined);
   }

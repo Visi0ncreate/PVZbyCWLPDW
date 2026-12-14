@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PVZ – Policja vs Złodzieje</title>
   <link rel="stylesheet" href="style.css">
-  <script type="importmap">{ "imports": { "three": "/three/three.module.js" } }</script>
+  <script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three-addons/" } }</script>
 </head>
 <body>
   <!-- ================= MENU ================= -->
@@ -29,14 +29,15 @@
           <tr><td>Spacja</td><td>hamulec ręczny · heli: w górę</td></tr>
           <tr><td>Ctrl / C</td><td>heli: w dół</td></tr>
           <tr><td>Q / E w heli</td><td>boczny ruch helikoptera</td></tr>
-          <tr><td>1–5</td><td>wybór broni</td></tr>
+          <tr><td>1–5</td><td>pasek szybkiego dostępu (broń, kajdanki, apteczka…)</td></tr>
+          <tr><td>Tab</td><td>ekwipunek: przeciąganie, zamiana miejsc, wyrzucanie</td></tr>
           <tr><td>R</td><td>przeładowanie</td></tr>
-          <tr><td>E</td><td>akcja: napad / kajdanki / sklep / garaż</td></tr>
+          <tr><td>E</td><td>akcja: napad / kajdanki / rozmowa z NPC / sejf / podnieś przedmiot / odbij z aresztu / garaż</td></tr>
           <tr><td>F</td><td>wsiądź / wysiądź</td></tr>
           <tr><td>H</td><td>syrena (policja)</td></tr>
           <tr><td>B</td><td>kaucja (złodzieje)</td></tr>
           <tr><td>M</td><td>duża mapa</td></tr>
-          <tr><td>Tab</td><td>tabela graczy</td></tr>
+          <tr><td>P</td><td>tabela graczy (przytrzymaj)</td></tr>
           <tr><td>Esc</td><td>uwolnij kursor</td></tr>
         </table>
       </details>
@@ -60,10 +61,9 @@
         <div class="team-col" data-team="thieves"><h3 class="thf">💰 ZŁODZIEJE</h3><ul></ul></div>
       </div>
       <div id="settings" class="settings">
-        <label>Miasteczka <select id="setTowns"><option>5</option><option selected>6</option><option>7</option><option>8</option></select></label>
         <label>Próg łupu ($) <input id="setLoot" type="number" min="1000" step="5000" value="100000"></label>
         <label>Czas rundy (min) <input id="setMin" type="number" min="1" max="30" value="30"></label>
-        <label>Ziarno mapy <input id="setSeed" type="number" value="1337"></label>
+        <div class="muted map-note">🗺 Mapa: stała wyspa (Sunrise City, Oakridge City, Eastgate, Maplewood, Riverview)</div>
         <label class="chk"><input id="setTransfer" type="checkbox"> Przelewy w drużynie</label>
       </div>
       <ul id="lobbyErrors" class="error-list"></ul>
@@ -78,29 +78,62 @@
   <section id="game" class="screen">
     <div id="view"></div>
     <div id="hud">
+      <div id="vignette"></div>
+      <div id="stunFx" class="hidden"></div>
+      <!-- lewy górny róg: drużyna i pieniądze -->
+      <div id="teamCard" class="glass">
+        <div class="tc-head"><div id="teamBadge" class="badge"></div><div><div id="teamName" class="tc-team"></div><div id="hudMoney"></div></div></div>
+        <div id="hudTeam"></div>
+      </div>
+      <!-- środek góra: zegar i łup -->
       <div id="hudTop">
-        <div id="timer">30:00</div>
-        <div id="lootBar"><div id="lootFill"></div><span id="lootText"></span></div>
+        <div id="timerPill" class="glass"><span class="ico">⏱</span><span id="timer">30:00</span></div>
+        <div id="lootBar" class="glass"><div id="lootFill"></div><span id="lootText"></span></div>
       </div>
-      <div id="hudMoney"></div>
-      <div id="hudTeam"></div>
-      <div id="minimapWrap"><canvas id="minimap" width="220" height="220"></canvas></div>
+      <!-- prawy górny róg: okrągła minimapa z kompasem -->
+      <div id="minimapWrap"><canvas id="minimap" width="440" height="440"></canvas><div id="zoneName"></div></div>
       <div id="feed"></div>
-      <div id="crosshair">+</div>
-      <div id="hitmarker">✕</div>
+      <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><b></b></div>
+      <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
       <div id="hint"></div>
-      <div id="heistBox" class="hidden"><div class="heist-title">NAPAD</div><div class="bar"><div id="heistFill"></div></div><div id="heistText"></div></div>
+      <div id="heistBox" class="glass hidden"><div class="heist-title">💰 NAPAD W TOKU</div><div class="bar"><div id="heistFill"></div></div><div id="heistText"></div></div>
       <div id="chase" class="hidden">🚨 POŚCIG</div>
+      <div id="stunChip" class="hidden">⚡ SPARALIŻOWANY <span id="stunLeft"></span></div>
+      <!-- lewy dół: zdrowie i pojazd -->
       <div id="hudBottomLeft">
-        <div class="hp"><div id="hpFill"></div><span id="hpText">100</span></div>
-        <div id="vehBox" class="hidden"><div id="speedo">0</div><div class="unit">km/h</div><div id="vehName"></div><div class="vhp"><div id="vhpFill"></div></div></div>
+        <div id="vehBox" class="glass hidden">
+          <canvas id="speedo" width="300" height="300"></canvas>
+          <div class="veh-info"><div id="vehName"></div><div id="vehAlt"></div><div class="vhp"><div id="vhpFill"></div></div></div>
+        </div>
+        <div class="glass hpBox"><span class="heart">✚</span><div class="hp"><div id="hpFill"></div></div><span id="hpText">100</span></div>
       </div>
-      <div id="weaponBox"><div id="weaponName"></div><div id="ammo"></div><div class="bar thin"><div id="reloadFill"></div></div><div id="slots"></div></div>
+      <!-- prawy dół: broń -->
+      <div id="weaponBox" class="glass">
+        <div class="wb-main"><img id="weaponIcon" alt=""><div><div id="weaponName"></div><div id="ammo"></div></div></div>
+        <div class="bar thin"><div id="reloadFill"></div></div>
+        <div id="slots"></div>
+      </div>
       <div id="overlay" class="hidden"></div>
-      <div id="clickToPlay" class="hidden">Kliknij, aby sterować</div>
+      <div id="clickToPlay" class="hidden">🖱 Kliknij, aby sterować</div>
     </div>
+    <div id="loading" class="hidden"><div class="ld-title">Wczytywanie świata…</div><div class="ld-bar"><div id="loadBar"></div></div></div>
     <canvas id="bigmap" class="hidden" width="900" height="900"></canvas>
     <div id="scoreboard" class="hidden panel"></div>
+
+    <!-- Ekwipunek [TAB] -->
+    <div id="invPanel" class="modal hidden">
+      <div class="panel inv-panel">
+        <div class="shop-head"><h2>🎒 Ekwipunek</h2><div id="invMoney"></div><button class="btn small ghost" data-close>✕ Zamknij [Tab]</button></div>
+        <div class="inv-body">
+          <div>
+            <div class="inv-label">Pasek szybkiego dostępu (1–5)</div>
+            <div id="invGrid" class="inv-grid"></div>
+            <div id="invDrop" class="inv-drop">🗑 Upuść tutaj, żeby wyrzucić przedmiot na ziemię</div>
+          </div>
+          <div id="invInfo" class="inv-info"></div>
+        </div>
+      </div>
+    </div>
 
     <!-- Sklep / garaż -->
     <div id="shop" class="modal hidden">

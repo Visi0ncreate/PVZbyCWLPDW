@@ -1,9 +1,10 @@
 // Autorytatywna logika rundy. Klasa nie zna WebSocketów: dostaje funkcję send()
 // i zegar, dzięki czemu cała rozgrywka jest testowalna w node:test.
 import { CONFIG, TEAMS } from '../shared/config.js';
-import { generateMap, inBase } from '../shared/map.js';
+import { generateMap, inBase, heightAt } from '../shared/map.js';
+import { STARTER_ITEMS } from '../shared/items.js';
 import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
-import { WEAPON_BY_ID, starterWeaponFor, maxReserve } from '../shared/weapons.js';
+import { WEAPON_BY_ID } from '../shared/weapons.js';
 import { dist } from '../shared/geom.js';
 import * as vehicles from './systems/vehicles.js';
 import * as combat from './systems/combat.js';
@@ -11,6 +12,7 @@ import * as economy from './systems/economy.js';
 import * as heists from './systems/heists.js';
 import * as cameras from './systems/cameras.js';
 import * as arrests from './systems/arrests.js';
+import * as inventory from './systems/inventory.js';
 
 export class Game {
   /**
@@ -27,7 +29,7 @@ export class Game {
     this.clock = clock || (() => performance.now() / 1000);
     this.random = random || Math.random;
     this.onEnd = onEnd || (() => {});
-    this.map = generateMap({ seed: this.cfg.mapSeed, townCount: this.cfg.townCount, half: this.cfg.mapHalfSize, maxSpeedCameras: this.cfg.maxSpeedCameras });
+    this.map = generateMap();
     this.startedAt = this.clock();
     this.lastTick = this.startedAt;
     this.players = new Map();
@@ -37,12 +39,18 @@ export class Game {
     this.targetReadyAt = new Map();   // targetId -> czas końca cooldownu
     this.cameraReadyAt = new Map();
     this.nextSalaryAt = this.startedAt + this.cfg.policeSalaryIntervalSec;
-    this.stats = { totalLoot: 0, heists: 0, heistsFailed: 0, arrests: 0, bails: 0, cameraFlashes: 0 };
+    this.stats = { totalLoot: 0, heists: 0, heistsFailed: 0, arrests: 0, bails: 0, cameraFlashes: 0,
+      deposited: 0, withdrawn: 0, lostLoot: 0, breakouts: 0, eliminations: 0 };
+    this.teamBank = 0;                // wspólny, bezpieczny sejf złodziei (3 kryjówki = jedno konto)
+    this.groundItems = new Map();     // id -> przedmiot leżący na ziemi
+    this.nextGroundId = 1;
+    this.breakout = null;             // trwające odbijanie z aresztu
+    this.thiefCount = 0;
     this.ended = false;
     this.result = null;
     this.events = []; // log (przydaje się w testach)
     // referencje między systemami (unikamy cyklicznych importów)
-    this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests;
+    this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory;
     for (const p of players) this.addPlayer(p);
   }
 
@@ -51,24 +59,28 @@ export class Game {
   get timeLeft() { return Math.max(0, this.cfg.roundDurationSec - this.elapsed); }
 
   addPlayer({ id, name, team }) {
-    const base = this.map.bases[team];
-    const n = this.players.size;
-    const starter = starterWeaponFor(team);
+    // złodzieje rozkładają się po 3 kryjówkach (każdy ma swoją "domową")
+    const homeBase = team === TEAMS.THIEVES ? this.thiefCount++ % this.map.thiefBases.length : 0;
+    const base = team === TEAMS.THIEVES ? this.map.thiefBases[homeBase] : this.map.bases.police;
+    const n = [...this.players.values()].filter((q) => q.team === team).length;
     const free = freeVehicleFor(team);
     const p = {
       id, name, team, connected: true,
-      x: base.spawn.x + ((n % 4) - 1.5) * 3, y: 0, z: base.spawn.z + Math.floor(n / 4) * 3, yaw: base.facing, speed: 0,
+      x: base.spawn.x + ((n % 4) - 1.5) * 3, y: base.y, z: base.spawn.z + Math.floor(n / 4) * 3, yaw: base.facing, speed: 0,
       vehicleId: null, seat: -1,
-      hp: this.cfg.playerHp, state: 'alive', downedAt: 0, jailedAt: 0,
-      money: this.cfg.startMoney[team] || 0, bank: 0,
-      stolen: 0, arrests: 0, seized: 0, downs: 0, heistsDone: 0, bailsPaid: 0,
-      weapons: { [starter.id]: { mag: starter.mag, reserve: maxReserve(starter) } },
-      cur: starter.id, reloadUntil: 0, lastShot: -99,
+      hp: this.cfg.playerHp, state: 'alive', downedAt: 0, jailedAt: 0, jailUntil: 0, downedBy: null,
+      life: 1, settledLife: 0, homeBase,
+      money: this.cfg.startMoney[team] || 0,
+      stolen: 0, arrests: 0, seized: 0, downs: 0, heistsDone: 0, bailsPaid: 0, deposited: 0, breakouts: 0,
+      inv: inventory.emptyInventory(), prefSlots: {}, weapons: {},
+      cur: null, stunnedUntil: 0, reloadUntil: 0, lastShot: -99,
       garage: new Set([free.id]), activeVehicle: null, vehicleReadyAt: 0,
       lastMoveAt: this.now, tpSeq: 0,
       chaseUntil: 0, spottedUntil: 0, flaggedUntil: 0,
       lastRam: new Map(),
     };
+    for (const it of STARTER_ITEMS[team] || []) inventory.addItem(p, it);
+    p.cur = p.inv[0] ? p.inv[0].id : null;
     this.players.set(id, p);
     return p;
   }
@@ -88,11 +100,19 @@ export class Game {
       case 'siren': return vehicles.toggleSiren(this, p);
       case 'crash': return vehicles.crash(this, p, msg.impact);
       case 'ram': return vehicles.ram(this, p, msg);
-      case 'buyWeapon': return economy.buyWeapon(this, p, msg.id);
+      case 'select': return inventory.select(this, p, msg.slot);
+      case 'invMove': return inventory.move(this, p, msg.from, msg.to);
+      case 'invLayout': return inventory.applyLayout(this, p, msg.layout);
+      case 'drop': return inventory.drop(this, p, msg.slot, msg.qty);
+      case 'pickup': return inventory.pickup(this, p, msg.id);
+      case 'deposit': return economy.deposit(this, p, msg.amount);
+      case 'withdraw': return economy.withdraw(this, p, msg.amount);
+      case 'claimGear': return economy.claimGear(this, p, msg.id);
+      case 'buyItem': case 'buyWeapon': return economy.buyItem(this, p, msg.id);
       case 'buyAmmo': return economy.buyAmmo(this, p, msg.id);
       case 'buyVehicle': return economy.buyVehicle(this, p, msg.id);
       case 'spawnVehicle': return vehicles.spawnFromGarage(this, p, msg.id);
-      case 'bail': return arrests.payBail(this, p, msg.target);
+      case 'bail': return arrests.payBail(this, p, msg.target, msg.source === 'bank' ? 'bank' : 'cash');
       case 'transfer': return economy.transfer(this, p, msg.to, msg.amount);
       default: return;
     }
@@ -110,13 +130,17 @@ export class Game {
         const j = this.map.bases.police.jail;
         const x = Math.min(j.x + j.w / 2 - 1, Math.max(j.x - j.w / 2 + 1, m.x));
         const z = Math.min(j.z + j.d / 2 - 1, Math.max(j.z - j.d / 2 + 1, m.z));
-        p.x = x; p.z = z; p.yaw = m.yaw;
-        if (Math.abs(x - m.x) > 2 || Math.abs(z - m.z) > 2) this.teleport(p, p.x, 0, p.z, p.yaw);
+        p.x = x; p.z = z; p.y = heightAt(this.map, x, z); p.yaw = m.yaw;
+        if (Math.abs(x - m.x) > 2 || Math.abs(z - m.z) > 2) this.teleport(p, p.x, null, p.z, p.yaw);
       }
       return;
     }
     const veh = p.vehicleId ? this.vehicles.get(p.vehicleId) : null;
     if (veh && veh.driver !== p.id) { p.yaw = m.yaw; return; } // pasażer: pozycja = pojazd
+    if (p.stunnedUntil > now) { // sparaliżowany taserem: stoi w miejscu
+      if (dist(p.x, p.z, m.x, m.z) > 1.5) this.teleport(p, p.x, p.y, p.z, p.yaw);
+      return;
+    }
     const def = veh ? VEHICLE_BY_ID[veh.def] : null;
     const dt = Math.max(0.05, now - p.lastMoveAt);
     const maxD = vehicles.plausibleSpeed(def) * dt + 2.5;
@@ -128,18 +152,21 @@ export class Game {
     }
     p.x = m.x; p.z = m.z; p.yaw = m.yaw; p.lastMoveAt = now;
     p.speed = Number.isFinite(m.speed) ? Math.min(Math.abs(m.speed), vehicles.plausibleSpeed(def)) : 0;
+    const ground = heightAt(this.map, p.x, p.z);
     if (veh) {
-      const maxY = def.kind === 'heli' ? 95 : 0;
-      p.y = Math.max(0, Math.min(maxY, m.y));
+      p.y = def.kind === 'heli' ? Math.max(ground, Math.min(ground + 125, m.y)) : ground;
       Object.assign(veh, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, speed: p.speed,
         lean: +m.lean || 0, pitch: +m.pitch || 0, roll: +m.roll || 0 });
       vehicles.syncOccupants(this, veh);
-    } else p.y = 0;
+    } else p.y = ground;
   }
 
   onInteract(p) {
     if (p.state !== 'alive') return;
-    if (p.team === TEAMS.THIEVES) return heists.tryStart(this, p);
+    if (p.team === TEAMS.THIEVES) {
+      if (arrests.tryBreakout(this, p)) return;
+      return heists.tryStart(this, p);
+    }
     return arrests.tryCuff(this, p);
   }
 
@@ -155,6 +182,7 @@ export class Game {
     cameras.update(this, now);
     vehicles.update(this, now, dt);
     economy.update(this, now);
+    inventory.update(this, now);
     this.updateChase(now);
     this.checkEnd();
   }
@@ -177,7 +205,7 @@ export class Game {
     if (police.length === 0) return this.end(TEAMS.THIEVES, 'forfeit');
     if (thieves.every((p) => p.state === 'jailed')) return this.end(TEAMS.POLICE, 'all_jailed');
     if (this.elapsed >= this.cfg.roundDurationSec) {
-      return this.end(this.stats.totalLoot >= this.cfg.lootThreshold ? TEAMS.THIEVES : TEAMS.POLICE, 'time');
+      return this.end(this.teamBank >= this.cfg.lootThreshold ? TEAMS.THIEVES : TEAMS.POLICE, 'time');
     }
   }
 
@@ -185,12 +213,13 @@ export class Game {
     this.ended = true;
     const players = [...this.players.values()].map((p) => ({
       id: p.id, name: p.name, team: p.team, connected: p.connected,
-      stolen: p.stolen, heists: p.heistsDone, arrests: p.arrests, seized: p.seized, downs: p.downs, bailsPaid: p.bailsPaid,
+      stolen: p.stolen, deposited: p.deposited, breakouts: p.breakouts, heists: p.heistsDone, arrests: p.arrests, seized: p.seized, downs: p.downs, bailsPaid: p.bailsPaid,
       score: score(p),
     })).sort((a, b) => b.score - a.score);
     this.result = {
       winner, reason,
-      totalLoot: this.stats.totalLoot, threshold: this.cfg.lootThreshold,
+      totalLoot: this.stats.totalLoot, teamBank: this.teamBank, threshold: this.cfg.lootThreshold,
+      deposited: this.stats.deposited, lostLoot: this.stats.lostLoot, breakouts: this.stats.breakouts, eliminations: this.stats.eliminations,
       heists: this.stats.heists, heistsFailed: this.stats.heistsFailed,
       arrests: this.stats.arrests, bails: this.stats.bails, cameraFlashes: this.stats.cameraFlashes,
       durationSec: Math.round(Math.min(this.elapsed, this.cfg.roundDurationSec)),
@@ -203,6 +232,7 @@ export class Game {
 
   // ---------------------------------------------------------------- narzędzia
   teleport(p, x, y, z, yaw) {
+    if (y == null) y = heightAt(this.map, x, z);
     p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.tpSeq++; p.lastMoveAt = this.now; p.speed = 0;
     this.send(p.id, { t: 'tp', x, y, z, yaw, seq: p.tpSeq });
   }
@@ -216,12 +246,11 @@ export class Game {
   notifyAll(ev) { this.notify(() => true, ev); }
   notifyPlayer(p, ev) { this.notify((q) => q === p, ev); }
 
-  funds(p) { return p.money + p.bank; }
-  // Wydaje najpierw gotówkę, potem bank. Zwraca false przy braku środków.
+  funds(p) { return p.money; }
+  // Zakupy płaci się prywatną gotówką. Zwraca false przy braku środków (nic nie zmienia).
   spend(p, amount) {
-    if (amount < 0 || this.funds(p) < amount) return false;
-    const fromCash = Math.min(p.money, amount);
-    p.money -= fromCash; p.bank -= amount - fromCash;
+    if (!(amount >= 0) || p.money < amount) return false;
+    p.money -= amount;
     return true;
   }
 
@@ -233,6 +262,7 @@ export class Game {
     p.connected = !value;
     if (value) {
       heists.cancelFor(this, p, 'disconnect');
+      arrests.cancelBreakoutFor(this, p, 'rozłączenie');
       if (p.vehicleId) vehicles.exit(this, p, true);
     } else {
       this.send(pid, { t: 'tp', x: p.x, y: p.y, z: p.z, yaw: p.yaw, seq: p.tpSeq });
@@ -244,12 +274,14 @@ export class Game {
     const now = this.now;
     return {
       tl: Math.round(this.timeLeft * 10) / 10,
-      loot: this.stats.totalLoot,
+      loot: this.teamBank, stolen: this.stats.totalLoot,
+      bo: this.breakout ? { by: this.breakout.by, pr: r2(arrests.breakoutProgress(this)) } : null,
+      gi: [...this.groundItems.values()].map((gi) => ({ id: gi.id, it: gi.item, q: gi.qty, x: r2(gi.x), y: r2(gi.y), z: r2(gi.z) })),
       p: [...this.players.values()].filter((p) => p.connected).map((p) => ({
         id: p.id, tm: p.team === TEAMS.POLICE ? 1 : 2,
         x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), s: r2(p.speed),
         v: p.vehicleId, hp: Math.round(p.hp), st: p.state, w: p.cur,
-        rl: p.reloadUntil > now ? 1 : 0,
+        rl: p.reloadUntil > now ? 1 : 0, stn: p.stunnedUntil > now ? 1 : 0,
         sp: p.spottedUntil > now ? 1 : 0,
         ch: p.chaseUntil > now ? 1 : 0,
       })),
@@ -258,7 +290,7 @@ export class Game {
         ln: r2(v.lean || 0), pt: r2(v.pitch || 0), rl: r2(v.roll || 0),
         hp: Math.round(v.hp), drv: v.driver, occ: v.occupants.filter(Boolean), sir: v.siren ? 1 : 0, own: v.owner,
       })),
-      h: [...this.heists.values()].map((h) => ({ tg: h.targetId, by: h.thiefId, pr: r2(Math.min(1, (now - h.startedAt) / this.cfg.heistDurationSec)) })),
+      h: [...this.heists.values()].map((h) => ({ tg: h.targetId, by: h.thiefId, d: Math.round(h.dur), pr: r2(Math.min(1, (now - h.startedAt) / h.dur)) })),
       cd: Object.fromEntries([...this.targetReadyAt].filter(([, t]) => t > now).map(([k, t]) => [k, Math.ceil(t - now)])),
     };
   }
@@ -270,12 +302,14 @@ export class Game {
     return {
       t: 's', ...common,
       me: {
-        money: p.money, bank: p.bank, stolen: p.stolen, hp: p.hp, st: p.state, cur: p.cur, w,
+        money: p.money, stolen: p.stolen, hp: p.hp, st: p.state, cur: p.cur, w,
         rl: Math.max(0, r2(p.reloadUntil - this.now)), garage: [...p.garage], av: p.activeVehicle,
-        vr: Math.max(0, Math.ceil(p.vehicleReadyAt - this.now)), ch: p.chaseUntil > this.now ? 1 : 0,
+        vr: Math.max(0, Math.ceil(p.vehicleReadyAt - this.now)), ch: p.chaseUntil > this.now ? 1 : 0, stun: Math.max(0, r2(p.stunnedUntil - this.now)),
         dl: p.state === 'downed' ? Math.max(0, Math.ceil(p.downedAt + (p.team === TEAMS.THIEVES ? this.cfg.thiefDownedSec : this.cfg.policeDownedSec) - this.now)) : 0,
+        inv: inventory.snapshotInv(p), home: p.homeBase,
+        jl: p.state === 'jailed' ? Math.max(0, Math.ceil(p.jailUntil - this.now)) : 0,
         seq: p.tpSeq, salaryIn: p.team === TEAMS.POLICE ? Math.max(0, Math.ceil(this.nextSalaryAt - this.now)) : undefined,
-        bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q) })) : undefined,
+        bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q), left: Math.max(0, Math.ceil(q.jailUntil - this.now)) })) : undefined,
       },
     };
   }
@@ -288,10 +322,11 @@ export class Game {
   publicSetup() {
     const c = this.cfg;
     return {
-      seed: c.mapSeed, townCount: c.townCount, half: c.mapHalfSize, maxSpeedCameras: c.maxSpeedCameras,
       roundDurationSec: c.roundDurationSec, lootThreshold: c.lootThreshold, heistDurationSec: c.heistDurationSec,
       heistRadius: c.heistRadius, cameraSpeedLimitKmh: c.cameraSpeedLimitKmh, allowMoneyTransfer: c.allowMoneyTransfer,
-      cuffRange: c.cuffRange, policeSalary: c.policeSalary, policeSalaryIntervalSec: c.policeSalaryIntervalSec, cuffHpThreshold: c.cuffHpThreshold, bailShare: c.bailShare, bailMin: c.bailMin,
+      cuffRange: c.cuffRange, taserStunSec: c.taserStunSec, policeSalary: c.policeSalary, policeSalaryIntervalSec: c.policeSalaryIntervalSec, cuffHpThreshold: c.cuffHpThreshold, bailShare: c.bailShare, bailMin: c.bailMin,
+      arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,
+      breakoutSec: c.breakoutSec, breakoutRadius: c.breakoutRadius, lockpickFactor: c.lockpickFactor,
       players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team })),
     };
   }
@@ -301,6 +336,6 @@ function r2(v) { return Math.round(v * 100) / 100; }
 
 export function score(p) {
   return p.team === TEAMS.THIEVES
-    ? Math.round(p.stolen / 100 + p.heistsDone * 20 + p.bailsPaid * 10)
+    ? Math.round(p.stolen / 100 + p.deposited / 200 + p.heistsDone * 20 + p.bailsPaid * 10 + (p.breakouts || 0) * 30)
     : Math.round(p.arrests * 150 + p.seized / 100 + p.downs * 10);
 }

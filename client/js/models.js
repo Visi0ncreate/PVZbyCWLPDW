@@ -1,6 +1,10 @@
 // Proceduralne modele low-poly: postacie, bronie, pojazdy. Wszystko z prostych brył,
 // przodem w +Z, środek przy ziemi. Materiały są współdzielone (cache), żeby było lekko.
 import * as THREE from 'three';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ASSETS, HUMAN_PARTS } from './assets.js';
+import { labelTexture } from './textures.js';
 
 const matCache = new Map();
 export function mat(color, opts = {}) {
@@ -41,6 +45,9 @@ export function buildWeapon(model) {
     case 'revolver':
       add(box(0.04, 0.04, 0.22, STEEL, 0, 0.04, 0.1)); add(cyl(0.035, 0.035, 0.06, STEEL, 0, 0.03, 0.0, 8).rotateX(Math.PI / 2));
       add(box(0.045, 0.12, 0.05, WOOD, 0, -0.04, -0.04)); break;
+    case 'taser':
+      add(box(0.05, 0.08, 0.17, 0xfacc15, 0, 0.03, 0.05)); add(box(0.04, 0.11, 0.05, 0x111111, 0, -0.05, -0.02));
+      add(box(0.045, 0.03, 0.03, 0x111111, 0, 0.03, 0.15)); break;
     case 'baton':
       add(cyl(0.018, 0.022, 0.55, 0x111111, 0, 0, 0.22).rotateX(Math.PI / 2)); add(box(0.08, 0.04, 0.04, STEEL, 0.07, -0.03, -0.02)); break;
     case 'crowbar':
@@ -58,19 +65,320 @@ export function buildWeapon(model) {
     case 'sniper':
       add(box(0.06, 0.09, 0.7, 0x3b4a32, 0, 0.03, 0.2)); add(box(0.022, 0.022, 0.5, GUN, 0, 0.05, 0.75));
       add(cyl(0.035, 0.035, 0.3, GUN, 0, 0.13, 0.2).rotateX(Math.PI / 2)); add(box(0.06, 0.12, 0.25, 0x3b4a32, 0, -0.03, -0.22)); break;
+    case 'cuffs': {
+      for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.009, 6, 16), mat(0xc0c4c8)); r.position.set(sx * 0.055, 0, 0.06); r.rotation.y = Math.PI / 2; add(r); }
+      add(box(0.06, 0.012, 0.012, 0x9ca3af, 0, 0, 0.06)); break;
+    }
+    case 'medkit':
+      add(box(0.2, 0.14, 0.09, 0xf5f5f5, 0, 0, 0.06)); add(box(0.1, 0.03, 0.095, 0xdc2626, 0, 0, 0.06)); add(box(0.03, 0.1, 0.095, 0xdc2626, 0, 0, 0.06));
+      add(box(0.06, 0.02, 0.02, 0x6b7280, 0, 0.08, 0.06)); break;
+    case 'lockpick':
+      add(box(0.012, 0.012, 0.2, STEEL, 0, 0, 0.08)); add(box(0.012, 0.012, 0.2, STEEL, 0.02, 0.005, 0.08)); add(box(0.03, 0.05, 0.06, 0x7c2d12, 0.01, 0, -0.03));
+      add(box(0.012, 0.03, 0.012, STEEL, 0, 0.015, 0.18)); break;
     default: add(box(0.05, 0.05, 0.2, GUN));
   }
   // płomień wylotowy (ukryty)
   const flash = new THREE.Mesh(new THREE.OctahedronGeometry(0.09), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
-  const len = { pistol: 0.18, revolver: 0.22, shotgun: 0.62, sawnoff: 0.34, smg: 0.3, rifle: 0.72, sniper: 1.0 }[model] || 0;
+  const len = { taser: 0.17, pistol: 0.18, revolver: 0.22, shotgun: 0.62, sawnoff: 0.34, smg: 0.3, rifle: 0.72, sniper: 1.0 }[model] || 0;
   flash.position.set(0, 0.04, len); flash.visible = false; g.add(flash);
   g.userData.flash = flash;
   g.userData.melee = model === 'baton' || model === 'crowbar';
   return g;
 }
 
-// ------------------------------------------------------------------ POSTAĆ
-export function buildCharacter(team) {
+// ------------------------------------------------------------------ POSTAĆ (model z Blendera)
+// Człowiek: SkinnedMesh + AnimationMixer. Nogi/tułów grają idle/walk/run, ręce osobno:
+// celowanie (broń palna), przeładowanie, cios – albo ruch rąk z lokomocji (broń biała, NPC).
+const TEAM_LOOK = {
+  police: { Shirt: 0x1f3a6e, Pants: 0x16213a, Shoes: 0x0b0b0c },
+  thieves: { Shirt: 0x2f2f33, Pants: 0x3b4a63, Shoes: 0x1b1b1b },
+};
+const SKINS = [0xe9c1a0, 0xd9a882, 0xc68b62, 0x9c6b4a, 0x70482f, 0xf0cfb4];
+const HAIRS = [0x1b120c, 0x3a2617, 0x6b4a2b, 0xa58050, 0x2a2a2a, 0x8a8a8a];
+const SHIRTS = [0xb91c1c, 0x2563eb, 0x16a34a, 0xf59e0b, 0xe5e7eb, 0x7c3aed, 0x0f766e, 0x9f1239, 0x334155, 0xd97706];
+const PANTS = [0x1e293b, 0x374151, 0x3b4a63, 0x57534e, 0x78350f, 0x111827];
+export const HUMAN_SIT_PELVIS = 0.62; // wysokość miednicy w pozie siedzącej (dopasowanie do siodła)
+
+// Scal proste bryły akcesorium w jedną siatkę z kolorami wierzchołków (1 wywołanie rysowania).
+const accMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+export function bake(group) {
+  group.updateMatrixWorld(true);
+  const parts = [], other = [];
+  group.traverse((o) => {
+    if (!o.isMesh || o === group) return;
+    if (o.material.map) { other.push(o); return; }
+    const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    const geo = g.index ? g.toNonIndexed() : g;
+    const c = o.material.color, col = new Float32Array(geo.attributes.position.count * 3);
+    for (let i = 0; i < col.length; i += 3) { col[i] = c.r; col[i + 1] = c.g; col[i + 2] = c.b; }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    parts.push(geo);
+  });
+  const out = new THREE.Group();
+  if (parts.length) out.add(new THREE.Mesh(mergeGeometries(parts, false), accMat));
+  for (const o of other) { o.removeFromParent(); o.applyMatrix4(group.matrixWorld); out.add(o); }
+  return out;
+}
+
+function rigidAttach(bone, obj, worldPos) {
+  obj = bake(obj);
+  // dołącz obiekt do kości tak, by w pozie spoczynkowej miał orientację modelu (przód +Z)
+  bone.updateWorldMatrix(true, false);
+  const q = new THREE.Quaternion(); bone.getWorldQuaternion(q);
+  obj.quaternion.copy(q.invert());
+  obj.position.copy(bone.worldToLocal(worldPos.clone()));
+  bone.add(obj);
+}
+
+export function buildCharacter(team, opts = {}) {
+  const H = ASSETS.human;
+  if (!H) return buildCharacterBox(team === 'police' ? 'police' : 'thieves');
+  const root = new THREE.Group();
+  const model = SkeletonUtils.clone(H.scene);
+  root.add(model);
+  let seed = opts.seed ?? Math.floor(Math.random() * 1e6);
+  const pick = (arr) => arr[(seed = (seed * 16807) % 2147483647) % arr.length];
+  const look = TEAM_LOOK[team] || { Shirt: pick(SHIRTS), Pants: pick(PANTS), Shoes: pick([0x1b1b1b, 0x5b3a22, 0xe5e7eb]) };
+  const colors = { Skin: pick(SKINS), Hair: pick(HAIRS), ...look };
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.name === 'HumanBody' && o.geometry.attributes.part) {
+      // własna kopia kolorów (geometria pozycji/kości współdzielona)
+      const part = o.geometry.attributes.part, n = part.count, col = new Float32Array(n * 3), c = new THREE.Color();
+      const pc = HUMAN_PARTS.map((k) => new THREE.Color(colors[k] ?? 0x888888));
+      for (let i = 0; i < n; i++) { c.copy(pc[part.getX(i)]); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+      const g = o.geometry.clone(); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); o.geometry = g;
+      return;
+    }
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const cloned = mats.map((m) => { const c = m.clone(); const k = m.name.replace(/\.\d+$/, ''); if (colors[k] != null) c.color.setHex(colors[k]); c.roughness = 0.85; c.metalness = 0; return c; });
+    o.material = Array.isArray(o.material) ? cloned : cloned[0];
+  });
+  model.updateMatrixWorld(true);
+  const bone = (n) => model.getObjectByName(n);
+  const head = bone('head'), chest = bone('chest'), handR = bone('handR'), top = bone('headtop');
+  const headTopW = top ? top.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, 1.78, 0);
+  const headTopY = Math.max(1.7, headTopW.y);
+  // akcesoria drużyn
+  if (team === 'police' && head && chest) {
+    const cap = new THREE.Group();
+    cap.add(cyl(0.118, 0.112, 0.09, 0x13213f, 0, 0, 0, 14));
+    cap.add(cyl(0.125, 0.125, 0.02, 0x0b1222, 0, -0.04, 0, 14));
+    const brim = box(0.2, 0.015, 0.1, 0x0b1222, 0, -0.045, 0.11); brim.rotation.x = 0.15; cap.add(brim);
+    cap.add(box(0.045, 0.04, 0.01, 0xfacc15, 0, 0.0, 0.118));
+    rigidAttach(head, cap, new THREE.Vector3(0, headTopY - 0.07, 0.005));
+    const vest = new THREE.Group();
+    vest.add(box(0.35, 0.38, 0.235, 0x101827, 0, 0, 0));
+    const lbl = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.075), new THREE.MeshBasicMaterial({ map: labelTexture('POLICJA', '#101827', '#facc15') }));
+    lbl.position.set(0, 0.05, 0.119); vest.add(lbl);
+    const lbl2 = lbl.clone(); lbl2.position.set(0, 0.06, -0.119); lbl2.rotation.y = Math.PI; vest.add(lbl2);
+    vest.add(box(0.06, 0.04, 0.01, 0xd1d5db, 0.1, 0.12, 0.119));
+    rigidAttach(chest, vest, new THREE.Vector3(0, 1.3, 0.0));
+  } else if (team === 'thieves' && head && chest && opts.balaclava) {
+    // paser w kryjówce: czarna kominiarka zakrywająca całą głowę, tylko szpara na oczy
+    const bal = new THREE.Group();
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.128, 16, 12), mat(0x0a0a0c)); dome.scale.set(1, 1.18, 1.05); bal.add(dome);
+    bal.add(box(0.15, 0.03, 0.02, colors.Skin, 0, 0.035, 0.125));
+    bal.add(box(0.025, 0.012, 0.012, 0x111111, -0.035, 0.035, 0.137)); bal.add(box(0.025, 0.012, 0.012, 0x111111, 0.035, 0.035, 0.137));
+    bal.add(box(0.06, 0.012, 0.012, 0x27272a, 0, -0.07, 0.13));
+    rigidAttach(head, bal, new THREE.Vector3(0, headTopY - 0.13, 0.01));
+    const vest = new THREE.Group();
+    vest.add(box(0.34, 0.36, 0.23, 0x1f2937, 0, 0, 0));
+    vest.add(box(0.1, 0.08, 0.02, 0x374151, -0.08, -0.08, 0.12)); vest.add(box(0.1, 0.08, 0.02, 0x374151, 0.08, -0.08, 0.12));
+    rigidAttach(chest, vest, new THREE.Vector3(0, 1.3, 0.0));
+  } else if (team === 'thieves' && head && chest) {
+    const beanie = new THREE.Mesh(new THREE.SphereGeometry(0.112, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x18181b));
+    beanie.add(cyl(0.113, 0.113, 0.035, 0x27272a, 0, 0.005, 0, 14));
+    rigidAttach(head, beanie, new THREE.Vector3(0, headTopY - 0.085, 0.0));
+    const mask = new THREE.Group();
+    mask.add(box(0.2, 0.085, 0.07, 0xc81e1e, 0, 0, 0)); mask.add(box(0.06, 0.05, 0.06, 0xc81e1e, 0, -0.06, 0.005));
+    rigidAttach(head, mask, new THREE.Vector3(0, headTopY - 0.225, 0.07));
+    const pack = new THREE.Group();
+    pack.add(box(0.3, 0.36, 0.15, 0x4a3728, 0, 0, 0)); pack.add(box(0.26, 0.12, 0.03, 0x3a2a1e, 0, -0.08, 0.085));
+    pack.add(box(0.08, 0.06, 0.02, 0xd4a017, 0, 0.12, 0.08)); // $
+    rigidAttach(chest, pack, new THREE.Vector3(0, 1.28, -0.19));
+  }
+  // mocowanie broni: orientacja liczona w pozie "aim", żeby lufa patrzyła przed siebie
+  const mixer = new THREE.AnimationMixer(model);
+  const mount = new THREE.Group();
+  if (handR) {
+    const aim = H.clips['aim:arms'] || H.clips.aim;
+    if (aim) { const a = mixer.clipAction(aim); a.play(); mixer.update(0.01); model.updateMatrixWorld(true); }
+    const q = new THREE.Quaternion(); handR.getWorldQuaternion(q);
+    mount.quaternion.copy(q.invert());
+    const hp = handR.getWorldPosition(new THREE.Vector3());
+    mount.position.copy(handR.worldToLocal(hp.add(new THREE.Vector3(0, -0.01, 0.03))));
+    handR.add(mount);
+    mixer.stopAllAction();
+  }
+  const act = {};
+  for (const name of ['idle', 'walk', 'run']) {
+    for (const part of ['lower', 'arms']) {
+      const c = H.clips[`${name}:${part}`]; if (!c) continue;
+      const a = mixer.clipAction(c); a.play(); a.setEffectiveWeight(name === 'idle' ? 1 : 0); act[`${name}:${part}`] = a;
+    }
+  }
+  for (const name of ['aim', 'reload', 'melee', 'wave']) {
+    const c = H.clips[`${name}:arms`]; if (!c) continue;
+    const a = mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); act[name] = a;
+  }
+  if (H.clips.sit) { const a = mixer.clipAction(H.clips.sit); a.play(); a.setEffectiveWeight(0); act.sit = a; }
+  root.userData = { glb: true, model, mixer, act, mount, weapon: null, weaponModel: null, melee: true, phase: Math.random() * 10, headTopY };
+  return root;
+}
+
+export function setCharacterWeapon(ch, model, buildFn = buildWeapon) {
+  const u = ch.userData;
+  if (!u.glb) return setBoxWeapon(ch, model, buildFn);
+  if (u.weaponModel === model) return;
+  if (u.weapon) u.mount.remove(u.weapon);
+  u.weapon = model ? buildFn(model) : null;
+  if (u.weapon) u.mount.add(u.weapon);
+  u.weaponModel = model;
+  u.melee = !model || ['baton', 'crowbar', 'cuffs', 'medkit', 'lockpick'].includes(model);
+}
+
+// a: { speed, recoil, reload (0..1 lub -1), melee (0..1), downed, seated, wave }
+export function animateCharacter(ch, dt, a) {
+  const u = ch.userData;
+  if (!u.glb) return animateBox(ch, dt, a);
+  const A = u.act, sp = a.seated || a.downed ? 0 : Math.max(0, a.speed || 0);
+  // wagi lokomocji
+  const wWalk = THREE.MathUtils.clamp(sp / 1.6, 0, 1) * (1 - THREE.MathUtils.clamp((sp - 3.2) / 2.2, 0, 1));
+  const wRun = THREE.MathUtils.clamp((sp - 3.2) / 2.2, 0, 1);
+  const wIdle = Math.max(0, 1 - wWalk - wRun);
+  const seat = a.seated ? 1 : 0;
+  const set = (k, w) => { if (A[k]) A[k].setEffectiveWeight(w); };
+  set('idle:lower', wIdle * (1 - seat)); set('walk:lower', wWalk * (1 - seat)); set('run:lower', wRun * (1 - seat));
+  if (A['walk:lower']) A['walk:lower'].timeScale = Math.max(0.6, sp / 1.5);
+  if (A['run:lower']) A['run:lower'].timeScale = Math.max(0.7, sp / 5.6);
+  // ręce
+  let aim = u.melee || a.noAim ? 0 : 1, rel = 0, mel = 0, wave = a.wave ? 1 : 0;
+  if (a.reload >= 0) { rel = 1; aim = 0; A.reload && (A.reload.time = a.reload * A.reload.getClip().duration); }
+  if (a.melee > 0) { mel = 1; aim = 0; A.melee && (A.melee.time = (1 - a.melee) * A.melee.getClip().duration); }
+  if (wave) aim = 0;
+  const over = Math.min(1, aim + rel + mel + wave);
+  const loco = (1 - over) * (1 - seat);
+  set('idle:arms', wIdle * loco); set('walk:arms', wWalk * loco); set('run:arms', wRun * loco);
+  if (A['walk:arms']) A['walk:arms'].timeScale = A['walk:lower']?.timeScale || 1;
+  if (A['run:arms']) A['run:arms'].timeScale = A['run:lower']?.timeScale || 1;
+  set('aim', aim); set('reload', rel); set('melee', mel); set('wave', wave);
+  if (A.reload) A.reload.timeScale = 0; if (A.melee) A.melee.timeScale = 0;
+  set('sit', seat * (1 - over * 0.0));
+  if (seat && over > 0) set('sit', 1); // przy siedzeniu ręce i tak celują (nogi z sit)
+  u.mixer.update(dt);
+  // odrzut i błysk
+  if (u.weapon) {
+    u.weapon.position.z = -(a.recoil || 0) * 0.06;
+    if (u.weapon.userData.flash) u.weapon.userData.flash.visible = (a.recoil || 0) > 0.7;
+  }
+  // powalony: leży na ziemi
+  if (a.downed) { u.model.rotation.x = -Math.PI / 2; u.model.position.y = 0.2; u.model.position.z = -0.9; }
+  else { u.model.rotation.x = 0; u.model.position.y = 0; u.model.position.z = 0; }
+}
+
+// Cień-plama pod obiektem (tani zamiennik cieni).
+let blobTex = null;
+export function blobShadow(w, d) {
+  if (!blobTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 4, 32, 32, 31);
+    gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    blobTex = new THREE.CanvasTexture(c);
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.08; m.renderOrder = 1;
+  return m;
+}
+
+// ------------------------------------------------------------------ POJAZDY (modele z Blendera)
+const THIEF_PAINT = {
+  t_rat: 0x9a3412, t_alley: 0x0f766e, t_viper: 0x18181b, t_ghost: 0x65a30d, t_chopper: 0x44403c, t_phantom: 0x6d28d9,
+  t_rusty: 0x8a5a33, t_getaway: 0x334155, t_muscle: 0x7f1d1d, t_heist: 0xd6d3d1, t_armored: 0x3f4f24, t_shadow: 0x1e1b4b, t_heli: 0x18181b,
+};
+const paintCache = new Map();
+function paintFor(def, base) {
+  if (!paintCache.has(def.id)) {
+    const m = base.clone();
+    m.color.setHex(def.paint ?? (def.team === 'police' ? 0xf4f6f8 : THIEF_PAINT[def.id] || 0x666666));
+    m.metalness = def.id === 't_rusty' ? 0.05 : 0.45; m.roughness = def.id === 't_rusty' ? 0.85 : 0.32;
+    paintCache.set(def.id, m);
+  }
+  return paintCache.get(def.id);
+}
+
+export function buildVehicle(def) {
+  const src = (def.team === 'civ' && ASSETS.vehiclesFlat[def.body]) || ASSETS.vehicles[def.body];
+  if (!src) return buildVehicleBox(def);
+  const g = new THREE.Group();
+  const body = src.clone(true);
+  g.add(body);
+  const police = def.team === 'police';
+  const u = { glb: true, body, wheels: [], frontWheels: [], lights: [], rotor: null, tail: null, spot: null, seatY: 0.75 };
+  const hide = [];
+  body.traverse((o) => {
+    const n = o.name || '';
+    if (/^Wheel_/.test(n)) { u.wheels.push(o); if (/^Wheel_F/.test(n)) u.frontWheels.push(o); }
+    if (n === 'Rotor') u.rotor = o;
+    if (n === 'TailRotor') u.tail = o;
+    if (n === 'SeatPoint') u.seatY = o.getWorldPosition(new THREE.Vector3()).y;
+    if (!police && (/^Livery/.test(n) || /^Lightbar/.test(n))) hide.push(o);
+    if (o.isMesh) {
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      const out = mats.map((m) => {
+        const k = m.name.replace(/\.\d+$/, '');
+        if (k === 'Paint') return paintFor(def, m);
+        if (k === 'LightRed' || k === 'LightBlue') { const c = m.clone(); u.lights.push({ m: c, red: k === 'LightRed' }); return c; }
+        if (k === 'Livery' && !police) return m;
+        return m;
+      });
+      o.material = Array.isArray(o.material) ? out : out[0];
+    }
+  });
+  for (const o of hide) o.visible = false;
+  if (def.spotlight) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
+    cone.visible = false; g.add(cone); u.spot = cone;
+  }
+  const sz = new THREE.Box3().setFromObject(body).getSize(new THREE.Vector3());
+  u.shadow = blobShadow(sz.x * 1.5, sz.z * 1.25); g.add(u.shadow);
+  g.userData = u;
+  return g;
+}
+
+export function animateVehicle(obj, def, dt, t, st) {
+  const u = obj.userData;
+  if (!u.glb) return animateVehicleBox(obj, def, dt, t, st);
+  const spin = (st.speed || 0) * dt / (def.kind === 'moto' ? 0.33 : 0.36);
+  for (const w of u.wheels) w.rotation.x += spin;
+  for (const w of u.frontWheels) w.rotation.y = THREE.MathUtils.clamp(st.steer || 0, -0.5, 0.5);
+  if (u.lights.length) {
+    const phase = st.siren ? Math.floor(t * 7) % 2 : -1;
+    for (const L of u.lights) {
+      const on = st.siren && ((L.red && phase === 0) || (!L.red && phase === 1));
+      L.m.emissiveIntensity = on ? 6 : 0.4;
+    }
+  }
+  const alt = st.alt ?? st.y ?? 0;
+  if (u.rotor) {
+    const rpm = alt > 0.3 || st.driven ? 28 : 1.5;
+    u.rotor.rotation.y += rpm * dt; if (u.tail) u.tail.rotation.x += rpm * 1.6 * dt;
+  }
+  if (u.spot) {
+    u.spot.visible = alt > 6;
+    const h = alt + 0.5;
+    u.spot.scale.set(h * 0.32, h, h * 0.32); u.spot.position.set(0, -h / 2 + 0.6, 1.5);
+  }
+  if (u.shadow) { u.shadow.position.y = -alt + 0.08; u.shadow.material.opacity = Math.max(0.15, 1 - alt / 60); }
+  u.body.rotation.z = st.lean || st.roll || 0;
+  u.body.rotation.x = st.pitch || 0;
+}
+
+// ------------------------------------------------------------------ zapasowe modele z brył (gdy .glb nie wczytane)
+
+function buildCharacterBox(team) {
   const police = team === 'police';
   const shirt = police ? 0x1e3a8a : 0x3f3f46, pants = police ? 0x0f172a : 0x27272a, skin = 0xe0b48a;
   const root = new THREE.Group();
@@ -97,7 +405,7 @@ export function buildCharacter(team) {
   return root;
 }
 
-export function setCharacterWeapon(ch, model, buildFn = buildWeapon) {
+function setBoxWeapon(ch, model, buildFn = buildWeapon) {
   const u = ch.userData;
   if (u.weaponModel === model) return;
   if (u.weapon) u.hand.remove(u.weapon);
@@ -108,7 +416,7 @@ export function setCharacterWeapon(ch, model, buildFn = buildWeapon) {
 }
 
 // anim: { speed, aiming, recoil (0..1), reload (0..1 lub -1), melee (0..1), downed, seated }
-export function animateCharacter(ch, dt, a) {
+function animateBox(ch, dt, a) {
   const u = ch.userData;
   if (a.downed) { u.hips.rotation.x = -Math.PI / 2; u.hips.position.y = 0.25; return; }
   u.hips.rotation.x = 0; u.hips.position.y = a.seated ? 0.55 : 0.9;
@@ -130,7 +438,7 @@ export function animateCharacter(ch, dt, a) {
   }
 }
 
-// ------------------------------------------------------------------ POJAZDY
+
 const THIEF_COLORS = {
   t_rat: 0x9a3412, t_alley: 0x0f766e, t_viper: 0x111111, t_ghost: 0x65a30d, t_chopper: 0x44403c, t_phantom: 0x6d28d9,
   t_rusty: 0x9c6b3f, t_getaway: 0x334155, t_muscle: 0x1c1917, t_heist: 0xd6d3d1, t_armored: 0x3f6212, t_shadow: 0x2e1065, t_heli: 0x111111,
@@ -148,7 +456,7 @@ const CAR_SHAPES = {
   armored: { L: 5.0, W: 2.2,  H: 1.4,  cabL: 1.4, cabH: 0.5,  cabZ: 1.3,  wr: 0.48, boxy: true },
 };
 
-export function buildVehicle(def) {
+function buildVehicleBox(def) {
   const g = new THREE.Group();
   const police = def.team === 'police';
   const color = police ? POLICE_WHITE : THIEF_COLORS[def.id] || 0x666666;
@@ -262,7 +570,7 @@ function buildHeli(u, def, color, police) {
 }
 
 // Animacja pojazdu: koła, koguty, wirniki, reflektor.
-export function animateVehicle(obj, def, dt, t, st) {
+function animateVehicleBox(obj, def, dt, t, st) {
   const u = obj.userData;
   const spin = (st.speed || 0) * dt;
   for (const w of u.wheels) w.rotation.x += spin / 0.35;

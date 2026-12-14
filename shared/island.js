@@ -1,0 +1,120 @@
+// Stały układ wyspy – przepisany ręcznie z wizualizacji 2D (mapa-wyspy.png, 1363 × 910 px).
+// Wszystkie współrzędne poniżej są w PIKSELACH obrazka; px() przelicza je na metry świata.
+// Mapa jest jedna i niezmienna: nie ma tu losowania ani ziarna.
+//
+// Skala: 1 px = 2.05 m (wyspa ma ok. 2.7 × 1.7 km). Na obrazku podziałka sugeruje ~14 km,
+// ale taka wyspa byłaby pusta dla 2–16 graczy, więc proporcje i układ zostały zachowane,
+// a całość pomniejszona.
+// Układ osi: X = wschód, -Z = północ (góra obrazka = północ).
+
+export const PX_SCALE = 2.05;
+export const PX_CENTER = [682, 455];
+export const px = (x, y) => [Math.round((x - PX_CENTER[0]) * PX_SCALE * 10) / 10, Math.round((y - PX_CENTER[1]) * PX_SCALE * 10) / 10];
+
+// ---------------------------------------------------------------- linia brzegowa
+export const COAST = [
+  [60, 120], [140, 58], [240, 30], [420, 22], [560, 8], [720, 38], [790, 58], [870, 42], [1000, 32], [1150, 48],
+  [1222, 72], [1232, 112], [1212, 160], [1200, 205], [1172, 232], [1232, 282], [1298, 332], [1318, 400], [1300, 480],
+  [1318, 560], [1300, 640], [1262, 700], [1252, 782], [1182, 830], [1062, 812], [960, 802], [850, 812], [700, 800],
+  [560, 830], [452, 842], [382, 782], [300, 702], [200, 662], [80, 622], [30, 530], [28, 430], [48, 330], [38, 230],
+];
+// wysepki: latarnia morska i mała skała obok
+export const ISLETS = [
+  [[1240, 148], [1282, 140], [1312, 165], [1310, 205], [1280, 222], [1246, 212], [1232, 182]],
+  [[1196, 232], [1222, 226], [1236, 244], [1222, 262], [1198, 258]],
+];
+
+// ---------------------------------------------------------------- rzeki (szerokość w metrach)
+export const RIVERS = [
+  { name: 'Rzeka Srebrna', w: 24, pts: [[775, 30], [782, 120], [772, 200], [766, 270], [782, 318], [815, 358], [845, 405], [872, 452], [912, 485], [960, 522], [1000, 560], [1035, 602], [1062, 662], [1052, 722], [1030, 760], [1012, 800], [1004, 850]] },
+  { name: 'Dopływ Klonowy', w: 16, pts: [[782, 318], [740, 326], [690, 330], [620, 326], [560, 322], [512, 306], [478, 286]] },
+];
+
+// ---------------------------------------------------------------- strefy terenu
+export const MOUNTAINS = {
+  name: 'Rocky Ridge Mountains',
+  area: [[40, 120], [140, 40], [430, 28], [445, 118], [385, 190], [255, 232], [125, 300], [42, 250]],
+  // [x, y, wysokość m, promień px]
+  peaks: [[165, 95, 235, 62], [245, 48, 255, 55], [325, 52, 215, 50], [110, 185, 175, 55], [385, 78, 165, 45], [205, 150, 195, 55], [80, 255, 115, 45], [300, 130, 150, 50]],
+};
+export const SWAMP = { name: 'Misty Swamp', c: [330, 508], r: [165, 84] };
+export const FOREST = { name: 'Pinewood Forest', area: [[792, 52], [1050, 52], [1062, 175], [940, 182], [805, 182]] };
+export const PALMS = { area: [[1150, 470], [1290, 470], [1300, 640], [1240, 690], [1180, 640]] }; // palmy na południowym wschodzie
+
+// ---------------------------------------------------------------- miasta (dzielnice w px)
+// type: downtown = zwarta zabudowa, residential = domy z ogrodami, industrial = hale
+export const TOWNS = [
+  { name: 'Sunrise City', size: 'city', style: 'office', palette: [0x8d99ae, 0x6c7a90, 0xadb5bd, 0x5b6575, 0x9fb3c8], ground: 0x8e8e8e, hMin: 18, hMax: 46, trees: 0.06,
+    character: 'Wielkie miasto z wieżowcami na północy wyspy',
+    districts: [{ type: 'downtown', r: [520, 52, 652, 180] }, { type: 'residential', r: [470, 78, 520, 180] }, { type: 'industrial', r: [652, 78, 702, 180] }] },
+  { name: 'Oakridge City', size: 'city', style: 'brick', palette: [0x9c4a3c, 0x8a4030, 0xb0624f, 0x7d5a4e, 0xa8705a], ground: 0x8a8274, hMin: 10, hMax: 28, trees: 0.12,
+    character: 'Duże miasto z cegły w samym środku wyspy',
+    districts: [{ type: 'downtown', r: [606, 372, 760, 500] }, { type: 'residential', r: [580, 352, 606, 545] }, { type: 'residential', r: [606, 500, 760, 545] }, { type: 'downtown', r: [606, 352, 760, 372] }] },
+  { name: 'Eastgate', size: 'city', style: 'plaster', palette: [0xd8d2c4, 0xc9b79c, 0xe3d5b8, 0xb8c4cc], ground: 0x8f8c84, hMin: 8, hMax: 20, trees: 0.12,
+    character: 'Trzecia strefa miejska: dzielnica przy komendzie policji',
+    districts: [{ type: 'downtown', r: [1062, 462, 1162, 540] }, { type: 'industrial', r: [1162, 462, 1236, 540] }, { type: 'residential', r: [1062, 540, 1236, 592] }] },
+  { name: 'Maplewood Town', size: 'town', style: 'wood', palette: [0x6f4e37, 0x8b5e3c, 0x5c4033, 0xa0785a, 0xb5651d], ground: 0x6d7f52, hMin: 5, hMax: 9, trees: 0.45, hill: true,
+    character: 'Drewniane miasteczko na wzgórzu pod górami',
+    districts: [{ type: 'residential', r: [286, 248, 440, 352] }, { type: 'downtown', r: [440, 270, 492, 352] }] },
+  { name: 'Riverview Town', size: 'town', style: 'plaster', palette: [0xf2e3c6, 0x4f86c6, 0xe07a5f, 0xf2cc8f, 0x81b29a], ground: 0x9fbf7f, hMin: 5, hMax: 10, trees: 0.3,
+    character: 'Kolorowe miasteczko nad rzeką',
+    districts: [{ type: 'residential', r: [790, 598, 940, 690] }, { type: 'downtown', r: [940, 610, 990, 690] }] },
+];
+
+// ---------------------------------------------------------------- bazy
+// rot = kierunek bramy: 0 = brama na południe, 90 = na wschód, -90 = na zachód, 180 = na północ
+export const BASES = {
+  police: { name: 'Police Headquarters', c: [1140, 385], rot: -90 },
+  thieves: [
+    { name: 'Thief Base #1', c: [1130, 150], rot: 0 },
+    { name: 'Thief Base #2', c: [110, 476], rot: 90 },
+    { name: 'Thief Base #3', c: [1150, 710], rot: -90 },
+  ],
+};
+
+// ---------------------------------------------------------------- punkty specjalne
+export const POIS = {
+  fuel: { name: 'Fuel Stop', c: [648, 270], face: [0, 1] },
+  store: { name: 'General Store', c: [528, 640], face: [0, -1] },
+  farm: { name: 'Greenfield Farm', c: [905, 262] },
+  lighthouse: { name: 'Latarnia morska', c: [1276, 180] },
+  swampHut: { c: [262, 548] },
+};
+
+// ---------------------------------------------------------------- drogi
+// Każda droga to łamana; wierzchołki o tych samych współrzędnych łączą się w skrzyżowania.
+export const ROADS = [
+  // północna i zachodnia obwodnica: baza #1 → Sunrise → góry → baza #2
+  [[1130, 192], [1055, 196], [900, 196], [780, 200], [700, 196], [590, 194], [460, 194], [330, 214], [245, 262], [212, 330], [205, 396], [195, 470], [160, 560], [175, 602]],
+  // południowa obwodnica: General Store → Riverview → baza #3
+  [[175, 602], [300, 616], [450, 612], [528, 606], [546, 604], [690, 598], [738, 604], [748, 706], [880, 708], [1030, 738], [1080, 716], [1115, 710]],
+  // wschodnia droga: baza #1 → komenda → Eastgate → Riverview
+  [[1055, 196], [1060, 300], [1030, 350], [1010, 410], [1000, 500], [965, 532], [930, 562], [940, 606]],
+  // dojazd do komendy
+  [[1010, 410], [1060, 392], [1105, 385]],
+  // Oakridge ↔ komenda (most na rzece)
+  [[760, 412], [850, 412], [1010, 410]],
+  // Oakridge ↔ General Store / południe
+  [[690, 545], [690, 598]],
+  // droga pod Maplewood: zachód → Oakridge
+  [[205, 396], [330, 388], [380, 387], [440, 386], [546, 386], [580, 420]],
+  [[546, 386], [550, 560], [546, 604]],
+  // Maplewood ↔ obwodnica
+  [[380, 352], [380, 387]],
+  [[300, 252], [245, 262]],
+  // Fuel Stop i farma (most na rzece)
+  [[700, 196], [682, 252], [648, 270]],
+  [[682, 252], [740, 266], [800, 270], [880, 282], [1000, 280], [1060, 300]],
+  // Sunrise ↔ obwodnica (wjazd od południa)
+  [[590, 194], [590, 180]],
+  // Eastgate
+  [[1000, 500], [1062, 500]],
+  // Riverview ↔ obwodnica
+  [[738, 604], [790, 640]],
+  // latarnia morska (most nad morzem)
+  [[1130, 192], [1190, 190], [1268, 184]],
+  // dojazd do bazy #2
+  [[146, 476], [195, 470]],
+  // General Store
+  [[528, 606], [528, 624]],
+];

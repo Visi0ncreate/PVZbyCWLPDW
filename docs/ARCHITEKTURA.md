@@ -3,7 +3,7 @@
 ## Technologia
 - **Serwer**: Node.js (ESM) + `ws`. Jeden proces serwuje pliki statyczne (HTTP) i WebSocket na tym samym porcie.
 - **Klient**: HTML + CSS + Three.js (moduły ES, bez bundlera; `three` serwowany z `node_modules`).
-- **Wspólny kod** (`shared/`): konfiguracja, dane pojazdów i broni, generator mapy (deterministyczny, z ziarna), fizyka ruchu, geometria. Ten sam plik działa w Node i w przeglądarce, więc mapa i fizyka są identyczne po obu stronach.
+- **Wspólny kod** (`shared/`): konfiguracja, dane pojazdów i broni, stała mapa wyspy (`island.js` – układ z rysunku, bez losowania), przedmioty ekwipunku (`items.js`), fizyka ruchu, geometria. Ten sam plik działa w Node i w przeglądarce, więc mapa i fizyka są identyczne po obu stronach.
 
 ## Model sieciowy (serwer autorytatywny)
 | Co | Kto liczy |
@@ -25,11 +25,13 @@ Tick serwera: 20 Hz. Snapshot stanu do klientów: 20 Hz. Klient interpoluje cudz
 server/index.js        HTTP (statyczne pliki) + WebSocket, routing wiadomości
 server/lobby.js        lobby, kody, przypisywanie drużyn, host, reconnect
 server/game.js         pętla gry; składa systemy poniżej
-server/systems/*.js    economy, heists, combat, vehicles, cameras, arrests
-shared/config.js       wszystkie parametry (liczba miasteczek, próg łupu, czasy…)
+server/systems/*.js    economy (NPC, sejf), inventory, heists, combat, vehicles, cameras, arrests (więzienie)
+shared/config.js       wszystkie parametry (próg łupu, nagrody 30%/60%, odsiadka, czasy…)
 shared/vehicles.js     26 pojazdów (statystyki, cena, miejsca)
 shared/weapons.js      10 broni (statystyki, cena)
-shared/map.js          generator mapy: miasteczka, drogi, bazy, fotoradary, kolizje
+shared/island.js       stały układ wyspy (wybrzeże, rzeki, góry, miasta, bazy, drogi) w pikselach rysunku
+shared/map.js          budowa mapy z island.js: teren, drogi, mosty, miasta, 4 bazy, fotoradary, kolizje
+shared/items.js        przedmioty ekwipunku, startowy sprzęt, asortyment kwatermistrza i pasera
 shared/physics.js      ruch pieszy, auto/motocykl, helikopter
 client/index.html      ekrany: menu, lobby, gra, podsumowanie
 client/js/*.js         render (Three.js), modele low-poly, ikony, HUD, sklepy, minimapa, sieć, audio

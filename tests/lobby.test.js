@@ -56,11 +56,11 @@ test('lobby: kod, dołączanie, przypisanie drużyn, walidacja i start', async (
     host.send({ t: 'assign', pid: wa.pid, team: 'thieves' });
     host.send({ t: 'assign', pid: wb.pid, team: 'police' });
     host.send({ t: 'assign', pid: wb.pid, team: 'thieves' }); // zmiana przypisania
-    host.send({ t: 'settings', settings: { townCount: 7, lootThreshold: 50000 } });
-    await host.wait((m) => m.t === 'lobby' && m.errors.length === 0 && m.settings.townCount === 7);
+    host.send({ t: 'settings', settings: { townCount: 7, lootThreshold: 50000 } }); // townCount jest już ignorowane – mapa jest stała
+    await host.wait((m) => m.t === 'lobby' && m.errors.length === 0 && m.settings.lootThreshold === 50000 && m.settings.townCount === undefined);
     host.send({ t: 'start' });
     const gs = await a.wait((m) => m.t === 'gameStart');
-    assert.equal(gs.setup.townCount, 7);
+    assert.equal(gs.setup.townCount, undefined);
     assert.equal(gs.setup.lootThreshold, 50000);
     assert.equal(gs.setup.players.filter((p) => p.team === 'thieves').length, 2);
     const snap = await a.wait((m) => m.t === 's');
