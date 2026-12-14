@@ -16,21 +16,30 @@ export const WATER_LEVEL = 0;
 export const DEEP_WATER = -1.0;
 const BLOCK = 52; // rozstaw ulic w mieście
 
-// Lokalny układ bazy (brama w stronę +z). Obracany o rot bazy.
+// Lokalny układ bazy (brama w stronę +z). Obracany o rot bazy. Baza v4 jest zwartym
+// placem z jednym budynkiem, do którego się wchodzi (NPC, sejf, areszt w środku),
+// oraz garażem i salonem pojazdów na placu. Środek placu leży o `shift` bliżej bramy niż
+// środek dawnej (dużej) bazy – brama zostaje w tym samym miejscu przy drodze.
 const BASE_LAYOUT = {
-  spawn: [0, -15],
-  weaponShop: { b: [-60, -48, 26, 16], zone: [-60, -33] },
-  npc: [-60, -36],
-  vehicleShop: { b: [60, -48, 26, 16], zone: [60, -33] },
-  garage: { b: [-60, 18, 34, 16], zone: [-60, 30] },
-  pads: [[-64, 42], [-52, 42], [-40, 42], [-28, 42]],
-  helipad: [62, 28],
-  jail: [0, -50, 26, 14],
-  jailDoor: [0, -38],
-  safe: { b: [0, -52, 12, 9], zone: [0, -43] },
-  half: [115, 72],
-  gateHalf: 30,
+  shift: 36,
+  half: [42, 36],
+  gateHalf: 9,
+  main: { police: [0, -15, 44, 24, 7], thieves: [0, -14, 32, 20, 5] }, // x, z, szer., głęb., wys.
+  spawn: [0, -8],
+  npc: { police: [-15, -20.5], thieves: [-9, -19] },
+  counter: { police: [-15, -18, 8, 1], thieves: [-9, -16.5, 6, 1] }, // lada między NPC a graczem
+  jail: [13.9, -22.4, 15, 8],      // cela w prawym tylnym rogu komendy
+  jailBars: [6, -18, 21.6, -18],   // krata celi (od strony korytarza)
+  jailWall: [6, -26.6, 6, -18],    // ściana boczna celi
+  jailDoor: [13.9, -15.6],
+  safe: { b: [9, -21.2, 3, 2.2], zone: [9, -17.4] },
+  vehicleShop: { b: [29, 6, 12, 9], zone: [29, 13.5] },
+  garage: { b: [-28, 6, 16, 11], zone: [-28, 14.5] },
+  pads: [[-35, 27], [-28, 27], [-21, 27], [-14, 27]],
+  helipad: [27, 25],
 };
+export const WALL_T = 0.35;   // grubość ścian budynków, do których można wejść
+export const DOOR_H = 2.8;    // wysokość otworu drzwi
 
 // ------------------------------------------------------------------ stałe "losowości"
 // Skrót pozycji -> liczba 0..1 (zawsze ta sama dla tych samych argumentów).
@@ -164,8 +173,9 @@ function buildMap() {
 
   // ---------- 3. bazy (komenda + 3 kryjówki złodziei) ----------
   function makeBase(team, def, index) {
-    const [cx, cz] = L.px(...def.c);
+    const [ox, oz] = L.px(...def.c);
     const th = (def.rot * Math.PI) / 180, c = Math.round(Math.cos(th)), s = Math.round(Math.sin(th));
+    const sh = BASE_LAYOUT.shift, cx = ox + sh * s, cz = oz + sh * c;
     const w = (lx, lz) => ({ x: cx + lx * c + lz * s, z: cz - lx * s + lz * c });
     const swap = Math.abs(s) === 1;
     const box = ([lx, lz, bw, bd]) => ({ ...w(lx, lz), w: swap ? bd : bw, d: swap ? bw : bd });
@@ -173,10 +183,10 @@ function buildMap() {
     const base = {
       team, index, name: def.name, x: cx, z: cz, rot: th,
       spawn: w(...B.spawn),
-      weaponShop: { ...box(B.weaponShop.b), zone: w(...B.weaponShop.zone) },
       vehicleShop: { ...box(B.vehicleShop.b), zone: w(...B.vehicleShop.zone) },
       garage: { ...box(B.garage.b), zone: w(...B.garage.zone) },
-      npc: { ...w(...B.npc), yaw: th },
+      npc: { ...w(...B.npc[team]), yaw: th },
+      main: box(B.main[team]), mainH: B.main[team][4],
       pads: B.pads.map((p) => w(...p)),
       helipad: w(...B.helipad),
       gate: w(0, B.half[1]),
@@ -185,6 +195,7 @@ function buildMap() {
       facing: th, // patrząc w stronę bramy
       local: w,
     };
+    base.weaponShop = { ...base.npc }; // (zgodność) stanowisko NPC jest w głównym budynku
     if (team === 'police') { base.jail = box(B.jail); base.jailDoor = w(...B.jailDoor); }
     else base.safe = { ...box(B.safe.b), zone: w(...B.safe.zone) };
     map.areas.push({ kind: 'base', team, name: def.name, minX: cx - base.halfW - 10, maxX: cx + base.halfW + 10, minZ: cz - base.halfD - 10, maxZ: cz + base.halfD + 10 });
@@ -223,7 +234,8 @@ function buildMap() {
     }
   }
   for (const b of map.allBases) {
-    map.roads.push({ id: map.roads.length, ax: b.spawn.x, az: b.spawn.z, bx: b.gate.x, bz: b.gate.z, w: 14, kind: 'base', from: b.name, to: b.name, main: false });
+    const yard = b.local(0, 1);
+    map.roads.push({ id: map.roads.length, ax: yard.x, az: yard.z, bx: b.gateOut.x, bz: b.gateOut.z, w: 12, kind: 'base', from: b.name, to: b.name, main: false });
   }
   // ulice w dzielnicach (siatka co BLOCK)
   const streetKeys = new Set();
@@ -273,6 +285,45 @@ function buildMap() {
     occupied.push({ x, z, hw: w / 2, hd: d / 2 });
     map.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y0: b.y0, h: h + (b.roof === 'gable' ? Math.min(w, d) * 0.35 : 0), id: b.id });
     return b;
+  }
+  // Budynek, do którego można wejść: zamiast jednej bryły kolizji – ściany z otworami drzwi,
+  // ściany działowe i meble. Wszystko osi-równoległe (bazy obrócone o wielokrotność 90°).
+  //   doors: [{ side: [fx, fz], off, w }]  – otwory w ścianach zewnętrznych
+  //   parts: [{ a: [x, z], b: [x, z], gaps: [{ c, w }], kind: 'inner' | 'bars' }] – ściany działowe (świat)
+  //   furn:  [{ x, z, w, d, h, color, kind, solid }] – meble (lady, regały, sejf…)
+  function makeEnterable(b, { doors = [], parts = [], furn = [], ceil = 4.2, inner = 0xf4efe6, floor = 0xcfc6b8 } = {}) {
+    map.colliders = map.colliders.filter((c) => c.id !== b.id);
+    b.enter = { ceil: Math.min(ceil, b.h), inner, floor };
+    b.walls = []; b.furn = [];
+    b.roof = 'flat';
+    const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, T = WALL_T;
+    const sides = [[0, 1, x0, x1, z1 - T / 2], [0, -1, x0, x1, z0 + T / 2], [1, 0, z0, z1, x1 - T / 2], [-1, 0, z0, z1, x0 + T / 2]];
+    for (const [fx, fz, a0, a1, fixed] of sides) {
+      const centre = fx ? b.z : b.x;
+      const gaps = doors.filter((d) => d.side[0] === fx && d.side[1] === fz).map((d) => ({ c: centre + (d.off || 0), w: d.w || 2.6 }));
+      wallLine(b, !fx, a0, a1, fixed, gaps, b.h, 'outer', [fx, fz]);
+    }
+    for (const p of parts) {
+      const alongX = Math.abs(p.a[1] - p.b[1]) < 0.01;
+      const a0 = alongX ? Math.min(p.a[0], p.b[0]) : Math.min(p.a[1], p.b[1]), a1 = alongX ? Math.max(p.a[0], p.b[0]) : Math.max(p.a[1], p.b[1]);
+      wallLine(b, alongX, a0, a1, alongX ? p.a[1] : p.a[0], p.gaps || [], p.h || b.enter.ceil, p.kind || 'inner', null);
+    }
+    for (const f of furn) {
+      b.furn.push(f);
+      if (f.solid !== false) map.colliders.push({ minX: f.x - f.w / 2, maxX: f.x + f.w / 2, minZ: f.z - f.d / 2, maxZ: f.z + f.d / 2, y0: b.y0, h: f.h, id: b.id, furn: true });
+    }
+  }
+  function wallLine(b, alongX, a0, a1, fixed, gaps, h, kind, out) {
+    const T = WALL_T, gs = gaps.slice().sort((p, q) => p.c - q.c);
+    let a = a0;
+    const pieces = [];
+    for (const g of gs) { const g0 = g.c - g.w / 2, g1 = g.c + g.w / 2; if (g0 > a) pieces.push([a, g0]); a = Math.max(a, g1); }
+    if (a < a1) pieces.push([a, a1]);
+    for (const [p0, p1] of pieces) {
+      const r = alongX ? { minX: p0, maxX: p1, minZ: fixed - T / 2, maxZ: fixed + T / 2 } : { minX: fixed - T / 2, maxX: fixed + T / 2, minZ: p0, maxZ: p1 };
+      map.colliders.push({ ...r, y0: b.y0, h, id: b.id, wall: true });
+    }
+    b.walls.push({ alongX, a0, a1, fixed, gaps: gs, h, kind, out });
   }
   const candidatesT = new Map();
   for (const t of map.towns) {
@@ -366,46 +417,76 @@ function buildMap() {
       const type = placed === 0 ? 'pawn' : 'shop';
       const shopName = type === 'shop' ? SHOP_NAMES[shopNameIdx++ % SHOP_NAMES.length] : null;
       b.kind = type; b.h = Math.max(b.h, 6); b.roof = 'flat';
+      shopInterior(b, type);
       const target = { id: map.targets.length, type, name: type === 'pawn' ? `Lombard (${t.name})` : `${shopName} (${t.name})`,
-        shortName: type === 'pawn' ? 'LOMBARD' : shopName.toUpperCase(), townId: t.id, area: t.name, x: zx, z: zz, y: t.plateau, buildingId: b.id, face: [fx, fz] };
+        shortName: type === 'pawn' ? 'LOMBARD' : shopName.toUpperCase(), townId: t.id, area: t.name, x: b.x + fx * 0.8, z: b.z + fz * 0.8, y: t.plateau, buildingId: b.id, face: [fx, fz], inside: true };
       map.targets.push(target); t.targets.push(target.id);
       placed++;
     }
     if (placed < 2) throw new Error(`Miasto ${t.name}: za mało celów napadu (${placed}).`);
+  }
+  // Wnętrze sklepu: drzwi od ulicy, lada przy tylnej ścianie, regały / gabloty przy bokach.
+  function shopInterior(b, type) {
+    const [fx, fz] = b.facing;
+    const along = fx ? b.d : b.w, deep = fx ? b.w : b.d; // szerokość frontu / głębokość
+    const tx = fz, tz = -fx; // kierunek wzdłuż frontu
+    const at = (u, v) => ({ x: b.x + tx * u - fx * v, z: b.z + tz * u - fz * v }); // u: wzdłuż frontu, v: w głąb
+    const box = (u, v, lu, lv, h, color, kind) => { const p = at(u, v); return { x: p.x, z: p.z, w: Math.abs(tx) * lu + Math.abs(fx) * lv, d: Math.abs(tz) * lu + Math.abs(fz) * lv, h, color, kind }; };
+    const back = deep / 2 - WALL_T, side = along / 2 - WALL_T;
+    const furn = [box(0, back - 2.2, Math.min(along - 4, 6), 0.9, 1.05, type === 'pawn' ? 0x6b4f3a : 0x9ca3af, 'counter')];
+    const shelf = type === 'pawn' ? 0x8a6a4a : 0xd1d5db;
+    for (const s of [-1, 1]) furn.push(box(s * (side - 0.45), 0, 0.8, Math.max(2, deep - 6), type === 'pawn' ? 1.1 : 1.9, shelf, type === 'pawn' ? 'case' : 'shelf'));
+    makeEnterable(b, { doors: [{ side: [fx, fz], off: 0, w: 2.6 }], furn, ceil: 4.2, inner: type === 'pawn' ? 0xf1e4cf : 0xf3f4f6, floor: type === 'pawn' ? 0x9a7652 : 0xd6d3cd });
   }
   // Fuel Stop: sklepik stacji + wiata z dystrybutorami
   {
     const [fx, fz] = fuel.face;
     const b = addBuilding(null, fuel.x - fx * 14, fuel.z - fz * 14, 16, 10, 5, 0xf1f1f1, 'fuelShop', { y0: fuel.y, style: 'plaster', facing: [fx, fz] });
     map.props.push({ type: 'fuelCanopy', x: fuel.x + fx * 6, z: fuel.z + fz * 6, y: fuel.y, w: 22, d: 12, rot: fx ? Math.PI / 2 : 0 });
-    const t = { id: map.targets.length, type: 'fuel', name: 'Fuel Stop', shortName: 'FUEL STOP', townId: null, area: 'Fuel Stop', x: b.x + fx * 8.2, z: b.z + fz * 8.2, y: fuel.y, buildingId: b.id, face: [fx, fz] };
+    shopInterior(b, 'shop');
+    const t = { id: map.targets.length, type: 'fuel', name: 'Fuel Stop', shortName: 'FUEL STOP', townId: null, area: 'Fuel Stop', x: b.x + fx * 0.8, z: b.z + fz * 0.8, y: fuel.y, buildingId: b.id, face: [fx, fz], inside: true };
     map.targets.push(t); fuel.targetId = t.id;
   }
   // General Store: duży sklep wielobranżowy
   {
     const [fx, fz] = store.face;
     const b = addBuilding(null, store.x - fx * 6, store.z - fz * 6, 24, 14, 7, 0xc8553d, 'store', { y0: store.y, style: 'brick', facing: [fx, fz] });
-    const t = { id: map.targets.length, type: 'store', name: 'General Store', shortName: 'GENERAL STORE', townId: null, area: 'General Store', x: b.x + fx * 10.2, z: b.z + fz * 10.2, y: store.y, buildingId: b.id, face: [fx, fz] };
+    shopInterior(b, 'shop');
+    const t = { id: map.targets.length, type: 'store', name: 'General Store', shortName: 'GENERAL STORE', townId: null, area: 'General Store', x: b.x + fx * 1.2, z: b.z + fz * 1.2, y: store.y, buildingId: b.id, face: [fx, fz], inside: true };
     map.targets.push(t); store.targetId = t.id;
   }
 
-  // ---------- 10. bazy: budynki i ogrodzenie ----------
+  // ---------- 10. bazy: główny budynek z wnętrzem, garaż, salon pojazdów, ogrodzenie ----------
   for (const b of map.allBases) {
     const pol = b.team === 'police';
-    const col = pol ? 0x2b4c7e : 0x3d3d3d;
     const nb = (x, z, w, d, h, c, kind, style, extra = {}) => addBuilding(null, x, z, w, d, h, c, kind, { y0: b.y, style, team: b.team, ...extra });
-    nb(b.weaponShop.x, b.weaponShop.z, b.weaponShop.w, b.weaponShop.d, 7, col, 'weaponShop', 'office');
-    nb(b.vehicleShop.x, b.vehicleShop.z, b.vehicleShop.w, b.vehicleShop.d, 7, col, 'vehicleShop', 'office');
-    nb(b.garage.x, b.garage.z, b.garage.w, b.garage.d, 8, pol ? 0x8d99ae : 0x5a4a3a, 'garage', 'industrial');
+    const swap = Math.abs(Math.sin(b.rot)) > 0.5;
+    const L2 = (lx, lz) => b.local(lx, lz);
+    const fwd = (() => { const a = L2(0, 0), c = L2(0, 1); return [Math.round(c.x - a.x), Math.round(c.z - a.z)]; })();
+    const seg = (ax, az, bx, bz) => ({ a: [L2(ax, az).x, L2(ax, az).z], b: [L2(bx, bz).x, L2(bx, bz).z] });
+    const fb = (lx, lz, w, d, h, color, kind, solid = true) => { const p = L2(lx, lz); return { x: p.x, z: p.z, w: swap ? d : w, d: swap ? w : d, h, color, kind, solid }; };
+    const M = b.main;
+    const main = nb(M.x, M.z, M.w, M.d, b.mainH, pol ? 0xe8edf3 : 0x5b4a3e, pol ? 'hq' : 'hideout', pol ? 'office' : 'brick', { facing: fwd, roof: 'flat' });
+    const C = BASE_LAYOUT.counter[b.team];
+    const furn = [fb(C[0], C[1], C[2], C[3], 1.1, pol ? 0x1e3a8a : 0x3f2d22, 'counter')];
+    const parts = [];
     if (pol) {
-      // główny budynek komendy (za placem)
-      const hq = b.local(0, -64); const swap = Math.abs(Math.sin(b.rot)) > 0.5;
-      nb(hq.x, hq.z, swap ? 10 : 70, swap ? 70 : 10, 14, 0x2f5597, 'hq', 'office');
+      const [ax, az, bx, bz] = BASE_LAYOUT.jailBars, [wx, wz, vx, vz] = BASE_LAYOUT.jailWall;
+      parts.push({ ...seg(ax, az, bx, bz), kind: 'bars', h: 3.2 }, { ...seg(wx, wz, vx, vz), kind: 'inner', h: 4.6 });
+      furn.push(fb(-6, -24.5, 3, 1.4, 0.8, 0x334155, 'desk'), fb(-1, -24.5, 3, 1.4, 0.8, 0x334155, 'desk'), fb(-20.4, -10, 1, 5, 1.9, 0x64748b, 'locker'));
+      furn.push(fb(16, -25.6, 4, 1.2, 0.5, 0x6b7280, 'bench', false));
     } else {
-      nb(b.safe.x, b.safe.z, b.safe.w, b.safe.d, 4, 0x4a4a4a, 'safe', 'industrial');
+      const S = BASE_LAYOUT.safe.b;
+      furn.push(fb(S[0], S[1], S[2], S[3], 2.2, 0x52525b, 'vault'));
+      furn.push(fb(-13, -10, 3.2, 1.4, 0.8, 0x7c2d12, 'sofa'), fb(-9.5, -10, 1.6, 1.6, 0.5, 0x4b3621, 'table'), fb(13.5, -8, 2, 2, 1.4, 0x8b6b3d, 'crate'), fb(13.5, -11, 2, 2, 1, 0x8b6b3d, 'crate'));
+      b.safe = { ...fb(S[0], S[1], S[2], S[3], 2.2), zone: L2(...BASE_LAYOUT.safe.zone) };
     }
-    const hw = 115, hd = 72, T = 1.2, g = BASE_LAYOUT.gateHalf;
-    const wall = (lx, lz, w, d) => { const p = b.local(lx, lz); const swap = Math.abs(Math.sin(b.rot)) > 0.5; nb(p.x, p.z, swap ? d : w, swap ? w : d, 3, pol ? 0xced4da : 0x6c584c, 'wall', 'stone'); };
+    makeEnterable(main, { doors: [{ side: fwd, off: 0, w: 3.2 }], parts, furn, ceil: pol ? 4.6 : 4.2, inner: pol ? 0xe9eef5 : 0x8a7360, floor: pol ? 0xb8c0cc : 0x6b5847 });
+    b.mainId = main.id;
+    nb(b.vehicleShop.x, b.vehicleShop.z, b.vehicleShop.w, b.vehicleShop.d, 5, pol ? 0x2f5597 : 0x3d3d3d, 'vehicleShop', 'office', { facing: fwd });
+    nb(b.garage.x, b.garage.z, b.garage.w, b.garage.d, 6, pol ? 0x8d99ae : 0x5a4a3a, 'garage', 'industrial', { facing: fwd });
+    const [hw, hd] = BASE_LAYOUT.half, T = 0.8, g = BASE_LAYOUT.gateHalf;
+    const wall = (lx, lz, w, d) => { const p = L2(lx, lz); nb(p.x, p.z, swap ? d : w, swap ? w : d, 2.4, pol ? 0xced4da : 0x6c584c, 'wall', 'stone'); };
     wall(0, -hd, hw * 2, T); wall(-hw, 0, T, hd * 2); wall(hw, 0, T, hd * 2);
     wall(-(hw + g) / 2, hd, hw - g, T); wall((hw + g) / 2, hd, hw - g, T);
   }

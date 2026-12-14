@@ -50,11 +50,25 @@ export function plainTexture() {
   return memo('plain', () => { const [c, ctx] = canvas(4); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 4, 4); return toTex(c, { aniso: 1 }); });
 }
 // Nakładka okien dla stylu fasady (przezroczyste tło, płaskie szyby i ramy). null = brak okien.
-export function windowTexture(style) {
+// variant (0–3) daje różne układy okien dla tego samego stylu – budynki nie są identyczne.
+export function windowTexture(style, variant = 0) {
   if (style === 'wall') return null;
-  return memo('windows:' + style, () => {
+  return memo('windows:' + style + ':' + variant, () => {
     const [c, ctx] = canvas(256);
     ctx.clearRect(0, 0, 256, 256);
+    const frame = { wood: '#e8833a', stone: '#4b5563', brick: '#f3f4f6', adobe: '#8a5a35' }[style] || '#ffffff';
+    if (variant && style !== 'office' && style !== 'industrial') {
+      if (variant === 1) { flatWindow(ctx, 40, 70, 64, 116, { frame, cross: false }); flatWindow(ctx, 152, 70, 64, 116, { frame, cross: false }); } // dwa wąskie okna
+      else if (variant === 2) { flatWindow(ctx, 70, 44, 116, 150, { frame }); ctx.fillStyle = frame; ctx.fillRect(56, 196, 144, 10); } // wysokie okno balkonowe
+      else { flatWindow(ctx, 22, 92, 212, 74, { frame, cross: false }); ctx.fillStyle = frame; for (const x of [92, 162]) ctx.fillRect(x, 92, 7, 74); } // pas okien
+      return toTex(c);
+    }
+    if (variant && style === 'office') { // pionowe pasy szkła albo szachownica okien
+      ctx.fillStyle = variant === 1 ? '#1f2937' : '#374151';
+      if (variant === 1) { ctx.fillRect(0, 0, 256, 256); ctx.fillStyle = GLASS; ctx.fillRect(10, 0, 236, 256); ctx.fillStyle = GLASS_HI; ctx.fillRect(10, 0, 40, 256); ctx.fillStyle = '#1f2937'; ctx.fillRect(124, 0, 8, 256); }
+      else { for (const x of [16, 144]) { ctx.fillStyle = '#374151'; ctx.fillRect(x - 6, 50, 108, 160); ctx.fillStyle = GLASS; ctx.fillRect(x, 56, 96, 148); ctx.fillStyle = GLASS_HI; ctx.fillRect(x, 56, 22, 148); } }
+      return toTex(c);
+    }
     switch (style) {
       case 'office': { // przeszklenie z ciemnymi szprosami i pasem stropu
         ctx.fillStyle = '#374151'; ctx.fillRect(0, 30, 256, 200);

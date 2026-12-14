@@ -112,3 +112,41 @@ test('bronie: 6 policji (w tym darmowy taser), 5 złodziei, startowe darmowe', (
   assert.equal(starterWeaponFor('police').id, 'glock');
   assert.equal(starterWeaponFor('thieves').id, 'crowbar');
 });
+
+// v4: budynki z wnętrzem – do celów napadów i do baz da się wejść przez drzwi.
+function reachable(map, a, b, R = 90) {
+  const st = 0.5, key = (i, j) => i + ',' + j, seen = new Set([key(0, 0)]), q = [[0, 0]];
+  while (q.length) {
+    const [i, j] = q.shift(); const x = a.x + i * st, z = a.z + j * st;
+    if (Math.hypot(x - b.x, z - b.z) < 1) return true;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ni = i + di, nj = j + dj, k = key(ni, nj); if (seen.has(k)) continue; seen.add(k);
+      const nx = a.x + ni * st, nz = a.z + nj * st; if (Math.hypot(nx - a.x, nz - a.z) > R) continue;
+      if (resolveCircle(map, nx, nz, 0.45).hit) continue; q.push([ni, nj]);
+    }
+  }
+  return false;
+}
+test('cele napadów są w środku budynków i da się do nich wejść', () => {
+  for (const t of M.targets) {
+    const b = M.buildings[t.buildingId];
+    assert.ok(b.enter && t.inside, `${t.name}: brak wnętrza`);
+    assert.ok(Math.abs(t.x - b.x) < b.w / 2 && Math.abs(t.z - b.z) < b.d / 2, `${t.name}: punkt poza budynkiem`);
+    const out = { x: b.x + t.face[0] * (b.w / 2 + 3), z: b.z + t.face[1] * (b.d / 2 + 3) };
+    assert.ok(reachable(M, out, t, 30), `${t.name}: nie da się wejść`);
+  }
+});
+test('bazy: z budynku da się wyjść do bramy, areszt jest w komendzie', () => {
+  for (const b of M.allBases) {
+    const main = M.buildings[b.mainId];
+    assert.ok(main.enter, `${b.name}: budynek bez wnętrza`);
+    assert.ok(Math.abs(b.npc.x - main.x) < main.w / 2 && Math.abs(b.npc.z - main.z) < main.d / 2, `${b.name}: NPC poza budynkiem`);
+    assert.ok(reachable(M, b.spawn, b.gateOut), `${b.name}: brak wyjścia`);
+    assert.ok(reachable(M, b.spawn, b.garage.zone) && reachable(M, b.spawn, b.vehicleShop.zone), `${b.name}: garaż/salon`);
+    if (b.safe) assert.ok(reachable(M, b.spawn, b.safe.zone), `${b.name}: sejf`);
+  }
+  const P = M.bases.police, hq = M.buildings[P.mainId];
+  assert.ok(Math.abs(P.jail.x - hq.x) < hq.w / 2 && Math.abs(P.jail.z - hq.z) < hq.d / 2, 'cela w budynku komendy');
+  assert.ok(reachable(M, P.gateOut, P.jailDoor), 'drzwi aresztu osiągalne z zewnątrz');
+  assert.ok(!reachable(M, { x: P.jail.x, z: P.jail.z }, P.jailDoor, 30), 'z celi nie da się wyjść');
+});

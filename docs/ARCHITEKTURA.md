@@ -30,10 +30,11 @@ shared/config.js       wszystkie parametry (próg łupu, nagrody 30%/60%, odsiad
 shared/vehicles.js     26 pojazdów (statystyki, cena, miejsca)
 shared/weapons.js      10 broni (statystyki, cena)
 shared/island.js       stały układ wyspy (wybrzeże, rzeki, góry, miasta, bazy, drogi) w pikselach rysunku
-shared/map.js          budowa mapy z island.js: teren, drogi, mosty, miasta, 4 bazy, fotoradary, kolizje
+shared/map.js          budowa mapy z island.js: teren, drogi, mosty, miasta, 4 bazy, budynki z wnętrzami (makeEnterable), fotoradary, kolizje
 shared/items.js        przedmioty ekwipunku, startowy sprzęt, asortyment kwatermistrza i pasera
 shared/physics.js      ruch pieszy, auto/motocykl, helikopter
 client/index.html      ekrany: menu, lobby, gra, podsumowanie
+client/js/postfx.js    postprocessing (AO, korekcja barw) i poziomy jakości grafiki
 client/js/*.js         render (Three.js), modele low-poly, ikony, HUD, sklepy, minimapa, sieć, audio
 tests/*.test.js        testy node:test (mapa, ekonomia, napady, walka, kaucja, koniec gry, lobby przez WebSocket)
 ```
