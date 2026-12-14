@@ -3,7 +3,7 @@
 // Konwencja: yaw = 0 -> przód w +Z, przód = (sin yaw, cos yaw), prawo = (-cos yaw, sin yaw).
 // Wysokość y jest bezwzględna (poziom terenu + wysokość nad nim).
 import { clamp } from './geom.js';
-import { resolveCircle, isOnRoad, heightAt, slopeAt } from './map.js';
+import { resolveCircle, isOnRoad, heightAt, slopeAt, DEEP_WATER } from './map.js';
 import { KMH, vehicleRadius } from './vehicles.js';
 
 export const FOOT_SPEED = 5.2;
@@ -30,6 +30,8 @@ export function stepFoot(s, input, dt, map) {
   s.vx = (s.vx || 0) + (vx - (s.vx || 0)) * Math.min(1, dt * 12);
   s.vz = (s.vz || 0) + (vz - (s.vz || 0)) * Math.min(1, dt * 12);
   const res = resolveCircle(map, s.x + s.vx * dt, s.z + s.vz * dt, PLAYER_RADIUS, heightAt(map, s.x, s.z) + 0.5);
+  // głęboka woda (morze, rzeka): nie wchodzimy – chyba że już w niej stoimy (wtedy można wyjść)
+  if (heightAt(map, res.x, res.z) < DEEP_WATER && heightAt(map, res.x, res.z) < heightAt(map, s.x, s.z)) { res.x = s.x; res.z = s.z; s.vx = 0; s.vz = 0; }
   s.x = res.x; s.z = res.z; s.y = heightAt(map, s.x, s.z);
   s.speed = Math.hypot(s.vx, s.vz);
   if (s.speed > 0.3) s.moveYaw = Math.atan2(s.vx, s.vz);
@@ -86,6 +88,13 @@ export function stepGround(s, def, input, dt, map) {
     impact = Math.max(0, -vn);
     if (vn < 0) { vx -= vn * 1.25 * res.nx; vz -= vn * 1.25 * res.nz; }
     vx *= 0.7; vz *= 0.7;
+  }
+  // brzeg głębokiej wody działa jak ściana (z wyjątkiem wyjazdu z wody)
+  const hNew = heightAt(map, res.x, res.z);
+  if (hNew < DEEP_WATER && hNew < groundY) {
+    const sp = Math.hypot(vx, vz);
+    impact = Math.max(impact, sp * 0.6);
+    res.x = s.x; res.z = s.z; vx *= -0.2; vz *= -0.2;
   }
   s.x = res.x; s.z = res.z;
   s.vx = vx; s.vz = vz;

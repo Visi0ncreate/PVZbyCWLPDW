@@ -288,6 +288,32 @@ export function foliageTexture(type) {
       ctx.strokeStyle = 'rgb(70,50,30)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(128, 20); ctx.lineTo(128, 250); ctx.stroke();
       return toTex(c, { repeat: false });
     }
+    if (type === 'palm') {
+      // liść palmy: żebro wzdłuż karty + listki na boki
+      for (let y = 250; y > 6; y -= 5) {
+        const t = 1 - y / 256, span = 118 * Math.sin(Math.min(1, t * 1.3) * Math.PI * 0.9) + 6;
+        for (const sd of [-1, 1]) {
+          const v = R(0.8, 1.1);
+          ctx.strokeStyle = `rgb(${60 * v | 0},${125 * v | 0},${45 * v | 0})`; ctx.lineWidth = 3.2;
+          ctx.beginPath(); ctx.moveTo(128, y); ctx.quadraticCurveTo(128 + sd * span * 0.5, y - 6, 128 + sd * span, y - 16); ctx.stroke();
+        }
+      }
+      ctx.strokeStyle = 'rgb(110,120,50)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(128, 256); ctx.lineTo(128, 4); ctx.stroke();
+      return toTex(c, { repeat: false });
+    }
+    if (type === 'dead') {
+      // gołe, poskręcane gałęzie (bagno)
+      const branch = (x, y, a, len, w, d) => {
+        if (d > 5 || len < 6) return;
+        const x2 = x + Math.cos(a) * len, y2 = y - Math.sin(a) * len;
+        ctx.strokeStyle = `rgb(${70 + d * 6},${60 + d * 5},${50 + d * 4})`; ctx.lineWidth = w; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo((x + x2) / 2 + R(-8, 8), (y + y2) / 2, x2, y2); ctx.stroke();
+        const k = d < 2 ? 3 : 2;
+        for (let i = 0; i < k; i++) branch(x2, y2, a + R(-0.9, 0.9), len * R(0.55, 0.75), w * 0.62, d + 1);
+      };
+      branch(128, 256, Math.PI / 2, 70, 14, 0);
+      return toTex(c, { repeat: false });
+    }
     const n = type === 'birch' ? 520 : 380;
     for (let i = 0; i < n; i++) {
       const a = R(0, Math.PI * 2), r = Math.sqrt(R(0, 1)) * 108;

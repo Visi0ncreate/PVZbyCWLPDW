@@ -1,7 +1,9 @@
-// Menu sklepów: broń (kup / amunicja), pojazdy (podgląd, kup), garaż (wyjmij). Kaucja i przelewy.
-import { weaponsForTeam, ammoRefillPrice, maxReserve, WEAPON_BY_ID } from '/shared/weapons.js';
+// Menu NPC i sklepów: kwatermistrz (darmowy sprzęt + zbrojownia) / paser w kryjówce (sklep),
+// pojazdy (podgląd, kup), garaż (wyjmij), sejf drużyny (wpłata / wypłata / kaucja). Kaucja i przelewy [B].
+import { ammoRefillPrice, maxReserve, WEAPON_BY_ID } from '/shared/weapons.js';
+import { ITEM_BY_ID, POLICE_FREE_GEAR, FENCE_STOCK, ARMORY_STOCK } from '/shared/items.js';
 import { vehiclesForTeam, VEHICLE_BY_ID } from '/shared/vehicles.js';
-import { vehicleIcon, weaponIcon, Preview } from './icons.js';
+import { vehicleIcon, itemIcon, Preview } from './icons.js';
 import { money, esc } from './hud.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,25 +24,36 @@ export class Shop {
     if (!this.preview) this.preview = new Preview($('shopPreview'));
     $('shop').classList.remove('hidden');
     const team = this.g.team;
-    $('shopTitle').textContent = mode === 'weapon' ? '🔫 Sklep z bronią' : mode === 'vehicle' ? '🚗 Sklep z pojazdami' : '🔧 Garaż';
-    if (mode === 'weapon') { this.sel = this.sel && WEAPON_BY_ID[this.sel]?.team === team ? this.sel : weaponsForTeam(team)[0].id; }
+    $('shop').classList.toggle('safe-mode', mode === 'safe');
+    $('shopTitle').textContent = mode === 'npc' ? (team === 'police' ? '🛡 Kwatermistrz – zbrojownia komendy' : '🎭 Paser – czarny rynek') : mode === 'vehicle' ? '🚗 Sklep z pojazdami' : mode === 'safe' ? '💰 Sejf drużyny' : '🔧 Garaż';
+    if (mode === 'npc') { const list = this.npcList(); this.sel = list.includes(this.sel) ? this.sel : list[0]; }
+    else if (mode === 'safe') { this.sel = null; }
     else { const first = vehiclesForTeam(team).find((v) => v.kind === this.tab); this.sel = VEHICLE_BY_ID[this.sel]?.team === team && mode !== 'weapon' ? this.sel : first.id; }
     this.render();
   }
   close() { this.mode = null; $('shop').classList.add('hidden'); this.preview?.stop(); this.g.requestLock(); }
 
+  npcList() {
+    return this.g.team === 'police' ? [...Object.keys(POLICE_FREE_GEAR), ...ARMORY_STOCK.filter((id) => !POLICE_FREE_GEAR[id])] : FENCE_STOCK;
+  }
+  count(me, id) { return (me.inv || []).reduce((n, e) => n + (e && e[0] === id ? e[1] : 0), 0); }
+
   render() {
     if (!this.mode) return;
     const g = this.g, me = g.snap?.me; if (!me) return;
-    $('shopMoney').textContent = money(me.money + me.bank);
+    $('shopMoney').textContent = 'Gotówka: ' + money(me.money) + (g.team === 'thieves' ? ` · sejf drużyny: ${money(g.snap.loot)}` : '');
     const tabs = $('shopTabs');
-    if (this.mode === 'weapon') {
+    if (this.mode === 'safe') { tabs.innerHTML = ''; this.renderSafe(me); return; }
+    if (this.mode === 'npc') {
       tabs.innerHTML = '';
-      const list = weaponsForTeam(g.team);
-      $('shopList').innerHTML = list.map((w) => `<div class="card ${w.id === this.sel ? 'sel' : ''} ${me.w[w.id] ? 'owned' : ''}" data-id="${w.id}">
-        <img src="${weaponIcon(w)}" alt=""><div class="nm">${w.slot}. ${esc(w.name)}</div>
-        <div class="pr">${w.price ? money(w.price) : 'darmowa'}</div>${me.w[w.id] ? '<div class="own">✔ posiadasz</div>' : ''}</div>`).join('');
-      this.renderWeapon(WEAPON_BY_ID[this.sel], me);
+      const police = g.team === 'police';
+      $('shopList').innerHTML = this.npcList().map((id) => {
+        const it = ITEM_BY_ID[id], n = this.count(me, id), free = police && POLICE_FREE_GEAR[id];
+        return `<div class="card ${id === this.sel ? 'sel' : ''} ${n ? 'owned' : ''}" data-id="${id}">
+        <img src="${itemIcon(id)}" alt=""><div class="nm">${esc(it.name)}</div>
+        <div class="pr">${free ? 'przydział' : it.price ? money(it.price) : 'darmowa'}</div>${n ? `<div class="own">✔ masz${n > 1 ? ' ×' + n : ''}</div>` : ''}</div>`;
+      }).join('');
+      this.renderItem(ITEM_BY_ID[this.sel], me);
     } else {
       const team = g.team;
       tabs.innerHTML = ['moto', 'car', 'heli'].map((k) => `<button class="btn small ${k === this.tab ? 'active' : 'ghost'}" data-tab="${k}">${KIND_PL[k]}</button>`).join('');
@@ -57,7 +70,25 @@ export class Shop {
     $('shopList').querySelectorAll('.card').forEach((c) => c.onclick = () => { this.sel = c.dataset.id; this.render(); });
   }
 
-  renderWeapon(w, me) {
+  renderItem(it, me) {
+    const police = this.g.team === 'police';
+    const free = police && POLICE_FREE_GEAR[it.id];
+    const n = this.count(me, it.id);
+    const w = WEAPON_BY_ID[it.id];
+    if (w) return this.renderWeapon(w, me, free);
+    this.preview.show('weapon', { id: it.id, model: it.model });
+    const max = free ? POLICE_FREE_GEAR[it.id] : it.stack;
+    $('shopInfo').innerHTML = `<h3>${esc(it.name)}</h3><p class="muted">${esc(it.desc)}</p>
+      <p>Masz: <b>${n}</b>${it.stack > 1 ? ` (do ${it.stack} w jednym miejscu)` : ''}</p>
+      <div class="row">
+        ${free ? `<button class="btn green" id="claimBtn" ${n >= max ? 'disabled' : ''}>${n >= max ? 'Już odebrano' : 'Odbierz za darmo'}</button>` : ''}
+        ${!free || ARMORY_STOCK.includes(it.id) ? `<button class="btn ${free ? '' : 'green'}" id="buyBtn" ${me.money < it.price ? 'disabled' : ''}>Kup za ${money(it.price)}</button>` : ''}
+      </div>`;
+    $('claimBtn') && ($('claimBtn').onclick = () => this.g.net.send({ t: 'claimGear', id: it.id }));
+    $('buyBtn') && ($('buyBtn').onclick = () => this.g.net.send({ t: 'buyItem', id: it.id }));
+  }
+
+  renderWeapon(w, me, free) {
     this.preview.show('weapon', w);
     const owned = me.w[w.id];
     const rpm = Math.round(60 / w.fireInterval);
@@ -70,11 +101,12 @@ export class Shop {
       ${stat('Magazynek', w.mag, 32, w.melee ? '—' : w.mag)}
       ${stat('Przeładowanie', w.reload, 4, w.melee ? '—' : `${w.reload} s`)}
       <div class="row">
-        ${owned ? `<button class="btn ghost" disabled>Posiadasz</button>` : `<button class="btn green" id="buyBtn">Kup za ${money(w.price)}</button>`}
+        ${owned ? `<button class="btn ghost" disabled>Posiadasz</button>` : free ? `<button class="btn green" id="claimBtn">Odbierz z przydziału</button>` : `<button class="btn green" id="buyBtn" ${me.money < w.price ? 'disabled' : ''}>Kup za ${money(w.price)}</button>`}
         ${owned && refill ? `<button class="btn" id="ammoBtn">Amunicja do pełna (${money(refill)}) · ${owned[1]}/${maxReserve(w)}</button>` : ''}
         ${owned && w.infiniteReserve ? '<span class="muted">Amunicja zapasowa: ∞</span>' : ''}
       </div>`;
-    $('buyBtn') && ($('buyBtn').onclick = () => this.g.net.send({ t: 'buyWeapon', id: w.id }));
+    $('buyBtn') && ($('buyBtn').onclick = () => this.g.net.send({ t: 'buyItem', id: w.id }));
+    $('claimBtn') && ($('claimBtn').onclick = () => this.g.net.send({ t: 'claimGear', id: w.id }));
     $('ammoBtn') && ($('ammoBtn').onclick = () => this.g.net.send({ t: 'buyAmmo', id: w.id }));
   }
 
@@ -99,6 +131,28 @@ export class Shop {
     $('spawnBtn') && ($('spawnBtn').onclick = () => { this.g.net.send({ t: 'spawnVehicle', id: v.id }); this.close(); });
   }
 
+  // --- sejf drużyny złodziei ---
+  renderSafe(me) {
+    const g = this.g;
+    this.preview?.stop();
+    const bank = g.snap.loot;
+    $('shopList').innerHTML = `<div class="safe-box">
+      <div class="safe-big">${money(bank)}</div><div class="muted">w sejfie drużyny (wspólny dla 3 kryjówek) · cel: ${money(g.setup.lootThreshold)}</div>
+      <div class="safe-cash">Przy sobie: <b>${money(me.money)}</b> <span class="warn">– przepada przy zatrzymaniu lub eliminacji</span></div>
+      <div class="row"><button class="btn green" id="depAll" ${me.money > 0 ? '' : 'disabled'}>Wpłać wszystko</button>
+        <input id="safeAmt" type="number" min="1" step="500" value="1000"><button class="btn" id="depAmt">Wpłać</button><button class="btn ghost" id="wdAmt">Wypłać</button></div>
+      <p class="muted">Za zakupy u pasera płacisz gotówką przy sobie – wypłać ją z sejfu, jeśli potrzebujesz.</p></div>`;
+    const list = me.bail || [];
+    $('shopInfo').innerHTML = `<h3>⛓ Koledzy w areszcie</h3>` + (list.length ? list.map((b) => `<div class="bail-row"><span>${esc(g.names.get(b.id) || b.name)} · zostało ${b.left} s</span>
+      <button class="btn small" data-bail="${b.id}" data-src="bank" ${bank < b.amount ? 'disabled' : ''}>Kaucja z sejfu ${money(b.amount)}</button></div>`).join('')
+      : '<p class="muted">Nikt nie siedzi. Odbić kolegę możesz też siłą: stań przy drzwiach aresztu w komendzie i naciśnij [E].</p>');
+    $('shopInfo').querySelectorAll('[data-bail]').forEach((b) => b.onclick = () => g.net.send({ t: 'bail', target: b.dataset.bail, source: b.dataset.src }));
+    const amt = () => Math.max(1, Math.floor(+$('safeAmt').value || 0));
+    $('depAll').onclick = () => g.net.send({ t: 'deposit', amount: 'all' });
+    $('depAmt').onclick = () => g.net.send({ t: 'deposit', amount: amt() });
+    $('wdAmt').onclick = () => g.net.send({ t: 'withdraw', amount: amt() });
+  }
+
   // --- kaucja / przelewy ---
   showBail() {
     $('bailModal').classList.remove('hidden');
@@ -109,10 +163,13 @@ export class Shop {
     if ($('bailModal').classList.contains('hidden')) return;
     const g = this.g, me = g.snap?.me; if (!me) return;
     const list = me.bail || [];
-    $('bailList').innerHTML = `<p class="muted">Twoje środki: ${money(me.money + me.bank)}. Kaucja = ${Math.round(g.setup.bailShare * 100)}% łupu ukradzionego w tej rundzie (min. ${money(g.setup.bailMin)}).</p>` +
-      (list.length ? list.map((b) => `<div class="bail-row"><span>⛓ ${esc(g.names.get(b.id) || b.name)}${b.id === g.myId ? ' (ty)' : ''}</span><button class="btn" data-bail="${b.id}" ${me.money + me.bank < b.amount ? 'disabled' : ''}>Wpłać ${money(b.amount)}</button></div>`).join('')
+    const bank = g.snap.loot;
+    $('bailList').innerHTML = `<p class="muted">Gotówka przy sobie: ${money(me.money)} · sejf drużyny: ${money(bank)}. Kaucja = ${Math.round(g.setup.bailShare * 100)}% łupu ukradzionego w tej rundzie (min. ${money(g.setup.bailMin)}). Kaucję można wpłacić z dowolnego miejsca.</p>` +
+      (list.length ? list.map((b) => `<div class="bail-row"><span>⛓ ${esc(g.names.get(b.id) || b.name)}${b.id === g.myId ? ' (ty)' : ''} · ${b.left} s</span>
+        <span><button class="btn small" data-bail="${b.id}" data-src="cash" ${me.money < b.amount ? 'disabled' : ''}>Gotówką ${money(b.amount)}</button>
+        <button class="btn small" data-bail="${b.id}" data-src="bank" ${bank < b.amount ? 'disabled' : ''}>Z sejfu ${money(b.amount)}</button></span></div>`).join('')
         : '<p>Nikt z drużyny nie siedzi w areszcie.</p>');
-    $('bailList').querySelectorAll('[data-bail]').forEach((b) => b.onclick = () => g.net.send({ t: 'bail', target: b.dataset.bail }));
+    $('bailList').querySelectorAll('[data-bail]').forEach((b) => b.onclick = () => g.net.send({ t: 'bail', target: b.dataset.bail, source: b.dataset.src }));
     if (g.setup.allowMoneyTransfer) {
       const mates = g.setup.players.filter((p) => p.team === g.team && p.id !== g.myId);
       $('transferBox').innerHTML = `<h3>Przelew w drużynie</h3><div class="row"><select id="trTo">${mates.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><input id="trAmt" type="number" min="1" value="1000"><button class="btn" id="trBtn">Wyślij</button></div>`;

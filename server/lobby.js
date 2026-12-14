@@ -57,7 +57,7 @@ export class LobbyManager {
     let code; do code = makeCode(); while (this.lobbies.has(code));
     const lobby = {
       code, hostId: null, state: 'lobby', players: new Map(), game: null, loop: null, lastResult: null,
-      settings: { townCount: CONFIG.townCount, lootThreshold: CONFIG.lootThreshold, roundMinutes: CONFIG.roundDurationSec / 60, allowMoneyTransfer: CONFIG.allowMoneyTransfer, mapSeed: CONFIG.mapSeed },
+      settings: { lootThreshold: CONFIG.lootThreshold, roundMinutes: CONFIG.roundDurationSec / 60, allowMoneyTransfer: CONFIG.allowMoneyTransfer },
     };
     this.lobbies.set(code, lobby);
     const p = this.addPlayer(lobby, conn, name);
@@ -167,11 +167,9 @@ export class LobbyManager {
   settings(lobby, me, s) {
     if (me.id !== lobby.hostId || lobby.state !== 'lobby' || !s) return;
     const st = lobby.settings;
-    if (s.townCount != null) st.townCount = Math.min(8, Math.max(5, Math.round(+s.townCount) || 6));
     if (s.lootThreshold != null) st.lootThreshold = Math.min(1e7, Math.max(1000, Math.round(+s.lootThreshold) || CONFIG.lootThreshold));
     if (s.roundMinutes != null) st.roundMinutes = Math.min(30, Math.max(1, Math.round(+s.roundMinutes) || 30));
     if (s.allowMoneyTransfer != null) st.allowMoneyTransfer = !!s.allowMoneyTransfer;
-    if (s.mapSeed != null) st.mapSeed = Math.abs(Math.round(+s.mapSeed) || 1) % 1e9;
     this.broadcastLobby(lobby);
   }
 
@@ -192,7 +190,7 @@ export class LobbyManager {
     // gracze rozłączeni w lobby nie wchodzą do gry
     for (const p of [...lobby.players.values()]) if (!p.connected) this.removePlayer(lobby, p.id);
     const s = lobby.settings;
-    const config = { ...this.configOverrides, townCount: s.townCount, lootThreshold: s.lootThreshold, roundDurationSec: s.roundMinutes * 60, allowMoneyTransfer: s.allowMoneyTransfer, mapSeed: s.mapSeed };
+    const config = { ...this.configOverrides, lootThreshold: s.lootThreshold, roundDurationSec: s.roundMinutes * 60, allowMoneyTransfer: s.allowMoneyTransfer };
     lobby.game = new Game({
       players: [...lobby.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team })),
       config,

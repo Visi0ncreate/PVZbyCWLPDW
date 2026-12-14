@@ -40,8 +40,8 @@ $('copyCode').onclick = () => {
 };
 $('leaveBtn').onclick = () => { net.send({ t: 'leave' }); net.forget(); app.code = null; show('menu'); };
 $('startBtn').onclick = () => net.send({ t: 'start' });
-const sendSettings = () => net.send({ t: 'settings', settings: { townCount: +$('setTowns').value, lootThreshold: +$('setLoot').value, roundMinutes: +$('setMin').value, mapSeed: +$('setSeed').value, allowMoneyTransfer: $('setTransfer').checked } });
-for (const id of ['setTowns', 'setLoot', 'setMin', 'setSeed', 'setTransfer']) $(id).addEventListener('change', sendSettings);
+const sendSettings = () => net.send({ t: 'settings', settings: { lootThreshold: +$('setLoot').value, roundMinutes: +$('setMin').value, allowMoneyTransfer: $('setTransfer').checked } });
+for (const id of ['setLoot', 'setMin', 'setTransfer']) $(id).addEventListener('change', sendSettings);
 
 function renderLobby(l) {
   app.lobby = l;
@@ -66,7 +66,7 @@ function renderLobby(l) {
   document.querySelectorAll('[data-as]').forEach((b) => b.onclick = () => net.send({ t: 'assign', pid: b.dataset.pid, team: b.dataset.as || null }));
   document.querySelectorAll('[data-kick]').forEach((b) => b.onclick = () => net.send({ t: 'kick', pid: b.dataset.kick }));
   const s = l.settings;
-  for (const [id, val] of [['setTowns', s.townCount], ['setLoot', s.lootThreshold], ['setMin', s.roundMinutes], ['setSeed', s.mapSeed]]) if (document.activeElement !== $(id)) $(id).value = val;
+  for (const [id, val] of [['setLoot', s.lootThreshold], ['setMin', s.roundMinutes]]) if (document.activeElement !== $(id)) $(id).value = val;
   $('setTransfer').checked = s.allowMoneyTransfer;
   for (const el of $('settings').querySelectorAll('input,select')) el.disabled = !isHost;
   $('lobbyErrors').innerHTML = l.errors.map((e) => `<li>${esc(e)}</li>`).join('');
@@ -88,12 +88,13 @@ const REASONS = {
 function renderSummary(r) {
   const thievesWin = r.winner === 'thieves';
   $('winner').innerHTML = thievesWin ? '<span class="thf">WYGRYWAJĄ ZŁODZIEJE</span>' : '<span class="pol">WYGRYWA POLICJA</span>';
-  $('reason').textContent = REASONS[r.reason] + (r.reason === 'time' ? ` Łup ${money(r.totalLoot)} ${r.totalLoot >= r.threshold ? '≥' : '<'} próg ${money(r.threshold)}.` : '');
+  const bank = r.teamBank ?? r.totalLoot;
+  $('reason').textContent = REASONS[r.reason] + (r.reason === 'time' ? ` Sejf złodziei ${money(bank)} ${bank >= r.threshold ? '≥' : '<'} próg ${money(r.threshold)}.` : '');
   const mm = Math.floor(r.durationSec / 60), ss = String(r.durationSec % 60).padStart(2, '0');
-  $('sumStats').innerHTML = `<div><b>${money(r.totalLoot)}</b>łączny łup</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)</div><div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji)</div><div><b>${mm}:${ss}</b>czas rundy · ${r.cameraFlashes} fotoradarów</div>`;
+  $('sumStats').innerHTML = `<div><b>${money(bank)}</b>w sejfie złodziei (ukradziono ${money(r.totalLoot)}, przejęła policja ${money(r.lostLoot || 0)})</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)</div><div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji, ${r.breakouts || 0} odbić, ${r.eliminations || 0} eliminacji)</div><div><b>${mm}:${ss}</b>czas rundy · ${r.cameraFlashes} fotoradarów</div>`;
   $('bestPlayer').innerHTML = r.best ? `🏆 Najlepszy gracz: <b>${esc(r.best.name)}</b> (${r.best.team === 'police' ? 'policja' : 'złodzieje'}) – ${r.best.score} pkt` : '';
-  $('sumTable').innerHTML = '<tr><th>Gracz</th><th>Drużyna</th><th>Łup</th><th>Napady</th><th>Zatrzymania</th><th>Powalenia</th><th>Punkty</th></tr>' +
-    r.players.map((p) => `<tr><td>${esc(p.name)}${p.connected ? '' : ' <span class="muted">(rozł.)</span>'}</td><td class="${p.team === 'police' ? 'pol' : 'thf'}">${p.team === 'police' ? 'Policja' : 'Złodzieje'}</td><td>${p.team === 'thieves' ? money(p.stolen) : '–'}</td><td>${p.team === 'thieves' ? p.heists : '–'}</td><td>${p.team === 'police' ? p.arrests : '–'}</td><td>${p.downs}</td><td><b>${p.score}</b></td></tr>`).join('');
+  $('sumTable').innerHTML = '<tr><th>Gracz</th><th>Drużyna</th><th>Łup</th><th>Do sejfu</th><th>Napady</th><th>Zatrzymania</th><th>Powalenia</th><th>Punkty</th></tr>' +
+    r.players.map((p) => `<tr><td>${esc(p.name)}${p.connected ? '' : ' <span class="muted">(rozł.)</span>'}</td><td class="${p.team === 'police' ? 'pol' : 'thf'}">${p.team === 'police' ? 'Policja' : 'Złodzieje'}</td><td>${p.team === 'thieves' ? money(p.stolen) : '–'}</td><td>${p.team === 'thieves' ? money(p.deposited || 0) : '–'}</td><td>${p.team === 'thieves' ? p.heists : '–'}</td><td>${p.team === 'police' ? p.arrests : '–'}</td><td>${p.downs}</td><td><b>${p.score}</b></td></tr>`).join('');
   show('summary');
 }
 $('backLobbyBtn').onclick = () => net.send({ t: 'backToLobby' });

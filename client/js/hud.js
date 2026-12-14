@@ -1,8 +1,9 @@
 // HUD: pieniądze, zegar, broń, prędkość, minimapa, powiadomienia, napad, pościg, nakładki.
-import { WEAPON_BY_ID, weaponsForTeam } from '/shared/weapons.js';
+import { WEAPON_BY_ID } from '/shared/weapons.js';
+import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { VEHICLE_BY_ID, KMH } from '/shared/vehicles.js';
-import { heightAt, townAt } from '/shared/map.js';
-import { weaponIcon } from './icons.js';
+import { heightAt, areaAt, pointInPoly } from '/shared/map.js';
+import { weaponIcon, itemIcon } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => '$' + Math.round(n).toLocaleString('pl-PL');
@@ -25,53 +26,76 @@ export class Hud {
     $('teamName').textContent = police ? 'Policja' : 'Złodzieje';
   }
 
-  // Warstwa statyczna mapy rysowana raz: rzeźba terenu z cieniowaniem, pola, lasy, drogi, budynki, bazy.
+  // Warstwa statyczna mapy rysowana raz: rzeźba terenu z cieniowaniem, morze, rzeki, bagno, las,
+  // pola, drogi, mosty, budynki, bazy. Dokładnie ta sama geometria co świat 3D (shared/map.js).
   buildBaseLayer(size) {
     const m = this.g.map, H = m.half;
     const c = document.createElement('canvas'); c.width = c.height = size;
     const ctx = c.getContext('2d');
     const s = size / (H * 2);
     const P = (x, z) => [(x + H) * s, (z + H) * s];
-    // teren: kolor wg wysokości + cieniowanie od północnego zachodu
-    const R = 256, img = ctx.createImageData(R, R), cell = (2 * H) / R;
+    const R = 512, img = ctx.createImageData(R, R), cell = (2 * H) / R;
+    const sw = m.swamp, forest = m.forest.area, palms = m.palms?.area;
     for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) {
       const x = -H + (i + 0.5) * cell, z = -H + (j + 0.5) * cell;
       const h = heightAt(m, x, z), hx = heightAt(m, x + cell, z) - h, hz = heightAt(m, x, z + cell) - h;
-      const shade = Math.max(0.55, Math.min(1.25, 1 - (hx + hz) * 0.06));
+      const shade = Math.max(0.6, Math.min(1.25, 1 - (hx + hz) * 0.05));
       let r, g, b;
-      if (h < 60) { r = 86; g = 128; b = 70; } else if (h < 150) { const t = (h - 60) / 90; r = 86 + t * 40; g = 128 - t * 10; b = 70 + t * 20; }
-      else if (h < 220) { r = 135; g = 130; b = 120; } else { r = 225; g = 228; b = 232; }
+      if (h < -0.3) { const d = Math.min(1, -h / 12); r = 64 - d * 30; g = 128 - d * 40; b = 170 - d * 30; }       // woda
+      else if (h < 2.6) { r = 214; g = 196; b = 140; }                                                                 // plaża
+      else if (h < 60) { r = 98; g = 140; b = 74; }
+      else if (h < 150) { const t = (h - 60) / 90; r = 98 + t * 38; g = 140 - t * 18; b = 74 + t * 26; }
+      else if (h < 200) { r = 138; g = 132; b = 122; } else { r = 232; g = 234; b = 238; }
+      if (h >= -0.3) {
+        if (Math.hypot((x - sw.x) / sw.rx, (z - sw.z) / sw.rz) < 1) { r = r * 0.55 + 70 * 0.45; g = g * 0.55 + 92 * 0.45; b = b * 0.55 + 60 * 0.45; }
+        else if (pointInPoly(x, z, forest)) { r *= 0.62; g *= 0.78; b *= 0.6; }
+        else if (palms && pointInPoly(x, z, palms) && h > 2.6) { r *= 0.85; g *= 0.95; b *= 0.8; }
+      }
       const k = (j * R + i) * 4;
-      img.data[k] = r * shade; img.data[k + 1] = g * shade; img.data[k + 2] = b * shade; img.data[k + 3] = 255;
+      const sh = h < -0.3 ? 1 : shade;
+      img.data[k] = r * sh; img.data[k + 1] = g * sh; img.data[k + 2] = b * sh; img.data[k + 3] = 255;
     }
     const tmp = document.createElement('canvas'); tmp.width = tmp.height = R; tmp.getContext('2d').putImageData(img, 0, 0);
     ctx.imageSmoothingEnabled = true; ctx.drawImage(tmp, 0, 0, size, size);
+    // rzeki (wyraźna linia, żeby były czytelne także w małej skali)
+    ctx.strokeStyle = '#3f86c4'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const rv of m.rivers) {
+      ctx.lineWidth = Math.max(2, rv.w * 2.05 * s * 0.8);
+      ctx.beginPath(); rv.pts.forEach((p, i) => (i ? ctx.lineTo(...P(p[0], p[1])) : ctx.moveTo(...P(p[0], p[1])))); ctx.stroke();
+    }
     // pola uprawne
     const CROP = { wheat: '#d9b44a', green: '#7fae4a', plowed: '#6b4f36', corn: '#4f7d2a', rapeseed: '#e9d21f' };
     for (const f of m.fields) {
       ctx.save(); ctx.translate(...P(f.x, f.z)); ctx.rotate(f.rot); ctx.fillStyle = CROP[f.crop] || '#7fae4a'; ctx.globalAlpha = 0.85;
       ctx.fillRect((-f.w / 2) * s, (-f.d / 2) * s, f.w * s, f.d * s); ctx.restore();
     }
-    // drzewa
-    ctx.fillStyle = 'rgba(22,60,28,.55)';
-    for (const t of m.trees) { const [x, y] = P(t.x, t.z); ctx.beginPath(); ctx.arc(x, y, Math.max(1, 3 * t.s * s), 0, 7); ctx.fill(); }
     // miasta: tło dzielnic
     for (const t of m.towns) for (const d of t.districts) {
       const [x, y] = P(d.cx - d.hw - 6, d.cz - d.hd - 6); ctx.fillStyle = '#5b6068'; ctx.fillRect(x, y, (d.hw * 2 + 12) * s, (d.hd * 2 + 12) * s);
     }
-    for (const sw of m.sidewalks) { const [x, y] = P(sw.x0, sw.z0); ctx.fillStyle = '#b9b5ad'; ctx.fillRect(x, y, (sw.x1 - sw.x0) * s, (sw.z1 - sw.z0) * s); }
-    for (const r of m.roads) {
+    for (const w of m.sidewalks) { const [x, y] = P(w.x0, w.z0); ctx.fillStyle = '#b9b5ad'; ctx.fillRect(x, y, (w.x1 - w.x0) * s, (w.z1 - w.z0) * s); }
+    for (const pass of [0, 1]) for (const r of m.roads) {
       if (r.kind === 'street') continue;
-      ctx.strokeStyle = '#2b2f36'; ctx.lineWidth = Math.max(2, r.w * s * 1.6); ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(...P(r.ax, r.az)); ctx.lineTo(...P(r.bx, r.bz)); ctx.stroke();
-      ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = Math.max(1.2, r.w * s * 1.1);
+      ctx.strokeStyle = pass ? '#eef0f3' : '#2b2f36'; ctx.lineWidth = Math.max(pass ? 1.4 : 2.4, r.w * s * (pass ? 1.1 : 1.7)); ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(...P(r.ax, r.az)); ctx.lineTo(...P(r.bx, r.bz)); ctx.stroke();
     }
-    for (const b of m.buildings) { const [x, y] = P(b.x - b.w / 2, b.z - b.d / 2); ctx.fillStyle = b.kind === 'pawn' ? '#facc15' : b.kind === 'shop' ? '#22c55e' : 'rgba(40,40,46,.85)'; ctx.fillRect(x, y, Math.max(1, b.w * s), Math.max(1, b.d * s)); }
-    for (const team of ['thieves', 'police']) {
-      const b = m.bases[team]; const [x, y] = P(b.x - b.halfW, b.z - b.halfD);
-      ctx.fillStyle = team === 'police' ? 'rgba(59,130,246,.25)' : 'rgba(239,68,68,.25)'; ctx.fillRect(x, y, b.halfW * 2 * s, b.halfD * 2 * s);
-      ctx.strokeStyle = team === 'police' ? '#3b82f6' : '#ef4444'; ctx.lineWidth = 3; ctx.strokeRect(x, y, b.halfW * 2 * s, b.halfD * 2 * s);
+    // mosty – brązowe obramowanie
+    for (const b of m.bridges) {
+      ctx.strokeStyle = '#7c5a3a'; ctx.lineWidth = Math.max(4, b.w * s * 2.2);
+      ctx.beginPath(); ctx.moveTo(...P(b.ax, b.az)); ctx.lineTo(...P(b.bx, b.bz)); ctx.stroke();
+      ctx.strokeStyle = '#eef0f3'; ctx.lineWidth = Math.max(1.4, b.w * s * 1.1);
+      ctx.beginPath(); ctx.moveTo(...P(b.ax, b.az)); ctx.lineTo(...P(b.bx, b.bz)); ctx.stroke();
+    }
+    for (const b of m.buildings) {
+      const [x, y] = P(b.x - b.w / 2, b.z - b.d / 2);
+      ctx.fillStyle = b.kind === 'pawn' ? '#facc15' : b.kind === 'shop' ? '#22c55e' : b.kind === 'fuelShop' || b.kind === 'store' ? '#fb923c' : 'rgba(40,40,46,.85)';
+      ctx.fillRect(x, y, Math.max(1, b.w * s), Math.max(1, b.d * s));
+    }
+    for (const b of m.allBases) {
+      const police = b.team === 'police';
+      const [x, y] = P(b.x - b.halfW, b.z - b.halfD);
+      ctx.fillStyle = police ? 'rgba(59,130,246,.3)' : 'rgba(239,68,68,.3)'; ctx.fillRect(x, y, b.halfW * 2 * s, b.halfD * 2 * s);
+      ctx.strokeStyle = police ? '#3b82f6' : '#ef4444'; ctx.lineWidth = 3; ctx.strokeRect(x, y, b.halfW * 2 * s, b.halfD * 2 * s);
     }
     return c;
   }
@@ -117,8 +141,25 @@ export class Hud {
     for (const t of m.targets) {
       const [x, y] = P(t.x, t.z); if (!inView(x, y)) continue;
       const active = g.heistByTarget.get(t.id), cd = g.cooldowns[t.id];
-      const col = active ? '#ef4444' : cd ? '#6b7280' : t.type === 'pawn' ? '#facc15' : '#22c55e';
-      upright(x, y, () => { square(ctx, 0, 0, (t.type === 'pawn' ? 6 : 4.5) * k, col); });
+      const big = t.type !== 'shop';
+      const col = active ? '#ef4444' : cd ? '#6b7280' : t.type === 'pawn' ? '#facc15' : big ? '#fb923c' : '#22c55e';
+      upright(x, y, () => { square(ctx, 0, 0, (big ? 6 : 4.5) * k, col); if (big && full) { ctx.font = `${12 * k}px system-ui`; ctx.textAlign = 'center'; ctx.fillText(t.type === 'fuel' ? '⛽' : t.type === 'store' ? '🏪' : '💍', 0, -9 * k); } });
+    }
+    // przedmioty na ziemi (niebieskie romby)
+    for (const gi of g.snap?.gi || []) {
+      const [x, y] = P(gi.x, gi.z); if (!inView(x, y)) continue;
+      upright(x, y, () => { ctx.rotate(Math.PI / 4); square(ctx, 0, 0, 3.5 * k, '#38bdf8'); });
+    }
+    // ikony baz (zawsze prosto)
+    for (const b of m.allBases) {
+      const [x, y] = P(b.x, b.z); if (!full && Math.hypot(x, y) > R + 20 * k) continue;
+      const own = b.team === team;
+      upright(x, y, () => { ctx.font = `${(full ? 18 : 14) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = own ? 1 : 0.75; ctx.fillText(b.team === 'police' ? '🚓' : '🎭', 0, 0); ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic'; });
+    }
+    // drzwi aresztu – cel odbijania dla złodziei
+    if (team === 'thieves' && (g.snap?.me.bail || []).length) {
+      const dd = m.bases.police.jailDoor; const [x, y] = P(dd.x, dd.z);
+      if (inView(x, y)) { ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(x, y, (6 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); }
     }
     this.markers = this.markers.filter((mk) => mk.until > now);
     for (const mk of this.markers) {
@@ -154,8 +195,14 @@ export class Hud {
       upright(lx, ly, () => { ctx.font = `800 ${(full ? 13 : 10) * k}px system-ui`; ctx.textAlign = 'center'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.fillStyle = col; ctx.strokeText(text, 0, 0); ctx.fillText(text, 0, 0); });
     };
     for (const t of m.towns) label(t.name, t.x, full ? t.minZ - 18 : t.z, '#fff');
-    label('POLICJA', m.bases.police.x, m.bases.police.z + (full ? m.bases.police.halfD + 40 : 0), '#93c5fd');
-    label('ZŁODZIEJE', m.bases.thieves.x, m.bases.thieves.z - (full ? m.bases.thieves.halfD + 20 : 0), '#fca5a5');
+    if (full) {
+      label('KOMENDA POLICJI', m.bases.police.x, m.bases.police.z - m.bases.police.halfD - 22, '#93c5fd');
+      for (const b of m.thiefBases) label(`KRYJÓWKA #${b.index + 1}`, b.x, b.index === 0 ? b.z - b.halfD - 22 : b.z + b.halfD + 34, '#fca5a5');
+      for (const p of Object.values(m.pois)) if (p.name) label(p.name, p.x - (p.key === 'lighthouse' ? 70 : 0), p.z + 40, '#fde68a');
+      label(m.swamp.name, m.swamp.x, m.swamp.z, '#d9f99d');
+      const fa = m.forest.area; label(m.forest.name, fa.reduce((a, p) => a + p[0], 0) / fa.length, fa.reduce((a, p) => a + p[1], 0) / fa.length, '#bbf7d0');
+      const ma = m.mountains.area; label(m.mountains.name, ma.reduce((a, p) => a + p[0], 0) / ma.length, ma.reduce((a, p) => a + p[1], 0) / ma.length, '#e2e8f0');
+    }
     // ja
     const [mx, my] = P(me.x, me.z);
     ctx.save(); ctx.translate(mx, my); ctx.rotate(-g.camYaw + Math.PI);
@@ -221,15 +268,16 @@ export class Hud {
     $('timer').classList.toggle('low', tl < 120);
     const th = g.setup.lootThreshold;
     $('lootFill').style.width = Math.min(100, (s.loot / th) * 100) + '%';
-    $('lootText').textContent = `Łup złodziei: ${fmt(s.loot)} / ${fmt(th)}`;
+    $('lootText').textContent = `Sejf złodziei: ${fmt(s.loot)} / ${fmt(th)}`;
     // pieniądze
     const mm = s.me;
     $('hudMoney').innerHTML = g.team === 'thieves'
-      ? `${fmt(mm.money + mm.bank)}<span class="sm">przy sobie ${fmt(mm.money)} · w kryjówce ${fmt(mm.bank)}</span>`
+      ? `${fmt(mm.money)}<span class="sm">${mm.money > 0 ? '⚠ niezabezpieczone – zanieś do sejfu' : 'gotówka przy sobie'} · sejf drużyny ${fmt(s.loot)}</span>`
       : `${fmt(mm.money)}<span class="sm">wypłata +$${g.setup.policeSalary || ''} za ${mm.salaryIn ?? '-'} s</span>`;
-    // drużyna
+    // drużyna (z licznikiem odsiadki)
+    const left = new Map((mm.bail || []).map((b) => [b.id, b.left]));
     $('hudTeam').innerHTML = [...g.players.values()].filter((p) => p.team === g.team).map((p) =>
-      `<div class="${p.st === 'jailed' ? 'jail' : p.st === 'downed' ? 'down' : p.stn ? 'stun' : ''}">${esc(g.names.get(p.id) || '?')}${p.id === g.myId ? ' (ty)' : ''}${p.st === 'jailed' ? ' – ARESZT' : p.st === 'downed' ? ' – powalony' : p.stn ? ' – taser' : ''}</div>`).join('');
+      `<div class="${p.st === 'jailed' ? 'jail' : p.st === 'downed' ? 'down' : p.stn ? 'stun' : ''}">${esc(g.names.get(p.id) || '?')}${p.id === g.myId ? ' (ty)' : ''}${p.st === 'jailed' ? ` – ARESZT ${left.has(p.id) ? left.get(p.id) + ' s' : ''}` : p.st === 'downed' ? ' – powalony' : p.stn ? ' – taser' : ''}</div>`).join('');
     // HP
     $('hpFill').style.width = Math.max(0, mm.hp) + '%';
     $('hpText').textContent = `${Math.round(mm.hp)}`;
@@ -239,9 +287,8 @@ export class Hud {
     $('stunFx').classList.toggle('hidden', !stun); $('stunChip').classList.toggle('hidden', !stun);
     if (stun) $('stunLeft').textContent = mm.stun.toFixed(1) + ' s';
     // strefa (nazwa miejsca pod minimapą)
-    const town = townAt(g.map, me.x, me.z);
-    const inB = ['police', 'thieves'].find((k) => { const b = g.map.bases[k]; return Math.abs(me.x - b.x) < b.halfW && Math.abs(me.z - b.z) < b.halfD; });
-    $('zoneName').textContent = town ? town.name : inB ? (inB === 'police' ? 'Siedziba policji' : 'Kryjówka złodziei') : `Teren otwarty · ${Math.round(heightAt(g.map, me.x, me.z))} m n.p.m.`;
+    const area = areaAt(g.map, me.x, me.z);
+    $('zoneName').textContent = `${area || 'Teren otwarty'} · ${Math.max(0, Math.round(heightAt(g.map, me.x, me.z)))} m n.p.m.`;
     // pojazd
     const v = g.myVehicle;
     $('vehBox').classList.toggle('hidden', !v);
@@ -256,38 +303,52 @@ export class Hud {
       $('vhpFill').style.width = Math.max(0, (v.hp / def.hp) * 100) + '%';
     }
     // broń
-    const w = WEAPON_BY_ID[mm.cur];
-    $('weaponName').textContent = w.name;
-    if (this.iconFor !== w.id) { this.iconFor = w.id; try { $('weaponIcon').src = weaponIcon(w); } catch { /* brak WebGL */ } }
+    const w = WEAPON_BY_ID[mm.cur], it = ITEM_BY_ID[mm.cur];
+    $('weaponName').textContent = it ? it.name : 'Puste ręce';
+    if (this.iconFor !== (mm.cur || '')) { this.iconFor = mm.cur || ''; try { $('weaponIcon').src = it ? (w ? weaponIcon(w) : itemIcon(it.id)) : ''; } catch { /* brak WebGL */ } $('weaponIcon').style.visibility = it ? 'visible' : 'hidden'; }
     const a = mm.w[mm.cur] || [0, 0];
-    $('ammo').innerHTML = w.melee ? '∞' : `${a[0]}<small> / ${a[1] < 0 || w.infiniteReserve ? '∞' : a[1]}</small>`;
-    $('ammo').classList.toggle('low', !w.melee && a[0] <= Math.max(1, Math.floor(w.mag / 4)));
+    const cnt = (mm.inv || []).reduce((n, e) => n + (e && e[0] === mm.cur ? e[1] : 0), 0);
+    $('ammo').innerHTML = !it ? '—' : !w ? (it.kind === 'consumable' ? `×${cnt}<small> LPM: użyj</small>` : '<small>[E]</small>') : w.melee ? '∞' : `${a[0]}<small> / ${a[1] < 0 || w.infiniteReserve ? '∞' : a[1]}</small>`;
+    $('ammo').classList.toggle('low', !!w && !w.melee && a[0] <= Math.max(1, Math.floor(w.mag / 4)));
     const rl = g.reloadingUntil - performance.now() / 1000;
-    $('reloadFill').style.width = rl > 0 ? `${100 - (rl / w.reload) * 100}%` : '0';
-    const slotsSig = weaponsForTeam(g.team).map((x) => (mm.w[x.id] ? 1 : 0) + (x.id === mm.cur ? 'c' : '')).join();
+    $('reloadFill').style.width = rl > 0 && w ? `${100 - (rl / w.reload) * 100}%` : '0';
+    // pasek szybkiego dostępu 1–5 (z ekwipunku)
+    const hot = (mm.inv || []).slice(0, HOTBAR);
+    const slotsSig = JSON.stringify(hot) + mm.cur;
     if (slotsSig !== this.slotsSig) {
       this.slotsSig = slotsSig;
-      $('slots').innerHTML = weaponsForTeam(g.team).map((x) => `<span class="${mm.w[x.id] ? 'own' : ''} ${x.id === mm.cur ? 'cur' : ''}" title="${esc(x.name)}">${x.slot}${mm.w[x.id] ? `<em>${esc(x.short || x.name.split(' ')[0])}</em>` : ''}</span>`).join('');
+      $('slots').innerHTML = Array.from({ length: HOTBAR }, (_, i) => {
+        const e = hot[i]; const d = e ? ITEM_BY_ID[e[0]] : null;
+        return `<span class="${d ? 'own' : ''} ${d && e[0] === mm.cur ? 'cur' : ''}" title="${d ? esc(d.name) : 'pusto'}">${i + 1}${d ? `<img src="${itemIcon(d.id)}" alt=""><em>${esc(d.name.split(' ')[0])}</em>${e[1] > 1 ? `<b>×${e[1]}</b>` : ''}` : ''}</span>`;
+      }).join('');
     }
     // celownik rozszerza się w ruchu i po strzale
     const spread = 6 + Math.min(14, (g.me.speed || 0) * 1.2) + Math.max(0, 0.25 - (performance.now() / 1000 - g.lastShotT)) * 40;
     $('crosshair').style.setProperty('--gap', spread.toFixed(1) + 'px');
     // napad
     const myHeist = s.h.find((h) => h.by === g.myId);
-    $('heistBox').classList.toggle('hidden', !myHeist);
+    const myBreak = s.bo && (s.bo.by === g.myId || g.team === 'thieves') ? s.bo : null;
+    $('heistBox').classList.toggle('hidden', !myHeist && !myBreak);
     if (myHeist) {
-      const dur = g.setup.heistDurationSec;
+      const dur = myHeist.d || g.setup.heistDurationSec;
+      $('heistBox').querySelector('.heist-title').textContent = '💰 NAPAD W TOKU';
       $('heistFill').style.width = myHeist.pr * 100 + '%';
       $('heistText').textContent = `${g.map.targets[myHeist.tg].name} – ${Math.floor(myHeist.pr * dur)} / ${dur} s · nie ruszaj się ze strefy!`;
+    } else if (myBreak) {
+      const dur = g.setup.breakoutSec;
+      $('heistBox').querySelector('.heist-title').textContent = '🔓 ODBIJANIE Z ARESZTU';
+      $('heistFill').style.width = myBreak.pr * 100 + '%';
+      $('heistText').textContent = `${esc(g.names.get(myBreak.by) || '?')} wyważa drzwi – ${Math.floor(myBreak.pr * dur)} / ${dur} s`;
     }
     $('chase').classList.toggle('hidden', !(g.team === 'thieves' && mm.ch && mm.st === 'alive'));
     // nakładki stanu
     const ov = $('overlay');
-    if (mm.st === 'downed') { ov.classList.remove('hidden'); ov.innerHTML = `POWALONY<div class="sm">${g.team === 'thieves' ? 'Policja może cię skuć. Powrót do kryjówki' : 'Powrót do siedziby'} za ${mm.dl} s</div>`; }
+    if (mm.st === 'downed') { ov.classList.remove('hidden'); ov.innerHTML = `POWALONY<div class="sm">${g.team === 'thieves' ? `Policja może cię skuć (−60% gotówki) lub dobić (−30%). Wykrwawienie` : 'Powrót do komendy'} za ${mm.dl} s</div>`; }
     else if (mm.st === 'jailed') {
       const my = (mm.bail || []).find((b) => b.id === g.myId);
+      const mmss = `${Math.floor(mm.jl / 60)}:${String(mm.jl % 60).padStart(2, '0')}`;
       ov.classList.remove('hidden');
-      ov.innerHTML = `⛓ ARESZT<div class="sm">Kaucja: ${my ? fmt(my.amount) : '-'} · zapłać sam lub poczekaj na drużynę [B]</div>`;
+      ov.innerHTML = `⛓ WIĘZIEŃ · ${mmss}<div class="sm">Do końca odsiadki: ${mmss} · kaucja ${my ? fmt(my.amount) : '-'} [B] (gotówką lub z sejfu drużyny)<br>Koledzy mogą cię odbić przy drzwiach aresztu${s.bo ? ` – <b>odbijanie trwa ${Math.round(s.bo.pr * 100)}%</b>` : ''}.</div>`;
     } else ov.classList.add('hidden');
     // podpowiedź
     const hint = $('hint');

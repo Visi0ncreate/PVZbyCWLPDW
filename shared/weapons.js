@@ -8,8 +8,8 @@ export const WEAPONS = [
   // ===== POLICJA (taser i kajdanki są w wyposażeniu za darmo) =====
   W({ id: 'glock', team: 'police', slot: 1, name: 'Glock 17', price: 0, damage: 18, fireInterval: 0.22, range: 60, mag: 17, reload: 1.6, infiniteReserve: true, model: 'pistol',
       desc: 'Startowy pistolet. Nieskończona amunicja zapasowa.' }),
-  W({ id: 'taser', team: 'police', slot: 2, name: 'Taser + kajdanki', price: 0, damage: 5, fireInterval: 1.2, range: 12, mag: 1, reload: 2.5, infiniteReserve: true, nonLethal: true, stun: true, spread: 0.02, model: 'taser',
-      desc: 'Darmowy. Paraliżuje złodzieja na kilka sekund (nie zabija). Sparaliżowanego, powalonego lub osłabionego złodzieja skujesz kajdankami [E].' }),
+  W({ id: 'taser', team: 'police', slot: 2, name: 'Taser', price: 0, damage: 5, fireInterval: 1.2, range: 12, mag: 1, reload: 2.5, infiniteReserve: true, nonLethal: true, stun: true, spread: 0.02, model: 'taser',
+      desc: 'Darmowy (u kwatermistrza). Paraliżuje złodzieja na kilka sekund (nie zabija). Potem skuj go kajdankami [E].' }),
   W({ id: 'baton', team: 'police', slot: 3, name: 'Pałka teleskopowa', price: 600, damage: 22, fireInterval: 0.75, range: 2.8, mag: 0, reload: 0, melee: true, nonLethal: true, model: 'baton',
       desc: 'Tania broń biała. Obrażenia nieśmiertelne, bez amunicji.' }),
   W({ id: 'shotgun', team: 'police', slot: 4, name: 'Strzelba patrolowa', price: 7500, damage: 10, pellets: 8, spread: 0.07, fireInterval: 0.9, range: 22, mag: 6, reload: 3.0, model: 'shotgun',

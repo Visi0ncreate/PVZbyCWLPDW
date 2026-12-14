@@ -29,14 +29,15 @@
           <tr><td>Spacja</td><td>hamulec ręczny · heli: w górę</td></tr>
           <tr><td>Ctrl / C</td><td>heli: w dół</td></tr>
           <tr><td>Q / E w heli</td><td>boczny ruch helikoptera</td></tr>
-          <tr><td>1–6</td><td>wybór broni (policja: 2 = taser)</td></tr>
+          <tr><td>1–5</td><td>pasek szybkiego dostępu (broń, kajdanki, apteczka…)</td></tr>
+          <tr><td>Tab</td><td>ekwipunek: przeciąganie, zamiana miejsc, wyrzucanie</td></tr>
           <tr><td>R</td><td>przeładowanie</td></tr>
-          <tr><td>E</td><td>akcja: napad / kajdanki (sparaliżowany, powalony lub osłabiony złodziej) / sklep / garaż</td></tr>
+          <tr><td>E</td><td>akcja: napad / kajdanki / rozmowa z NPC / sejf / podnieś przedmiot / odbij z aresztu / garaż</td></tr>
           <tr><td>F</td><td>wsiądź / wysiądź</td></tr>
           <tr><td>H</td><td>syrena (policja)</td></tr>
           <tr><td>B</td><td>kaucja (złodzieje)</td></tr>
           <tr><td>M</td><td>duża mapa</td></tr>
-          <tr><td>Tab</td><td>tabela graczy</td></tr>
+          <tr><td>P</td><td>tabela graczy (przytrzymaj)</td></tr>
           <tr><td>Esc</td><td>uwolnij kursor</td></tr>
         </table>
       </details>
@@ -60,10 +61,9 @@
         <div class="team-col" data-team="thieves"><h3 class="thf">💰 ZŁODZIEJE</h3><ul></ul></div>
       </div>
       <div id="settings" class="settings">
-        <label>Miasteczka <select id="setTowns"><option>5</option><option selected>6</option><option>7</option><option>8</option></select></label>
         <label>Próg łupu ($) <input id="setLoot" type="number" min="1000" step="5000" value="100000"></label>
         <label>Czas rundy (min) <input id="setMin" type="number" min="1" max="30" value="30"></label>
-        <label>Ziarno mapy <input id="setSeed" type="number" value="1337"></label>
+        <div class="muted map-note">🗺 Mapa: stała wyspa (Sunrise City, Oakridge City, Eastgate, Maplewood, Riverview)</div>
         <label class="chk"><input id="setTransfer" type="checkbox"> Przelewy w drużynie</label>
       </div>
       <ul id="lobbyErrors" class="error-list"></ul>
@@ -119,6 +119,21 @@
     <div id="loading" class="hidden"><div class="ld-title">Wczytywanie świata…</div><div class="ld-bar"><div id="loadBar"></div></div></div>
     <canvas id="bigmap" class="hidden" width="900" height="900"></canvas>
     <div id="scoreboard" class="hidden panel"></div>
+
+    <!-- Ekwipunek [TAB] -->
+    <div id="invPanel" class="modal hidden">
+      <div class="panel inv-panel">
+        <div class="shop-head"><h2>🎒 Ekwipunek</h2><div id="invMoney"></div><button class="btn small ghost" data-close>✕ Zamknij [Tab]</button></div>
+        <div class="inv-body">
+          <div>
+            <div class="inv-label">Pasek szybkiego dostępu (1–5)</div>
+            <div id="invGrid" class="inv-grid"></div>
+            <div id="invDrop" class="inv-drop">🗑 Upuść tutaj, żeby wyrzucić przedmiot na ziemię</div>
+          </div>
+          <div id="invInfo" class="inv-info"></div>
+        </div>
+      </div>
+    </div>
 
     <!-- Sklep / garaż -->
     <div id="shop" class="modal hidden">

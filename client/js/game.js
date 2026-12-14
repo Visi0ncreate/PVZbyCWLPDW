@@ -1,17 +1,19 @@
 // Klient rundy: render Three.js, sterowanie, przewidywanie ruchu, interpolacja innych graczy,
 // strzelanie (wysyłane na serwer), efekty, HUD. Serwer ma ostatnie słowo we wszystkim.
 import * as THREE from 'three';
-import { generateMap, resolveCircle, inBase, heightAt, collidersInBox } from '/shared/map.js';
+import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt } from '/shared/map.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { stepFoot, stepVehicle } from '/shared/physics.js';
 import { VEHICLE_BY_ID, vehicleRadius } from '/shared/vehicles.js';
-import { WEAPON_BY_ID, weaponsForTeam } from '/shared/weapons.js';
+import { WEAPON_BY_ID } from '/shared/weapons.js';
+import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { rayAabb, raySphere, dist, wrapAngle } from '/shared/geom.js';
 import { buildWorld, textSprite } from './world.js';
-import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, animateVehicle, blobShadow, HUMAN_SIT_PELVIS } from './models.js';
+import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS } from './models.js';
 import { Npcs } from './npc.js';
 import { Hud } from './hud.js';
 import { Shop } from './shop.js';
+import { Inventory } from './inventory.js';
 import * as sfx from './audio.js';
 
 const SEND_HZ = 20;
@@ -23,14 +25,16 @@ export class GameClient {
     this.me0 = setup.players.find((p) => p.id === myId);
     this.team = this.me0.team;
     this.names = new Map(setup.players.map((p) => [p.id, p.name]));
-    this.map = generateMap({ seed: setup.seed, townCount: setup.townCount, half: setup.half, maxSpeedCameras: setup.maxSpeedCameras });
+    this.map = generateMap();
     this.map.heistRadius = setup.heistRadius;
     this.players = new Map(); this.vehicles = new Map();
     this.me = { x: 0, y: 0, z: 0, yaw: 0, speed: 0 };
     this.local = null;         // stan pojazdu, którym kieruję
     this.seq = 0;
     this.snap = null;
-    this.camYaw = this.team === 'police' ? Math.PI : 0; this.camPitch = 0.25;
+    // kamera startowa: patrzymy w stronę bramy własnej bazy (poprawiane po pierwszym snapshocie dla kryjówki złodzieja)
+    this.camYaw = this.map.bases[this.team].facing; this.camPitch = 0.25; this.camInit = false;
+    this.groundObjs = new Map();
     this.keys = new Set(); this.mouseDown = false;
     this.lastSend = 0; this.lastShotT = -9; this.reloadingUntil = 0; this.localMag = null;
     this.heistByTarget = new Map(); this.cooldowns = {};
@@ -41,6 +45,8 @@ export class GameClient {
     this.initRender();
     this.hud = new Hud(this);
     this.shop = new Shop(this);
+    this.inv = new Inventory(this);
+    this.inv.sendSavedLayout();
     this.bindInput();
     this.lastFrame = performance.now();
     this.loop = this.loop.bind(this);
@@ -68,10 +74,55 @@ export class GameClient {
     const w = buildWorld(this.map, this.team);
     scene.add(w.root); this.world = w;
     this.npcs = new Npcs(scene, this.map);
+    this.buildBaseNpcs();
     this.camFlash = new Map();
     this.tracerMat = new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9 });
     this.onResize = () => { r.setSize(window.innerWidth, window.innerHeight); this.camera.aspect = window.innerWidth / window.innerHeight; this.camera.updateProjectionMatrix(); };
     window.addEventListener('resize', this.onResize);
+  }
+
+  // NPC w bazach: kwatermistrz w komendzie, paser w kominiarce w każdej z 3 kryjówek.
+  buildBaseNpcs() {
+    this.baseNpcs = [];
+    for (const b of this.map.allBases) {
+      const police = b.team === 'police';
+      const obj = buildCharacter(b.team, { seed: 4242 + b.index * 17, balaclava: !police });
+      setCharacterWeapon(obj, police ? 'cuffs' : null);
+      obj.add(blobShadow(1, 1));
+      obj.position.set(b.npc.x, heightAt(this.map, b.npc.x, b.npc.z), b.npc.z);
+      obj.rotation.y = b.npc.yaw;
+      const own = b.team === this.team;
+      const tag = textSprite(police ? '🛡 Kwatermistrz' : '🎭 Paser', { size: 34, color: police ? '#bfdbfe' : '#fecaca', scale: 0.36 });
+      tag.position.y = 2.3; obj.add(tag);
+      if (own) { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.26 }); t2.position.y = 2.05; obj.add(t2); }
+      this.scene.add(obj);
+      this.baseNpcs.push({ obj, b });
+    }
+  }
+
+  // Przedmioty leżące na ziemi: obracający się model + świecący pierścień + podpis.
+  syncGroundItems(list) {
+    const seen = new Set();
+    for (const gi of list || []) {
+      seen.add(gi.id);
+      if (this.groundObjs.has(gi.id)) continue;
+      const def = ITEM_BY_ID[gi.it]; if (!def) continue;
+      const g = new THREE.Group();
+      const m = buildWeapon(def.model); m.scale.setScalar(1.8); m.position.y = 0.55; g.add(m);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.8, 24), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; g.add(ring);
+      const tag = textSprite(`${def.name}${gi.q > 1 ? ' ×' + gi.q : ''}`, { size: 28, color: '#e0f2fe', scale: 0.26 }); tag.position.y = 1.25; g.add(tag);
+      g.position.set(gi.x, gi.y, gi.z);
+      g.userData = { spinner: m, ring, gi };
+      this.scene.add(g); this.groundObjs.set(gi.id, g);
+    }
+    for (const [id, g] of this.groundObjs) if (!seen.has(id)) { this.scene.remove(g); this.groundObjs.delete(id); }
+  }
+
+  nearestGroundItem(range = 2.8) {
+    let best = null, bd = range;
+    for (const g of this.groundObjs.values()) { const gi = g.userData.gi; const d = dist(gi.x, gi.z, this.me.x, this.me.z); if (d < bd) { bd = d; best = gi; } }
+    return best;
   }
 
   // ---------------------------------------------------------------- sieć
@@ -108,8 +159,11 @@ export class GameClient {
     for (const [id, v] of this.vehicles) if (!vseen.has(id)) { this.scene.remove(v.obj); this.vehicles.delete(id); }
 
     this.heistByTarget = new Map(s.h.map((h) => [h.tg, h]));
+    this.syncGroundItems(s.gi);
+    if (!this.camInit && this.team === 'thieves' && s.me.home != null) { this.camInit = true; this.camYaw = this.map.thiefBases[s.me.home].facing; }
     this.cooldowns = s.cd;
     const me = s.me;
+    if (this.pendingSel && performance.now() - this.pendingSel.at < 400) me.cur = this.pendingSel.cur; // nie migaj przed potwierdzeniem
     if (this.localMag === null || performance.now() / 1000 - this.lastShotT > 0.25) this.localMag = me.w[me.cur]?.[0] ?? 0;
     if (me.rl <= 0 && this.reloadingUntil > performance.now() / 1000 + 0.3) this.reloadingUntil = 0;
     const myP = this.players.get(this.myId);
@@ -117,8 +171,9 @@ export class GameClient {
     if (myP && myP.st === 'jailed' && this.local) this.local = null;
     if (myP && !myP.v && this.local) this.local = null;
     // sklep: odśwież tylko gdy zmieniły się pieniądze/ekwipunek
-    const sig = [me.money, me.bank, me.garage.join(), Object.entries(me.w).map(([k, a]) => k + a[1]).join(), me.vr, me.av, (me.bail || []).map((b) => b.id + b.amount).join()].join('|');
+    const sig = [me.money, s.loot, me.garage.join(), Object.entries(me.w).map(([k, a]) => k + a[1]).join(), JSON.stringify(me.inv), me.vr, me.av, (me.bail || []).map((b) => b.id + b.amount + ':' + b.left).join()].join('|');
     if (sig !== this.shopSig) { this.shopSig = sig; this.shop.render(); this.shop.renderBail(); }
+    this.inv.render();
   }
 
   onTeleport(m) {
@@ -154,14 +209,14 @@ export class GameClient {
     if (ev.x != null && ['heistAlert', 'camera', 'spot', 'downed'].includes(ev.kind)) this.addBeacon(ev);
     if (ev.kind === 'heistAlert') sfx.playAlert();
     else if (ev.kind === 'camera') { sfx.playFlash(); this.camFlash.set(ev.cam, performance.now() / 1000 + 1.5); }
-    else if (ev.kind === 'loot' || ev.kind === 'salary' || ev.kind === 'arrest' && this.team === 'police') sfx.playCash();
+    else if (ev.kind === 'loot' || ev.kind === 'salary' || ev.kind === 'buy' || ev.kind === 'arrest' && this.team === 'police') sfx.playCash();
     else if (ev.kind === 'warn' || ev.kind === 'downed') sfx.playAlert();
   }
 
   // ---------------------------------------------------------------- wejście
   bindInput() {
     const canvas = this.renderer.domElement;
-    this.requestLock = () => { if (!this.shop.open && document.pointerLockElement !== canvas) canvas.requestPointerLock?.(); };
+    this.requestLock = () => { if (!this.shop.open && !this.inv?.open && document.pointerLockElement !== canvas) canvas.requestPointerLock?.(); };
     this.h = {
       click: () => { sfx.initAudio(); this.requestLock(); },
       mousemove: (e) => {
@@ -188,28 +243,38 @@ export class GameClient {
   onKey(e, down) {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
     const k = e.code;
-    if (k === 'Tab') { e.preventDefault(); this.hud.scoreboard(down); return; }
+    if (k === 'Tab') { e.preventDefault(); if (down && !e.repeat) this.inv.toggle(); return; }
+    if (k === 'KeyP') { this.hud.scoreboard(down); }
     if (down) this.keys.add(k); else { this.keys.delete(k); return; }
     if (e.repeat) return;
-    if (k === 'Escape') { if (this.shop.mode) this.shop.close(); else if (!$('bailModal').classList.contains('hidden')) this.shop.closeBail(); return; }
+    if (k === 'Escape') { if (this.inv.open) this.inv.toggle(false); else if (this.shop.mode) this.shop.close(); else if (!$('bailModal').classList.contains('hidden')) this.shop.closeBail(); return; }
     if (this.shop.open) return;
+    const slot = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4 }[k];
+    if (slot != null) { this.selectSlot(slot); return; }
+    if (this.inv.open) return;
     if (k === 'KeyM') $('bigmap').classList.toggle('hidden');
     if (k === 'KeyB' && this.team === 'thieves') { document.exitPointerLock?.(); this.shop.showBail(); }
     if (k === 'KeyR') this.reload();
     if (k === 'KeyF') this.toggleVehicle();
     if (k === 'KeyH') this.net.send({ t: 'siren' });
     if (k === 'KeyE' && !(this.driving && this.local && VEHICLE_BY_ID[this.local.defId]?.kind === 'heli')) this.interact();
-    const slot = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit6: 6 }[k];
-    if (slot) {
-      const w = weaponsForTeam(this.team).find((x) => x.slot === slot);
-      if (w && this.snap?.me.w[w.id]) { this.net.send({ t: 'weapon', id: w.id }); this.snap.me.cur = w.id; this.localMag = this.snap.me.w[w.id][0]; this.reloadingUntil = 0; }
-    }
+  }
+
+  // Klawisze 1–5: miejsce na pasku (pusty slot = schowanie broni).
+  selectSlot(slot) {
+    const me = this.snap?.me; if (!me) return;
+    const e = (me.inv || [])[slot];
+    const cur = e ? e[0] : null;
+    this.net.send({ t: 'select', slot });
+    me.cur = cur; this.pendingSel = { cur, at: performance.now() };
+    this.localMag = cur && me.w[cur] ? me.w[cur][0] : 0; this.reloadingUntil = 0;
+    this.hud.slotsSig = '';
   }
 
   reload() {
     const me = this.snap?.me; if (!me) return;
     const w = WEAPON_BY_ID[me.cur]; const a = me.w[me.cur];
-    if (w.melee || !a || a[0] >= w.mag || (a[1] === 0)) return;
+    if (!w || w.melee || !a || a[0] >= w.mag || (a[1] === 0)) return;
     const now = performance.now() / 1000;
     if (this.reloadingUntil > now) return;
     this.net.send({ t: 'reload' });
@@ -238,19 +303,31 @@ export class GameClient {
   interactionContext() {
     const myP = this.players.get(this.myId); const me = this.snap?.me;
     if (!myP || !me) return null;
-    if (me.st === 'jailed') return this.team === 'thieves' ? { text: '[B] Kaucja' } : null;
+    if (me.st === 'jailed') return this.team === 'thieves' ? { text: `[B] Kaucja · odsiadka jeszcze ${me.jl} s` } : null;
     if (me.st !== 'alive') return null;
     if (myP.v) {
       const v = this.vehicles.get(myP.v);
       const heli = v && v.def.kind === 'heli';
       return { text: `[F] Wysiądź${v && v.drv === this.myId && this.team === 'police' && !heli ? ' · [H] Syrena' : ''}${heli && v.drv === this.myId ? ' · Spacja/Shift ↑ · Ctrl/C ↓ · Q/E bok' : ''}` };
     }
-    const b = this.map.bases[this.team];
     const d = (z) => dist(this.me.x, this.me.z, z.x, z.z);
-    if (d(b.weaponShop.zone) < 8.5) return { text: '[E] Sklep z bronią', action: () => this.openShop('weapon') };
-    if (d(b.vehicleShop.zone) < 8.5) return { text: '[E] Sklep z pojazdami', action: () => this.openShop('vehicle') };
-    if (d(b.garage.zone) < 13) return { text: '[E] Garaż – wyjmij pojazd', action: () => this.openShop('garage') };
+    // przedmiot na ziemi ma pierwszeństwo (inaczej nie dałoby się podnieść rzeczy wyrzuconej przy NPC)
+    const gi = this.nearestGroundItem();
+    if (gi) return { text: `[E] Podnieś: ${ITEM_BY_ID[gi.it].name}${gi.q > 1 ? ' ×' + gi.q : ''}`, action: () => this.net.send({ t: 'pickup', id: gi.id }) };
+    const b = baseAt(this.map, this.team, this.me.x, this.me.z, 5);
+    if (b) {
+      if (d(b.npc) < this.setup.npcRadius) return { text: this.team === 'police' ? '[E] Kwatermistrz – odbierz sprzęt / zbrojownia' : '[E] Paser – czarny rynek', action: () => this.openShop('npc') };
+      if (b.safe && d(b.safe.zone) < this.setup.safeRadius) return { text: `[E] Sejf drużyny (${'$' + Math.round(this.snap.loot).toLocaleString('pl-PL')}) – wpłać / wypłać`, action: () => this.openShop('safe') };
+      if (d(b.vehicleShop.zone) < 8.5) return { text: '[E] Sklep z pojazdami', action: () => this.openShop('vehicle') };
+      if (d(b.garage.zone) < 13) return { text: '[E] Garaż – wyjmij pojazd', action: () => this.openShop('garage') };
+    }
     if (this.team === 'thieves') {
+      const door = this.map.bases.police.jailDoor;
+      if (d(door) < this.setup.breakoutRadius) {
+        const jailed = (me.bail || []).length;
+        if (this.snap.bo) return { text: this.snap.bo.by === this.myId ? 'Wyważasz drzwi… zostań przy nich!' : 'Ktoś już wyważa drzwi aresztu' };
+        return jailed ? { text: `[E] Odbij kolegów z aresztu (${jailed}) – ${this.setup.breakoutSec} s przy drzwiach`, action: () => this.net.send({ t: 'interact' }) } : { text: 'Drzwi aresztu – nikt z drużyny nie siedzi' };
+      }
       let tg = null, bd = Infinity;
       for (const t of this.map.targets) { const dd = dist(this.me.x, this.me.z, t.x, t.z); if (dd < bd) { bd = dd; tg = t; } }
       if (tg && bd <= this.setup.heistRadius) {
@@ -258,7 +335,7 @@ export class GameClient {
         if (h && h.by === this.myId) return { text: `Napad trwa… zostań w strefie` };
         if (h) return { text: 'Tu już trwa napad' };
         if (this.cooldowns[tg.id]) return { text: `${tg.name}: pusto, wróć za ${this.cooldowns[tg.id]} s` };
-        if (me.cur !== 'crowbar') return { text: `Weź łom [1], potem [E] Napad: ${tg.name}` };
+        if (me.cur !== 'crowbar') { const sl = (me.inv || []).findIndex((e) => e && e[0] === 'crowbar'); return { text: sl >= 0 && sl < HOTBAR ? `Weź łom [${sl + 1}], potem [E] Napad: ${tg.name}` : `Potrzebujesz łomu na pasku [TAB] – kup go u pasera` }; }
         return { text: `[E] Napad: ${tg.name}`, action: () => this.net.send({ t: 'interact' }) };
       }
     } else {
@@ -267,6 +344,8 @@ export class GameClient {
         if (dist(p.x, p.z, this.me.x, this.me.z) > this.setup.cuffRange) continue;
         const weak = p.st === 'downed' || p.hp <= this.setup.cuffHpThreshold || p.stn;
         if (!weak) continue;
+        const hasCuffs = (me.inv || []).some((e) => e && e[0] === 'cuffs');
+        if (!hasCuffs) return { text: `Brak kajdanek – odbierz je u kwatermistrza w komendzie` };
         return { text: `[E] Skuj kajdankami: ${this.names.get(p.id)}`, action: () => this.net.send({ t: 'interact' }) };
       }
     }
@@ -285,7 +364,13 @@ export class GameClient {
   // ---------------------------------------------------------------- strzelanie
   tryShoot(now) {
     const me = this.snap?.me; const myP = this.players.get(this.myId);
-    if (!me || !myP || me.st !== 'alive' || this.shop.open || me.stun > 0) return;
+    if (!me || !myP || me.st !== 'alive' || this.shop.open || this.inv.open || me.stun > 0) return;
+    if (me.cur === 'medkit') {
+      if (now - this.lastShotT < 1 || myP.v) return;
+      this.lastShotT = now;
+      this.net.send({ t: 'shoot', ox: this.me.x, oy: this.me.y + 1.4, oz: this.me.z, dx: 0, dy: 0, dz: 1 });
+      return;
+    }
     const w = WEAPON_BY_ID[me.cur];
     if (!w) return;
     if (myP.v && (this.driving || w.melee)) return;
@@ -375,7 +460,7 @@ export class GameClient {
     const myP = this.players.get(this.myId);
     const meS = this.snap.me;
     const stunned = meS.stun > 0;
-    const inp = this.shop.open || stunned ? { f: 0, r: 0, yaw: this.camYaw, throttle: 0, steer: 0, up: 0, strafe: 0 } : this.input();
+    const inp = this.shop.open || this.inv.open || stunned ? { f: 0, r: 0, yaw: this.camYaw, throttle: 0, steer: 0, up: 0, strafe: 0 } : this.input();
     let myVeh = this.myVehicle;
 
     // --- ruch lokalny ---
@@ -441,11 +526,11 @@ export class GameClient {
       }
       const wid = isMe ? meS.cur : p.w;
       const w = WEAPON_BY_ID[wid];
-      if (w) setCharacterWeapon(p.obj, w.model);
+      setCharacterWeapon(p.obj, w ? w.model : ITEM_BY_ID[wid]?.model || null);
       p.recoil = Math.max(0, (p.recoil || 0) - dt * 8);
       p.melee = Math.max(0, (p.melee || 0) - dt * 3);
       const reloadLeft = isMe ? this.reloadingUntil - now : (p.rl ? 1 : -1);
-      const reloadPhase = isMe ? (reloadLeft > 0 ? 1 - reloadLeft / w.reload : -1) : (p.rl ? (now * 0.6) % 1 : -1);
+      const reloadPhase = isMe ? (reloadLeft > 0 && w ? 1 - reloadLeft / w.reload : -1) : (p.rl ? (now * 0.6) % 1 : -1);
       const spd = isMe ? Math.hypot(this.me.speed || 0) : p.s || 0;
       const stn = isMe ? meS.stun > 0 : !!p.stn;
       animateCharacter(p.obj, dt, { speed: veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh, noAim: stn });
@@ -471,6 +556,10 @@ export class GameClient {
     // --- kamera ---
     this.updateCamera(dt);
     this.world.sky.position.copy(this.camera.position);
+    for (const o of this.world.spinners) { if (o.userData.spin) o.rotation.y += o.userData.spin * dt; if (o.userData.spinZ) o.rotation.z += o.userData.spinZ * dt; }
+    for (const t of this.world.waters) { t.offset.x = (now * 0.004) % 1; t.offset.y = (now * 0.0025) % 1; }
+    for (const g of this.groundObjs.values()) { g.userData.spinner.rotation.y += dt * 1.5; g.userData.ring.material.opacity = 0.5 + 0.3 * Math.sin(now * 4); }
+    for (const n of this.baseNpcs) { animateCharacter(n.obj, dt, { speed: 0, recoil: 0, reload: -1, melee: 0 }); const dd = dist(n.obj.position.x, n.obj.position.z, this.me.x, this.me.z); const want = dd < 14 ? Math.atan2(this.me.x - n.obj.position.x, this.me.z - n.obj.position.z) : n.b.npc.yaw; n.obj.rotation.y += wrapAngle(want - n.obj.rotation.y) * Math.min(1, dt * 4); }
 
     // --- NPC (kosmetyczne, lokalne) ---
     const obstacles = [];
@@ -491,7 +580,7 @@ export class GameClient {
     const ctx = this.interactionContext();
     this.hintText = ctx ? ctx.text : '';
     const locked = document.pointerLockElement === this.renderer.domElement;
-    $('clickToPlay').classList.toggle('hidden', locked || this.shop.open);
+    $('clickToPlay').classList.toggle('hidden', locked || this.shop.open || this.inv.open);
     this.reloadingUntil = this.reloadingUntil > now ? this.reloadingUntil : 0;
     this.hud.update(dt);
     if (this.snap.me.w[this.snap.me.cur]) this.snap.me.w[this.snap.me.cur][0] = this.localMag;
@@ -565,7 +654,7 @@ export class GameClient {
     window.removeEventListener('resize', this.onResize);
     document.exitPointerLock?.();
     this.shop.preview?.stop();
-    $('shop').classList.add('hidden'); $('bailModal').classList.add('hidden'); $('bigmap').classList.add('hidden'); $('scoreboard').classList.add('hidden');
+    $('shop').classList.add('hidden'); $('invPanel').classList.add('hidden'); $('bailModal').classList.add('hidden'); $('bigmap').classList.add('hidden'); $('scoreboard').classList.add('hidden');
     this.renderer.dispose();
     canvas.remove();
   }

@@ -1,227 +1,259 @@
-// Deterministyczny generator mapy v2: teren z górami i wzgórzami, miasta z dzielnicami,
-// farmy, lasy, drogi dopasowane do terenu. Ten sam (seed, townCount) = ta sama mapa
-// na serwerze i u każdego klienta.
+// Mapa v3: JEDNA stała wyspa zbudowana z ręcznie przepisanego układu (shared/island.js).
+// Serwer i każdy klient budują dokładnie ten sam świat – bez losowania i bez ziarna.
+// Drobne szczegóły (np. który dom ma jaki kolor) wynikają ze stałej formuły skrótu (hash)
+// pozycji, więc są zawsze identyczne.
 //
-// Układ: X = wschód, -Z = północ. Baza złodziei na północy (z < 0), policja na południu.
-// Wysokość terenu: heightAt(map, x, z). Każdy obiekt ma y0 = wysokość podstawy.
+// Układ: X = wschód, -Z = północ. Wysokość terenu: heightAt(map, x, z) (z mostami).
+// Poziom morza i rzek: y = 0. Teren poniżej DEEP_WATER jest nieprzejezdny (woda).
 
-import { mulberry32, clamp, lerp, dist, pointSegDist } from './geom.js';
+import { clamp, lerp, dist, pointSegDist } from './geom.js';
+import * as L from './island.js';
 
-export const TOWN_PRESETS = [
-  { name: 'Stara Kuźnia',      character: 'Przemysłowe miasto z cegły i kominów', style: 'brick',   palette: [0x9c4a3c, 0x8a4030, 0xb0624f, 0x7d5a4e], ground: 0x8a8274, hMin: 8,  hMax: 16, districts: ['downtown', 'industrial', 'residential'], trees: 0.15 },
-  { name: 'Zielony Gaj',       character: 'Wieś wśród sadów',                     style: 'plaster', palette: [0xf2e3c6, 0xe8d2a8, 0xd9c49a, 0xfaf3e0], ground: 0x7fa060, hMin: 5,  hMax: 8,  districts: ['residential', 'residential', 'downtown'], trees: 0.5 },
-  { name: 'Portowo',           character: 'Kolorowe miasteczko rybackie',         style: 'plaster', palette: [0x4f86c6, 0xe07a5f, 0xf2cc8f, 0x81b29a], ground: 0xb7a98a, hMin: 6,  hMax: 12, districts: ['downtown', 'residential', 'industrial'], trees: 0.12 },
-  { name: 'Wysokie Wieże',     character: 'Śródmieście z biurowcami',             style: 'office',  palette: [0x8d99ae, 0x6c7a90, 0xadb5bd, 0x5b6575], ground: 0x8e8e8e, hMin: 16, hMax: 40, districts: ['downtown', 'downtown', 'residential'], trees: 0.05 },
-  { name: 'Piaskowa Dolina',   character: 'Osada z glinianych domów',             style: 'adobe',   palette: [0xe9c46a, 0xd4a373, 0xf4a261, 0xe6ccb2], ground: 0xcdb486, hMin: 5,  hMax: 9,  districts: ['residential', 'downtown'], trees: 0.05 },
-  { name: 'Mglisty Bór',       character: 'Drewniane chaty w lesie',              style: 'wood',    palette: [0x6f4e37, 0x8b5e3c, 0x5c4033, 0xa0785a], ground: 0x5d7a4a, hMin: 5,  hMax: 9,  districts: ['residential', 'residential', 'downtown'], trees: 0.6 },
-  { name: 'Słoneczna Przystań', character: 'Kurort z białymi willami',            style: 'plaster', palette: [0xffffff, 0xf8f9fa, 0xffd6a5, 0xcaf0f8], ground: 0x9fbf7f, hMin: 6,  hMax: 11, districts: ['residential', 'downtown', 'residential'], trees: 0.3 },
-  { name: 'Kamienne Wzgórze',  character: 'Górnicze miasto na wzgórzu',           style: 'stone',   palette: [0x8a8a8a, 0x9e9e9e, 0x6e6e6e, 0xb5a28a], ground: 0x8f8f7a, hMin: 6,  hMax: 13, districts: ['downtown', 'residential', 'industrial'], trees: 0.15, hill: true },
-];
-
-const SHOP_NAMES = ['Sklep spożywczy', 'Jubiler', 'Elektronika', 'Stacja paliw', 'Apteka', 'Kiosk', 'Butik', 'Sklep myśliwski', 'Monopolowy', 'Kantor'];
 export const ROAD_WIDTH = 12;
 export const STREET_WIDTH = 11;
+export const MAP_HALF = 1450;
+export const WATER_LEVEL = 0;
+export const DEEP_WATER = -1.0;
 const BLOCK = 52; // rozstaw ulic w mieście
 
+// Lokalny układ bazy (brama w stronę +z). Obracany o rot bazy.
 const BASE_LAYOUT = {
   spawn: [0, -15],
   weaponShop: { b: [-60, -48, 26, 16], zone: [-60, -33] },
+  npc: [-60, -36],
   vehicleShop: { b: [60, -48, 26, 16], zone: [60, -33] },
   garage: { b: [-60, 18, 34, 16], zone: [-60, 30] },
   pads: [[-64, 42], [-52, 42], [-40, 42], [-28, 42]],
   helipad: [62, 28],
   jail: [0, -50, 26, 14],
+  jailDoor: [0, -38],
+  safe: { b: [0, -52, 12, 9], zone: [0, -43] },
   half: [115, 72],
   gateHalf: 30,
 };
 
-// ------------------------------------------------------------------ szum
-function makeNoise(seed) {
-  const r = mulberry32(seed ^ 0x9e3779b9);
-  const perm = new Uint16Array(512), grad = new Float32Array(256);
-  for (let i = 0; i < 256; i++) { perm[i] = i; grad[i] = r() * 2 - 1; }
-  for (let i = 255; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
-  for (let i = 0; i < 256; i++) perm[i + 256] = perm[i];
-  const h = (x, z) => grad[perm[(perm[x & 255] + z) & 511]];
-  const sm = (t) => t * t * (3 - 2 * t);
-  const n2 = (x, z) => {
-    const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
-    const a = h(xi, zi), b = h(xi + 1, zi), c = h(xi, zi + 1), d = h(xi + 1, zi + 1);
-    const u = sm(xf), v = sm(zf);
-    return lerp(lerp(a, b, u), lerp(c, d, u), v);
-  };
-  return (x, z, oct = 4) => { let s = 0, a = 1, f = 1, n = 0; for (let i = 0; i < oct; i++) { s += n2(x * f, z * f) * a; n += a; a *= 0.5; f *= 2.03; } return s / n; };
+// ------------------------------------------------------------------ stałe "losowości"
+// Skrót pozycji -> liczba 0..1 (zawsze ta sama dla tych samych argumentów).
+export function hash01(a, b = 0, c = 0) {
+  let h = Math.imul((a * 73856093) ^ (b * 19349663) ^ (c * 83492791), 0x5bd1e995) >>> 0;
+  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+// Deterministyczny ciąg liczb dla danego obiektu (np. kwartału miasta).
+function seq(...key) {
+  let i = 0;
+  const k = key.map((v) => Math.round(v * 10));
+  return () => hash01(k[0] + (i++) * 7919, k[1] || 0, (k[2] || 0) + i * 31);
+}
+
+// Gładki szum wartości na stałej tablicy permutacji (bez ziarna).
+const PERM = (() => {
+  const p = new Uint16Array(512), g = new Float32Array(256);
+  for (let i = 0; i < 256; i++) { p[i] = i; g[i] = hash01(i, 17, 3) * 2 - 1; }
+  for (let i = 255; i > 0; i--) { const j = Math.floor(hash01(i, 5, 11) * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+  for (let i = 0; i < 256; i++) p[i + 256] = p[i];
+  return { p, g };
+})();
+function noise2(x, z) {
+  const { p, g } = PERM;
+  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
+  const h = (a, b) => g[p[(p[a & 255] + b) & 511]];
+  const a = h(xi, zi), b = h(xi + 1, zi), c = h(xi, zi + 1), d = h(xi + 1, zi + 1);
+  const u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
+  return lerp(lerp(a, b, u), lerp(c, d, u), v);
+}
+export function noise(x, z, oct = 4) {
+  let s = 0, a = 1, f = 1, n = 0;
+  for (let i = 0; i < oct; i++) { s += noise2(x * f, z * f) * a; n += a; a *= 0.5; f *= 2.03; }
+  return s / n;
 }
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-export function generateMap(opts = {}) {
-  const seed = opts.seed ?? 1337;
-  const townCount = clamp(Math.round(opts.townCount ?? 6), 5, 8);
-  const half = opts.half ?? 1100;
-  const rand = mulberry32(seed);
-  const rr = (a, b) => lerp(a, b, rand());
-  const ri = (a, b) => Math.floor(rr(a, b + 1));
-  const noise = makeNoise(seed);
-
-  const map = { seed, townCount, half, towns: [], roads: [], buildings: [], targets: [], cameras: [], trees: [], farms: [], fields: [], fences: [], props: [], bases: {}, links: [], colliders: [], sidewalks: [] };
-  map.noise = noise;
-
-  // ---------- 1. miasta w rzędach (bliżej siebie niż w v1) ----------
-  const rows = Math.ceil(townCount / 2);
-  const perRow = new Array(rows).fill(2);
-  if (townCount % 2 === 1) perRow[Math.floor(rows / 2)] = 1;
-  const presetOrder = shuffle([...TOWN_PRESETS.keys()], rand);
-  // miasto na wzgórzu zawsze w grze (Kamienne Wzgórze)
-  const hillIdx = presetOrder.indexOf(7);
-  if (hillIdx >= townCount) { const k = ri(0, townCount - 1); [presetOrder[k], presetOrder[hillIdx]] = [presetOrder[hillIdx], presetOrder[k]]; }
-  let tIdx = 0;
-  const rowTowns = [];
-  const zSpan = Math.min(620, half - 420);
-  for (let r = 0; r < rows; r++) {
-    const z = lerp(-zSpan, zSpan, rows === 1 ? 0.5 : r / (rows - 1)) + rr(-20, 20);
-    const list = [];
-    if (perRow[r] === 1) list.push(makeTown(tIdx++, rr(-60, 60), z));
-    else {
-      const off = (r % 2 === 0 ? 1 : -1) * rr(20, 70);
-      list.push(makeTown(tIdx++, -320 + off + rr(-25, 25), z));
-      list.push(makeTown(tIdx++, 320 + off + rr(-25, 25), z));
-    }
-    rowTowns.push(list);
+// ------------------------------------------------------------------ geometria wielokątów
+export function pointInPoly(x, z, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
-  function makeTown(i, x, z) {
-    const p = TOWN_PRESETS[presetOrder[i]];
-    const t = { id: i, name: p.name, character: p.character, style: p.style, palette: p.palette, ground: p.ground, hMin: p.hMin, hMax: p.hMax,
-      treeDensity: p.trees, hill: !!p.hill, x: Math.round(x), z: Math.round(z), targets: [], districts: [], plateau: 0 };
-    // dzielnice: rdzeń + 1..2 przyległe prostokąty (miasto nie jest kwadratem)
-    const types = p.districts;
-    const core = { type: types[0], cx: t.x, cz: t.z, hw: BLOCK * 1.5, hd: BLOCK * (rand() < 0.5 ? 1 : 1.5) };
-    t.districts.push(core);
-    const sides = shuffle([[1, 0], [-1, 0], [0, 1], [0, -1]], rand);
-    const extra = Math.min(types.length - 1, 2);
-    for (let k = 0; k < extra; k++) {
-      const [sx, sz] = sides[k];
-      const hw = sx ? BLOCK * (rand() < 0.5 ? 1 : 1.5) : BLOCK * (rand() < 0.5 ? 1 : 1.5);
-      const hd = sz ? BLOCK * (rand() < 0.5 ? 1 : 1.5) : BLOCK;
-      const cx = core.cx + sx * (core.hw + hw);
-      const cz = core.cz + sz * (core.hd + hd) + (sx ? Math.round(rr(-1, 1)) * BLOCK * 0.5 : 0);
-      t.districts.push({ type: types[k + 1], cx, cz, hw, hd });
+  return inside;
+}
+function polyEdgeDist(x, z, poly) {
+  let d = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) d = Math.min(d, pointSegDist(x, z, poly[j][0], poly[j][1], poly[i][0], poly[i][1]));
+  return d;
+}
+// odległość ze znakiem: >0 wewnątrz wielokąta
+export function signedPolyDist(x, z, poly) { const d = polyEdgeDist(x, z, poly); return pointInPoly(x, z, poly) ? d : -d; }
+const W = (pts) => pts.map(([x, y]) => L.px(x, y));
+const bboxOf = (pts) => ({ minX: Math.min(...pts.map((p) => p[0])), maxX: Math.max(...pts.map((p) => p[0])), minZ: Math.min(...pts.map((p) => p[1])), maxZ: Math.max(...pts.map((p) => p[1])) });
+
+// ------------------------------------------------------------------ mapa
+let CACHE = null;
+// Mapa jest stała, więc budujemy ją raz i współdzielimy (serwer: wszystkie lobby; klient: wszystkie rundy).
+// Mapa jest jedna i stała – wynik jest zapamiętywany. { fresh: true } buduje ją od nowa (testy determinizmu).
+export function generateMap(opts) {
+  if (opts && opts.fresh) return buildMap();
+  if (!CACHE) CACHE = buildMap();
+  return CACHE;
+}
+
+function buildMap() {
+  const half = MAP_HALF;
+  const map = {
+    seed: 7, half, towns: [], roads: [], buildings: [], targets: [], cameras: [], trees: [], farms: [], fields: [], fences: [], props: [],
+    bases: {}, thiefBases: [], colliders: [], sidewalks: [], bridges: [], flats: [], areas: [], pois: {},
+  };
+  map.noise = noise;
+  map.coast = W(L.COAST);
+  map.islets = L.ISLETS.map(W);
+  map.rivers = L.RIVERS.map((r) => ({ name: r.name, w: r.w, pts: W(r.pts) }));
+  map.mountains = { name: L.MOUNTAINS.name, area: W(L.MOUNTAINS.area), peaks: L.MOUNTAINS.peaks.map(([x, y, h, r]) => { const [wx, wz] = L.px(x, y); return { x: wx, z: wz, h, r: r * L.PX_SCALE }; }) };
+  const [swx, swz] = L.px(...L.SWAMP.c);
+  map.swamp = { name: L.SWAMP.name, x: swx, z: swz, rx: L.SWAMP.r[0] * L.PX_SCALE, rz: L.SWAMP.r[1] * L.PX_SCALE };
+  map.forest = { name: L.FOREST.name, area: W(L.FOREST.area) };
+  map.palms = { area: W(L.PALMS.area) };
+  const mBox = bboxOf(map.mountains.area);
+
+  // ---------- 1. surowy teren: niziny, góry, wzgórze pod Maplewood, bagna ----------
+  const maple = L.TOWNS.find((t) => t.hill);
+  const mapleC = (() => { const r = maple.districts.map((d) => d.r); const x = (Math.min(...r.map((q) => q[0])) + Math.max(...r.map((q) => q[2]))) / 2, y = (Math.min(...r.map((q) => q[1])) + Math.max(...r.map((q) => q[3]))) / 2; return L.px(x, y); })();
+  map.raw = (x, z) => {
+    let h = 7 + noise(x / 520 + 11, z / 520 - 7, 3) * 6 + noise(x / 160, z / 160, 2) * 2.5;
+    // Rocky Ridge Mountains
+    if (x > mBox.minX - 300 && x < mBox.maxX + 300 && z > mBox.minZ - 300 && z < mBox.maxZ + 300) {
+      const sd = signedPolyDist(x, z, map.mountains.area);
+      const mask = smoothstep(-160, 60, sd);
+      if (mask > 0) {
+        let m = 0;
+        for (const p of map.mountains.peaks) { const d2 = (x - p.x) ** 2 + (z - p.z) ** 2; m = Math.max(m, p.h * Math.exp(-d2 / (2 * 0.62 * 0.62 * p.r * p.r))); }
+        const ridge = 1 - Math.abs(noise(x / 210 + 3, z / 210 + 5, 3));
+        h += mask * (12 + m * (0.7 + ridge * 0.45) + ridge * ridge * 34);
+      }
+    }
+    // wzgórze pod Maplewood
+    { const d2 = (x - mapleC[0]) ** 2 + (z - mapleC[1]) ** 2; h += 30 * Math.exp(-d2 / (2 * 190 * 190)); }
+    // Misty Swamp: niecka z płytkimi rozlewiskami
+    { const e = Math.hypot((x - map.swamp.x) / map.swamp.rx, (z - map.swamp.z) / map.swamp.rz);
+      if (e < 1.25) h = lerp(0.3 + noise(x / 38 + 2, z / 38 - 4, 2) * 1.6, h, smoothstep(0.7, 1.25, e)); }
+    return h;
+  };
+
+  // ---------- 2. miasta ----------
+  const snap = (v) => Math.round(v / BLOCK) * BLOCK;
+  L.TOWNS.forEach((def, i) => {
+    const t = { id: i, name: def.name, size: def.size, character: def.character, style: def.style, palette: def.palette, ground: def.ground, hMin: def.hMin, hMax: def.hMax,
+      treeDensity: def.trees, hill: !!def.hill, targets: [], districts: [], plateau: 0 };
+    for (const d of def.districts) {
+      const [ax, az] = L.px(d.r[0], d.r[1]), [bx, bz] = L.px(d.r[2], d.r[3]);
+      let x0 = snap(ax), x1 = snap(bx), z0 = snap(az), z1 = snap(bz);
+      if (x1 - x0 < BLOCK) x1 = x0 + BLOCK;
+      if (z1 - z0 < BLOCK) z1 = z0 + BLOCK;
+      // dzielnice nie mogą na siebie nachodzić
+      if (t.districts.some((o) => x0 < o.cx + o.hw && x1 > o.cx - o.hw && z0 < o.cz + o.hd && z1 > o.cz - o.hd)) continue;
+      t.districts.push({ type: d.type, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, hw: (x1 - x0) / 2, hd: (z1 - z0) / 2 });
     }
     t.minX = Math.min(...t.districts.map((d) => d.cx - d.hw)); t.maxX = Math.max(...t.districts.map((d) => d.cx + d.hw));
     t.minZ = Math.min(...t.districts.map((d) => d.cz - d.hd)); t.maxZ = Math.max(...t.districts.map((d) => d.cz + d.hd));
+    t.x = (t.minX + t.maxX) / 2; t.z = (t.minZ + t.maxZ) / 2;
     t.half = Math.max(t.maxX - t.minX, t.maxZ - t.minZ) / 2;
+    t.plateau = Math.round(map.raw(t.x, t.z) * 0.85 + (t.hill ? 4 : 0));
     map.towns.push(t);
-    return t;
-  }
+    map.areas.push({ kind: 'town', name: t.name, minX: t.minX - 15, maxX: t.maxX + 15, minZ: t.minZ - 15, maxZ: t.maxZ + 15 });
+  });
 
-  // ---------- 2. bazy ----------
-  map.bases.thieves = makeBase('thieves', 0, -half + 160, 1);
-  map.bases.police = makeBase('police', 0, half - 160, -1);
-  function makeBase(team, bx, bz, s) {
-    const w = (lx, lz) => ({ x: bx + lx * s, z: bz + lz * s });
-    const box = ([lx, lz, bw, bd]) => ({ ...w(lx, lz), w: bw, d: bd });
-    const L = BASE_LAYOUT;
+  // ---------- 3. bazy (komenda + 3 kryjówki złodziei) ----------
+  function makeBase(team, def, index) {
+    const [cx, cz] = L.px(...def.c);
+    const th = (def.rot * Math.PI) / 180, c = Math.round(Math.cos(th)), s = Math.round(Math.sin(th));
+    const w = (lx, lz) => ({ x: cx + lx * c + lz * s, z: cz - lx * s + lz * c });
+    const swap = Math.abs(s) === 1;
+    const box = ([lx, lz, bw, bd]) => ({ ...w(lx, lz), w: swap ? bd : bw, d: swap ? bw : bd });
+    const B = BASE_LAYOUT;
     const base = {
-      team, x: bx, z: bz, s,
-      spawn: w(...L.spawn),
-      weaponShop: { ...box(L.weaponShop.b), zone: w(...L.weaponShop.zone) },
-      vehicleShop: { ...box(L.vehicleShop.b), zone: w(...L.vehicleShop.zone) },
-      garage: { ...box(L.garage.b), zone: w(...L.garage.zone) },
-      pads: L.pads.map((p) => w(...p)),
-      helipad: w(...L.helipad),
-      gate: w(0, L.half[1]),
-      halfW: L.half[0], halfD: L.half[1],
-      facing: s > 0 ? 0 : Math.PI,
+      team, index, name: def.name, x: cx, z: cz, rot: th,
+      spawn: w(...B.spawn),
+      weaponShop: { ...box(B.weaponShop.b), zone: w(...B.weaponShop.zone) },
+      vehicleShop: { ...box(B.vehicleShop.b), zone: w(...B.vehicleShop.zone) },
+      garage: { ...box(B.garage.b), zone: w(...B.garage.zone) },
+      npc: { ...w(...B.npc), yaw: th },
+      pads: B.pads.map((p) => w(...p)),
+      helipad: w(...B.helipad),
+      gate: w(0, B.half[1]),
+      gateOut: w(0, B.half[1] + 14),
+      halfW: swap ? B.half[1] : B.half[0], halfD: swap ? B.half[0] : B.half[1],
+      facing: th, // patrząc w stronę bramy
+      local: w,
     };
-    if (team === 'police') base.jail = box(L.jail);
+    if (team === 'police') { base.jail = box(B.jail); base.jailDoor = w(...B.jailDoor); }
+    else base.safe = { ...box(B.safe.b), zone: w(...B.safe.zone) };
+    map.areas.push({ kind: 'base', team, name: def.name, minX: cx - base.halfW - 10, maxX: cx + base.halfW + 10, minZ: cz - base.halfD - 10, maxZ: cz + base.halfD + 10 });
     return base;
   }
+  map.bases.police = makeBase('police', L.BASES.police, 0);
+  map.thiefBases = L.BASES.thieves.map((d, i) => makeBase('thieves', d, i));
+  map.bases.thieves = map.thiefBases[0];
+  map.allBases = [map.bases.police, ...map.thiefBases];
+  for (const b of map.allBases) b.y = Math.round(Math.max(3, map.raw(b.x, b.z) * 0.8));
 
-  // ---------- 3. teren: wysokość "surowa" ----------
-  const hillTown = map.towns.find((t) => t.hill);
-  map.raw = (x, z) => {
-    let h = noise(x / 420 + 11, z / 420 - 7, 4) * 26 + noise(x / 140, z / 140, 2) * 4;
-    // góry na wschodnim i zachodnim skraju
-    const edge = smoothstep(half * 0.5, half * 0.98, Math.abs(x)) + 0.6 * smoothstep(half * 0.75, half, Math.abs(z)) * smoothstep(250, 600, Math.abs(x));
-    if (edge > 0) {
-      const ridge = 1 - Math.abs(noise(x / 260 + 3, z / 260 + 5, 3));
-      h += edge * (60 + ridge * ridge * 140);
-    }
-    if (hillTown) { // wzgórze pod miastem
-      const d2 = (x - hillTown.x) ** 2 + (z - hillTown.z) ** 2;
-      h += 58 * Math.exp(-d2 / (2 * 175 * 175));
-    }
-    return h;
-  };
-  for (const t of map.towns) {
-    t.plateau = Math.round(map.raw(t.x, t.z) * 0.85 + (t.hill ? 4 : 0));
-  }
-  for (const team of ['thieves', 'police']) { const b = map.bases[team]; b.y = Math.round(map.raw(b.x, b.z) * 0.6); }
+  // ---------- 4. punkty specjalne (płaskie place) ----------
+  const poi = (key, extra = {}) => { const d = L.POIS[key]; const [x, z] = L.px(...d.c); const p = { key, name: d.name, x, z, face: d.face, ...extra }; map.pois[key] = p; return p; };
+  const fuel = poi('fuel'), store = poi('store'), farm = poi('farm'), light = poi('lighthouse'), hut = poi('swampHut');
+  for (const p of [fuel, store]) p.y = Math.round(Math.max(3, map.raw(p.x, p.z)));
+  farm.y = Math.round(map.raw(farm.x, farm.z));
+  light.y = 4; hut.y = null;
+  map.flats.push({ x: fuel.x, z: fuel.z, hw: 32, hd: 26, y: fuel.y, paved: true });
+  map.flats.push({ x: store.x, z: store.z, hw: 28, hd: 22, y: store.y, paved: true });
+  map.flats.push({ x: farm.x, z: farm.z, hw: 40, hd: 26, y: farm.y });
+  map.flats.push({ x: light.x, z: light.z, hw: 22, hd: 22, y: light.y });
+  map.areas.push({ kind: 'poi', name: 'Fuel Stop', minX: fuel.x - 40, maxX: fuel.x + 40, minZ: fuel.z - 34, maxZ: fuel.z + 34 });
+  map.areas.push({ kind: 'poi', name: 'General Store', minX: store.x - 36, maxX: store.x + 36, minZ: store.z - 30, maxZ: store.z + 30 });
+  map.areas.push({ kind: 'poi', name: 'Latarnia morska', minX: light.x - 60, maxX: light.x + 60, minZ: light.z - 60, maxZ: light.z + 60 });
 
-  // ---------- 4. sieć dróg ----------
-  const linkSet = new Set();
-  const addLink = (a, b, main) => {
-    const k = a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`;
-    if (linkSet.has(k)) return;
-    linkSet.add(k); map.links.push({ a: a.id, b: b.id, main });
-  };
-  for (let r = 0; r < rows; r++) {
-    const row = rowTowns[r];
-    if (row.length === 2) addLink(row[0], row[1], false);
-    if (r < rows - 1) {
-      const next = rowTowns[r + 1];
-      for (const t of row) addLink(t, nearest(t, next), true);
-      for (const t of next) addLink(t, nearest(t, row), true);
+  // ---------- 5. drogi (łamane z układu) ----------
+  const nodeId = new Map();
+  const nid = (x, z) => { const k = `${Math.round(x)}:${Math.round(z)}`; if (!nodeId.has(k)) nodeId.set(k, 'n' + nodeId.size); return nodeId.get(k); };
+  map.roadLines = L.ROADS.map((line, li) => ({ id: li, pts: W(line) }));
+  for (const rl of map.roadLines) {
+    rl.segs = [];
+    for (let i = 0; i < rl.pts.length - 1; i++) {
+      const [ax, az] = rl.pts[i], [bx, bz] = rl.pts[i + 1];
+      const r = { id: map.roads.length, ax, az, bx, bz, w: ROAD_WIDTH, kind: 'highway', from: nid(ax, az), to: nid(bx, bz), line: rl.id, main: true };
+      map.roads.push(r); rl.segs.push(r);
     }
   }
-  function nearest(t, list) { let best = list[0], bd = Infinity; for (const o of list) { const d = dist(t.x, t.z, o.x, o.z); if (d < bd) { bd = d; best = o; } } return best; }
-  const addRoad = (ax, az, bx, bz, w, kind, from, to, main, ha, hb) => {
-    const r = { id: map.roads.length, ax, az, bx, bz, w, kind, from, to, main, ha, hb };
-    map.roads.push(r); return r;
-  };
-  for (const l of map.links) {
-    const a = map.towns[l.a], b = map.towns[l.b];
-    addRoad(a.x, a.z, b.x, b.z, ROAD_WIDTH, 'highway', a.id, b.id, l.main, a.plateau, b.plateau);
-  }
-  const baseLinks = [['thieves', rowTowns[0]], ['police', rowTowns[rows - 1]]];
-  for (const [team, list] of baseLinks) {
-    const g = map.bases[team].gate, by = map.bases[team].y;
-    for (const t of list) addRoad(g.x, g.z, t.x, t.z, ROAD_WIDTH, 'highway', team, t.id, true, by, t.plateau);
-  }
-  for (const [team, rowIdx, nextIdx] of [['thieves', 0, 1], ['police', rows - 1, rows - 2]]) {
-    if (rowTowns[rowIdx].length === 1 && rowTowns[nextIdx]) {
-      const g = map.bases[team].gate, t = rowTowns[nextIdx][0];
-      addRoad(g.x, g.z, t.x, t.z, ROAD_WIDTH, 'highway', team, t.id, true, map.bases[team].y, t.plateau);
-    }
-  }
-  for (const team of ['thieves', 'police']) {
-    const b = map.bases[team];
-    addRoad(b.spawn.x, b.spawn.z, b.gate.x, b.gate.z, 14, 'base', team, team, false, b.y, b.y);
+  for (const b of map.allBases) {
+    map.roads.push({ id: map.roads.length, ax: b.spawn.x, az: b.spawn.z, bx: b.gate.x, bz: b.gate.z, w: 14, kind: 'base', from: b.name, to: b.name, main: false });
   }
   // ulice w dzielnicach (siatka co BLOCK)
   const streetKeys = new Set();
   for (const t of map.towns) {
     for (const d of t.districts) {
-      for (let x = d.cx - d.hw; x <= d.cx + d.hw + 0.1; x += BLOCK) {
-        const k = `v${t.id}:${Math.round(x)}:${Math.round(d.cz - d.hd)}`;
-        if (!streetKeys.has(k)) { streetKeys.add(k); addRoad(x, d.cz - d.hd, x, d.cz + d.hd, STREET_WIDTH, 'street', t.id, t.id, false, t.plateau, t.plateau).town = t.id; }
+      for (let x = d.cx - d.hw; x <= d.cx + d.hw + 0.1; x += BLOCK) for (let z = d.cz - d.hd; z < d.cz + d.hd - 0.1; z += BLOCK) {
+        const k = `v${Math.round(x)}:${Math.round(z)}`;
+        if (!streetKeys.has(k)) { streetKeys.add(k); addStreet(t, x, z, x, z + BLOCK); }
       }
-      for (let z = d.cz - d.hd; z <= d.cz + d.hd + 0.1; z += BLOCK) {
-        const k = `h${t.id}:${Math.round(z)}:${Math.round(d.cx - d.hw)}`;
-        if (!streetKeys.has(k)) { streetKeys.add(k); addRoad(d.cx - d.hw, z, d.cx + d.hw, z, STREET_WIDTH, 'street', t.id, t.id, false, t.plateau, t.plateau).town = t.id; }
+      for (let z = d.cz - d.hd; z <= d.cz + d.hd + 0.1; z += BLOCK) for (let x = d.cx - d.hw; x < d.cx + d.hw - 0.1; x += BLOCK) {
+        const k = `h${Math.round(x)}:${Math.round(z)}`;
+        if (!streetKeys.has(k)) { streetKeys.add(k); addStreet(t, x, z, x + BLOCK, z); }
       }
     }
   }
-
-  // ---------- 5. wysokość końcowa (spłaszczenia pod miasta, bazy i drogi) ----------
+  function addStreet(t, ax, az, bx, bz) {
+    map.roads.push({ id: map.roads.length, ax, az, bx, bz, w: STREET_WIDTH, kind: 'street', from: `${Math.round(ax)}:${Math.round(az)}`, to: `${Math.round(bx)}:${Math.round(bz)}`, town: t.id, main: false });
+  }
   const highways = map.roads.filter((r) => r.kind === 'highway');
   map._hw = highways;
+
+  // ---------- 6. wysokość końcowa ----------
   buildHeight(map);
 
-  // ---------- 6. fotoradary (max 5) ----------
-  const maxCams = clamp(opts.maxSpeedCameras ?? 5, 0, 5);
-  const candidates = highways.filter((r) => typeof r.from === 'number' && typeof r.to === 'number')
-    .map((r) => ({ r, len: dist(r.ax, r.az, r.bx, r.bz) })).sort((a, b) => (b.r.main - a.r.main) || (b.len - a.len));
-  for (const { r } of candidates.slice(0, maxCams)) {
+  // ---------- 7. fotoradary (5 najdłuższych odcinków poza miastami) ----------
+  const inAnyTown = (x, z, m = 30) => map.towns.some((t) => x > t.minX - m && x < t.maxX + m && z > t.minZ - m && z < t.maxZ + m);
+  const camCands = highways.map((r) => ({ r, len: dist(r.ax, r.az, r.bx, r.bz) }))
+    .filter(({ r }) => !inAnyTown((r.ax + r.bx) / 2, (r.az + r.bz) / 2, 60) && !map.bridges.some((b) => pointSegDist((r.ax + r.bx) / 2, (r.az + r.bz) / 2, b.ax, b.az, b.bx, b.bz) < 40))
+    .sort((a, b) => b.len - a.len);
+  for (const { r } of camCands.slice(0, 5)) {
     const mx = (r.ax + r.bx) / 2, mz = (r.az + r.bz) / 2;
     const len = dist(r.ax, r.az, r.bx, r.bz);
     const nx = -(r.bz - r.az) / len, nz = (r.bx - r.ax) / len;
@@ -229,10 +261,10 @@ export function generateMap(opts = {}) {
     map.cameras.push({ id: map.cameras.length, x: cx, z: cz, y: heightAt(map, cx, cz), roadId: r.id, rx: mx, rz: mz, from: r.from, to: r.to });
   }
 
-  // ---------- 7. budynki ----------
+  // ---------- 8. budynki w miastach ----------
   const hitsHighway = (x, z, rad) => highways.some((r) => pointSegDist(x, z, r.ax, r.az, r.bx, r.bz) < r.w / 2 + rad + 1.5);
   const inStreet = (t, x, z, hw, hd) => map.roads.some((r) => r.town === t.id && segRectGap(r, x, z, hw, hd) < r.w / 2 + 1.2);
-  const occupied = []; // AABB budynków (dla kolizji między sobą)
+  const occupied = [];
   const overlaps = (x, z, hw, hd) => occupied.some((o) => Math.abs(o.x - x) < o.hw + hw + 0.2 && Math.abs(o.z - z) < o.hd + hd + 0.2);
   function addBuilding(t, x, z, w, d, h, color, kind, extra = {}) {
     const b = { id: map.buildings.length, x, z, w, d, h, color, kind, townId: t ? t.id : null, y0: t ? t.plateau : heightAt(map, x, z), style: t ? t.style : 'plaster', roof: 'flat', ...extra };
@@ -242,24 +274,25 @@ export function generateMap(opts = {}) {
     map.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y0: b.y0, h: h + (b.roof === 'gable' ? Math.min(w, d) * 0.35 : 0), id: b.id });
     return b;
   }
-  const candidatesT = new Map(); // townId -> budynki przy ulicy (kandydaci na cele)
+  const candidatesT = new Map();
   for (const t of map.towns) {
     const cand = [];
     candidatesT.set(t.id, cand);
     for (const d of t.districts) {
       for (let bx = d.cx - d.hw; bx < d.cx + d.hw - 1; bx += BLOCK) for (let bz = d.cz - d.hd; bz < d.cz + d.hd - 1; bz += BLOCK) {
-        // kwartał [bx, bx+BLOCK] x [bz, bz+BLOCK] pomniejszony o ulicę + chodnik
         const m = STREET_WIDTH / 2 + 2.5;
         const x0 = bx + m, x1 = bx + BLOCK - m, z0 = bz + m, z1 = bz + BLOCK - m;
+        if (hitsHighway(bx + BLOCK / 2, bz + BLOCK / 2, BLOCK / 2 - 8)) continue; // kwartał przecięty drogą krajową
         map.sidewalks.push({ x0: bx + STREET_WIDTH / 2, x1: bx + BLOCK - STREET_WIDTH / 2, z0: bz + STREET_WIDTH / 2, z1: bz + BLOCK - STREET_WIDTH / 2, y: t.plateau, town: t.id });
-        if (d.type === 'downtown') perimeterBlock(t, x0, x1, z0, z1, cand);
-        else if (d.type === 'industrial') industrialBlock(t, x0, x1, z0, z1);
-        else residentialBlock(t, x0, x1, z0, z1, cand);
+        const rand = seq(bx, bz, t.id);
+        if (d.type === 'downtown') perimeterBlock(t, x0, x1, z0, z1, cand, rand);
+        else if (d.type === 'industrial') industrialBlock(t, x0, x1, z0, z1, rand);
+        else residentialBlock(t, x0, x1, z0, z1, cand, rand);
       }
     }
   }
-  // Kwartał śródmiejski: zwarta zabudowa obrzeżna (połączone kamienice), dziedziniec w środku.
-  function perimeterBlock(t, x0, x1, z0, z1, cand) {
+  function perimeterBlock(t, x0, x1, z0, z1, cand, rand) {
+    const rr = (a, b) => lerp(a, b, rand());
     const depth = rr(10, 13);
     const sides = [
       { along: 'x', a0: x0, a1: x1, fixed: z0 + depth / 2, nx: 0, nz: -1 },
@@ -279,145 +312,170 @@ export function generateMap(opts = {}) {
         a += len;
         if (hitsHighway(x, z, Math.max(w, dd) / 2) || inStreet(t, x, z, w / 2, dd / 2) || overlaps(x, z, w / 2 - 0.05, dd / 2 - 0.05)) continue;
         const h = Math.round(rr(t.hMin, t.hMax * (tall ? 1 : 1.25)));
-        const b = addBuilding(t, x, z, w - 0.05, dd - 0.05, h, t.palette[ri(0, t.palette.length - 1)], 'house', { facing: [s.nx, s.nz], attached: true });
+        const b = addBuilding(t, x, z, w - 0.05, dd - 0.05, h, t.palette[Math.floor(rand() * t.palette.length)], 'house', { facing: [s.nx, s.nz], attached: true });
         if (len >= 9) cand.push(b);
       }
     }
-    // dziedziniec: drzewa
     if (x1 - x0 > 2 * depth + 6 && rand() < 0.8) for (let k = 0; k < 3; k++) addTree((x0 + x1) / 2 + rr(-6, 6), (z0 + z1) / 2 + rr(-6, 6), 'oak', rr(0.7, 1.0));
   }
-  function residentialBlock(t, x0, x1, z0, z1, cand) {
+  function residentialBlock(t, x0, x1, z0, z1, cand, rand) {
+    const rr = (a, b) => lerp(a, b, rand());
     const nx = Math.max(1, Math.round((x1 - x0) / 19)), nz = Math.max(1, Math.round((z1 - z0) / 19));
     const cw = (x1 - x0) / nx, cd = (z1 - z0) / nz;
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
       const cx = x0 + cw * (i + 0.5), cz = z0 + cd * (j + 0.5);
       const w = Math.min(cw - 5, rr(8, 12)), d = Math.min(cd - 5, rr(8, 12));
-      // dom przesunięty w stronę ulicy, z tyłu ogród
       const edgeX = i === 0 ? -1 : i === nx - 1 ? 1 : 0, edgeZ = j === 0 ? -1 : j === nz - 1 ? 1 : 0;
       const fx = edgeX || (edgeZ ? 0 : 1), fz = edgeX ? 0 : edgeZ;
       const x = cx + fx * (cw / 2 - w / 2 - 2), z = cz + fz * (cd / 2 - d / 2 - 2);
       if (hitsHighway(x, z, Math.max(w, d) / 2 + 1) || inStreet(t, x, z, w / 2, d / 2) || overlaps(x, z, w / 2, d / 2)) continue;
       if (rand() < t.treeDensity * 0.35) { addTree(cx, cz, rand() < 0.5 ? 'oak' : 'birch', rr(0.8, 1.2)); continue; }
       const gable = t.style !== 'adobe' && t.style !== 'office';
-      const b = addBuilding(t, x, z, w, d, Math.round(rr(t.hMin * 0.6, Math.min(t.hMax, 9))), t.palette[ri(0, t.palette.length - 1)], 'house', { facing: [fx, fz], roof: gable ? 'gable' : 'flat', roofAxis: w > d ? 'x' : 'z' });
+      const b = addBuilding(t, x, z, w, d, Math.round(rr(t.hMin * 0.6, Math.min(t.hMax, 9))), t.palette[Math.floor(rand() * t.palette.length)], 'house', { facing: [fx, fz], roof: gable ? 'gable' : 'flat', roofAxis: w > d ? 'x' : 'z' });
       cand.push(b);
-      // ogród: drzewko i płot
       const gx = cx - fx * (cw / 2 - 3), gz = cz - fz * (cd / 2 - 3);
       if (rand() < 0.7) addTree(gx, gz, rand() < 0.5 ? 'oak' : 'birch', rr(0.6, 0.9));
       map.fences.push({ x: cx, z: cz, w: cw - 1.5, d: cd - 1.5, y: t.plateau, gapSide: [fx, fz] });
     }
   }
-  function industrialBlock(t, x0, x1, z0, z1) {
+  function industrialBlock(t, x0, x1, z0, z1, rand) {
+    const rr = (a, b) => lerp(a, b, rand());
     const n = rand() < 0.5 ? 1 : 2;
     for (let k = 0; k < n; k++) {
       const w = n === 1 ? x1 - x0 - 6 : (x1 - x0) / 2 - 5, d = z1 - z0 - rr(8, 14);
       const x = n === 1 ? (x0 + x1) / 2 : x0 + (k + 0.5) * (x1 - x0) / 2, z = (z0 + z1) / 2 + rr(-2, 2);
       if (hitsHighway(x, z, Math.max(w, d) / 2) || inStreet(t, x, z, w / 2, d / 2) || overlaps(x, z, w / 2, d / 2)) continue;
-      addBuilding(t, x, z, w, d, Math.round(rr(7, 11)), [0x8d99a6, 0x7b8794, 0xa3a3a3, 0x9c6b4f][ri(0, 3)], 'hall', { style: 'industrial' });
+      addBuilding(t, x, z, w, d, Math.round(rr(7, 11)), [0x8d99a6, 0x7b8794, 0xa3a3a3, 0x9c6b4f][Math.floor(rand() * 4)], 'hall', { style: 'industrial' });
       if (rand() < 0.6) map.props.push({ type: 'chimney', x: x + w / 2 - 2, z: z - d / 2 + 2, y: t.plateau, h: rr(18, 28) });
     }
   }
 
-  // ---------- 8. cele napadów: lombard + 1..3 sklepy przy ulicach ----------
+  // ---------- 9. cele napadów: lombard + sklepy w miastach, Fuel Stop, General Store ----------
+  const SHOP_NAMES = ['Jubiler', 'Elektronika', 'Apteka', 'Kiosk', 'Butik', 'Sklep myśliwski', 'Monopolowy', 'Kantor', 'Sklep spożywczy', 'Zegarmistrz', 'Księgarnia', 'Salon gier'];
+  let shopNameIdx = 0;
   for (const t of map.towns) {
-    const cand = shuffle(candidatesT.get(t.id), rand);
-    const want = ri(1, 3) + 1;
-    const shopNames = shuffle([...SHOP_NAMES], rand);
+    const cand = candidatesT.get(t.id).slice().sort((a, b) => hash01(a.id, 3) - hash01(b.id, 3));
+    const want = t.size === 'city' ? 4 : 2;
     let placed = 0;
     for (const b of cand) {
       if (placed >= want) break;
-      if (map.targets.some((o) => o.townId === t.id && dist(o.x, o.z, b.x, b.z) < 30)) continue;
+      if (map.targets.some((o) => o.townId === t.id && dist(o.x, o.z, b.x, b.z) < 45)) continue;
       const [fx, fz] = b.facing;
       const zx = b.x + fx * (b.w / 2 + 3.2), zz = b.z + fz * (b.d / 2 + 3.2);
       if (resolveCircleRaw(map.colliders, zx, zz, 0.6) || hitsHighway(zx, zz, -4)) continue;
       const type = placed === 0 ? 'pawn' : 'shop';
+      const shopName = type === 'shop' ? SHOP_NAMES[shopNameIdx++ % SHOP_NAMES.length] : null;
       b.kind = type; b.h = Math.max(b.h, 6); b.roof = 'flat';
-      const target = { id: map.targets.length, type, name: type === 'pawn' ? `Lombard „${t.name}”` : `${shopNames[placed - 1]} (${t.name})`,
-        shortName: type === 'pawn' ? 'LOMBARD' : shopNames[placed - 1].toUpperCase(), townId: t.id, x: zx, z: zz, y: t.plateau, buildingId: b.id, face: [fx, fz] };
+      const target = { id: map.targets.length, type, name: type === 'pawn' ? `Lombard (${t.name})` : `${shopName} (${t.name})`,
+        shortName: type === 'pawn' ? 'LOMBARD' : shopName.toUpperCase(), townId: t.id, area: t.name, x: zx, z: zz, y: t.plateau, buildingId: b.id, face: [fx, fz] };
       map.targets.push(target); t.targets.push(target.id);
       placed++;
     }
-    if (placed < 2) throw new Error(`Miasto ${t.name}: za mało celów napadu (${placed}). Zmień seed.`);
+    if (placed < 2) throw new Error(`Miasto ${t.name}: za mało celów napadu (${placed}).`);
+  }
+  // Fuel Stop: sklepik stacji + wiata z dystrybutorami
+  {
+    const [fx, fz] = fuel.face;
+    const b = addBuilding(null, fuel.x - fx * 14, fuel.z - fz * 14, 16, 10, 5, 0xf1f1f1, 'fuelShop', { y0: fuel.y, style: 'plaster', facing: [fx, fz] });
+    map.props.push({ type: 'fuelCanopy', x: fuel.x + fx * 6, z: fuel.z + fz * 6, y: fuel.y, w: 22, d: 12, rot: fx ? Math.PI / 2 : 0 });
+    const t = { id: map.targets.length, type: 'fuel', name: 'Fuel Stop', shortName: 'FUEL STOP', townId: null, area: 'Fuel Stop', x: b.x + fx * 8.2, z: b.z + fz * 8.2, y: fuel.y, buildingId: b.id, face: [fx, fz] };
+    map.targets.push(t); fuel.targetId = t.id;
+  }
+  // General Store: duży sklep wielobranżowy
+  {
+    const [fx, fz] = store.face;
+    const b = addBuilding(null, store.x - fx * 6, store.z - fz * 6, 24, 14, 7, 0xc8553d, 'store', { y0: store.y, style: 'brick', facing: [fx, fz] });
+    const t = { id: map.targets.length, type: 'store', name: 'General Store', shortName: 'GENERAL STORE', townId: null, area: 'General Store', x: b.x + fx * 10.2, z: b.z + fz * 10.2, y: store.y, buildingId: b.id, face: [fx, fz] };
+    map.targets.push(t); store.targetId = t.id;
   }
 
-  // ---------- 9. bazy: budynki i ogrodzenie ----------
-  for (const team of ['thieves', 'police']) {
-    const b = map.bases[team];
-    const col = team === 'police' ? 0x2b4c7e : 0x3d3d3d;
-    const nb = (x, z, w, d, h, c, kind, style) => addBuilding(null, x, z, w, d, h, c, kind, { y0: b.y, style, team });
+  // ---------- 10. bazy: budynki i ogrodzenie ----------
+  for (const b of map.allBases) {
+    const pol = b.team === 'police';
+    const col = pol ? 0x2b4c7e : 0x3d3d3d;
+    const nb = (x, z, w, d, h, c, kind, style, extra = {}) => addBuilding(null, x, z, w, d, h, c, kind, { y0: b.y, style, team: b.team, ...extra });
     nb(b.weaponShop.x, b.weaponShop.z, b.weaponShop.w, b.weaponShop.d, 7, col, 'weaponShop', 'office');
     nb(b.vehicleShop.x, b.vehicleShop.z, b.vehicleShop.w, b.vehicleShop.d, 7, col, 'vehicleShop', 'office');
-    nb(b.garage.x, b.garage.z, b.garage.w, b.garage.d, 8, team === 'police' ? 0x8d99ae : 0x5a4a3a, 'garage', 'industrial');
-    const hw = b.halfW, hd = b.halfD, T = 1.2, g = BASE_LAYOUT.gateHalf;
-    const wall = (lx, lz, w, d) => nb(b.x + lx * b.s, b.z + lz * b.s, w, d, 3, team === 'police' ? 0xced4da : 0x6c584c, 'wall', 'stone');
+    nb(b.garage.x, b.garage.z, b.garage.w, b.garage.d, 8, pol ? 0x8d99ae : 0x5a4a3a, 'garage', 'industrial');
+    if (pol) {
+      // główny budynek komendy (za placem)
+      const hq = b.local(0, -64); const swap = Math.abs(Math.sin(b.rot)) > 0.5;
+      nb(hq.x, hq.z, swap ? 10 : 70, swap ? 70 : 10, 14, 0x2f5597, 'hq', 'office');
+    } else {
+      nb(b.safe.x, b.safe.z, b.safe.w, b.safe.d, 4, 0x4a4a4a, 'safe', 'industrial');
+    }
+    const hw = 115, hd = 72, T = 1.2, g = BASE_LAYOUT.gateHalf;
+    const wall = (lx, lz, w, d) => { const p = b.local(lx, lz); const swap = Math.abs(Math.sin(b.rot)) > 0.5; nb(p.x, p.z, swap ? d : w, swap ? w : d, 3, pol ? 0xced4da : 0x6c584c, 'wall', 'stone'); };
     wall(0, -hd, hw * 2, T); wall(-hw, 0, T, hd * 2); wall(hw, 0, T, hd * 2);
     wall(-(hw + g) / 2, hd, hw - g, T); wall((hw + g) / 2, hd, hw - g, T);
   }
 
-  // ---------- 10. farmy, pola, lasy, drzewa ----------
+  // ---------- 11. Greenfield Farm ----------
+  {
+    const y = farm.y;
+    map.farms.push({ x: farm.x, z: farm.z, y, name: farm.name });
+    addBuilding(null, farm.x - 14, farm.z, 10, 8, 5, 0xf1e3c8, 'farmhouse', { y0: y, roof: 'gable', roofAxis: 'x', style: 'plaster' });
+    addBuilding(null, farm.x + 6, farm.z + 2, 12, 16, 7, 0xa4342a, 'barn', { y0: y, roof: 'gable', roofAxis: 'z', style: 'wood' });
+    map.props.push({ type: 'silo', x: farm.x + 18, z: farm.z - 6, y, h: 14 });
+    map.props.push({ type: 'windmill', x: farm.x + 30, z: farm.z + 10, y, h: 16 });
+    map.colliders.push({ minX: farm.x + 15, maxX: farm.x + 21, minZ: farm.z - 9, maxZ: farm.z - 3, y0: y, h: 14, id: -1 });
+    map.fences.push({ x: farm.x + 4, z: farm.z, w: 64, d: 40, y, gapSide: [0, 1] });
+    const crops = ['wheat', 'green', 'plowed', 'corn', 'rapeseed', 'wheat'];
+    [[822, 208, 880, 254], [890, 206, 958, 238], [966, 210, 1034, 262], [832, 294, 900, 340], [912, 296, 986, 340], [994, 294, 1040, 332]].forEach((r, k) => {
+      const [ax, az] = L.px(r[0], r[1]), [bx, bz] = L.px(r[2], r[3]);
+      map.fields.push({ x: (ax + bx) / 2, z: (az + bz) / 2, w: bx - ax, d: bz - az, crop: crops[k], rot: 0 });
+    });
+    map.areas.push({ kind: 'poi', name: farm.name, minX: L.px(820, 0)[0], maxX: L.px(1042, 0)[0], minZ: L.px(0, 204)[1], maxZ: L.px(0, 342)[1] });
+  }
+
+  // ---------- 12. latarnia morska, chata na bagnach ----------
+  map.props.push({ type: 'lighthouse', x: light.x, z: light.z, y: light.y, h: 30 });
+  map.colliders.push({ minX: light.x - 3.5, maxX: light.x + 3.5, minZ: light.z - 3.5, maxZ: light.z + 3.5, y0: light.y, h: 30, id: -3 });
+  addBuilding(null, light.x - 11, light.z + 7, 8, 6, 4, 0xf4f1ea, 'house', { y0: light.y, roof: 'gable', roofAxis: 'x', style: 'plaster', facing: [0, 1] });
+  {
+    const hy = heightAt(map, hut.x, hut.z);
+    addBuilding(null, hut.x, hut.z, 8, 7, 4, 0x5c4033, 'house', { y0: Math.max(0.5, hy), roof: 'gable', roofAxis: 'x', style: 'wood', facing: [1, 0] });
+    map.props.push({ type: 'boardwalk', x: hut.x + 22, z: hut.z, y: 0.35, w: 32, d: 3 });
+  }
+  map.areas.push({ kind: 'swamp', name: map.swamp.name, ellipse: map.swamp });
+  map.areas.push({ kind: 'forest', name: map.forest.name, poly: map.forest.area });
+  map.areas.push({ kind: 'mountains', name: map.mountains.name, poly: map.mountains.area });
+
+  // ---------- 13. drzewa (stała formuła rozmieszczenia) ----------
+  const flatsHit = (x, z, m) => map.flats.some((f) => Math.abs(x - f.x) < f.hw + m && Math.abs(z - f.z) < f.hd + m);
+  const inField = (x, z) => map.fields.some((f) => Math.abs(x - f.x) < f.w / 2 + 5 && Math.abs(z - f.z) < f.d / 2 + 5) || dist(x, z, farm.x, farm.z) < 45;
+  const nearRiver = (x, z, m) => map.rivers.some((r) => { for (let i = 0; i < r.pts.length - 1; i++) if (pointSegDist(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]) < r.w / 2 + m) return true; return false; });
   const forbidden = (x, z, m = 0) => {
-    for (const t of map.towns) if (x > t.minX - 25 - m && x < t.maxX + 25 + m && z > t.minZ - 25 - m && z < t.maxZ + 25 + m) return true;
-    for (const team of ['thieves', 'police']) { const b = map.bases[team]; if (Math.abs(x - b.x) < b.halfW + 20 + m && Math.abs(z - b.z) < b.halfD + 20 + m) return true; }
-    if (Math.abs(x) > half - 15 || Math.abs(z) > half - 15) return true;
+    if (inAnyTown(x, z, 22 + m)) return true;
+    for (const b of map.allBases) if (Math.abs(x - b.x) < b.halfW + 18 + m && Math.abs(z - b.z) < b.halfD + 18 + m) return true;
+    if (flatsHit(x, z, 6 + m)) return true;
     return hitsHighway(x, z, 4 + m);
   };
-  // farmy: zagroda (dom, stodoła, silos) + pola uprawne
-  let farmTries = 0;
-  while (map.farms.length < 8 && farmTries++ < 400) {
-    const x = rr(-half * 0.6, half * 0.6), z = rr(-half * 0.75, half * 0.75);
-    if (forbidden(x, z, 70)) continue;
-    const slope = Math.abs(heightAt(map, x + 40, z) - heightAt(map, x - 40, z)) + Math.abs(heightAt(map, x, z + 40) - heightAt(map, x, z - 40));
-    if (slope > 14) continue;
-    if (map.farms.some((f) => dist(f.x, f.z, x, z) < 230)) continue;
-    const y = heightAt(map, x, z);
-    const farm = { x, z, y };
-    map.farms.push(farm);
-    addBuilding(null, x, z, 10, 8, 5, 0xf1e3c8, 'farmhouse', { y0: y, roof: 'gable', roofAxis: 'x', style: 'plaster' });
-    addBuilding(null, x + 18, z + 2, 12, 16, 7, 0xa4342a, 'barn', { y0: y, roof: 'gable', roofAxis: 'z', style: 'wood' });
-    map.props.push({ type: 'silo', x: x + 28, z: z - 6, y, h: 14 });
-    map.colliders.push({ minX: x + 25, maxX: x + 31, minZ: z - 9, maxZ: z - 3, y0: y, h: 14, id: -1 });
-    map.fences.push({ x: x + 8, z, w: 52, d: 36, y, gapSide: [0, 1] });
-    const crops = ['wheat', 'green', 'plowed', 'corn', 'rapeseed'];
-    for (let k = 0; k < 4; k++) {
-      const ang = (k / 4) * Math.PI * 2 + rr(-0.3, 0.3);
-      const fx = x + 8 + Math.cos(ang) * 75, fz = z + Math.sin(ang) * 65;
-      const fw = rr(45, 70), fd = rr(35, 55);
-      if (forbidden(fx, fz, Math.max(fw, fd) / 2)) continue;
-      map.fields.push({ x: fx, z: fz, w: fw, d: fd, crop: crops[ri(0, crops.length - 1)], rot: rand() < 0.5 ? 0 : Math.PI / 2 });
-    }
-  }
-  const inField = (x, z) => map.fields.some((f) => Math.abs(x - f.x) < f.w / 2 + 4 && Math.abs(z - f.z) < f.d / 2 + 4) || map.farms.some((f) => dist(x, z, f.x + 8, f.z) < 45);
-  // lasy: skupiska
-  for (let k = 0; k < 16; k++) {
-    const cx = rr(-half * 0.9, half * 0.9), cz = rr(-half * 0.9, half * 0.9);
-    if (forbidden(cx, cz, 10)) continue;
-    const R = rr(50, 120), n = Math.round(R * 1.1);
-    const mountain = Math.abs(cx) > half * 0.55;
-    for (let i = 0; i < n; i++) {
-      const a = rr(0, Math.PI * 2), d = Math.sqrt(rand()) * R;
-      const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-      if (forbidden(x, z) || inField(x, z)) continue;
-      addTree(x, z, mountain || rand() < 0.35 ? 'pine' : rand() < 0.75 ? 'oak' : 'birch', rr(0.8, 1.5));
-    }
-  }
-  // pojedyncze drzewa i aleje przy drogach
-  for (let i = 0; i < 500; i++) {
-    const x = rr(-half + 20, half - 20), z = rr(-half + 20, half - 20);
-    if (forbidden(x, z) || inField(x, z)) continue;
+  const SP = 13;
+  const isl = bboxOf(map.coast);
+  for (let gx = isl.minX; gx < isl.maxX; gx += SP) for (let gz = isl.minZ; gz < isl.maxZ; gz += SP) {
+    const i = Math.round(gx), j = Math.round(gz);
+    const x = gx + (hash01(i, j, 1) - 0.5) * SP * 0.9, z = gz + (hash01(i, j, 2) - 0.5) * SP * 0.9;
+    const r = hash01(i, j, 3);
     const h = heightAt(map, x, z);
-    addTree(x, z, h > 70 ? 'pine' : rand() < 0.6 ? 'oak' : rand() < 0.5 ? 'pine' : 'birch', rr(0.8, 1.5));
-  }
-  for (const r of highways) {
-    const len = dist(r.ax, r.az, r.bx, r.bz);
-    if (rand() < 0.5) continue;
-    const nx = -(r.bz - r.az) / len, nz = (r.bx - r.ax) / len;
-    for (let s = 40; s < len - 40; s += 16) {
-      const t = s / len;
-      for (const side of [-1, 1]) {
-        const x = lerp(r.ax, r.bx, t) + nx * side * (r.w / 2 + 6), z = lerp(r.az, r.bz, t) + nz * side * (r.w / 2 + 6);
-        if (!forbidden(x, z, -10 + 6 - 4) && !inField(x, z) && !hitsHighway(x, z, 1)) addTree(x, z, 'birch', rr(0.9, 1.1));
-      }
+    if (h < 0.6) continue;
+    let dens, type;
+    const inMount = signedPolyDist(x, z, map.mountains.area) > -60;
+    const e = Math.hypot((x - map.swamp.x) / map.swamp.rx, (z - map.swamp.z) / map.swamp.rz);
+    if (pointInPoly(x, z, map.forest.area)) { dens = 0.8; type = r < 0.85 * dens ? (hash01(i, j, 4) < 0.85 ? 'pine' : 'birch') : null; }
+    else if (e < 1) { dens = 0.22; type = hash01(i, j, 4) < 0.55 ? 'dead' : 'oak'; }
+    else if (inMount) { dens = h > 175 ? 0 : h > 120 ? 0.12 : 0.4; type = 'pine'; }
+    else if (pointInPoly(x, z, map.palms.area)) { dens = 0.2; type = hash01(i, j, 4) < 0.7 ? 'palm' : 'oak'; }
+    else {
+      const grove = smoothstep(0.0, 0.32, noise(x / 230 + 40, z / 230 - 12, 3));
+      dens = 0.04 + grove * 0.8;
+      const q = hash01(i, j, 4);
+      type = q < 0.45 ? 'pine' : q < 0.82 ? 'oak' : 'birch';
     }
+    if (r >= dens || !type) continue;
+    if (forbidden(x, z) || inField(x, z) || nearRiver(x, z, 4)) continue;
+    if (signedPolyDist(x, z, map.coast) < 18 && type !== 'palm') continue;
+    addTree(x, z, type, 0.8 + hash01(i, j, 5) * 0.7);
   }
   function addTree(x, z, type, s) {
     const y = heightAt(map, x, z);
@@ -430,7 +488,6 @@ export function generateMap(opts = {}) {
 }
 
 function segRectGap(r, x, z, hw, hd) {
-  // odległość odcinka ulicy (osiowego) od prostokąta
   const minX = Math.min(r.ax, r.bx), maxX = Math.max(r.ax, r.bx), minZ = Math.min(r.az, r.bz), maxZ = Math.max(r.az, r.bz);
   const dx = Math.max(0, Math.max(minX - (x + hw), (x - hw) - maxX));
   const dz = Math.max(0, Math.max(minZ - (z + hd), (z - hd) - maxZ));
@@ -445,55 +502,148 @@ function resolveCircleRaw(cols, x, z, r) {
   return false;
 }
 
-function shuffle(arr, rand) {
-  for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
-  return arr;
-}
-
 // ------------------------------------------------------------------ wysokość terenu
-// Siatka wysokości 4 m (szybka interpolacja). Spłaszczenia: miasta, bazy, drogi.
+// Siatka 4 m. Kolejność: surowy teren → płaskie miasta/bazy/place → drogi (wygładzony profil)
+// → koryta rzek → morze → mosty (osobna nakładka w heightAt).
 const HCELL = 4;
 function buildHeight(map) {
   const H = map.half, n = Math.ceil((H * 2) / HCELL) + 1;
   const data = new Float32Array(n * n);
-  const towns = map.towns, hw = map._hw;
+  const X = (i) => -H + i * HCELL;
+  const idx = (v) => clamp(Math.round((v + H) / HCELL), 0, n - 1);
+  const isl = bboxOf(map.coast);
+  const mBox = bboxOf(map.mountains.area);
+  // 1. surowy teren (poza wyspą: płytkie dno, potem nadpisane przez morze)
   for (let j = 0; j < n; j++) {
-    const z = -H + j * HCELL;
+    const z = X(j);
     for (let i = 0; i < n; i++) {
-      const x = -H + i * HCELL;
-      let h = map.raw(x, z);
-      for (const t of towns) {
-        const dx = Math.max(0, t.minX - 12 - x, x - t.maxX - 12), dz = Math.max(0, t.minZ - 12 - z, z - t.maxZ - 12);
+      const x = X(i);
+      data[j * n + i] = (x > isl.minX - 80 && x < isl.maxX + 80 && z > isl.minZ - 80 && z < isl.maxZ + 80) ? map.raw(x, z) : -14;
+    }
+  }
+  const forRect = (minX, maxX, minZ, maxZ, fn) => {
+    for (let j = idx(minZ); j <= idx(maxZ); j++) for (let i = idx(minX); i <= idx(maxX); i++) fn(i, j, X(i), X(j));
+  };
+  // 2. płaskie obszary (z łagodnym przejściem)
+  const flats = [
+    ...map.towns.map((t) => ({ minX: t.minX - 12, maxX: t.maxX + 12, minZ: t.minZ - 12, maxZ: t.maxZ + 12, y: t.plateau, blend: 90 })),
+    ...map.allBases.map((b) => ({ minX: b.x - b.halfW - 10, maxX: b.x + b.halfW + 10, minZ: b.z - b.halfD - 10, maxZ: b.z + b.halfD + 10, y: b.y, blend: 80 })),
+    ...map.flats.map((f) => ({ minX: f.x - f.hw, maxX: f.x + f.hw, minZ: f.z - f.hd, maxZ: f.z + f.hd, y: f.y, blend: 40 })),
+  ];
+  const applyFlats = (exact) => {
+    for (const f of flats) {
+      const m = exact ? 0 : f.blend;
+      forRect(f.minX - m, f.maxX + m, f.minZ - m, f.maxZ + m, (i, j, x, z) => {
+        const dx = Math.max(0, f.minX - x, x - f.maxX), dz = Math.max(0, f.minZ - z, z - f.maxZ);
         const d = Math.hypot(dx, dz);
-        if (d < 90) h = lerp(t.plateau, h, smoothstep(0, 90, d));
-      }
-      for (const team of ['thieves', 'police']) {
-        const b = map.bases[team];
-        const dx = Math.max(0, Math.abs(x - b.x) - b.halfW - 10), dz = Math.max(0, Math.abs(z - b.z) - b.halfD - 10);
-        const d = Math.hypot(dx, dz);
-        if (d < 80) h = lerp(b.y, h, smoothstep(0, 80, d));
-      }
-      for (const r of hw) {
-        const vx = r.bx - r.ax, vz = r.bz - r.az, len2 = vx * vx + vz * vz;
-        let t = ((x - r.ax) * vx + (z - r.az) * vz) / len2; t = clamp(t, 0, 1);
+        const k = j * n + i;
+        if (exact) { if (d === 0) data[k] = f.y; }
+        else data[k] = lerp(f.y, data[k], smoothstep(0, f.blend, d));
+      });
+    }
+  };
+  applyFlats(false);
+  const sample = (x, z) => {
+    const fx = clamp((x + H) / HCELL, 0, n - 1.001), fz = clamp((z + H) / HCELL, 0, n - 1.001);
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    return lerp(lerp(data[j * n + i], data[j * n + i + 1], u), lerp(data[(j + 1) * n + i], data[(j + 1) * n + i + 1], u), v);
+  };
+  // 3. profile dróg: próbki co 6 m, wygładzone, z ograniczeniem nachylenia
+  const STEP = 6;
+  for (const rl of map.roadLines) {
+    const cum = [0];
+    for (let i = 1; i < rl.pts.length; i++) cum.push(cum[i - 1] + dist(rl.pts[i - 1][0], rl.pts[i - 1][1], rl.pts[i][0], rl.pts[i][1]));
+    const total = cum[cum.length - 1];
+    const ns = Math.max(2, Math.ceil(total / STEP) + 1);
+    const pos = (s) => { let k = 0; while (k < cum.length - 2 && cum[k + 1] < s) k++; const t = (s - cum[k]) / Math.max(1e-6, cum[k + 1] - cum[k]); return [lerp(rl.pts[k][0], rl.pts[k + 1][0], t), lerp(rl.pts[k][1], rl.pts[k + 1][1], t)]; };
+    let prof = Array.from({ length: ns }, (_, k) => { const [x, z] = pos(Math.min(total, k * STEP)); return Math.max(1.2, sample(x, z)); });
+    // próbki w miastach / bazach / placach są przypięte do ich wysokości
+    const pin = prof.map((_, k) => { const [x, z] = pos(Math.min(total, k * STEP)); const f = flats.find((q) => x >= q.minX && x <= q.maxX && z >= q.minZ && z <= q.maxZ); return f ? f.y : null; });
+    for (let pass = 0; pass < 4; pass++) prof = prof.map((v, k) => { if (pin[k] != null) return pin[k]; let s = 0, c = 0; for (let q = -4; q <= 4; q++) { const kk = k + q; if (kk >= 0 && kk < ns) { s += prof[kk]; c++; } } return s / c; });
+    for (let pass = 0; pass < 6; pass++) { // nachylenie max ~12%
+      for (let k = 1; k < ns; k++) if (pin[k] == null) prof[k] = clamp(prof[k], prof[k - 1] - STEP * 0.12, prof[k - 1] + STEP * 0.12);
+      for (let k = ns - 2; k >= 0; k--) if (pin[k] == null) prof[k] = clamp(prof[k], prof[k + 1] - STEP * 0.12, prof[k + 1] + STEP * 0.12);
+    }
+    rl.cum = cum; rl.total = total;
+    rl.profileAt = (s) => { const f = clamp(s / STEP, 0, ns - 1.001); const k = Math.floor(f); return lerp(prof[k], prof[k + 1], f - k); };
+  }
+  // 4. rasteryzacja dróg: najbliższa droga dla każdej komórki
+  const dBest = new Float32Array(n * n).fill(1e9), hBest = new Float32Array(n * n);
+  const R = 40;
+  for (const rl of map.roadLines) {
+    rl.segs.forEach((r, si) => {
+      const s0 = rl.cum[si], vx = r.bx - r.ax, vz = r.bz - r.az, len2 = vx * vx + vz * vz, len = Math.sqrt(len2);
+      forRect(Math.min(r.ax, r.bx) - R, Math.max(r.ax, r.bx) + R, Math.min(r.az, r.bz) - R, Math.max(r.az, r.bz) + R, (i, j, x, z) => {
+        const t = clamp(((x - r.ax) * vx + (z - r.az) * vz) / len2, 0, 1);
         const d = Math.hypot(x - (r.ax + vx * t), z - (r.az + vz * t));
-        if (d > 40) continue;
-        // profil drogi: łagodne przejście + lekkie podążanie za terenem w środku odcinka
-        const lin = lerp(r.ha, r.hb, t);
-        const mid = Math.sin(t * Math.PI);
-        const follow = lerp(lin, map.raw(r.ax + vx * t, r.az + vz * t), 0.35 * mid);
-        h = lerp(follow, h, smoothstep(r.w / 2 + 2, 40, d));
-      }
-      // wnętrze miast i baz idealnie płaskie (drogi nie mogą go podnieść)
-      for (const t of towns) if (x > t.minX - 12 && x < t.maxX + 12 && z > t.minZ - 12 && z < t.maxZ + 12) h = t.plateau;
-      for (const team of ['thieves', 'police']) { const b = map.bases[team]; if (Math.abs(x - b.x) < b.halfW + 10 && Math.abs(z - b.z) < b.halfD + 10) h = b.y; }
-      data[j * n + i] = h;
+        const k = j * n + i;
+        if (d < dBest[k]) { dBest[k] = d; hBest[k] = rl.profileAt(s0 + t * len); }
+      });
+    });
+  }
+  for (let k = 0; k < n * n; k++) if (dBest[k] < R) data[k] = lerp(hBest[k], data[k], smoothstep(ROAD_WIDTH / 2 + 2, R, dBest[k]));
+  applyFlats(true);
+  // 5. koryta rzek
+  for (const rv of map.rivers) {
+    for (let s = 0; s < rv.pts.length - 1; s++) {
+      const [ax, az] = rv.pts[s], [bx, bz] = rv.pts[s + 1];
+      const vx = bx - ax, vz = bz - az, len2 = vx * vx + vz * vz;
+      forRect(Math.min(ax, bx) - R, Math.max(ax, bx) + R, Math.min(az, bz) - R, Math.max(az, bz) + R, (i, j, x, z) => {
+        const t = clamp(((x - ax) * vx + (z - az) * vz) / len2, 0, 1);
+        const d = Math.hypot(x - (ax + vx * t), z - (az + vz * t));
+        const k = j * n + i;
+        const carve = -2.6 + Math.max(0, d - rv.w / 2) * 0.42;
+        if (carve < data[k]) data[k] = carve;
+      });
+    }
+  }
+  // 6. morze: plaże i dno
+  const polys = [map.coast, ...map.islets];
+  for (let j = 0; j < n; j++) {
+    const z = X(j);
+    for (let i = 0; i < n; i++) {
+      const x = X(i);
+      const k = j * n + i;
+      let sd = -1e9;
+      if (x > isl.minX - 150 && x < isl.maxX + 150 && z > isl.minZ - 150 && z < isl.maxZ + 150) for (const p of polys) sd = Math.max(sd, signedPolyDist(x, z, p));
+      else sd = -200;
+      const mk = (x > mBox.minX - 200 && x < mBox.maxX + 200 && z > mBox.minZ - 200 && z < mBox.maxZ + 200) ? smoothstep(-120, 40, signedPolyDist(x, z, map.mountains.area)) : 0;
+      const cap = -0.8 + sd * lerp(0.11, 2.4, mk);
+      if (cap < data[k]) data[k] = cap;
+      if (data[k] < -14) data[k] = -14;
     }
   }
   map.hgrid = { n, data };
+  // 7. mosty: tam, gdzie droga biegnie wysoko nad terenem (rzeka, morze)
+  for (const rl of map.roadLines) {
+    rl.segs.forEach((r, si) => {
+      const len = dist(r.ax, r.az, r.bx, r.bz);
+      let run = null;
+      const flush = () => {
+        if (!run) return;
+        if (run.e - run.s > 3) {
+          const t0 = Math.max(0, run.s - 2) / len, t1 = Math.min(len, run.e + 2) / len;
+          map.bridges.push({ ax: lerp(r.ax, r.bx, t0), az: lerp(r.az, r.bz, t0), bx: lerp(r.ax, r.bx, t1), bz: lerp(r.az, r.bz, t1), w: ROAD_WIDTH + 1.5,
+            y0: rl.profileAt(rl.cum[si] + t0 * len), y1: rl.profileAt(rl.cum[si] + t1 * len), roadId: r.id });
+        }
+        run = null;
+      };
+      for (let s = 0; s <= len; s += 1.5) {
+        const x = lerp(r.ax, r.bx, s / len), z = lerp(r.az, r.bz, s / len);
+        const low = sample(x, z) < rl.profileAt(rl.cum[si] + s) - 0.35 && !flats.some((q) => x >= q.minX && x <= q.maxX && z >= q.minZ && z <= q.maxZ);
+        if (low) { if (!run) run = { s, e: s }; else run.e = s; } else flush();
+      }
+      flush();
+    });
+  }
+  for (const b of map.bridges) {
+    b.minX = Math.min(b.ax, b.bx) - b.w; b.maxX = Math.max(b.ax, b.bx) + b.w;
+    b.minZ = Math.min(b.az, b.bz) - b.w; b.maxZ = Math.max(b.az, b.bz) + b.w;
+    b.len = dist(b.ax, b.az, b.bx, b.bz);
+  }
 }
 
-export function heightAt(map, x, z) {
+export function terrainAt(map, x, z) {
   const g = map.hgrid; if (!g) return 0;
   const H = map.half;
   const fx = clamp((x + H) / HCELL, 0, g.n - 1.001), fz = clamp((z + H) / HCELL, 0, g.n - 1.001);
@@ -502,7 +652,25 @@ export function heightAt(map, x, z) {
   return lerp(lerp(d[j * n + i], d[j * n + i + 1], u), lerp(d[(j + 1) * n + i], d[(j + 1) * n + i + 1], u), v);
 }
 
-// Normalna terenu (do przechylania pojazdów).
+// Wysokość podłoża (teren lub pomost mostu).
+export function heightAt(map, x, z) {
+  let h = terrainAt(map, x, z);
+  const br = map.bridges;
+  if (br) for (let k = 0; k < br.length; k++) {
+    const b = br[k];
+    if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+    const vx = b.bx - b.ax, vz = b.bz - b.az;
+    const t = ((x - b.ax) * vx + (z - b.az) * vz) / (b.len * b.len);
+    if (t < 0 || t > 1) continue;
+    const d = Math.hypot(x - (b.ax + vx * t), z - (b.az + vz * t));
+    if (d <= b.w / 2) { const y = lerp(b.y0, b.y1, t); if (y > h) h = y; }
+  }
+  return h;
+}
+
+// Głęboka woda (morze, rzeka) – nieprzejezdna dla pieszych i aut.
+export function isDeepWater(map, x, z) { return heightAt(map, x, z) < DEEP_WATER; }
+
 export function slopeAt(map, x, z, s = 1.5) {
   const hx = heightAt(map, x + s, z) - heightAt(map, x - s, z);
   const hz = heightAt(map, x, z + s) - heightAt(map, x, z - s);
@@ -538,7 +706,6 @@ export function collidersNear(map, x, z) {
   return map.grid.cols.get(map._cellKey(x, z)) || [];
 }
 
-// Kolidery w prostokącie (do raycastów).
 export function collidersInBox(map, minX, minZ, maxX, maxZ) {
   const out = new Set();
   for (let i = map._cellOf(minX); i <= map._cellOf(maxX); i++) for (let j = map._cellOf(minZ); j <= map._cellOf(maxZ); j++) {
@@ -550,12 +717,12 @@ export function collidersInBox(map, minX, minZ, maxX, maxZ) {
 export function isOnRoad(map, x, z) {
   const list = map.grid.roads.get(map._cellKey(x, z));
   if (list) for (const r of list) if (pointSegDist(x, z, r.ax, r.az, r.bx, r.bz) <= r.w / 2 + 0.5) return true;
-  for (const t of map.towns) if (x > t.minX && x < t.maxX && z > t.minZ && z < t.maxZ) return true; // miasto: utwardzone
-  for (const team of ['thieves', 'police']) { const b = map.bases[team]; if (Math.abs(x - b.x) < b.halfW && Math.abs(z - b.z) < b.halfD) return true; }
+  for (const t of map.towns) if (x > t.minX && x < t.maxX && z > t.minZ && z < t.maxZ) return true;
+  for (const b of map.allBases) if (Math.abs(x - b.x) < b.halfW && Math.abs(z - b.z) < b.halfD) return true;
+  for (const f of map.flats) if (f.paved && Math.abs(x - f.x) < f.hw && Math.abs(z - f.z) < f.hd) return true;
   return false;
 }
 
-// Rozpycha okrąg (x,z,r) z przeszkód, których wierzch jest wyżej niż y (y = wysokość bezwzględna; null = przy ziemi).
 export function resolveCircle(map, x, z, r, y = null) {
   let hit = false, nx = 0, nz = 0;
   for (let iter = 0; iter < 2; iter++) {
@@ -593,9 +760,32 @@ export function nearestTown(map, x, z) {
   return best;
 }
 
-export function inBase(map, team, x, z, margin = 0) {
-  const b = map.bases[team];
-  return Math.abs(x - b.x) < b.halfW + margin && Math.abs(z - b.z) < b.halfD + margin;
+// Nazwa okolicy (miasto, baza, bagna, góry…) – do HUD i komunikatów.
+export function areaAt(map, x, z) {
+  for (const a of map.areas) {
+    if (a.minX != null && x > a.minX && x < a.maxX && z > a.minZ && z < a.maxZ) return a.name;
+  }
+  for (const a of map.areas) {
+    if (a.ellipse && Math.hypot((x - a.ellipse.x) / a.ellipse.rx, (z - a.ellipse.z) / a.ellipse.rz) < 1) return a.name;
+    if (a.poly && pointInPoly(x, z, a.poly)) return a.name;
+  }
+  return null;
+}
+
+export function basesOf(map, team) { return team === 'police' ? [map.bases.police] : map.thiefBases; }
+
+// Baza drużyny, w której stoi punkt (albo null).
+export function baseAt(map, team, x, z, margin = 0) {
+  for (const b of basesOf(map, team)) if (Math.abs(x - b.x) < b.halfW + margin && Math.abs(z - b.z) < b.halfD + margin) return b;
+  return null;
+}
+
+export function inBase(map, team, x, z, margin = 0) { return !!baseAt(map, team, x, z, margin); }
+
+export function nearestBase(map, team, x, z) {
+  let best = null, bd = Infinity;
+  for (const b of basesOf(map, team)) { const d = dist(x, z, b.x, b.z); if (d < bd) { bd = d; best = b; } }
+  return best;
 }
 
 export function adjacency(map) {
@@ -605,14 +795,13 @@ export function adjacency(map) {
   return adj;
 }
 
-// Czy odcinek A→B (3D) przecina teren? (do blokowania strzałów przez wzgórza)
 export function terrainBlocks(map, ax, ay, az, bx, by, bz, step = 6) {
   const len = Math.hypot(bx - ax, by - ay, bz - az);
   const n = Math.floor(len / step);
   for (let i = 1; i < n; i++) {
     const t = i / n;
     const x = ax + (bx - ax) * t, y = ay + (by - ay) * t, z = az + (bz - az) * t;
-    if (y < heightAt(map, x, z) - 0.3) return true;
+    if (y < terrainAt(map, x, z) - 0.3) return true;
   }
   return false;
 }

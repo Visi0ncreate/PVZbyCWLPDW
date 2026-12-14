@@ -65,6 +65,16 @@ export function buildWeapon(model) {
     case 'sniper':
       add(box(0.06, 0.09, 0.7, 0x3b4a32, 0, 0.03, 0.2)); add(box(0.022, 0.022, 0.5, GUN, 0, 0.05, 0.75));
       add(cyl(0.035, 0.035, 0.3, GUN, 0, 0.13, 0.2).rotateX(Math.PI / 2)); add(box(0.06, 0.12, 0.25, 0x3b4a32, 0, -0.03, -0.22)); break;
+    case 'cuffs': {
+      for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.009, 6, 16), mat(0xc0c4c8)); r.position.set(sx * 0.055, 0, 0.06); r.rotation.y = Math.PI / 2; add(r); }
+      add(box(0.06, 0.012, 0.012, 0x9ca3af, 0, 0, 0.06)); break;
+    }
+    case 'medkit':
+      add(box(0.2, 0.14, 0.09, 0xf5f5f5, 0, 0, 0.06)); add(box(0.1, 0.03, 0.095, 0xdc2626, 0, 0, 0.06)); add(box(0.03, 0.1, 0.095, 0xdc2626, 0, 0, 0.06));
+      add(box(0.06, 0.02, 0.02, 0x6b7280, 0, 0.08, 0.06)); break;
+    case 'lockpick':
+      add(box(0.012, 0.012, 0.2, STEEL, 0, 0, 0.08)); add(box(0.012, 0.012, 0.2, STEEL, 0.02, 0.005, 0.08)); add(box(0.03, 0.05, 0.06, 0x7c2d12, 0.01, 0, -0.03));
+      add(box(0.012, 0.03, 0.012, STEEL, 0, 0.015, 0.18)); break;
     default: add(box(0.05, 0.05, 0.2, GUN));
   }
   // płomień wylotowy (ukryty)
@@ -165,6 +175,18 @@ export function buildCharacter(team, opts = {}) {
     const lbl2 = lbl.clone(); lbl2.position.set(0, 0.06, -0.119); lbl2.rotation.y = Math.PI; vest.add(lbl2);
     vest.add(box(0.06, 0.04, 0.01, 0xd1d5db, 0.1, 0.12, 0.119));
     rigidAttach(chest, vest, new THREE.Vector3(0, 1.3, 0.0));
+  } else if (team === 'thieves' && head && chest && opts.balaclava) {
+    // paser w kryjówce: czarna kominiarka zakrywająca całą głowę, tylko szpara na oczy
+    const bal = new THREE.Group();
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.128, 16, 12), mat(0x0a0a0c)); dome.scale.set(1, 1.18, 1.05); bal.add(dome);
+    bal.add(box(0.15, 0.03, 0.02, colors.Skin, 0, 0.035, 0.125));
+    bal.add(box(0.025, 0.012, 0.012, 0x111111, -0.035, 0.035, 0.137)); bal.add(box(0.025, 0.012, 0.012, 0x111111, 0.035, 0.035, 0.137));
+    bal.add(box(0.06, 0.012, 0.012, 0x27272a, 0, -0.07, 0.13));
+    rigidAttach(head, bal, new THREE.Vector3(0, headTopY - 0.13, 0.01));
+    const vest = new THREE.Group();
+    vest.add(box(0.34, 0.36, 0.23, 0x1f2937, 0, 0, 0));
+    vest.add(box(0.1, 0.08, 0.02, 0x374151, -0.08, -0.08, 0.12)); vest.add(box(0.1, 0.08, 0.02, 0x374151, 0.08, -0.08, 0.12));
+    rigidAttach(chest, vest, new THREE.Vector3(0, 1.3, 0.0));
   } else if (team === 'thieves' && head && chest) {
     const beanie = new THREE.Mesh(new THREE.SphereGeometry(0.112, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x18181b));
     beanie.add(cyl(0.113, 0.113, 0.035, 0x27272a, 0, 0.005, 0, 14));
@@ -214,7 +236,7 @@ export function setCharacterWeapon(ch, model, buildFn = buildWeapon) {
   u.weapon = model ? buildFn(model) : null;
   if (u.weapon) u.mount.add(u.weapon);
   u.weaponModel = model;
-  u.melee = !model || model === 'baton' || model === 'crowbar';
+  u.melee = !model || ['baton', 'crowbar', 'cuffs', 'medkit', 'lockpick'].includes(model);
 }
 
 // a: { speed, recoil, reload (0..1 lub -1), melee (0..1), downed, seated, wave }

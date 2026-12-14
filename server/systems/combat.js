@@ -2,13 +2,15 @@
 import { WEAPON_BY_ID, maxReserve } from '../../shared/weapons.js';
 import { VEHICLE_BY_ID, vehicleRadius } from '../../shared/vehicles.js';
 import { raySphere, rayAabb, dist } from '../../shared/geom.js';
-import { collidersInBox, terrainBlocks } from '../../shared/map.js';
+import { collidersInBox, terrainBlocks, nearestBase } from '../../shared/map.js';
 import { TEAMS } from '../../shared/config.js';
+import { ITEM_BY_ID } from '../../shared/items.js';
+import { hasItem, useOne } from './inventory.js';
 
 const BODY_Y = 1.0, BODY_R = 0.85;
 
 export function switchWeapon(g, p, id) {
-  if (!p.weapons[id]) return;
+  if (!hasItem(p, id)) return;
   p.cur = id; p.reloadUntil = 0;
 }
 
@@ -35,15 +37,19 @@ export function update(g, now) {
     if (p.reloadUntil && p.reloadUntil <= now) finishReload(p);
     if (p.state === 'downed') {
       const limit = p.team === TEAMS.THIEVES ? g.cfg.thiefDownedSec : g.cfg.policeDownedSec;
-      if (now - p.downedAt >= limit) respawnAtBase(g, p, p.team === TEAMS.THIEVES ? 'Wykrwawiłeś się – wracasz do bazy.' : 'Wracasz do służby w siedzibie.');
+      if (now - p.downedAt >= limit) {
+        if (p.team === TEAMS.THIEVES) g._arrests.eliminate(g, p, null, 'bleed');
+        else respawnAtBase(g, p, 'Wracasz do służby w komendzie.');
+      }
     }
   }
 }
 
+// Policja wraca do komendy, złodziej do NAJBLIŻSZEJ kryjówki (od miejsca, gdzie padł).
 export function respawnAtBase(g, p, text) {
-  const b = g.map.bases[p.team];
+  const b = p.team === TEAMS.POLICE ? g.map.bases.police : nearestBase(g.map, p.team, p.x, p.z);
   p.state = 'alive'; p.hp = g.cfg.playerHp;
-  p.stunnedUntil = 0;
+  p.stunnedUntil = 0; p.downedBy = null; p.life++;
   g.teleport(p, b.spawn.x + (g.random() - 0.5) * 6, null, b.spawn.z + (g.random() - 0.5) * 6, b.facing);
   if (text) g.notifyPlayer(p, { kind: 'info', text });
 }
@@ -51,6 +57,7 @@ export function respawnAtBase(g, p, text) {
 export function shoot(g, p, m) {
   const now = g.now;
   if (p.state !== 'alive' || p.stunnedUntil > now) return;
+  if (p.cur === 'medkit') return useMedkit(g, p);
   const w = WEAPON_BY_ID[p.cur], a = p.weapons[p.cur];
   if (!w || !a) return;
   const veh = p.vehicleId ? g.vehicles.get(p.vehicleId) : null;
@@ -130,9 +137,11 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range) {
 export function applyDamage(g, q, amount, byId, info = {}) {
   if (q.state === 'jailed' || amount <= 0) return;
   const by = byId ? g.players.get(byId) : null;
-  // Policjant trafia POWALONEGO złodzieja -> zatrzymanie.
+  // Policjant dobija POWALONEGO złodzieja bronią ostrą -> eliminacja (30% gotówki).
+  // Taser i pałka nie zabijają – żeby dostać 60%, trzeba złodzieja skuć kajdankami.
   if (q.state === 'downed') {
-    if (q.team === TEAMS.THIEVES && by && by.team === TEAMS.POLICE && !info.explosion) g._arrests.arrest(g, q, by);
+    const lethal = info.weapon ? !info.weapon.stun && !info.weapon.melee : !info.explosion;
+    if (q.team === TEAMS.THIEVES && by && by.team === TEAMS.POLICE && lethal) g._arrests.eliminate(g, q, by, 'shot');
     return;
   }
   q.hp -= amount;
@@ -140,6 +149,7 @@ export function applyDamage(g, q, amount, byId, info = {}) {
   if (q.hp > 0) return;
   q.hp = 0; q.state = 'downed'; q.downedAt = g.now; q.reloadUntil = 0;
   if (by) by.downs++;
+  q.downedBy = by && by.team !== q.team ? by.id : null;
   g._heists.cancelFor(g, q, 'downed');
   if (q.vehicleId) g._vehicles.exit(g, q, true);
   const who = by ? by.name : 'wypadek';
@@ -154,6 +164,17 @@ export function applyDamage(g, q, amount, byId, info = {}) {
 
 export function refillAll(p) {
   for (const [id, a] of Object.entries(p.weapons)) { const w = WEAPON_BY_ID[id]; a.mag = w.mag; a.reserve = maxReserve(w); }
+}
+
+function useMedkit(g, p) {
+  const now = g.now;
+  if (now - p.lastShot < 1) return;
+  if (p.hp >= g.cfg.playerHp) return g.notifyPlayer(p, { kind: 'error', text: 'Masz pełne zdrowie.' });
+  if (!useOne(p, 'medkit')) return;
+  p.lastShot = now;
+  p.hp = Math.min(g.cfg.playerHp, p.hp + (ITEM_BY_ID.medkit.heal || 50));
+  if (!hasItem(p, 'medkit')) p.cur = null;
+  g.notifyPlayer(p, { kind: 'info', text: `Apteczka: +${ITEM_BY_ID.medkit.heal} HP.` });
 }
 
 function r1(v) { return Math.round(v * 10) / 10; }

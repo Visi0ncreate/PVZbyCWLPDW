@@ -2,10 +2,7 @@
 // zmiennymi środowiskowymi (patrz server/index.js) lub ustawieniami lobby.
 export const CONFIG = {
   // --- Mapa ---
-  townCount: 6,            // 5..8
-  mapSeed: 1337,           // ziarno generatora (ta sama mapa u wszystkich)
-  mapHalfSize: 1100,       // mapa ma 2200 x 2200 m
-  maxSpeedCameras: 5,
+  // Mapa jest stała (shared/island.js) – nie ma tu ziarna ani liczby miast.
 
   // --- Runda ---
   roundDurationSec: 30 * 60,
@@ -16,8 +13,12 @@ export const CONFIG = {
   startMoney: { police: 0, thieves: 0 },
   policeSalary: 2500,           // stały dodatek dla każdego policjanta...
   policeSalaryIntervalSec: 120, // ...co tyle sekund
-  arrestBaseReward: 500,        // nagroda za zatrzymanie + część gotówki złodzieja
-  arrestCashShare: 0.5,         // policjant dostaje 50% gotówki, którą złodziej miał przy sobie
+  // Gotówka złodzieja "przy sobie" przepada przy zatrzymaniu lub eliminacji; policjant dostaje część:
+  arrestCashShare: 0.6,         // skucie i cela: 60% niezabezpieczonej gotówki złodzieja
+  killCashShare: 0.3,           // eliminacja (dobicie powalonego / wykrwawienie): 30%
+  arrestBaseReward: 0,          // dodatkowa stała nagroda za zatrzymanie (domyślnie brak)
+  safeRadius: 6,                // jak blisko sejfu w kryjówce trzeba stać, żeby wpłacić / wypłacić
+  npcRadius: 5,                 // jak blisko NPC (kwatermistrz, paser) trzeba stać
   allowMoneyTransfer: false,    // przekazywanie pieniędzy w drużynie (domyślnie wyłączone)
 
   // --- Napady ---
@@ -27,6 +28,9 @@ export const CONFIG = {
   heistRadius: 7,
   lootPawn: [6000, 9000],
   lootShop: [1500, 2500],
+  lootFuel: [3500, 5000],       // Fuel Stop
+  lootStore: [4500, 6500],      // General Store
+  lockpickFactor: 0.7,          // wytrych: napad trwa 70% czasu
 
   // --- Walka / zdrowie ---
   playerHp: 100,
@@ -39,7 +43,12 @@ export const CONFIG = {
   // --- Kaucja ---
   bailShare: 0.5,         // 50% kwoty ukradzionej w tej rundzie
   bailMin: 1000,          // minimalna kaucja (żeby złodziej bez łupu nie wychodził za darmo)
-  jailAutoReleaseSec: 0,  // 0 = brak automatycznego zwolnienia (zgodnie ze specyfikacją)
+  // --- Więzienie ---
+  jailBaseSec: 120,       // odsiadka: 2 min...
+  jailPerThousandSec: 10, // ...+10 s za każde $1000 przejętej gotówki
+  jailMaxSec: 300,        // max 5 min
+  breakoutSec: 12,        // tyle trzeba stać przy drzwiach aresztu, żeby odbić kolegów
+  breakoutRadius: 4,
 
   // --- Fotoradary ---
   cameraSpeedLimitKmh: 80,

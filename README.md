@@ -5,6 +5,8 @@ Dwie drużyny: złodzieje okradają lombardy i sklepy w miasteczkach, policja ic
 
 **Wersja 2:** postacie i pojazdy z Blendera (szkielet + animacje), teren z górami i wzgórzami (jedno miasto stoi na górce), większe miasta z dzielnicami i zwartą zabudową, farmy, lasy, drzewa z liści, tekstury budynków i dróg, NPC (przechodnie i ruch uliczny), lepsza fizyka jazdy (poślizg, zawieszenie, nachylenie terenu), nowy HUD, taser i kajdanki w wyposażeniu policji, przestawiona ekonomia.
 
+**Wersja 3:** jedna **stała mapa wyspy** odwzorowana z dostarczonego rysunku (bez losowania i bez ziarna – każdy gracz ma tę samą mapę), czytelna minimapa, NPC w bazach (kwatermistrz policji i paser w kominiarce w każdej z 3 kryjówek), **wspólny sejf złodziei**, nagrody 30% / 60%, **więzienie z odsiadką**, odbijanie kolegów, kaucja z gotówki lub z sejfu, **ekwipunek [TAB]** z paskiem 1–5, wyrzucanie i podnoszenie przedmiotów.
+
 ---
 
 ## 1. Uruchomienie
@@ -28,7 +30,7 @@ npm start          # serwer: http://localhost:3000
 npm test
 ```
 
-41 testów (`node:test`): generator mapy dla 5–8 miasteczek i kilku ziaren, dane pojazdów i broni, napady (20 s, alarm po 5 s, cooldown, przerwanie), walka (powalenie, zatrzymanie strzałem i kajdankami, taser paraliżuje i pozwala skuć), kaucja, koniec gry (wszyscy w areszcie, limit czasu z progiem łupu, walkower), fotoradary, walidacja ruchu (anty-teleport), sklepy, pensja policji, przelewy, reflektor helikoptera, oraz test integracyjny lobby przez prawdziwy WebSocket (kody, przypisywanie, walidacja startu, reconnect, powrót do lobby).
+Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunku, spójna sieć dróg, cele napadów poza ścianami i wodą, 3 kryjówki z sejfem i NPC), dane pojazdów i broni, napady (20 s, alarm po 5 s, cooldown, przerwanie, Fuel Stop i General Store, wytrych), walka (powalenie, eliminacja 30%, wykrwawienie 30% bez podwójnej nagrody, zatrzymanie 60%, kajdanki wymagane, taser), więzienie (odsiadka, wyjście do kryjówki, odbijanie 12 s), kaucja (gotówka i sejf), sejf drużyny (wpłata/wypłata w różnych kryjówkach, brak podwójnych wpłat), NPC (darmowy przydział tylko raz, zakupy u pasera), ekwipunek (pasek, przesuwanie, układ, wyrzucanie, wyścig dwóch graczy o przedmiot, znikanie po 5 min), apteczka, koniec gry (wszyscy w areszcie, limit czasu z progiem łupu, walkower), fotoradary, walidacja ruchu (anty-teleport), sklepy, pensja policji, przelewy, reflektor helikoptera, oraz test integracyjny lobby przez prawdziwy WebSocket (kody, przypisywanie, walidacja startu, reconnect, powrót do lobby).
 
 ---
 
@@ -36,7 +38,7 @@ npm test
 
 1. Host wpisuje pseudonim → **Utwórz lobby** → dostaje 5-znakowy kod (przycisk „Kopiuj kod” kopiuje link `/?code=XXXXX`).
 2. Pozostali wpisują kod → **Dołącz**.
-3. Host przypisuje każdego do 🚓 POLICJI lub 💰 ZŁODZIEI (może zmieniać przed startem), ustawia liczbę miasteczek (5–8), próg łupu, czas rundy, ziarno mapy, przelewy. **Start** jest aktywny, gdy w każdej drużynie jest ≥1 gracz i nikt nie jest nieprzypisany.
+3. Host przypisuje każdego do 🚓 POLICJI lub 💰 ZŁODZIEI (może zmieniać przed startem), ustawia próg łupu, czas rundy i przelewy. Mapa jest zawsze ta sama. **Start** jest aktywny, gdy w każdej drużynie jest ≥1 gracz i nikt nie jest nieprzypisany.
 4. Po rundzie: ekran podsumowania, host klika **Powrót do lobby** (drużyny zostają).
 
 | Klawisz | Akcja |
@@ -47,25 +49,30 @@ npm test
 | Spacja | hamulec ręczny · wznoszenie (helikopter) |
 | Ctrl / C | opadanie (helikopter) |
 | Q / E | boczny ruch (tylko pilot helikoptera) |
-| 1–6 | wybór broni (policja: 1 Glock, 2 taser) |
+| 1–5 | pasek szybkiego dostępu (pusty slot = schowana broń) |
+| Tab | ekwipunek: 20 miejsc, przeciąganie/zamiana, wyrzucanie na ziemię |
 | R | przeładowanie |
-| E | akcja: napad, kajdanki (każdy policjant ma je od startu), sklep z bronią, sklep z pojazdami, garaż |
+| E | akcja: napad, kajdanki, rozmowa z NPC (kwatermistrz / paser), sejf drużyny, podnieś przedmiot, odbij kolegów z aresztu, sklep z pojazdami, garaż |
 | F | wsiądź / wysiądź |
 | H | syrena (policja) |
-| B | kaucja i przelewy (złodzieje) |
+| B | kaucja (gotówką lub z sejfu) i przelewy (złodzieje) |
 | M | duża mapa |
-| Tab | tabela graczy |
+| P | tabela graczy (przytrzymaj) |
 | Esc | zamknij sklep / uwolnij kursor |
 
 ### Zasady w skrócie
-* **Napad:** złodziej z łomem w ręku staje w żółtym kole przed lombardem/sklepem i wciska E. Musi wytrwać **dokładnie 20 s** w strefie (pasek postępu). Wyjście ze strefy, schowanie łomu, wejście do pojazdu, powalenie albo zatrzymanie = koniec bez nagrody. Po **5 s** policja dostaje alarm (komunikat, znacznik na minimapie, słup światła nad miejscem). Udany obiekt ma **3 min** cooldownu. Lombard: $6 000–9 000, sklep: $1 500–2 500.
-* **Łup przy sobie vs kryjówka:** zdobyta gotówka jest „przy sobie”. Po powrocie do bazy złodziei trafia do kryjówki i jest bezpieczna. Gotówkę przy sobie policja przejmuje przy zatrzymaniu, więc nagroda policjanta zależy od tego, ile złodziej niósł.
-* **Taser (policja, darmowy, klawisz 2):** zasięg 12 m, 1 strzał i 2,5 s ładowania. Trafiony złodziej jest **sparaliżowany przez 3,5 s**: nie chodzi, nie strzela, przerywa napad. Taser nie zabija (5 obrażeń).
-* **Zatrzymanie:** złodziej z 0 HP jest **powalony** przez 25 s. Policjant zatrzymuje go, trafiając go ponownie (dowolną bronią) albo **kajdankami [E]**, które każdy policjant ma od startu. Kajdanki działają na złodzieja powalonego, sparaliżowanego taserem albo osłabionego (HP ≤ 40). Po 25 s bez skucia powalony złodziej wraca do kryjówki.
-* **Areszt i kaucja:** zatrzymany siedzi w celi w siedzibie policji. Kaucja = 50% kwoty ukradzionej w tej rundzie (minimum $1 000), płaci on sam (z kryjówki) albo kolega [B]. Po wpłacie wraca do bazy złodziei.
+* **Mapa:** wyspa z rysunku – Sunrise City, Oakridge City i Eastgate (trzy duże miasta), Maplewood Town (na wzgórzu) i Riverview Town, komenda policji, 3 kryjówki złodziei, Fuel Stop, General Store, Greenfield Farm, Misty Swamp, Pinewood Forest, góry Rocky Ridge, latarnia morska na wysepce, dwie rzeki z mostami i sieć dróg. Głęboka woda zatrzymuje pieszych i pojazdy.
+* **Napad:** złodziej z łomem w ręku staje w żółtym kole przed lombardem / sklepem / Fuel Stop / General Store i wciska E. Musi wytrwać **20 s** w strefie (z **wytrychem** w ekwipunku 14 s). Wyjście ze strefy, schowanie łomu, wejście do pojazdu, powalenie albo zatrzymanie = koniec bez nagrody. Po **5 s** policja dostaje alarm. Cooldown obiektu **3 min**. Lombard $6 000–9 000, sklep $1 500–2 500, Fuel Stop $3 500–5 000, General Store $4 500–6 500.
+* **Gotówka przy sobie vs sejf drużyny:** łup trafia do prywatnej gotówki złodzieja i jest **niezabezpieczony**. W każdej z 3 kryjówek stoi **sejf** [E] – wpłata przenosi pieniądze na **jedno wspólne konto drużyny**, gdzie są bezpieczne. Z sejfu można też wypłacić gotówkę (np. na zakupy u pasera). O wygranej po czasie decyduje stan sejfu.
+* **Eliminacja (30%):** złodziej powalony i **dobity bronią palną** przez policję albo taki, który się wykrwawi (25 s), traci całą gotówkę przy sobie; policjant, który go powalił/dobił, dostaje **30%**. Złodziej odradza się w najbliższej kryjówce.
+* **Zatrzymanie (60%):** policjant z **kajdankami** w ekwipunku skuwa [E] złodzieja powalonego, sparaliżowanego taserem albo osłabionego (HP ≤ 40). Złodziej traci gotówkę przy sobie, policjant dostaje **60%**. Gotówka jest rozliczana dokładnie raz na „życie” złodzieja, więc nie da się dostać podwójnej nagrody.
+* **Więzienie:** zatrzymany trafia do celi w komendzie i ma status więźnia z licznikiem: **2 min + 10 s za każde przejęte $1 000 (max 5 min)**. Po odsiadce wraca do swojej kryjówki. Wcześniej może wyjść: **kaucja** (50% ukradzionej w rundzie kwoty, min. $1 000) płacona gotówką albo z sejfu – przez niego samego lub kolegę [B], albo **odbicie**: kolega stoi **12 s** przy drzwiach aresztu [E] (policja dostaje alarm); jeśli wytrwa, wszyscy więźniowie wychodzą przed drzwi.
+* **NPC w bazach:** **Kwatermistrz** w komendzie wydaje darmowy przydział (Glock, taser, kajdanki, apteczka – utracone można odebrać ponownie) i sprzedaje broń zbrojowni. **Paser** w kominiarce w każdej kryjówce sprzedaje broń złodziei, apteczki i wytrychy za gotówkę przy sobie.
+* **Ekwipunek [TAB]:** 20 miejsc, pierwszy rząd to pasek 1–5. Przeciąganie przenosi i zamienia przedmioty, układ jest zapamiętywany w przeglądarce (osobno dla każdej drużyny) i odtwarzany w kolejnej rundzie. Przedmiot upuszczony na pole „Wyrzuć” leży na ziemi (niebieski znacznik na mapie, 5 min), podnosi się go [E]; gdy kilku graczy sięga naraz, dostaje go pierwszy, reszta widzi komunikat. Pieniędzy nie da się wyrzucić.
+* **Taser (policja, darmowy):** zasięg 12 m, 1 strzał i 2,5 s ładowania. Trafiony złodziej jest **sparaliżowany przez 3,5 s**. Taser nie zabija.
 * **Fotoradary (5):** złodziej-kierowca szybciej niż 80 km/h przy radarze → policja od razu dostaje komunikat: numer radaru, pojazd, prędkość, kierunek (np. „północny wschód → Portowo”). Każdy radar ma 15 s cooldownu, pojazdy policji są ignorowane.
-* **Koniec gry:** policja wygrywa od razu, gdy **wszyscy** (połączeni) złodzieje są jednocześnie w areszcie. Po 30 min wygrywają złodzieje, jeśli łączny łup ≥ próg (domyślnie $100 000), w przeciwnym razie policja. Gdy cała drużyna opuści grę – walkower.
-* **Ekonomia policji:** start $0, pensja $2 500 co 2 min dla każdego policjanta, nagroda za zatrzymanie $500 + 50% gotówki złodzieja.
+* **Koniec gry:** policja wygrywa od razu, gdy **wszyscy** (połączeni) złodzieje są jednocześnie w areszcie. Po 30 min wygrywają złodzieje, jeśli **sejf drużyny** ≥ próg (domyślnie $100 000), w przeciwnym razie policja. Gdy cała drużyna opuści grę – walkower.
+* **Ekonomia policji:** start $0, pensja $2 500 co 2 min dla każdego policjanta, 60% gotówki skutego złodzieja, 30% gotówki wyeliminowanego.
 * **NPC:** przechodnie na chodnikach i cywilne auta na szosach są tylko ozdobą po stronie przeglądarki: serwer o nich nie wie, nie dają pieniędzy ani kar. Przechodnie uciekają po strzałach i przewracają się potrąceni, auta hamują przed graczami.
 * **Pojazdy:** każda drużyna ma darmowe najtańsze auto w garażu. Kupione pojazdy trafiają do garażu i wyjmuje się je w strefie „GARAŻ” (helikopter pojawia się na lądowisku). Jeden aktywny pojazd na gracza; zniszczony pojazd można wyjąć ponownie po 20 s.
 * **Helikopter policji (Sky Sentinel):** reflektor podświetla złodziei pod nim (żółty krąg i znacznik na minimapie całej policji). Brak uzbrojenia.
@@ -83,14 +90,17 @@ server/game.js            pętla rundy 20 Hz, snapshoty, walidacja ruchu, koniec
 server/systems/
   vehicles.js             garaż, wsiadanie, uszkodzenia, taranowanie
   combat.js               hitscan na serwerze, obrażenia, przeładowanie, powalenie
-  economy.js              sklepy, amunicja, pensja, kryjówka, przelewy
+  economy.js              sklepy u NPC, darmowy przydział, amunicja, pensja, sejf drużyny, przelewy
+  inventory.js            ekwipunek 20 miejsc, pasek 1–5, układ, wyrzucanie/podnoszenie
   heists.js               napady i alarmy
   cameras.js              fotoradary
-  arrests.js              kajdanki, areszt, kaucja, reflektor helikoptera
+  arrests.js              kajdanki, rozliczenie 30%/60%, więzienie, odsiadka, odbijanie, kaucja, reflektor
 shared/                   wspólne dla serwera i przeglądarki
   config.js               WSZYSTKIE parametry (czasy, nagrody, progi, liczba miasteczek…)
   vehicles.js, weapons.js dane i statystyki 26 pojazdów i 10 broni
-  map.js                  deterministyczny generator mapy + kolizje
+  island.js               STAŁY układ wyspy przepisany z rysunku (współrzędne w pikselach obrazka)
+  map.js                  budowa mapy z island.js (teren, drogi, mosty, miasta, bazy) + kolizje
+  items.js                przedmioty ekwipunku, startowy sprzęt, asortyment NPC
   physics.js              ruch pieszy, auta/motocykle, helikopter
 client/                   index.html, style.css, js/ (render, modele, ikony, HUD, sklepy, sieć, dźwięk)
   js/world.js             teren (siatka 4 m), drogi, chodniki, budynki z teksturami, drzewa, pola, płoty, bazy
@@ -98,6 +108,7 @@ client/                   index.html, style.css, js/ (render, modele, ikony, HUD
   js/assets.js            wczytywanie modeli .glb i przygotowanie animacji
   js/models.js            postacie (szkielet + animacje), pojazdy z .glb, bronie; zapasowe modele z brył
   js/npc.js               przechodnie i ruch uliczny (kosmetyczne, tylko w przeglądarce)
+  js/inventory.js         okno ekwipunku [TAB], przeciąganie, zapamiętany układ
   models/*.glb            modele wygenerowane w Blenderze
 tools/blender/            skrypty Blendera: human.py (postać + 8 animacji), vehicles.py (8 aut, 6 motocykli, helikopter)
 tests/                    testy node:test
@@ -111,6 +122,8 @@ tests/                    testy node:test
 
 | Temat | Stan | Dlaczego / alternatywa |
 |---|---|---|
+| Mapa z rysunku | Układ (wybrzeże, rzeki, góry, bagno, las, miasta, bazy, drogi) jest przepisany ręcznie z obrazka w `shared/island.js`. Skala: 1 piksel obrazka = 2,05 m, wyspa ma ok. 2,9 × 2,1 km. | Podziałka na rysunku sugeruje większą wyspę; przy pełnej skali przejazdy trwałyby kilka minut, a teren byłby ciężki dla przeglądarki. Rozmieszczenie i proporcje są zachowane. Drobne detale (położenie pojedynczych drzew, budynków w kwartałach) wynikają ze stałej funkcji skrótu – bez ziarna, identycznie u wszystkich. |
+| Trzecia duża strefa miejska | Na rysunku nie miała nazwy – nazwałem ją **Eastgate** (obok komendy). | Nazwę można zmienić w `shared/island.js`. |
 | Ruch postaci i pojazdów | Klient przewiduje ruch, **serwer go waliduje** (limit prędkości wg statystyk pojazdu, granice mapy, blokada ruchu w areszcie i po powaleniu) i odrzuca podejrzane skoki. | Pełna symulacja fizyki na serwerze z rekonsyliacją wejść to duży osobny moduł. Obecne rozwiązanie zatrzymuje teleporty i speedhacki, ale nie wykryje np. jazdy „przez” budynek. Wszystko, co dotyczy pieniędzy i wyniku, liczy serwer. Fizykę można przenieść na serwer później, bo `shared/physics.js` już działa w Node. |
 | Blender | Wtyczka Blendera nie była dostępna jako narzędzie w mojej sesji, więc użyłem Blendera 5.3 jako modułu Pythona (`bpy`, bez okna). Modele powstają ze skryptów w `tools/blender/` i są zapisane jako `client/models/*.glb`. | Możesz je wygenerować ponownie: `blender -b -P tools/blender/human.py` oraz `blender -b -P tools/blender/vehicles.py` (albo `python` z pakietem `bpy`). Modele można też otworzyć i poprawić w Blenderze, a potem wyeksportować jako .glb pod tą samą nazwą. |
 | Modele 3D | Postać ludzka ze szkieletem (≈1 500 trójkątów), 8 nadwozi aut, 6 motocykli i helikopter z .glb. 26 pojazdów gry korzysta z tych nadwozi (kolor lakieru, pasy i koguty zależą od drużyny). Bronie są nadal z brył. | Jeśli pliki .glb się nie wczytają, gra użyje starych modeli z brył (gra dalej działa). |
