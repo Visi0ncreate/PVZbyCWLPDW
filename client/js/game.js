@@ -2,7 +2,6 @@
 // strzelanie (wysyłane na serwer), efekty, HUD. Serwer ma ostatnie słowo we wszystkim.
 import * as THREE from 'three';
 import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt } from '/shared/map.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { stepFoot, stepVehicle } from '/shared/physics.js';
 import { VEHICLE_BY_ID, vehicleRadius } from '/shared/vehicles.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
@@ -61,15 +60,22 @@ export class GameClient {
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: window.devicePixelRatio <= 1, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     r.setSize(window.innerWidth, window.innerHeight);
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+    // neutralne mapowanie tonów – płaskie kolory low-poly zostają nasycone (ACES je szarzył)
+    r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.0;
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     $('view').innerHTML = ''; $('view').appendChild(r.domElement);
     const scene = this.scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xc9dcee);
-    scene.fog = new THREE.Fog(0xc9dcee, 380, 1450);
-    scene.add(new THREE.HemisphereLight(0xe0ecff, 0x5d6b48, 1.7));
-    const sun = new THREE.DirectionalLight(0xfff1d6, 2.1); sun.position.set(400, 600, 250); scene.add(sun);
-    const pmrem = new THREE.PMREMGenerator(r);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.55;
+    scene.background = new THREE.Color(0xd6ecf7);
+    scene.fog = new THREE.Fog(0xd6ecf7, 420, 1500);
+    // Proste oświetlenie: światło nieba (niebieskie z góry, zielonkawe od ziemi) + słońce z cieniami.
+    scene.add(new THREE.HemisphereLight(0xd8ecff, 0x7d8c5c, 1.5));
+    const sun = this.sun = new THREE.DirectionalLight(0xfff3dc, 2.6);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 1200 });
+    sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06;
+    sun.shadow.intensity = 0.7; // cień nie jest czarny – w miastach ulice zostają czytelne
+    scene.add(sun, sun.target);
     this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 2600);
     const w = buildWorld(this.map, this.team);
     scene.add(w.root); this.world = w;
@@ -556,6 +562,13 @@ export class GameClient {
     // --- kamera ---
     this.updateCamera(dt);
     this.world.sky.position.copy(this.camera.position);
+    { // słońce (i obszar cieni) podąża za kamerą; pozycja zaokrąglona, żeby cienie nie migotały
+      const cp = this.camera.position, d = this.world.sunDir;
+      this.camera.getWorldDirection(this._fwd || (this._fwd = new THREE.Vector3()));
+      const fx = Math.round(cp.x + this._fwd.x * 45), fz = Math.round(cp.z + this._fwd.z * 45), fy = Math.round(cp.y - 10);
+      this.sun.target.position.set(fx, fy, fz);
+      this.sun.position.set(fx + d.x * 500, fy + d.y * 500, fz + d.z * 500);
+    }
     for (const o of this.world.spinners) { if (o.userData.spin) o.rotation.y += o.userData.spin * dt; if (o.userData.spinZ) o.rotation.z += o.userData.spinZ * dt; }
     for (const t of this.world.waters) { t.offset.x = (now * 0.004) % 1; t.offset.y = (now * 0.0025) % 1; }
     for (const g of this.groundObjs.values()) { g.userData.spinner.rotation.y += dt * 1.5; g.userData.ring.material.opacity = 0.5 + 0.3 * Math.sin(now * 4); }
