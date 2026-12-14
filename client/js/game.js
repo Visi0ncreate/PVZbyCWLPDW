@@ -2,7 +2,7 @@
 // strzelanie (wysyłane na serwer), efekty, HUD. Serwer ma ostatnie słowo we wszystkim.
 import * as THREE from 'three';
 import { PostFX, QUALITY, QUALITY_PL, setQuality } from './postfx.js';
-import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt } from '/shared/map.js';
+import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad } from '/shared/map.js';
 import { stepFoot, stepVehicle } from '/shared/physics.js';
 import { VEHICLE_BY_ID, vehicleRadius } from '/shared/vehicles.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
@@ -11,6 +11,8 @@ import { rayAabb, raySphere, dist, wrapAngle } from '/shared/geom.js';
 import { buildWorld, textSprite } from './world.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS } from './models.js';
 import { Npcs } from './npc.js';
+import { Effects } from './fx.js';
+import { CIV_CAR_RADIUS, CIV_CAR_MASS, PED } from '/shared/npcsim.js';
 import { Hud } from './hud.js';
 import { Shop } from './shop.js';
 import { Inventory } from './inventory.js';
@@ -81,11 +83,15 @@ export class GameClient {
     const w = buildWorld(this.map, this.team);
     scene.add(w.root); this.world = w;
     this.npcs = new Npcs(scene, this.map);
+    this.effects = new Effects(scene, this.map);
+    this.npcs.onPedDown = (p) => { const d = dist(p.x, p.z, this.me.x, this.me.z); if (d < 80) { sfx.playThud(1 - d / 80); this.effects.dust(p.x, p.y, p.z, { n: 4, size: 1, col: 0xb8b0a0 }); } };
+    this.shake = 0; this.npcHitT = new Map();
     this.buildBaseNpcs();
     this.camFlash = new Map();
     this.tracerMat = new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9 });
     this.fx = new PostFX(r, scene, this.camera, sun);
-    this.onResize = () => { this.fx.resize(); this.camera.aspect = window.innerWidth / window.innerHeight; this.camera.updateProjectionMatrix(); };
+    this.onResize = () => { this.fx.resize(); this.camera.aspect = window.innerWidth / window.innerHeight; this.camera.updateProjectionMatrix(); this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov); };
+    this.effects.resize(window.innerHeight * r.getPixelRatio(), this.camera.fov);
     window.addEventListener('resize', this.onResize);
   }
 
@@ -166,6 +172,7 @@ export class GameClient {
     }
     for (const [id, v] of this.vehicles) if (!vseen.has(id)) { this.scene.remove(v.obj); this.vehicles.delete(id); }
 
+    this.npcs.apply(s.n, performance.now() / 1000);
     this.heistByTarget = new Map(s.h.map((h) => [h.tg, h]));
     this.syncGroundItems(s.gi);
     if (!this.camInit && this.team === 'thieves' && s.me.home != null) { this.camInit = true; this.camYaw = this.map.thiefBases[s.me.home].facing; }
@@ -191,6 +198,7 @@ export class GameClient {
   }
 
   onSeat(m) {
+    sfx.playDoor();
     if (m.vid && m.driver) {
       const v = this.vehicles.get(m.vid);
       const src = v || this.me;
@@ -206,7 +214,28 @@ export class GameClient {
     if (m.by !== this.myId && !w.melee) for (const e of m.e) this.addTracer(m.o, e);
     const d = dist(this.me.x, this.me.z, m.o[0], m.o[2]);
     if (m.by !== this.myId) sfx.playShot(m.w, Math.max(0, 1 - d / 250));
-    if (!w.melee) this.npcs?.panic(m.o[0], m.o[2]);
+    if (!w.melee && d < 250) {
+      if (m.by !== this.myId) this.effects.muzzle(m.o[0], m.o[1], m.o[2]);
+      for (const e of m.e) if (this.solidAt(e[0], e[1], e[2])) this.effects.impact(e[0], e[1], e[2]); // kurz / iskry w miejscu trafienia
+    }
+  }
+
+  solidAt(x, y, z) {
+    if (y - heightAt(this.map, x, z) < 0.8) return true;
+    return collidersInBox(this.map, x - 0.6, z - 0.6, x + 0.6, z + 0.6).some((c) => y >= c.y0 - 0.5 && y <= c.y0 + c.h + 0.5);
+  }
+
+  // Efekty wysyłane przez serwer wszystkim: wybuch pojazdu, klakson.
+  onFx(m) {
+    const d = dist(this.me.x, this.me.z, m.x, m.z);
+    if (m.k === 'boom') {
+      const y = m.y ?? heightAt(this.map, m.x, m.z);
+      this.effects.explosion(m.x, y, m.z, 1);
+      const def = m.vd === 'civ' ? { id: 'civwreck', team: 'civ', kind: 'car', body: 'sedan', paint: 0x333333 } : VEHICLE_BY_ID[m.vd];
+      if (def && d < 600) this.effects.addWreck(buildVehicle(def), m.x, y, m.z, m.yaw || 0);
+      sfx.playExplosion(Math.max(0, 1 - d / 400));
+      this.shake = Math.max(this.shake, Math.max(0, 1 - d / 60) * 1.2);
+    } else if (m.k === 'horn') sfx.playHorn(Math.max(0, 1 - d / 150));
   }
 
   onHit() { const h = $('hitmarker'); h.classList.add('on'); sfx.playHit(); clearTimeout(this._hm); this._hm = setTimeout(() => h.classList.remove('on'), 120); }
@@ -271,9 +300,11 @@ export class GameClient {
     if (k === 'KeyM') $('bigmap').classList.toggle('hidden');
     if (k === 'KeyB' && this.team === 'thieves') { document.exitPointerLock?.(); this.shop.showBail(); }
     if (k === 'KeyR') this.reload();
-    if (k === 'KeyF') this.toggleVehicle();
+    if (k === 'KeyF') this.toggleVehicle(); // stary klawisz nadal działa
     if (k === 'KeyH') this.net.send({ t: 'siren' });
-    if (k === 'KeyE' && !(this.driving && this.local && VEHICLE_BY_ID[this.local.defId]?.kind === 'heli')) this.interact();
+    if (k === 'KeyG' && this.myVehicle) this.net.send({ t: 'horn' });
+    // E: akcja; w pojeździe – wysiadanie (w helikopterze w powietrzu E to ruch w bok)
+    if (k === 'KeyE' && !(this.driving && this.local && VEHICLE_BY_ID[this.local.defId]?.kind === 'heli' && this.local.y - heightAt(this.map, this.local.x, this.local.z) > 1.5)) this.interact();
   }
 
   // Klawisze 1–5: miejsce na pasku (pusty slot = schowanie broni).
@@ -324,7 +355,8 @@ export class GameClient {
     if (myP.v) {
       const v = this.vehicles.get(myP.v);
       const heli = v && v.def.kind === 'heli';
-      return { text: `[F] Wysiądź${v && v.drv === this.myId && this.team === 'police' && !heli ? ' · [H] Syrena' : ''}${heli && v.drv === this.myId ? ' · Spacja/Shift ↑ · Ctrl/C ↓ · Q/E bok' : ''}` };
+      const car = v && v.drv === this.myId && !heli;
+      return { text: `[E] Wysiądź${car ? ' · [Spacja] ręczny' : ''}${car && this.team === 'police' ? ' · [H] Syrena' : ''}${heli && v.drv === this.myId ? ' (po wylądowaniu) · Spacja/Shift ↑ · Ctrl/C ↓ · Q/E bok' : ''}`, action: () => this.net.send({ t: 'exit' }) };
     }
     const d = (z) => dist(this.me.x, this.me.z, z.x, z.z);
     // przedmiot na ziemi ma pierwszeństwo (inaczej nie dałoby się podnieść rzeczy wyrzuconej przy NPC)
@@ -334,8 +366,11 @@ export class GameClient {
     if (b) {
       if (d(b.npc) < this.setup.npcRadius) return { text: this.team === 'police' ? '[E] Kwatermistrz – odbierz sprzęt / zbrojownia' : '[E] Paser – czarny rynek', action: () => this.openShop('npc') };
       if (b.safe && d(b.safe.zone) < this.setup.safeRadius) return { text: `[E] Sejf drużyny (${'$' + Math.round(this.snap.loot).toLocaleString('pl-PL')}) – wpłać / wypłać`, action: () => this.openShop('safe') };
-      if (d(b.vehicleShop.zone) < 8.5) return { text: '[E] Sklep z pojazdami', action: () => this.openShop('vehicle') };
-      if (d(b.garage.zone) < 13) return { text: '[E] Garaż – wyjmij pojazd', action: () => this.openShop('garage') };
+      // stojąc tuż przy własnym pojeździe, E = wsiadanie (garaż jest obok, więc ma niższy priorytet)
+      const nv = this.nearestVehicle();
+      const atCar = nv && dist(this.me.x, this.me.z, nv.x, nv.z) < vehicleRadius(nv.def) + 2.2;
+      if (!atCar && d(b.vehicleShop.zone) < 8.5) return { text: '[E] Sklep z pojazdami', action: () => this.openShop('vehicle') };
+      if (!atCar && d(b.garage.zone) < 13) return { text: '[E] Garaż – wyjmij pojazd', action: () => this.openShop('garage') };
     }
     if (this.team === 'thieves') {
       const door = this.map.bases.police.jailDoor;
@@ -366,7 +401,7 @@ export class GameClient {
       }
     }
     const v = this.nearestVehicle();
-    if (v) return { text: `[F] Wsiądź: ${v.def.name}${v.drv ? ' (pasażer)' : ''}` };
+    if (v) return { text: `[E] Wsiądź: ${v.def.name}${v.drv ? ' (pasażer)' : ''}`, action: () => this.net.send({ t: 'enter', id: v.id }) };
     return null;
   }
 
@@ -405,6 +440,7 @@ export class GameClient {
     this.net.send({ t: 'shoot', ox: o.x, oy: o.y, oz: o.z, dx: d.x, dy: d.y, dz: d.z });
     if (myP) { if (w.melee) myP.melee = 1; else myP.recoil = 1; }
     sfx.playShot(w.id, 1);
+    if (!w.melee) this.effects.muzzle(o.x + d.x * 0.8, o.y + d.y * 0.8, o.z + d.z * 0.8);
     if (!w.melee) this.addTracer([o.x, o.y, o.z], [o.x + d.x * Math.min(w.range, o.distanceTo(aim)), o.y + d.y * Math.min(w.range, o.distanceTo(aim)), o.z + d.z * Math.min(w.range, o.distanceTo(aim))]);
     if (!w.melee && this.localMag <= 0) setTimeout(() => this.reload(), 150);
   }
@@ -487,7 +523,7 @@ export class GameClient {
         this.local.defId = myVeh.d;
         const impact = stepVehicle(this.local, def, inp, dt, this.map);
         this.vehicleCollisions(def, now);
-        if (impact > 9 && now - this.lastCrash > 0.5) { this.lastCrash = now; this.net.send({ t: 'crash', impact }); }
+        if (impact > 2.5) this.onCrash(impact, now, this.local.x, this.local.z);
         Object.assign(this.me, { x: this.local.x, y: this.local.y, z: this.local.z, yaw: this.local.yaw, speed: this.local.speed });
         // kamera wraca za pojazd, gdy nie ruszamy myszą
         if (now - this.lastMouseMove > 1.2 && Math.abs(this.local.speed) > 2) this.camYaw += wrapAngle(this.local.yaw - this.camYaw) * Math.min(1, dt * 2.5);
@@ -534,7 +570,8 @@ export class GameClient {
       p.obj.visible = !hidden;
       if (veh && vdef.kind === 'moto') {
         const seat = (veh.occ || []).indexOf(p.id);
-        const back = seat > 0 ? -0.5 : -0.05;
+        const sz = veh.obj.userData.seatZ ?? -0.3; // punkt siodła z modelu (z tyłu za bakiem)
+        const back = seat > 0 ? sz - 0.32 : sz + 0.02;
         const glb = p.obj.userData.glb;
         p.obj.position.set(veh.x + Math.sin(veh.yaw) * back, veh.y + (veh.obj.userData.seatY || 0.6) - (glb ? HUMAN_SIT_PELVIS : 0.55), veh.z + Math.cos(veh.yaw) * back);
         p.obj.rotation.set(0, veh.yaw, veh.ln || 0);
@@ -585,25 +622,25 @@ export class GameClient {
       this.sun.target.position.set(fx, fy, fz);
       this.sun.position.set(fx + d.x * 500, fy + d.y * 500, fz + d.z * 500);
     }
-    for (const o of this.world.spinners) { if (o.userData.spin) o.rotation.y += o.userData.spin * dt; if (o.userData.spinZ) o.rotation.z += o.userData.spinZ * dt; }
+    for (const o of this.world.spinners) {
+      if (o.userData.spin) o.rotation.y += o.userData.spin * dt; if (o.userData.spinZ) o.rotation.z += o.userData.spinZ * dt;
+      if (o.userData.bob) { const b = o.userData.bob; o.position.y = b.y + Math.sin(now * 1.3 + b.ph) * 0.12; o.rotation.z = Math.sin(now * 0.9 + b.ph) * 0.05; o.rotation.x = Math.sin(now * 1.1 + b.ph * 2) * 0.03; }
+    }
     for (const t of this.world.waters) { t.offset.x = (now * 0.004) % 1; t.offset.y = (now * 0.0025) % 1; }
     for (const g of this.groundObjs.values()) { g.userData.spinner.rotation.y += dt * 1.5; g.userData.ring.material.opacity = 0.5 + 0.3 * Math.sin(now * 4); }
     for (const n of this.baseNpcs) { animateCharacter(n.obj, dt, { speed: 0, recoil: 0, reload: -1, melee: 0 }); const dd = dist(n.obj.position.x, n.obj.position.z, this.me.x, this.me.z); const want = dd < 14 ? Math.atan2(this.me.x - n.obj.position.x, this.me.z - n.obj.position.z) : n.b.npc.yaw; n.obj.rotation.y += wrapAngle(want - n.obj.rotation.y) * Math.min(1, dt * 4); }
 
-    // --- NPC (kosmetyczne, lokalne) ---
-    const obstacles = [];
-    for (const p of this.players.values()) if (p.st !== 'jailed') obstacles.push({ x: p.x, z: p.z, r: 0.5 });
-    for (const v of this.vehicles.values()) obstacles.push({ x: v.x, z: v.z, r: vehicleRadius(v.def) });
-    let myCar = null;
-    if (this.driving && VEHICLE_BY_ID[this.local.defId]?.kind !== 'heli') myCar = { x: this.local.x, z: this.local.z, r: vehicleRadius(VEHICLE_BY_ID[this.local.defId]), speed: this.local.speed };
-    this.npcs.update(dt, this.camera.position, obstacles, myCar);
-    if (myCar && myCar.hit && Math.abs(this.local.speed) > 2) { this.local.speed *= 0.35; if (this.local.vx != null) { this.local.vx *= 0.35; this.local.vz *= 0.35; } }
+    // --- NPC (liczeni na serwerze, tu tylko rysowani) i efekty ---
+    this.npcs.update(dt, this.camera.position, now);
+    this.updateEffects(dt, now);
 
     // --- dźwięk ---
     let sirenVol = 0;
     for (const v of this.vehicles.values()) if (v.sir) sirenVol = Math.max(sirenVol, 1 - dist(v.x, v.z, this.me.x, this.me.z) / 180);
     sfx.setSiren(Math.max(0, sirenVol));
-    sfx.setEngine(this.driving ? this.local.speed : 0, !!this.driving);
+    const kind = this.driving ? VEHICLE_BY_ID[this.local.defId]?.kind : 'car';
+    sfx.setEngine(this.driving ? this.local.speed : 0, !!this.driving, kind);
+    sfx.setSkid(this.driving && kind !== 'heli' ? Math.min(1, Math.max(0, ((this.local.drift || 0) - 2.5) / 6) + (this.local.slip || 0) * Math.min(1, Math.abs(this.local.speed) / 10) * 0.6) : 0);
 
     // --- HUD ---
     const ctx = this.interactionContext();
@@ -616,26 +653,108 @@ export class GameClient {
     void inBase;
   }
 
+  // Zderzenia mojego pojazdu: sprężyste odbicie (wymiana pędu wg mas) z pojazdami graczy i autami NPC,
+  // potrącanie przechodniów (bez zwalniania). Uszkodzenia własne zgłaszam serwerowi (crash).
   vehicleCollisions(def, now) {
-    const L = this.local, r = vehicleRadius(def) * 0.8;
+    const L = this.local, r = vehicleRadius(def) * 0.8, m = def.mass;
     if (def.kind === 'heli' && L.y - heightAt(this.map, L.x, L.z) > 3) return;
+    if (L.vx == null) { L.vx = Math.sin(L.yaw) * (L.speed || 0); L.vz = Math.cos(L.yaw) * (L.speed || 0); }
+    const bump = (ox, oz, ovx, ovz, rr, om) => {
+      const d = dist(L.x, L.z, ox, oz);
+      if (d >= rr || d < 1e-3) return null;
+      const nx = (L.x - ox) / d, nz = (L.z - oz) / d;
+      L.x = ox + nx * rr; L.z = oz + nz * rr;
+      const vrel = (L.vx - ovx) * nx + (L.vz - ovz) * nz;
+      if (vrel >= 0) return { imp: 0, nx, nz };
+      const j = -1.3 * vrel * om / (m + om);
+      L.vx += j * nx; L.vz += j * nz;
+      L.speed = L.vx * Math.sin(L.yaw) + L.vz * Math.cos(L.yaw);
+      // uderzenie z boku obraca auto
+      L.yawRate = (L.yawRate || 0) + (nx * Math.cos(L.yaw) - nz * Math.sin(L.yaw)) * Math.min(3, j * 0.12);
+      return { imp: -vrel, nx, nz, self: -vrel * 2 * om / (m + om) };
+    };
     for (const v of this.vehicles.values()) {
       if (v.id === L.vid || this.alt(v) > 3) continue;
-      const rr = r + vehicleRadius(v.def) * 0.8;
-      const d = dist(L.x, L.z, v.x, v.z);
-      if (d >= rr || d < 1e-3) continue;
-      const nx = (L.x - v.x) / d, nz = (L.z - v.z) / d;
-      L.x = v.x + nx * rr; L.z = v.z + nz * rr;
-      const impact = Math.abs(L.speed);
-      if (impact > 4 && (this.ramTimes.get('v' + v.id) || 0) < now - 1) { this.ramTimes.set('v' + v.id, now); this.net.send({ t: 'ram', kind: 'v', id: v.id, impact }); }
-      L.speed *= 0.4;
+      const res = bump(v.x, v.z, Math.sin(v.yaw) * (v.s || 0), Math.cos(v.yaw) * (v.s || 0), r + vehicleRadius(v.def) * 0.8, v.def.mass);
+      if (!res || res.imp <= 0) continue;
+      if (res.imp > 4 && (this.ramTimes.get('v' + v.id) || 0) < now - 1) { this.ramTimes.set('v' + v.id, now); this.net.send({ t: 'ram', kind: 'v', id: v.id, impact: res.imp }); }
+      this.onCrash(res.self, now, L.x - res.nx * r, L.z - res.nz * r);
+    }
+    if (def.kind !== 'heli') for (const c of this.npcs.liveCars(now)) {
+      const res = bump(c.x, c.z, Math.sin(c.yaw) * c.speed, Math.cos(c.yaw) * c.speed, r + CIV_CAR_RADIUS * 0.8, CIV_CAR_MASS);
+      if (!res || res.imp < 1) continue;
+      if ((this.npcHitT.get('c' + c.i) || 0) < now - 0.4) {
+        this.npcHitT.set('c' + c.i, now);
+        this.net.send({ t: 'npcHit', k: 'c', i: c.i, imp: +res.imp.toFixed(2), dx: +(-res.nx).toFixed(3), dz: +(-res.nz).toFixed(3) });
+        c.tx -= res.nx * Math.min(2, res.imp * 0.08); c.tz -= res.nz * Math.min(2, res.imp * 0.08); // natychmiastowe odepchnięcie (serwer potwierdzi)
+      }
+      this.onCrash(res.self, now, L.x - res.nx * r, L.z - res.nz * r);
+    }
+    // przechodnie: przewracają się, auto jedzie dalej
+    if (def.kind !== 'heli' && Math.abs(L.speed) > 2.5) for (const p of this.npcs.livePeds(now)) {
+      if (p.st === PED.DOWN || p.localDown > now || dist(L.x, L.z, p.x, p.z) > r + 0.5) continue;
+      if ((this.npcHitT.get('p' + p.i) || 0) > now - 1) continue;
+      this.npcHitT.set('p' + p.i, now);
+      this.npcs.knockLocal(p, now);
+      sfx.playThud(1); this.effects.dust(p.x, p.y, p.z, { n: 3, size: 1, col: 0xb8b0a0 });
+      this.net.send({ t: 'npcHit', k: 'p', i: p.i });
     }
     for (const p of this.players.values()) {
       if (p.team === this.team || p.v || p.st !== 'alive') continue;
       if (dist(L.x, L.z, p.x, p.z) > r + 0.6) continue;
       const impact = Math.abs(L.speed);
-      if (impact > 4 && (this.ramTimes.get('p' + p.id) || 0) < now - 1) { this.ramTimes.set('p' + p.id, now); this.net.send({ t: 'ram', kind: 'p', id: p.id, impact }); L.speed *= 0.7; }
+      if (impact > 4 && (this.ramTimes.get('p' + p.id) || 0) < now - 1) { this.ramTimes.set('p' + p.id, now); this.net.send({ t: 'ram', kind: 'p', id: p.id, impact }); }
     }
+  }
+
+  // Uderzenie mojego pojazdu (budynek, auto): dźwięk, iskry, wstrząs kamery, zgłoszenie uszkodzeń.
+  onCrash(impact, now, x, z) {
+    if (!(impact > 2.5) || now - this.lastCrash < 0.25) return;
+    this.lastCrash = now;
+    const y = heightAt(this.map, x, z) + 0.8;
+    sfx.playCrash(impact / 25, 1);
+    this.effects.sparks(x, y, z, Math.min(40, 4 + impact * 1.5), 4 + impact * 0.4);
+    if (impact > 8) this.effects.dust(x, y - 0.6, z, { n: 4, size: 1.6, col: 0x9ca3af });
+    this.shake = Math.max(this.shake, Math.min(0.8, impact / 30));
+    if (impact >= 4) this.net.send({ t: 'crash', impact: +impact.toFixed(2) });
+  }
+
+  // Dym i ogień z uszkodzonych pojazdów, pył spod kół poza drogą, dym spod opon i ślady w poślizgu.
+  updateEffects(dt, now) {
+    const E = this.effects, R = Math.random;
+    for (const v of this.vehicles.values()) {
+      if (!v.obj.visible) continue;
+      const d = dist(v.x, v.z, this.me.x, this.me.z); if (d > 250) continue;
+      const frac = v.hp / v.def.hp, fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
+      const hx = v.x + fx * (v.def.kind === 'moto' ? 0.3 : 1.4), hz = v.z + fz * (v.def.kind === 'moto' ? 0.3 : 1.4), hy = v.y + (v.def.kind === 'heli' ? 2.2 : 1.1);
+      if (frac < 0.6 && R() < dt * (frac < 0.3 ? 22 : 9)) E.smoke(hx, hy, hz, { dark: frac < 0.3 ? 0.08 : 0.45, size: frac < 0.3 ? 2 : 1.4, life: 2, rise: 2, spread: 0.6, a: 0.45 });
+      if (frac < 0.25 && R() < dt * 26) E.fire(hx, hy - 0.2, hz, 0.9);
+      if (v.def.kind === 'heli') { const a = this.alt(v); if (a < 14 && v.drv && R() < dt * 30) { const k = R() * Math.PI * 2, rr = 4 + R() * 5; E.dust(v.x + Math.cos(k) * rr, heightAt(this.map, v.x, v.z), v.z + Math.sin(k) * rr, { size: 2, a: 0.3 * (1 - a / 14) }); } continue; }
+      const sp = Math.abs(v.s || 0);
+      if (sp > 7 && R() < dt * 18 && !isOnRoad(this.map, v.x, v.z)) E.dust(v.x - fx * 2, v.y, v.z - fz * 2, { size: 1.5 + sp * 0.04, a: 0.35 });
+    }
+    for (const f of this.world.fires) if (dist(f.x, f.z, this.me.x, this.me.z) < 160) { // ognisko na biwaku
+      if (R() < dt * 26) E.fire(f.x, f.y + 0.3, f.z, 0.9);
+      if (R() < dt * 5) E.smoke(f.x, f.y + 1.4, f.z, { dark: 0.55, size: 1.2, life: 3, rise: 1.6, spread: 0.4, a: 0.3 });
+    }
+    for (const c of this.npcs.cars.values()) if (c.obj.visible && (c.flags & 2) && R() < dt * 8) E.smoke(c.x + Math.sin(c.yaw) * 1.4, c.y + 1.1, c.z + Math.cos(c.yaw) * 1.4, { dark: 0.4, size: 1.3, life: 2, a: 0.4 });
+    // mój pojazd: poślizg = dym spod tylnych kół + czarne ślady
+    const L = this.local, def = L && VEHICLE_BY_ID[L.defId];
+    let skidding = false;
+    if (this.driving && def && def.kind !== 'heli') {
+      const sliding = (L.drift || 0) > 3 || ((L.slip || 0) > 0.3 && Math.abs(L.speed) > 5);
+      skidding = sliding && !isOnRoad(this.map, L.x, L.z) ? false : sliding;
+      const fx = Math.sin(L.yaw), fz = Math.cos(L.yaw), rx = -fz, rz = fx;
+      const back = def.kind === 'moto' ? 0.8 : 1.3, half = def.kind === 'moto' ? 0 : 0.8;
+      const wheels = def.kind === 'moto' ? [[0, 'm']] : [[-half, 'l'], [half, 'r']];
+      for (const [o, key] of wheels) {
+        const wx = L.x - fx * back + rx * o, wz = L.z - fz * back + rz * o;
+        E.skidAt(key, wx, wz, skidding);
+        if (sliding && R() < dt * 30) (skidding ? E.tireSmoke(wx, L.y, wz) : E.dust(wx, L.y, wz, { size: 1.6 }));
+      }
+    } else { E.skidAt('l', 0, 0, false); E.skidAt('r', 0, 0, false); E.skidAt('m', 0, 0, false); }
+    E.update(dt);
+    this.shake = Math.max(0, this.shake - dt * 2.2);
   }
 
   pushOutOfVehicles() {
@@ -664,6 +783,7 @@ export class GameClient {
     const pos = target.clone().addScaledVector(f, -distC);
     const gy = heightAt(this.map, pos.x, pos.z) + 0.5;
     if (pos.y < gy) pos.y = gy;
+    if (this.shake > 0.01) { const k = this.shake * 0.35; pos.x += (Math.random() - 0.5) * k; pos.y += (Math.random() - 0.5) * k; pos.z += (Math.random() - 0.5) * k; }
     this.camera.position.copy(pos);
     this.camera.lookAt(pos.clone().add(f));
   }
@@ -691,8 +811,8 @@ export class GameClient {
 
   dispose() {
     this.alive = false;
-    this.npcs?.dispose();
-    sfx.setSiren(0); sfx.setEngine(0, false);
+    this.npcs?.dispose(); this.effects?.dispose();
+    sfx.setSiren(0); sfx.setEngine(0, false); sfx.setSkid(0);
     const canvas = this.renderer.domElement;
     canvas.removeEventListener('click', this.h.click);
     document.removeEventListener('mousemove', this.h.mousemove);

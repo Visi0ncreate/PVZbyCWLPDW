@@ -506,6 +506,28 @@ function buildMap() {
       const [ax, az] = L.px(r[0], r[1]), [bx, bz] = L.px(r[2], r[3]);
       map.fields.push({ x: (ax + bx) / 2, z: (az + bz) / 2, w: bx - ax, d: bz - az, crop: crops[k], rot: 0 });
     });
+    // żniwa: wschodnia część pierwszego pola pszenicy jest już skoszona (ściernisko z belami siana),
+    // na granicy pracuje kombajn, przy stodole stoi ciągnik z przyczepą i sterta kostek
+    {
+      const f = map.fields[map.fields.length - 6], cut = 0.36, x0 = f.x - f.w / 2, x1 = f.x + f.w / 2;
+      const xs = x1 - f.w * cut;
+      map.fields.push({ x: (xs + x1) / 2, z: f.z, w: x1 - xs, d: f.d, crop: 'stubble', rot: 0 });
+      f.w = xs - x0; f.x = (x0 + xs) / 2;
+      const solid = (x, z, hw, hd, h, kind) => map.colliders.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd, y0: heightAt(map, x, z), h, id: -4, kind });
+      const cx = xs + 6, cz = f.z - f.d * 0.12;
+      map.props.push({ type: 'combine', x: cx, z: cz, y: heightAt(map, cx, cz), rot: Math.PI });
+      solid(cx, cz, 3.4, 4.6, 4, 'combine');
+      for (let k = 0; k < 14; k++) {
+        const bx = xs + 10 + hash01(k, 7, 11) * (x1 - xs - 16), bz = f.z - f.d / 2 + 6 + hash01(k, 7, 12) * (f.d - 12);
+        map.props.push({ type: 'bale', x: bx, z: bz, y: heightAt(map, bx, bz), rot: hash01(k, 7, 13) * Math.PI });
+        solid(bx, bz, 0.75, 0.75, 1.5, 'bale');
+      }
+      const tx = farm.x + 6, tz = farm.z + 17;
+      map.props.push({ type: 'tractor', x: tx, z: tz, y, rot: Math.PI / 2 });
+      solid(tx + 1.5, tz, 5.6, 1.3, 3, 'tractor');
+      map.props.push({ type: 'baleStack', x: farm.x - 4, z: farm.z + 12, y, rot: 0 });
+      solid(farm.x - 4, farm.z + 12, 2.6, 1.6, 2.4, 'bales');
+    }
     map.areas.push({ kind: 'poi', name: farm.name, minX: L.px(820, 0)[0], maxX: L.px(1042, 0)[0], minZ: L.px(0, 204)[1], maxZ: L.px(0, 342)[1] });
   }
 
@@ -521,6 +543,87 @@ function buildMap() {
   map.areas.push({ kind: 'swamp', name: map.swamp.name, ellipse: map.swamp });
   map.areas.push({ kind: 'forest', name: map.forest.name, poly: map.forest.area });
   map.areas.push({ kind: 'mountains', name: map.mountains.name, poly: map.mountains.area });
+
+  const flatsHit0 = (x, z, m) => map.flats.some((f) => Math.abs(x - f.x) < f.hw + m && Math.abs(z - f.z) < f.hd + m);
+  const nearRiverW = (x, z, m) => map.rivers.some((r) => { for (let i = 0; i < r.pts.length - 1; i++) if (pointSegDist(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]) < r.w / 2 + m) return true; return false; });
+  const forbiddenEarly = (x, z) => inAnyTown(x, z, 24) || map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + 20 && Math.abs(z - b.z) < b.halfD + 20) || flatsHit0(x, z, 8) || hitsHighway(x, z, 5) ||
+    map.fields.some((f) => Math.abs(x - f.x) < f.w / 2 + 6 && Math.abs(z - f.z) < f.d / 2 + 6);
+  const isl0 = bboxOf(map.coast);
+  // ---------- 12b. urozmaicenie mapy: latarnie, słupy energetyczne, billboardy, skały, łodzie, biwak ----------
+  {
+    const onLand = (x, z, m = 2) => heightAt(map, x, z) > 0.8 && !nearRiverW(x, z, m);
+    // latarnie wzdłuż szos przy miastach (co 32 m, naprzemiennie po obu stronach)
+    for (const rl of map.roadLines) {
+      let s0 = 0, side = 1;
+      for (const r of rl.segs) {
+        const len = dist(r.ax, r.az, r.bx, r.bz), dx = (r.bx - r.ax) / len, dz = (r.bz - r.az) / len;
+        for (let s = (32 - (s0 % 32)) % 32; s < len; s += 32) {
+          const cx = r.ax + dx * s, cz = r.az + dz * s;
+          if (!inAnyTown(cx, cz, 190) || inAnyTown(cx, cz, 6)) continue;
+          side = -side;
+          const x = cx - dz * (r.w / 2 + 2.6) * side, z = cz + dx * (r.w / 2 + 2.6) * side;
+          if (map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + 8 && Math.abs(z - b.z) < b.halfD + 8)) continue;
+          if (hitsHighway(x, z, 0.5) || flatsHit0(x, z, 2)) continue;
+          map.props.push({ type: 'lamp', x, z, y: heightAt(map, x, z), rot: Math.atan2(dz * side, -dx * side) });
+        }
+        s0 += len;
+      }
+    }
+    // linia energetyczna wzdłuż południowej obwodnicy
+    {
+      const rl = map.roadLines[1], pts = [];
+      let acc = 0;
+      for (const r of rl.segs) {
+        const len = dist(r.ax, r.az, r.bx, r.bz), dx = (r.bx - r.ax) / len, dz = (r.bz - r.az) / len;
+        for (let s = (48 - (acc % 48)) % 48; s < len; s += 48) {
+          const x = r.ax + dx * s + dz * 16, z = r.az + dz * s - dx * 16;
+          const ok = onLand(x, z, 4) && !inAnyTown(x, z, 10) && !hitsHighway(x, z, 2) && !flatsHit0(x, z, 4) &&
+            !map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + 10 && Math.abs(z - b.z) < b.halfD + 10);
+          pts.push(ok ? [x, heightAt(map, x, z), z] : null);
+        }
+        acc += len;
+      }
+      map.props.push({ type: 'powerline', pts });
+    }
+    // billboardy przy drogach
+    const boards = [['PVZ – Policja vs Złodzieje', 0, 0.35], ['Witamy w Oakridge City!', 6, 0.5], ['Fuel Stop – tankuj taniej', 10, 0.5], ['Greenfield Farm – świeże mleko', 11, 0.55], ['Riverview – miasto nad rzeką', 1, 0.75]];
+    for (const [text, li, t] of boards) {
+      const rl = map.roadLines[li]; if (!rl) continue;
+      const r = rl.segs[Math.min(rl.segs.length - 1, Math.floor(t * rl.segs.length))];
+      const len = dist(r.ax, r.az, r.bx, r.bz), dx = (r.bx - r.ax) / len, dz = (r.bz - r.az) / len;
+      for (const side of [1, -1]) {
+        const x = (r.ax + r.bx) / 2 - dz * 14 * side, z = (r.az + r.bz) / 2 + dx * 14 * side;
+        if (!onLand(x, z, 6) || inAnyTown(x, z, 4) || hitsHighway(x, z, 3)) continue;
+        map.props.push({ type: 'billboard', x, z, y: heightAt(map, x, z), rot: Math.atan2(-dz * side, dx * side) + Math.PI / 2, text });
+        break;
+      }
+    }
+    // skały: góry i wybrzeże
+    for (let gx = isl0.minX; gx < isl0.maxX; gx += 36) for (let gz = isl0.minZ; gz < isl0.maxZ; gz += 36) {
+      const i = Math.round(gx), j = Math.round(gz);
+      const x = gx + (hash01(i, j, 21) - 0.5) * 30, z = gz + (hash01(i, j, 22) - 0.5) * 30;
+      const h = heightAt(map, x, z); if (h < 0.7) continue;
+      const mount = signedPolyDist(x, z, map.mountains.area) > -40, coast = signedPolyDist(x, z, map.coast) < 26;
+      if (hash01(i, j, 23) > (mount ? 0.55 : coast ? 0.35 : 0.03)) continue;
+      if (forbiddenEarly(x, z) || nearRiverW(x, z, 3)) continue;
+      const sc = 0.6 + hash01(i, j, 24) * (mount ? 2.4 : 1.2);
+      map.props.push({ type: 'rock', x, z, y: h, s: sc, rot: hash01(i, j, 25) * 6.28 });
+      if (sc > 1.4) map.colliders.push({ minX: x - sc * 0.8, maxX: x + sc * 0.8, minZ: z - sc * 0.8, maxZ: z + sc * 0.8, y0: h, h: sc * 1.2, id: -5, kind: 'rock' });
+    }
+    // łodzie: przy latarni i na rzece
+    const boatAt = (x, z, rot) => { if (heightAt(map, x, z) < DEEP_WATER) map.props.push({ type: 'boat', x, z, y: 0.05, rot }); };
+    boatAt(light.x - 34, light.z + 26, 0.6); boatAt(light.x + 30, light.z - 34, 2.2);
+    { const rv = map.rivers[0]; for (const k of [5, 11]) { const [ax, az] = rv.pts[k], [bx, bz] = rv.pts[k + 1]; boatAt((ax + bx) / 2, (az + bz) / 2, Math.atan2(bx - ax, bz - az)); } }
+    // biwak w lesie: namiot i ognisko (ogień rysuje klient)
+    {
+      const [cx, cz] = L.px(905, 120);
+      const y = heightAt(map, cx, cz);
+      map.pois.camp = { x: cx, z: cz, y };
+      map.props.push({ type: 'tent', x: cx - 4, z: cz - 3, y: heightAt(map, cx - 4, cz - 3), rot: 0.4 });
+      map.props.push({ type: 'campfire', x: cx, z: cz, y });
+      map.colliders.push({ minX: cx - 6.2, maxX: cx - 1.8, minZ: cz - 5.2, maxZ: cz - 0.8, y0: y, h: 2, id: -6, kind: 'tent' });
+    }
+  }
 
   // ---------- 13. drzewa (stała formuła rozmieszczenia) ----------
   const flatsHit = (x, z, m) => map.flats.some((f) => Math.abs(x - f.x) < f.hw + m && Math.abs(z - f.z) < f.hd + m);
@@ -555,6 +658,7 @@ function buildMap() {
     }
     if (r >= dens || !type) continue;
     if (forbidden(x, z) || inField(x, z) || nearRiver(x, z, 4)) continue;
+    if (map.pois.camp && dist(x, z, map.pois.camp.x, map.pois.camp.z) < 16) continue;
     if (signedPolyDist(x, z, map.coast) < 18 && type !== 'palm') continue;
     addTree(x, z, type, 0.8 + hash01(i, j, 5) * 0.7);
   }

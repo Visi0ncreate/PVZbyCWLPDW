@@ -1,4 +1,4 @@
-// Fizyka ruchu v2: teren (wysokość, nachylenie), poślizg boczny i hamulec ręczny,
+// Fizyka ruchu v2 (+ v6: drift na ręcznym, zderzenia sprężyste): teren (wysokość, nachylenie), poślizg boczny i hamulec ręczny,
 // przechyły nadwozia (zawieszenie), helikopter z bezwładnością.
 // Konwencja: yaw = 0 -> przód w +Z, przód = (sin yaw, cos yaw), prawo = (-cos yaw, sin yaw).
 // Wysokość y jest bezwzględna (poziom terenu + wysokość nad nim).
@@ -57,7 +57,12 @@ export function stepGround(s, def, input, dt, map) {
     if (vF > 0.5) accel = -15;
     else if (vF > -vmax * 0.3) accel = -def.accel * 0.6 * -thr;
   } else accel = -Math.sign(vF) * Math.min(Math.abs(vF) / dt, 1.5 + Math.abs(vF) * 0.06);
-  if (input.brake) accel += -Math.sign(vF) * Math.min(Math.abs(vF) / dt, 9);
+  // hamulec ręczny: blokuje tylne koła – auto mniej hamuje, ale traci przyczepność boczną (drift).
+  // Poślizg (slip) narasta szybko, a po puszczeniu spacji zanika powoli – z gazem i kontrą można go utrzymać.
+  const hb = !!input.brake && Math.abs(vF) > 3;
+  const slideKeep = thr > 0 && Math.abs(vR) > 3;
+  s.slip = hb ? Math.min(1, (s.slip || 0) + dt * 6) : Math.max(0, (s.slip || 0) - dt * (slideKeep ? 0.7 : 2));
+  if (input.brake) accel += -Math.sign(vF) * Math.min(Math.abs(vF) / dt, moto ? 7 : 4.5);
   if (vF > vmax) accel = Math.min(accel, -6);
   // grawitacja na zboczu
   const sl = slopeAt(map, s.x, s.z, 2);
@@ -66,7 +71,7 @@ export function stepGround(s, def, input, dt, map) {
   vF += accel * dt;
   // przyczepność boczna: wysoka normalnie, niska na ręcznym i poza drogą -> poślizg
   let grip = (moto ? 10 : 7.5) * (0.6 + def.handling * 0.6) * (onRoad ? 1 : 0.65);
-  if (input.brake && Math.abs(vF) > 6) grip *= 0.18;
+  grip *= 1 - (moto ? 0.6 : 0.88) * s.slip;
   vR *= Math.exp(-grip * dt);
   vR -= G * slopeR * 0.3 * dt;
   // skręt
@@ -74,11 +79,14 @@ export function stepGround(s, def, input, dt, map) {
   const vref = def.maxSpeed * KMH;
   const steerAmt = clamp(input.steer || 0, -1, 1);
   const steerGrip = clamp(absV / 4, 0, 1) * (1 - 0.55 * clamp(absV / vref, 0, 1));
-  const targetRate = -steerAmt * def.handling * (moto ? 2.5 : 2.0) * steerGrip * Math.sign(vF || 1) * (input.brake ? 1.35 : 1);
-  s.yawRate = (s.yawRate || 0) + (targetRate - (s.yawRate || 0)) * Math.min(1, dt * (moto ? 9 : 6));
+  const targetRate = -steerAmt * def.handling * (moto ? 2.5 : 2.0) * steerGrip * Math.sign(vF || 1) * (1 + (moto ? 0.35 : 0.8) * s.slip);
+  s.yawRate = (s.yawRate || 0) + (targetRate - (s.yawRate || 0)) * Math.min(1, dt * ((moto ? 9 : 6) + 4 * s.slip));
   s.yaw += s.yawRate * dt;
   const nfx = Math.sin(s.yaw), nfz = Math.cos(s.yaw), nrx = -nfz, nrz = nfx;
-  vx = nfx * vF + nrx * vR; vz = nfz * vF + nrz * vR;
+  // przy pełnej przyczepności prędkość obraca się razem z autem; w poślizgu pęd zostaje w starym kierunku
+  const keep = 1 - (moto ? 0.5 : 0.85) * s.slip;
+  const ox = fx * vF + rx * vR, oz = fz * vF + rz * vR;
+  vx = ox + (nfx * vF + nrx * vR - ox) * keep; vz = oz + (nfz * vF + nrz * vR - oz) * keep;
   // ruch + kolizje
   const groundY = heightAt(map, s.x, s.z);
   const res = resolveCircle(map, s.x + vx * dt, s.z + vz * dt, vehicleRadius(def) * 0.85, groundY + 0.5);
@@ -113,7 +121,8 @@ export function stepGround(s, def, input, dt, map) {
     s.roll = (s.roll || 0) + ((-terrRoll + clamp(latAcc * 0.008, -0.09, 0.09)) - (s.roll || 0)) * Math.min(1, dt * 8);
     s.lean = 0;
   }
-  s.drift = Math.abs(vR) > 3 ? Math.abs(vR) : 0;
+  s.drift = Math.abs(vR) > 2.5 ? Math.abs(vR) : 0;
+  s.vRight = vR;
   return impact;
 }
 

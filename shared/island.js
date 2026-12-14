@@ -105,6 +105,8 @@ export const ROADS = [
   // Fuel Stop i farma (most na rzece)
   [[700, 196], [682, 252], [648, 270]],
   [[682, 252], [740, 266], [800, 270], [880, 282], [1000, 280], [1060, 300]],
+  // Fuel Stop ↔ Oakridge City (most na Dopływie Klonowym)
+  [[682, 252], [686, 300], [690, 352]],
   // Sunrise ↔ obwodnica (wjazd od południa)
   [[590, 194], [590, 180]],
   // Eastgate

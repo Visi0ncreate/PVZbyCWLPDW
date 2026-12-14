@@ -103,6 +103,7 @@ export function shoot(g, p, m) {
     }
   }
   for (const q of g.players.values()) if (q.connected) g.send(q.id, { t: 'shot', by: p.id, w: w.id, o: [r1(ox), r1(oy), r1(oz)], e: tracers });
+  if (!w.melee) g.npcs?.panic(ox, oz, 70, now);
 }
 
 // Najbliższe trafienie: wrogi gracz, wrogi pojazd albo budynek (blokuje).

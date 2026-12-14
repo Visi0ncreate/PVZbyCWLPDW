@@ -352,7 +352,7 @@ export function buildVehicle(def) {
     if (/^Wheel_/.test(n)) { u.wheels.push(o); if (/^Wheel_F/.test(n)) u.frontWheels.push(o); }
     if (n === 'Rotor') u.rotor = o;
     if (n === 'TailRotor') u.tail = o;
-    if (n === 'SeatPoint') u.seatY = o.getWorldPosition(new THREE.Vector3()).y;
+    if (n === 'SeatPoint') { const sp = o.getWorldPosition(new THREE.Vector3()); u.seatY = sp.y; u.seatZ = sp.z; }
     if (!police && (/^Livery/.test(n) || /^Lightbar/.test(n))) hide.push(o);
     if (o.isMesh) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];

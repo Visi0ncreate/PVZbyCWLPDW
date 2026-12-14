@@ -63,6 +63,14 @@ export const CONFIG = {
   // --- Pojazdy ---
   vehicleRespawnCooldownSec: 20,
   maxRamDamage: 60,
+  crashMinImpact: 4,      // od tej prędkości uderzenia (m/s, ok. 15 km/h) auto zaczyna się niszczyć
+  crashDamage: 0.19,      // obrażenia = crashDamage × (uderzenie − 3,5)² / masa^0,3 (motocykl ×0,6)
+  explosionRadius: 7,     // wybuch pojazdu rani pieszych i uszkadza auta w tym promieniu
+  explosionDamage: 45,
+
+  // --- NPC (wspólni dla wszystkich graczy) ---
+  npcPedestrians: 70,
+  npcCars: 20,
 
   // --- Lobby ---
   codeLength: 5,
