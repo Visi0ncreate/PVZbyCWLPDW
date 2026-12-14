@@ -21,9 +21,30 @@ export function loadAssets(onProgress = () => {}) {
   let done = 0;
   promise = Promise.all(jobs.map(([key, url]) => loader.loadAsync(url).then((g) => {
     if (key === 'human') ASSETS.human = prepareHuman(g);
-    else { ASSETS.vehiclesFlat[key.slice(2)] = optimizeVehicle(g.scene.clone(true), false); ASSETS.vehicles[key.slice(2)] = optimizeVehicle(g.scene); }
+    else { flatVehicle(g.scene); ASSETS.vehiclesFlat[key.slice(2)] = optimizeVehicle(g.scene.clone(true), false); ASSETS.vehicles[key.slice(2)] = optimizeVehicle(g.scene); }
   }).catch((e) => console.warn('Nie wczytano modelu', url, e)).finally(() => onProgress(++done / jobs.length)))).then(() => { ASSETS.ready = true; return ASSETS; });
   return promise;
+}
+
+// Styl low-poly: materiały PBR z Blendera zamieniamy na matowe, płasko cieniowane kolory
+// (jasnoniebieskie szyby, szare zderzaki, żółte światła – jak na wzorach).
+const FLAT_COLORS = { Glass: 0x8fd0ee, Chrome: 0xb8bec6, Rim: 0xc4c8ce, Tire: 0x26272b, Dark: 0x30333a, Interior: 0x3a3d44, HeadLight: 0xfde68a, TailLight: 0xdc2626 };
+const flatCache = new Map();
+function flatVehicle(scene) {
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const conv = (m) => {
+      if (!flatCache.has(m)) {
+        const k = (m.name || '').replace(/\.\d+$/, '');
+        const f = new THREE.MeshLambertMaterial({ name: m.name, color: FLAT_COLORS[k] ?? m.color, flatShading: true, transparent: m.transparent, opacity: m.opacity, side: m.side });
+        if (k === 'HeadLight') f.emissive.setHex(0x6b5a1e);
+        if (k === 'LightRed' || k === 'LightBlue') { f.emissive.copy(m.emissive.getHex() ? m.emissive : m.color); f.emissiveIntensity = m.emissiveIntensity ?? 1; }
+        flatCache.set(m, f);
+      }
+      return flatCache.get(m);
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
+  });
 }
 
 // Mniej wywołań rysowania: części pojazdu scalone per materiał względem "kotwic"
@@ -75,7 +96,7 @@ function mergeHuman(scene) {
   });
   const merged = mergeGeometries(geoms, false);
   const first = skinned[0];
-  const mesh = new THREE.SkinnedMesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  const mesh = new THREE.SkinnedMesh(merged, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
   mesh.name = 'HumanBody';
   mesh.position.copy(first.position); mesh.quaternion.copy(first.quaternion); mesh.scale.copy(first.scale);
   first.parent.add(mesh);

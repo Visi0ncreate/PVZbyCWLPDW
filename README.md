@@ -118,6 +118,17 @@ tests/                    testy node:test
 
 ---
 
+### Grafika (styl low-poly, v4)
+- Wszystkie tekstury są minimalistyczne: płaskie, jednolite kolory bez szumu (`client/js/textures.js`).
+- Budynki: jednolite ściany w kolorze budynku, szary cokół, kolorowe dachy, osobna nakładka okien
+  (jasnoniebieskie szyby, ramy zależne od stylu). Teren, drzewa (stożki/ikosaedry), pojazdy i postacie
+  mają płaskie cieniowanie (`flatShading`), więc widać fasetki jak w modelach low-poly.
+- Policjant: jasnoniebieska koszula, granatowe spodnie, czapka z odznaką, okulary, wąsy, krawat, pas.
+  Złodziej: czarna bluza z kapturem i suwakiem, czarna maska, rękawiczki, ciemnozielone spodnie.
+- Oświetlenie: światło nieba (półsfera) + słońce widoczne na niebie (ok. 45°) z prawdziwymi cieniami
+  w promieniu ~90 m wokół kamery (`game.js → initRender`). Na słabym komputerze cienie można wyłączyć,
+  ustawiając tam `sun.castShadow = false`.
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |

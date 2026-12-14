@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ASSETS, HUMAN_PARTS } from './assets.js';
-import { labelTexture } from './textures.js';
 
 const matCache = new Map();
 export function mat(color, opts = {}) {
@@ -35,7 +34,7 @@ export function cyl(rt, rb, h, color, x = 0, y = 0, z = 0, seg = 8, m) {
 }
 
 // ------------------------------------------------------------------ BRONIE
-const GUN = 0x2b2d31, STEEL = 0x8a9099, WOOD = 0x7a4a24;
+const GUN = 0x34373d, STEEL = 0xa3aab3, WOOD = 0x8f5a2c; // płaskie kolory jak w broni low-poly
 export function buildWeapon(model) {
   const g = new THREE.Group();
   const add = (m) => (g.add(m), m);
@@ -90,8 +89,10 @@ export function buildWeapon(model) {
 // Człowiek: SkinnedMesh + AnimationMixer. Nogi/tułów grają idle/walk/run, ręce osobno:
 // celowanie (broń palna), przeładowanie, cios – albo ruch rąk z lokomocji (broń biała, NPC).
 const TEAM_LOOK = {
-  police: { Shirt: 0x1f3a6e, Pants: 0x16213a, Shoes: 0x0b0b0c },
-  thieves: { Shirt: 0x2f2f33, Pants: 0x3b4a63, Shoes: 0x1b1b1b },
+  // jak na wzorach: policjant w jasnoniebieskiej koszuli i granatowych spodniach,
+  // złodziej w czarnej bluzie z kapturem i ciemnozielonych spodniach
+  police: { Shirt: 0x6aa8e8, Pants: 0x1e3460, Shoes: 0x111111 },
+  thieves: { Shirt: 0x1c1c20, Pants: 0x3f5a2a, Shoes: 0x16161a },
 };
 const SKINS = [0xe9c1a0, 0xd9a882, 0xc68b62, 0x9c6b4a, 0x70482f, 0xf0cfb4];
 const HAIRS = [0x1b120c, 0x3a2617, 0x6b4a2b, 0xa58050, 0x2a2a2a, 0x8a8a8a];
@@ -99,8 +100,11 @@ const SHIRTS = [0xb91c1c, 0x2563eb, 0x16a34a, 0xf59e0b, 0xe5e7eb, 0x7c3aed, 0x0f
 const PANTS = [0x1e293b, 0x374151, 0x3b4a63, 0x57534e, 0x78350f, 0x111827];
 export const HUMAN_SIT_PELVIS = 0.62; // wysokość miednicy w pozie siedzącej (dopasowanie do siodła)
 
+// Postacie i pojazdy rzucają prawdziwe cienie od słońca.
+function castShadows(obj) { obj.traverse((o) => { if (o.isMesh && !o.material.transparent) o.castShadow = true; }); }
+
 // Scal proste bryły akcesorium w jedną siatkę z kolorami wierzchołków (1 wywołanie rysowania).
-const accMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const accMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 export function bake(group) {
   group.updateMatrixWorld(true);
   const parts = [], other = [];
@@ -159,22 +163,35 @@ export function buildCharacter(team, opts = {}) {
   const bone = (n) => model.getObjectByName(n);
   const head = bone('head'), chest = bone('chest'), handR = bone('handR'), top = bone('headtop');
   const headTopW = top ? top.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, 1.78, 0);
-  const headTopY = Math.max(1.7, headTopW.y);
+  const headTopY = Math.max(1.78, headTopW.y + 0.1); // kość 'headtop' leży ~10 cm pod czubkiem włosów
   // akcesoria drużyn
+  const hips = bone('spine') || bone('Bone');
   if (team === 'police' && head && chest) {
+    // czapka: niebieska z czarnym otokiem, daszkiem i żółtą odznaką
     const cap = new THREE.Group();
-    cap.add(cyl(0.118, 0.112, 0.09, 0x13213f, 0, 0, 0, 14));
-    cap.add(cyl(0.125, 0.125, 0.02, 0x0b1222, 0, -0.04, 0, 14));
-    const brim = box(0.2, 0.015, 0.1, 0x0b1222, 0, -0.045, 0.11); brim.rotation.x = 0.15; cap.add(brim);
-    cap.add(box(0.045, 0.04, 0.01, 0xfacc15, 0, 0.0, 0.118));
-    rigidAttach(head, cap, new THREE.Vector3(0, headTopY - 0.07, 0.005));
-    const vest = new THREE.Group();
-    vest.add(box(0.35, 0.38, 0.235, 0x101827, 0, 0, 0));
-    const lbl = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.075), new THREE.MeshBasicMaterial({ map: labelTexture('POLICJA', '#101827', '#facc15') }));
-    lbl.position.set(0, 0.05, 0.119); vest.add(lbl);
-    const lbl2 = lbl.clone(); lbl2.position.set(0, 0.06, -0.119); lbl2.rotation.y = Math.PI; vest.add(lbl2);
-    vest.add(box(0.06, 0.04, 0.01, 0xd1d5db, 0.1, 0.12, 0.119));
-    rigidAttach(chest, vest, new THREE.Vector3(0, 1.3, 0.0));
+    cap.add(cyl(0.122, 0.112, 0.09, 0x2f5fb8, 0, 0.005, 0, 10));
+    cap.add(cyl(0.118, 0.118, 0.03, 0x111827, 0, -0.04, 0, 10));
+    const brim = box(0.2, 0.016, 0.1, 0x111827, 0, -0.05, 0.11); brim.rotation.x = 0.15; cap.add(brim);
+    cap.add(box(0.045, 0.045, 0.012, 0xfacc15, 0, 0.005, 0.12));
+    rigidAttach(head, cap, new THREE.Vector3(0, headTopY - 0.015, 0.005));
+    // okulary przeciwsłoneczne i wąsy
+    const face = new THREE.Group();
+    face.add(box(0.068, 0.036, 0.02, 0x111111, -0.038, 0, 0)); face.add(box(0.068, 0.036, 0.02, 0x111111, 0.038, 0, 0));
+    face.add(box(0.17, 0.012, 0.012, 0x111111, 0, 0.012, -0.004));
+    face.add(box(0.075, 0.018, 0.018, 0x3a2617, 0, -0.058, -0.012));
+    rigidAttach(head, face, new THREE.Vector3(0, headTopY - 0.105, 0.092));
+    // krawat i odznaka na piersi
+    const tie = new THREE.Group();
+    tie.add(box(0.04, 0.035, 0.02, 0x111111, 0, 0.12, 0));
+    tie.add(box(0.034, 0.22, 0.014, 0x111111, 0, -0.01, 0));
+    tie.add(box(0.05, 0.055, 0.014, 0xfacc15, -0.065, 0.06, -0.006));
+    rigidAttach(chest, tie, new THREE.Vector3(0, 1.235, 0.088));
+    if (hips) { // czarny pas z mosiężną klamrą
+      const belt = new THREE.Group();
+      const ring = cyl(1, 1, 0.045, 0x111111, 0, 0, 0, 8); ring.scale.set(0.168, 1, 0.093); belt.add(ring);
+      belt.add(box(0.05, 0.04, 0.012, 0xd4a017, 0, 0, 0.095));
+      rigidAttach(hips, belt, new THREE.Vector3(0, 0.95, 0));
+    }
   } else if (team === 'thieves' && head && chest && opts.balaclava) {
     // paser w kryjówce: czarna kominiarka zakrywająca całą głowę, tylko szpara na oczy
     const bal = new THREE.Group();
@@ -188,14 +205,25 @@ export function buildCharacter(team, opts = {}) {
     vest.add(box(0.1, 0.08, 0.02, 0x374151, -0.08, -0.08, 0.12)); vest.add(box(0.1, 0.08, 0.02, 0x374151, 0.08, -0.08, 0.12));
     rigidAttach(chest, vest, new THREE.Vector3(0, 1.3, 0.0));
   } else if (team === 'thieves' && head && chest) {
-    const beanie = new THREE.Mesh(new THREE.SphereGeometry(0.112, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x18181b));
-    beanie.add(cyl(0.113, 0.113, 0.035, 0x27272a, 0, 0.005, 0, 14));
-    rigidAttach(head, beanie, new THREE.Vector3(0, headTopY - 0.085, 0.0));
+    // kaptur (otwarty z przodu), czarna maska na dolnej części twarzy, suwak bluzy, rękawiczki
+    const hood = new THREE.Group();
+    hood.add(new THREE.Mesh(new THREE.SphereGeometry(0.14, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.38), mat(0x1c1c20))); // wierzch kaptura
+    hood.add(new THREE.Mesh(new THREE.SphereGeometry(0.14, 9, 6, Math.PI / 2 + 0.95, Math.PI * 2 - 1.9, Math.PI * 0.38, Math.PI * 0.34), mat(0x1c1c20))); // boki, otwarte z przodu
+    hood.scale.set(1.08, 1.12, 1.1);
+    rigidAttach(head, hood, new THREE.Vector3(0, headTopY - 0.13, -0.012));
     const mask = new THREE.Group();
-    mask.add(box(0.2, 0.085, 0.07, 0xc81e1e, 0, 0, 0)); mask.add(box(0.06, 0.05, 0.06, 0xc81e1e, 0, -0.06, 0.005));
-    rigidAttach(head, mask, new THREE.Vector3(0, headTopY - 0.225, 0.07));
+    mask.add(box(0.17, 0.11, 0.06, 0x0c0c0e, 0, 0, 0)); mask.add(box(0.1, 0.05, 0.06, 0x0c0c0e, 0, -0.07, -0.01));
+    rigidAttach(head, mask, new THREE.Vector3(0, headTopY - 0.195, 0.06));
+    const zip = new THREE.Group();
+    zip.add(box(0.014, 0.4, 0.02, 0x9ca3af, 0, 0, 0)); zip.add(box(0.11, 0.07, 0.02, 0x2a2a2f, 0, -0.17, 0.004)); // suwak + kieszeń
+    rigidAttach(chest, zip, new THREE.Vector3(0, 1.17, 0.08));
+    for (const hb of [handR, bone('handL')]) {
+      if (!hb) continue;
+      const glove = new THREE.Group(); glove.add(box(0.075, 0.07, 0.085, 0x111111, 0, 0, 0));
+      rigidAttach(hb, glove, hb.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, -0.035, 0)));
+    }
     const pack = new THREE.Group();
-    pack.add(box(0.3, 0.36, 0.15, 0x4a3728, 0, 0, 0)); pack.add(box(0.26, 0.12, 0.03, 0x3a2a1e, 0, -0.08, 0.085));
+    pack.add(box(0.28, 0.34, 0.14, 0x2f3a24, 0, 0, 0)); pack.add(box(0.24, 0.11, 0.03, 0x26301d, 0, -0.08, 0.08));
     pack.add(box(0.08, 0.06, 0.02, 0xd4a017, 0, 0.12, 0.08)); // $
     rigidAttach(chest, pack, new THREE.Vector3(0, 1.28, -0.19));
   }
@@ -225,6 +253,7 @@ export function buildCharacter(team, opts = {}) {
   }
   if (H.clips.sit) { const a = mixer.clipAction(H.clips.sit); a.play(); a.setEffectiveWeight(0); act.sit = a; }
   root.userData = { glb: true, model, mixer, act, mount, weapon: null, weaponModel: null, melee: true, phase: Math.random() * 10, headTopY };
+  castShadows(root);
   return root;
 }
 
@@ -345,6 +374,7 @@ export function buildVehicle(def) {
   const sz = new THREE.Box3().setFromObject(body).getSize(new THREE.Vector3());
   u.shadow = blobShadow(sz.x * 1.5, sz.z * 1.25); g.add(u.shadow);
   g.userData = u;
+  castShadows(g);
   return g;
 }
 
@@ -402,6 +432,7 @@ function buildCharacterBox(team) {
   hips.add(armL, armR);
   const hand = new THREE.Group(); hand.position.set(0, -0.62, 0.02); armR.add(hand);
   root.userData = { hips, legL, legR, armL, armR, hand, head, weapon: null, weaponModel: null, walk: 0 };
+  castShadows(root);
   return root;
 }
 
@@ -466,6 +497,7 @@ function buildVehicleBox(def) {
   else if (def.kind === 'moto') buildMoto(u, def, color, police);
   else buildHeli(u, def, color, police);
   g.userData = u;
+  castShadows(g);
   return g;
 }
 

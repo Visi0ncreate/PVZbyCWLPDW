@@ -1,11 +1,12 @@
-// Statyczny świat v2 z danych mapy: teren z górami (siatka 4 m w kawałkach), drogi dopasowane
-// do terenu, chodniki, budynki z teksturami fasad i dachami dwuspadowymi, drzewa z kart liści,
+// Statyczny świat z danych mapy w stylu low-poly: teren z górami (siatka 4 m, płaskie cieniowanie),
+// drogi, chodniki, budynki w jednolitych kolorach z nakładką okien, drzewa z brył (stożki, ikosaedry),
 // pola, płoty, farmy, bazy, fotoradary, strefy napadów. Geometria jest scalana per materiał,
 // drzewa to InstancedMesh – mało wywołań rysowania.
 import * as THREE from 'three';
 import { heightAt, signedPolyDist } from '/shared/map.js';
 import { box, cyl, mat, bake } from './models.js';
 import * as TX from './textures.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function textSprite(text, { size = 48, color = '#fff', bg = 'rgba(0,0,0,0.55)', scale = 1 } = {}) {
   const c = document.createElement('canvas');
@@ -57,7 +58,7 @@ class Geo {
   }
 }
 const WHITE = new THREE.Color(1, 1, 1);
-const lam = (opts) => new THREE.MeshLambertMaterial({ vertexColors: true, ...opts });
+const lam = (opts) => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...opts });
 
 // ------------------------------------------------------------------ świat
 export function buildWorld(map, myTeam) {
@@ -79,6 +80,17 @@ export function buildWorld(map, myTeam) {
   const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ map: TX.skyTexture(), side: THREE.BackSide, fog: false, depthWrite: false }));
   sky.renderOrder = -10;
   root.add(sky);
+  // Słońce: jasna tarcza z poświatą na niebie, w kierunku światła kierunkowego (ok. 45° nad horyzontem)
+  const sunDir = new THREE.Vector3(0.55, 0.72, 0.42).normalize();
+  const sunTex = (() => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d');
+    const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+    g.addColorStop(0, 'rgba(255,255,240,1)'); g.addColorStop(0.2, 'rgba(255,250,215,1)'); g.addColorStop(0.24, 'rgba(255,240,190,0.55)'); g.addColorStop(0.5, 'rgba(255,235,180,0.16)'); g.addColorStop(1, 'rgba(255,235,180,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 256, 256); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const sunDisc = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, fog: false, depthWrite: false, toneMapped: false }));
+  sunDisc.scale.setScalar(420); sunDisc.position.copy(sunDir).multiplyScalar(1350); sunDisc.renderOrder = -9;
+  sky.add(sunDisc);
 
   // Nazwy miast i miejsc
   for (const t of map.towns) { const s = textSprite(t.name, { size: 56, scale: t.size === 'city' ? 6 : 4.5 }); s.position.set(t.x, t.plateau + (t.size === 'city' ? 75 : 45), t.z); root.add(s); }
@@ -124,37 +136,35 @@ export function buildWorld(map, myTeam) {
   void H;
   const spinners = [], waters = [];
   root.traverse((o) => { if (o.userData.spin || o.userData.spinZ) spinners.push(o); if (o.userData.water) waters.push(o.userData.water); });
-  return { root, rings, camLights, sky, spinners, waters };
+  return { root, rings, camLights, sky, sunDir, spinners, waters };
 }
 
 // ------------------------------------------------------------------ teren
 const center = (poly) => [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
+// Paleta low-poly: kilka płaskich kolorów z wąskimi przejściami i drobną losową różnicą
+// jasności na wierzchołek (daje "fasetki" zamiast szumu).
+const PAL = {
+  grass: [0.47, 0.71, 0.31], forest: [0.33, 0.56, 0.24], swamp: [0.42, 0.47, 0.25], dry: [0.62, 0.70, 0.36],
+  sand: [0.94, 0.85, 0.60], seabed: [0.17, 0.44, 0.56], rock: [0.56, 0.54, 0.53], snow: [0.96, 0.97, 1.0],
+};
+function mix(c, t, k) { c[0] += (t[0] - c[0]) * k; c[1] += (t[1] - c[1]) * k; c[2] += (t[2] - c[2]) * k; }
+const step = (e0, e1, x) => THREE.MathUtils.smoothstep(x, e0, e1);
 function terrainColor(map, x, z, h, slope, out) {
-  const n = map.noise(x / 90, z / 90, 2), n2 = map.noise(x / 23 + 7, z / 23, 1);
-  // trawa: dwie zielenie mieszane szumem
-  let r = 0.30 + n * 0.05 + n2 * 0.03, g = 0.47 + n * 0.06 + n2 * 0.03, b = 0.20 + n * 0.02;
-  // bagno: ciemna, zamulona zieleń
+  const c = [...PAL.grass];
   const sw = map.swamp, e = Math.hypot((x - sw.x) / sw.rx, (z - sw.z) / sw.rz);
-  if (e < 1.2) { const k = 1 - THREE.MathUtils.smoothstep(e, 0.85, 1.2); r += (0.33 + n2 * 0.05 - r) * k; g += (0.34 + n2 * 0.04 - g) * k; b += (0.18 - b) * k; }
-  // las: ciemniejsze runo
-  if (x > map._fb.minX && x < map._fb.maxX && z > map._fb.minZ && z < map._fb.maxZ) {
-    const k = THREE.MathUtils.smoothstep(signedPolyDist(x, z, map.forest.area), -30, 30) * 0.8;
-    r -= 0.08 * k; g -= 0.06 * k; b -= 0.03 * k;
-  }
-  // plaża / dno płycizny
-  const sand = 1 - THREE.MathUtils.smoothstep(h, 1.0, 2.6);
-  if (sand > 0 && e >= 1.0) { r += (0.86 - r) * sand; g += (0.79 - g) * sand; b += (0.58 - b) * sand; }
-  if (h < 0) { const k = THREE.MathUtils.smoothstep(-h, 0, 6); r *= 1 - 0.45 * k; g *= 1 - 0.35 * k; b *= 1 - 0.15 * k; }
-  // suchsza trawa wyżej
-  const dry = THREE.MathUtils.smoothstep(h, 60, 130);
-  r += dry * 0.1; g -= dry * 0.04; b += dry * 0.02;
-  // skała na stromiznach i w górach
-  const rock = Math.max(THREE.MathUtils.smoothstep(slope, 0.55, 0.95), THREE.MathUtils.smoothstep(h, 150, 200) * 0.85);
-  r = r + (0.46 + n2 * 0.05 - r) * rock; g = g + (0.44 + n2 * 0.05 - g) * rock; b = b + (0.41 + n2 * 0.04 - b) * rock;
-  // śnieg na szczytach
-  const snow = THREE.MathUtils.smoothstep(h + n * 25, 175, 215) * (1 - THREE.MathUtils.smoothstep(slope, 1.1, 1.6));
-  r += (0.93 - r) * snow; g += (0.95 - g) * snow; b += (0.98 - b) * snow;
-  out.setRGB(r, g, b, THREE.SRGBColorSpace);
+  if (e < 1.1) mix(c, PAL.swamp, 1 - step(0.9, 1.1, e));
+  if (x > map._fb.minX && x < map._fb.maxX && z > map._fb.minZ && z < map._fb.maxZ) mix(c, PAL.forest, step(-12, 12, signedPolyDist(x, z, map.forest.area)));
+  mix(c, PAL.dry, step(70, 110, h));
+  const sand = 1 - step(1.2, 2.2, h);
+  if (sand > 0 && e >= 1.0) mix(c, PAL.sand, sand);
+  const rock = Math.max(step(0.7, 0.9, slope), step(145, 170, h));
+  mix(c, PAL.rock, rock);
+  const snow = step(185, 200, h + map.noise(x / 90, z / 90, 1) * 20) * (1 - step(1.2, 1.5, slope));
+  mix(c, PAL.snow, snow);
+  if (h < 0) mix(c, PAL.seabed, step(0.3, 7, -h)); // głębiej = jednolite dno, jak płaskie dno morza
+  // drobna różnica jasności co wierzchołek – płaskie trójkąty mają lekko różne odcienie
+  const j = 1 + ((((Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1) + 1) % 1 - 0.5) * 0.07;
+  out.setRGB(c[0] * j, c[1] * j, c[2] * j, THREE.SRGBColorSpace);
 }
 
 function buildTerrain(root, map) {
@@ -194,27 +204,19 @@ function buildTerrain(root, map) {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
-    root.add(new THREE.Mesh(g, mtl));
+    const tm = new THREE.Mesh(g, mtl); tm.receiveShadow = true; tm.userData.terrain = true; root.add(tm);
   }
   // płaskie dno morza pod całą wodą
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x2c4a52 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x2b6f8f }));
   floor.position.y = -14.2; root.add(floor);
 }
 
 // ------------------------------------------------------------------ woda (morze i rzeki na poziomie 0)
 function buildWater(root, map) {
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#2f7fa8'; ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 900; i++) {
-    const x = Math.random() * 256, y = Math.random() * 256, l = 4 + Math.random() * 14;
-    ctx.strokeStyle = `rgba(${200 + Math.random() * 55 | 0},${230 + Math.random() * 25 | 0},255,${0.08 + Math.random() * 0.18})`;
-    ctx.lineWidth = 1 + Math.random(); ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + l / 2, y - 2, x + l, y); ctx.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(220, 220); tex.colorSpace = THREE.SRGBColorSpace;
+  // płaska, jednolita woda (lekko przezroczysta – płycizny prześwitują piaskiem) z odblaskiem słońca
   const water = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2),
-    new THREE.MeshPhongMaterial({ map: tex, color: 0xffffff, transparent: true, opacity: 0.82, shininess: 90, specular: 0x88aacc, depthWrite: false }));
-  water.position.y = 0.02; water.renderOrder = 1; water.userData.water = tex;
+    new THREE.MeshPhongMaterial({ color: 0x3fa9dc, transparent: true, opacity: 0.8, shininess: 70, specular: 0x9fd8f5, depthWrite: false }));
+  water.position.y = 0.02; water.renderOrder = 1; water.receiveShadow = true;
   root.add(water);
   // mgiełka nad bagnem: kilka płaskich, półprzezroczystych warstw
   const fogTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'); const gr = x.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(230,240,230,0.55)'); gr.addColorStop(1, 'rgba(230,240,230,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(cv); return t; })();
@@ -309,7 +311,7 @@ function buildRoads(root, map, hAt) {
   });
   const districtOf = (x, z) => { for (const t of map.towns) for (const d of t.districts) if (Math.abs(x - d.cx) <= d.hw && Math.abs(z - d.cz) <= d.hd) return d.type; return 'downtown'; };
   const pave = new THREE.Color(0xffffff), curbCol = new THREE.Color(0xb8b5ae);
-  const grass = new THREE.Color().setRGB(0.36, 0.55, 0.25, THREE.SRGBColorSpace), concrete = new THREE.Color(0xa8a6a0);
+  const grass = new THREE.Color().setRGB(0.5, 0.74, 0.33, THREE.SRGBColorSpace), concrete = new THREE.Color(0xb4b2ac);
   for (const s of map.sidewalks) {
     if (crossesHighway(s)) continue;
     const y = s.y + 0.16, yb = s.y + 0.03;
@@ -332,7 +334,7 @@ function buildRoads(root, map, hAt) {
     const x0 = f.x - f.hw, x1 = f.x + f.hw, z0 = f.z - f.hd, z1 = f.z + f.hd, y = f.y + 0.06;
     streets.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], [[x0 / 9, z1 / 9], [x1 / 9, z1 / 9], [x1 / 9, z0 / 9], [x0 / 9, z0 / 9]], streetCol);
   }
-  const add = (g, m) => { if (!g.empty) root.add(new THREE.Mesh(g.build(), m)); };
+  const add = (g, m) => { if (g.empty) return; const mesh = new THREE.Mesh(g.build(), m); mesh.receiveShadow = true; root.add(mesh); };
   const polyOff = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
   add(hw, lam({ map: TX.highwayTexture(), ...polyOff }));
   add(shoulder, lam({ map: TX.pavingTexture(), ...polyOff }));
@@ -343,10 +345,11 @@ function buildRoads(root, map, hAt) {
 }
 
 // ------------------------------------------------------------------ budynki
-const ROOF_COLORS = {
-  brick: [0x6b2a20, 0x5a2a22, 0x4a4a4a], plaster: [0xa4432c, 0xb5562f, 0x8f3a26, 0x6b6b6b], wood: [0x4a3a2c, 0x3f4a35, 0x5a4636],
-  stone: [0x4d545c, 0x5b6169, 0x3e444a], adobe: [0xb5794d], office: [0x555555], industrial: [0x6f767d],
+const ROOF_COLORS = { // płaskie, nasycone kolory dachów jak w modelach low-poly
+  brick: [0xc0473a, 0x9f3a30, 0x6b7280], plaster: [0xf2b134, 0xe0663d, 0x4fa36b, 0xd9534f, 0x5b8fd1], wood: [0x8d5a3b, 0x4fa36b, 0xb8652a],
+  stone: [0x64748b, 0x4b5563, 0x7c8a9a], adobe: [0xd97b4a], office: [0x6b7280], industrial: [0x9ca3af],
 };
+const PLINTH = new THREE.Color(0x8f969e), ROOF_TOP = new THREE.Color(0xb4bac1);
 function facadeStyle(b) {
   if (b.kind === 'wall') return 'wall';
   if (b.kind === 'hall' || b.kind === 'garage' || b.style === 'industrial') return 'industrial';
@@ -356,12 +359,13 @@ function facadeStyle(b) {
 function buildBuildings(root, map) {
   const walls = new Map(); // styl -> Geo
   const roofTile = new Geo(), roofFlat = new Geo(), doors = new Geo(), fronts = { pawn: new Geo(), shop: new Geo() };
+  const gables = new Geo(), plinth = new Geo();
   const g = (style) => { if (!walls.has(style)) walls.set(style, new Geo()); return walls.get(style); };
   const col = new THREE.Color(), rc = new THREE.Color();
   for (const b of map.buildings) {
     const style = facadeStyle(b);
     col.setHex(b.color);
-    const lighten = style === 'office' ? 0.45 : style === 'brick' ? 0.05 : style === 'industrial' ? 0.35 : 0.12;
+    const lighten = style === 'office' ? 0.35 : style === 'brick' ? 0.08 : style === 'industrial' ? 0.3 : 0.2;
     col.lerp(WHITE, lighten);
     const W = g(style);
     const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
@@ -373,11 +377,16 @@ function buildBuildings(root, map) {
     W.wall(x1, z1, x1, z0, yb, yt + para, col, { vBase: b.y0, u0: 1.3 });
     W.wall(x1, z0, x0, z0, yb, yt + para, col, { vBase: b.y0, u0: 2.1 });
     W.wall(x0, z0, x0, z1, yb, yt + para, col, { vBase: b.y0, u0: 0.7 });
+    if (b.kind !== 'wall' && b.kind !== 'hall') { // szary cokół jak w modelu domku
+      const o = 0.06, yp = b.y0 + 0.55;
+      plinth.wall(x0 - o, z1 + o, x1 + o, z1 + o, yb, yp, PLINTH); plinth.wall(x1 + o, z1 + o, x1 + o, z0 - o, yb, yp, PLINTH);
+      plinth.wall(x1 + o, z0 - o, x0 - o, z0 - o, yb, yp, PLINTH); plinth.wall(x0 - o, z0 - o, x0 - o, z1 + o, yb, yp, PLINTH);
+    }
     const rcols = ROOF_COLORS[style] || ROOF_COLORS.plaster;
     rc.setHex(rcols[b.id % rcols.length]);
     if (flat) {
       const uv = [[x0 / 6, z1 / 6], [x1 / 6, z1 / 6], [x1 / 6, z0 / 6], [x0 / 6, z0 / 6]];
-      roofFlat.quad([x0, yt, z1], [x1, yt, z1], [x1, yt, z0], [x0, yt, z0], [0, 1, 0], uv, WHITE);
+      roofFlat.quad([x0, yt, z1], [x1, yt, z1], [x1, yt, z0], [x0, yt, z0], [0, 1, 0], uv, ROOF_TOP);
       if (para) { // wewnętrzna strona attyki + jej wierzch
         const i = 0.25, pc = new THREE.Color(0x9a9a9a);
         roofFlat.wall(x1 - i, z1 - i, x0 + i, z1 - i, yt, yt + para, pc); roofFlat.wall(x0 + i, z1 - i, x0 + i, z0 + i, yt, yt + para, pc);
@@ -399,16 +408,16 @@ function buildBuildings(root, map) {
         roofTile.quad([ax0, sy, az1], [ax1, sy, az1], [ax1, ry, zr], [ax0, ry, zr], n1.toArray(), [[ax0 / 3, 0], [ax1 / 3, 0], [ax1 / 3, slope / 3], [ax0 / 3, slope / 3]], rc);
         roofTile.quad([ax1, sy, az0], [ax0, sy, az0], [ax0, ry, zr], [ax1, ry, zr], n2.toArray(), [[ax1 / 3, 0], [ax0 / 3, 0], [ax0 / 3, slope / 3], [ax1 / 3, slope / 3]], rc);
         // szczyty (trójkąty ścian)
-        W.tri([x1, yt, z1], [x1, yt, z0], [x1, ry, zr], [1, 0, 0], [[0, b.h / 3.2], [b.d / 4, b.h / 3.2], [b.d / 8, (b.h + rh) / 3.2]], col);
-        W.tri([x0, yt, z0], [x0, yt, z1], [x0, ry, zr], [-1, 0, 0], [[0, b.h / 3.2], [b.d / 4, b.h / 3.2], [b.d / 8, (b.h + rh) / 3.2]], col);
+        gables.tri([x1, yt, z1], [x1, yt, z0], [x1, ry, zr], [1, 0, 0], [[0, b.h / 3.2], [b.d / 4, b.h / 3.2], [b.d / 8, (b.h + rh) / 3.2]], col);
+        gables.tri([x0, yt, z0], [x0, yt, z1], [x0, ry, zr], [-1, 0, 0], [[0, b.h / 3.2], [b.d / 4, b.h / 3.2], [b.d / 8, (b.h + rh) / 3.2]], col);
       } else {
         const xr = b.x, ry = yt + rh, ax0 = x0 - o, ax1 = x1 + o, az0 = z0 - o, az1 = z1 + o;
         const slope = Math.hypot(b.w / 2 + o, rh + o * rh / (b.w / 2)), sy = yt - o * rh / (b.w / 2);
         const n1 = new THREE.Vector3(rh, b.w / 2, 0).normalize(), n2 = new THREE.Vector3(-rh, b.w / 2, 0).normalize();
         roofTile.quad([ax1, sy, az1], [ax1, sy, az0], [xr, ry, az0], [xr, ry, az1], n1.toArray(), [[az1 / 3, 0], [az0 / 3, 0], [az0 / 3, slope / 3], [az1 / 3, slope / 3]], rc);
         roofTile.quad([ax0, sy, az0], [ax0, sy, az1], [xr, ry, az1], [xr, ry, az0], n2.toArray(), [[az0 / 3, 0], [az1 / 3, 0], [az1 / 3, slope / 3], [az0 / 3, slope / 3]], rc);
-        W.tri([x0, yt, z1], [x1, yt, z1], [xr, ry, z1], [0, 0, 1], [[0, b.h / 3.2], [b.w / 4, b.h / 3.2], [b.w / 8, (b.h + rh) / 3.2]], col);
-        W.tri([x1, yt, z0], [x0, yt, z0], [xr, ry, z0], [0, 0, -1], [[0, b.h / 3.2], [b.w / 4, b.h / 3.2], [b.w / 8, (b.h + rh) / 3.2]], col);
+        gables.tri([x0, yt, z1], [x1, yt, z1], [xr, ry, z1], [0, 0, 1], [[0, b.h / 3.2], [b.w / 4, b.h / 3.2], [b.w / 8, (b.h + rh) / 3.2]], col);
+        gables.tri([x1, yt, z0], [x0, yt, z0], [xr, ry, z0], [0, 0, -1], [[0, b.h / 3.2], [b.w / 4, b.h / 3.2], [b.w / 8, (b.h + rh) / 3.2]], col);
       }
     }
     // drzwi / witryna od strony ulicy
@@ -428,95 +437,88 @@ function buildBuildings(root, map) {
       }
     }
   }
-  for (const [style, geo] of walls) root.add(new THREE.Mesh(geo.build(), lam({ map: TX.facadeTexture(style) })));
-  if (!roofTile.empty) root.add(new THREE.Mesh(roofTile.build(), lam({ map: TX.roofTileTexture() })));
-  if (!roofFlat.empty) root.add(new THREE.Mesh(roofFlat.build(), lam({ map: TX.roofFlatTexture() })));
-  if (!doors.empty) root.add(new THREE.Mesh(doors.build(), lam({ map: TX.doorTexture() })));
-  for (const k of ['pawn', 'shop']) if (!fronts[k].empty) root.add(new THREE.Mesh(fronts[k].build(), lam({ map: TX.shopfrontTexture(k) })));
+  const solid = (geo, m) => { const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; root.add(mesh); return mesh; };
+  const overlay = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
+  for (const [style, geo] of walls) {
+    const built = geo.build();
+    solid(built, lam());
+    const wt = TX.windowTexture(style); // okna: ta sama siatka, nakładka z alfą (szyby nie przyjmują koloru ściany)
+    if (wt) { const w = new THREE.Mesh(built, new THREE.MeshLambertMaterial({ map: wt, alphaTest: 0.5, ...overlay })); w.receiveShadow = true; root.add(w); }
+  }
+  if (!gables.empty) solid(gables.build(), lam());
+  if (!plinth.empty) solid(plinth.build(), lam());
+  if (!roofTile.empty) solid(roofTile.build(), lam());
+  if (!roofFlat.empty) solid(roofFlat.build(), lam());
+  if (!doors.empty) root.add(new THREE.Mesh(doors.build(), lam({ map: TX.doorTexture(), ...overlay })));
+  for (const k of ['pawn', 'shop']) if (!fronts[k].empty) root.add(new THREE.Mesh(fronts[k].build(), lam({ map: TX.shopfrontTexture(k), ...overlay })));
 }
 
-// ------------------------------------------------------------------ drzewa (karty liści)
+// ------------------------------------------------------------------ drzewa low-poly (bryły)
+// Korona = kilka prostych brył (stożki, ikosaedry) z kolorem w wierzchołkach i płaskim cieniowaniem.
+function part(geo, color, { x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0, rz = 0 } = {}) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  g.deleteAttribute('uv');
+  g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz)), new THREE.Vector3(sx, sy, sz)));
+  const c = new THREE.Color(color), n = g.attributes.position.count, col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
 function crownGeo(type) {
-  const geo = new Geo();
-  if (type === 'palm') {
-    // liście palmy: opadające karty promieniście z czubka pnia
-    const cy = 7.4;
-    for (let k = 0; k < 9; k++) {
-      const a = (k / 9) * Math.PI * 2 + (k % 2) * 0.2, ca = Math.cos(a), sa = Math.sin(a), px = -sa, pz = ca;
-      const L1 = 2.4, L2 = 4.6, w = 0.75;
-      const p0 = [0, cy, 0], p1 = [ca * L1, cy + 0.5, sa * L1], p2 = [ca * L2, cy - 1.4, sa * L2];
-      const sideA = (p, f) => [p[0] + px * w * f, p[1], p[2] + pz * w * f];
-      const n = [0, 1, 0];
-      geo.quad(sideA(p0, -0.3), sideA(p0, 0.3), sideA(p1, 1), sideA(p1, -1), n, [[0, 0], [1, 0], [1, 0.5], [0, 0.5]], WHITE);
-      geo.quad(sideA(p1, -1), sideA(p1, 1), sideA(p2, 0.2), sideA(p2, -0.2), n, [[0, 0.5], [1, 0.5], [1, 1], [0, 1]], WHITE);
-    }
-    return geo.build();
-  }
-  if (type === 'dead') {
-    // suche drzewo z bagien: krzyżujące się karty z gołymi gałęziami
-    for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * Math.PI, dx = Math.cos(a) * 2.4, dz = Math.sin(a) * 2.4, y0 = 2.2, y1 = 7.2;
-      const nn = [-Math.sin(a), 0, Math.cos(a)];
-      geo.quad([-dx, y0, -dz], [dx, y0, dz], [dx, y1, dz], [-dx, y1, -dz], nn, [[0, 0], [1, 0], [1, 1], [0, 1]], WHITE);
-    }
-    return geo.build();
-  }
-  const rnd = mulberry(type === 'oak' ? 11 : type === 'birch' ? 22 : 33);
+  const parts = [];
   if (type === 'pine') {
-    // warstwy krzyżujących się kart z gałęziami świerka
-    const layers = [[1.4, 3.2, 3.4], [3.0, 2.7, 3.0], [4.4, 2.1, 2.6], [5.7, 1.5, 2.2], [6.8, 0.9, 1.8]];
-    layers.forEach(([y, r, h], li) => {
-      for (let k = 0; k < 3; k++) {
-        const a = (k / 3) * Math.PI + li * 0.5;
-        const dx = Math.cos(a) * r, dz = Math.sin(a) * r;
-        const n0 = [-dx / r * 0.7, 0.7, -dz / r * 0.7], n1 = [dx / r * 0.7, 0.7, dz / r * 0.7];
-        geo.vert(-dx, y, -dz, ...n0, 0, 0, WHITE); geo.vert(dx, y, dz, ...n1, 1, 0, WHITE); geo.vert(dx * 0.1, y + h, dz * 0.1, 0, 1, 0, 0.6, 1, WHITE);
-        geo.vert(-dx, y, -dz, ...n0, 0, 0, WHITE); geo.vert(dx * 0.1, y + h, dz * 0.1, 0, 1, 0, 0.6, 1, WHITE); geo.vert(-dx * 0.1, y + h, -dz * 0.1, 0, 1, 0, 0.4, 1, WHITE);
-      }
-      // poziomy "talerz" gałęzi, żeby z góry drzewo nie było puste
-      const s = r * 0.9;
-      geo.vert(-s, y + 0.4, -s, 0, 1, 0, 0, 0, WHITE); geo.vert(s, y + 0.4, s, 0, 1, 0, 1, 1, WHITE); geo.vert(s, y + 0.4, -s, 0, 1, 0, 1, 0, WHITE);
-      geo.vert(-s, y + 0.4, -s, 0, 1, 0, 0, 0, WHITE); geo.vert(-s, y + 0.4, s, 0, 1, 0, 0, 1, WHITE); geo.vert(s, y + 0.4, s, 0, 1, 0, 1, 1, WHITE);
-    });
-    return geo.build();
+    for (const [r, h, y, c] of [[2.7, 3.4, 2.6, 0x2f7d4a], [2.15, 2.9, 4.3, 0x358a52], [1.55, 2.5, 5.9, 0x3b955a]]) parts.push(part(new THREE.ConeGeometry(r, h, 7), c, { y }));
+  } else if (type === 'oak') {
+    parts.push(part(new THREE.IcosahedronGeometry(2.6, 0), 0x5daa3c, { y: 5.0, sy: 0.85 }));
+    parts.push(part(new THREE.IcosahedronGeometry(1.7, 0), 0x6bb946, { x: 1.4, y: 5.9, z: 0.6 }));
+    parts.push(part(new THREE.IcosahedronGeometry(1.5, 0), 0x52983a, { x: -1.3, y: 5.4, z: -0.8 }));
+  } else if (type === 'birch') {
+    parts.push(part(new THREE.IcosahedronGeometry(1.8, 0), 0x8cc84b, { y: 6.6, sy: 1.55 }));
+    parts.push(part(new THREE.IcosahedronGeometry(1.1, 0), 0x9dd35a, { x: 0.9, y: 5.4, z: 0.3 }));
+  } else if (type === 'palm') {
+    for (let k = 0; k < 7; k++) { // opadające liście: spłaszczone czworościany wydłużone na zewnątrz
+      const a = (k / 7) * Math.PI * 2;
+      const leaf = part(new THREE.ConeGeometry(0.75, 4.6, 4), k % 2 ? 0x43a047 : 0x4caf50, { sz: 0.25 });
+      leaf.applyMatrix4(new THREE.Matrix4().makeRotationZ(-Math.PI / 2 - 0.35)); // leży na zewnątrz i lekko opada
+      leaf.applyMatrix4(new THREE.Matrix4().makeTranslation(2.1, 6.9, 0));
+      leaf.applyMatrix4(new THREE.Matrix4().makeRotationY(a));
+      parts.push(leaf);
+    }
+    parts.push(part(new THREE.IcosahedronGeometry(0.55, 0), 0x7a5230, { y: 7.3 }));
+  } else { // suche drzewo z bagien: gołe gałęzie
+    for (const [rz, rx, y, l] of [[0.7, 0, 4.2, 2.6], [-0.6, 0.3, 4.8, 2.2], [0.2, -0.8, 3.8, 2.0], [-0.1, 0.5, 5.6, 1.6]]) {
+      const g = part(new THREE.CylinderGeometry(0.06, 0.13, l, 5), 0x6f6253);
+      g.applyMatrix4(new THREE.Matrix4().makeTranslation(0, l / 2, 0));
+      g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz)));
+      g.applyMatrix4(new THREE.Matrix4().makeTranslation(0, y, 0));
+      parts.push(g);
+    }
   }
-  const cy = type === 'birch' ? 6.2 : 5.0, rx = type === 'birch' ? 1.9 : 2.8, ry = type === 'birch' ? 2.6 : 2.3, size = type === 'birch' ? 3.2 : 4.0;
-  const cards = type === 'birch' ? 9 : 10;
-  const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  for (let k = 0; k < cards; k++) {
-    const c = new THREE.Vector3((rnd() - 0.5) * 2 * rx * 0.55, cy + (rnd() - 0.5) * 2 * ry * 0.5, (rnd() - 0.5) * 2 * rx * 0.55);
-    e.set((rnd() - 0.5) * 1.2, rnd() * Math.PI, (rnd() - 0.5) * 0.6); q.setFromEuler(e);
-    const corners = [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]].map(([a, b, u, w]) => {
-      v.set(a * size / 2, b * size / 2, 0).applyQuaternion(q).add(c);
-      const n = v.clone().sub(new THREE.Vector3(0, cy - 0.6, 0)).normalize(); // normalne "kuliste" – miękkie światło
-      return { p: v.toArray(), n: n.toArray(), uv: [u, w] };
-    });
-    for (const i of [0, 1, 2, 0, 2, 3]) geo.vert(...corners[i].p, ...corners[i].n, ...corners[i].uv, WHITE);
-  }
-  return geo.build();
+  return mergeGeometries(parts, false);
 }
-function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
+const TRUNK_COLOR = { birch: 0xf1f0ea, pine: 0x6b4a32, palm: 0x9c7a52, dead: 0x6f6253 };
 function buildTrees(root, map) {
   const byType = { oak: [], birch: [], pine: [], palm: [], dead: [] };
   for (const t of map.trees) (byType[t.type] || byType.oak).push(t);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
   for (const [type, list] of Object.entries(byType)) {
     if (!list.length) continue;
-    const leaves = new THREE.MeshLambertMaterial({ map: TX.foliageTexture(type), alphaTest: 0.45, side: THREE.DoubleSide });
+    const leaves = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: type === 'palm' ? THREE.DoubleSide : THREE.FrontSide });
     const crown = new THREE.InstancedMesh(crownGeo(type), leaves, list.length);
     const th = { birch: 6.5, pine: 2.2, palm: 7.6, dead: 4.6 }[type] ?? 4.2, tr = { birch: 0.17, pine: 0.28, palm: 0.2, dead: 0.2 }[type] ?? 0.3;
-    const tg = new THREE.CylinderGeometry(tr * 0.6, tr, th, 7, 1, true).translate(0, th / 2 - 0.3, 0);
-    const trunk = new THREE.InstancedMesh(tg, new THREE.MeshLambertMaterial({ map: TX.barkTexture(type) }), list.length);
+    const tg = new THREE.CylinderGeometry(tr * 0.6, tr, th, 6, 1, true).translate(0, th / 2 - 0.3, 0);
+    const trunk = new THREE.InstancedMesh(tg, new THREE.MeshLambertMaterial({ color: TRUNK_COLOR[type] ?? 0x7a5236, flatShading: true }), list.length);
     list.forEach((t, i) => {
       const h = (t.x * 12.9898 + t.z * 78.233) % 1;
       q.setFromAxisAngle(up, Math.abs(h) * 6.28);
       s.setScalar(t.s); p.set(t.x, t.y ?? 0, t.z);
       m4.compose(p, q, s); crown.setMatrixAt(i, m4); trunk.setMatrixAt(i, m4);
-      const k = 0.82 + Math.abs((t.x * 3.1 + t.z * 1.7) % 0.3);
-      crown.setColorAt(i, c.setRGB(k, k * (0.95 + Math.abs(h) * 0.1), k * 0.9));
+      const k = 0.9 + Math.abs((t.x * 3.1 + t.z * 1.7) % 0.18);
+      crown.setColorAt(i, c.setRGB(k, k, k));
     });
     crown.computeBoundingSphere(); trunk.computeBoundingSphere();
+    crown.castShadow = trunk.castShadow = true;
     root.add(crown, trunk);
   }
 }
