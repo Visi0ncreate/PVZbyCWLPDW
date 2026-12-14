@@ -3,7 +3,7 @@
 // pola, płoty, farmy, bazy, fotoradary, strefy napadów. Geometria jest scalana per materiał,
 // drzewa to InstancedMesh – mało wywołań rysowania.
 import * as THREE from 'three';
-import { heightAt, signedPolyDist } from '/shared/map.js';
+import { heightAt, signedPolyDist, WALL_T, DOOR_H } from '/shared/map.js';
 import { box, cyl, mat, bake } from './models.js';
 import * as TX from './textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -67,10 +67,11 @@ export function buildWorld(map, myTeam) {
   const hAt = (x, z) => heightAt(map, x, z);
 
   buildTerrain(root, map);
-  buildWater(root, map);
+  const waterMat = buildWater(root, map);
   buildRoads(root, map, hAt);
   buildBridges(root, map);
-  buildBuildings(root, map);
+  const enterables = buildBuildings(root, map);
+  const animated = [waterMat];
   buildTrees(root, map);
   buildFarmland(root, map, hAt);
   buildProps(root, map);
@@ -136,7 +137,7 @@ export function buildWorld(map, myTeam) {
   void H;
   const spinners = [], waters = [];
   root.traverse((o) => { if (o.userData.spin || o.userData.spinZ) spinners.push(o); if (o.userData.water) waters.push(o.userData.water); });
-  return { root, rings, camLights, sky, sunDir, spinners, waters };
+  return { root, rings, camLights, sky, sunDir, spinners, waters, enterables, animated };
 }
 
 // ------------------------------------------------------------------ teren
@@ -214,8 +215,9 @@ function buildTerrain(root, map) {
 // ------------------------------------------------------------------ woda (morze i rzeki na poziomie 0)
 function buildWater(root, map) {
   // płaska, jednolita woda (lekko przezroczysta – płycizny prześwitują piaskiem) z odblaskiem słońca
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2),
-    new THREE.MeshPhongMaterial({ color: 0x3fa9dc, transparent: true, opacity: 0.8, shininess: 70, specular: 0x9fd8f5, depthWrite: false }));
+  const mat = new THREE.MeshPhongMaterial({ color: 0x3fa9dc, transparent: true, opacity: 0.8, shininess: 90, specular: 0xd8f1ff, depthWrite: false });
+  waterShader(mat);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), mat);
   water.position.y = 0.02; water.renderOrder = 1; water.receiveShadow = true;
   root.add(water);
   // mgiełka nad bagnem: kilka płaskich, półprzezroczystych warstw
@@ -227,6 +229,34 @@ function buildWater(root, map) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: fogTex, transparent: true, depthWrite: false, opacity: 0.55 }));
     m.position.set(x, heightAt(map, x, z) + 2.5 + (k % 3), z); m.renderOrder = 2; root.add(m);
   }
+  return mat;
+}
+
+// Shader wody low-poly: powierzchnia podzielona na trójkąty (5 m), każdy ma własne, falujące
+// nachylenie – słońce odbija się w "fasetkach", a kolor lekko zmienia się z kątem patrzenia.
+function waterShader(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.time = { value: 0 };
+    mat.userData.sh = sh;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vWPos; uniform float time;
+      float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      {
+        vec2 q = vWPos.xz / 5.0; vec2 cell = floor(q); vec2 f = fract(q);
+        float tri = step(f.x, f.y); // dwa trójkąty w komórce
+        float r1 = h21(cell + tri * 17.0), r2 = h21(cell + 9.1 + tri * 5.0);
+        float a = r1 * 6.2831 + time * (0.6 + r2 * 0.8);
+        vec3 tilt = vec3(cos(a), 0.0, sin(a)) * (0.10 + 0.08 * r2);
+        normal = normalize(normal + (viewMatrix * vec4(tilt, 0.0)).xyz);
+      }`)
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      { float fr = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.0);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.80, 0.92, 1.0), fr * 0.45);
+        gl_FragColor.a = mix(gl_FragColor.a, 0.95, fr); }`);
+  };
 }
 
 // ------------------------------------------------------------------ mosty
@@ -349,30 +379,50 @@ const ROOF_COLORS = { // płaskie, nasycone kolory dachów jak w modelach low-po
   brick: [0xc0473a, 0x9f3a30, 0x6b7280], plaster: [0xf2b134, 0xe0663d, 0x4fa36b, 0xd9534f, 0x5b8fd1], wood: [0x8d5a3b, 0x4fa36b, 0xb8652a],
   stone: [0x64748b, 0x4b5563, 0x7c8a9a], adobe: [0xd97b4a], office: [0x6b7280], industrial: [0x9ca3af],
 };
-const PLINTH = new THREE.Color(0x8f969e), ROOF_TOP = new THREE.Color(0xb4bac1);
+const TRIMS = [0xffffff, 0xd94b3d, 0x374151, 0xc8a26b, 0x2f8f83, 0xe7c35a, 0xf3f4f6, 0x1e3a8a];
+const PLINTH = new THREE.Color(0x8f969e), ROOF_TOP = new THREE.Color(0xb4bac1), PROP_GREY = new THREE.Color(0xd1d5db), DARK = new THREE.Color(0x2f3237);
 function facadeStyle(b) {
   if (b.kind === 'wall') return 'wall';
   if (b.kind === 'hall' || b.kind === 'garage' || b.style === 'industrial') return 'industrial';
   if (b.kind === 'barn') return 'wood';
   return b.style || 'plaster';
 }
+// stałe "losowe" cechy budynku z jego id (każdy klient widzi to samo)
+const hb = (id, k) => { let h = Math.imul((id + 1) * 374761393 ^ (k + 7) * 668265263, 0x5bd1e995) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x27d4eb2d) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
+
+// prostopadłościan do Geo (bez spodu)
+function gbox(geo, x0, x1, y0, y1, z0, z1, col, bottom = false) {
+  const t = { w: 1e9, h: 1e9 };
+  geo.wall(x0, z1, x1, z1, y0, y1, col, { tile: t }); geo.wall(x1, z1, x1, z0, y0, y1, col, { tile: t });
+  geo.wall(x1, z0, x0, z0, y0, y1, col, { tile: t }); geo.wall(x0, z0, x0, z1, y0, y1, col, { tile: t });
+  const z = [[0, 0], [0, 0], [0, 0], [0, 0]];
+  geo.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0], z, col);
+  if (bottom) geo.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0], z, col);
+}
+const cbox = (geo, cx, cy, cz, w, h, d, col, bottom) => gbox(geo, cx - w / 2, cx + w / 2, cy, cy + h, cz - d / 2, cz + d / 2, col, bottom);
+
 function buildBuildings(root, map) {
-  const walls = new Map(); // styl -> Geo
+  const walls = new Map(); // "styl:wariant" -> Geo (ściany + nakładka okien)
   const roofTile = new Geo(), roofFlat = new Geo(), doors = new Geo(), fronts = { pawn: new Geo(), shop: new Geo() };
-  const gables = new Geo(), plinth = new Geo();
-  const g = (style) => { if (!walls.has(style)) walls.set(style, new Geo()); return walls.get(style); };
-  const col = new THREE.Color(), rc = new THREE.Color();
+  const gables = new Geo(), plinth = new Geo(), deco = new Geo();
+  const g = (key) => { if (!walls.has(key)) walls.set(key, new Geo()); return walls.get(key); };
+  const col = new THREE.Color(), rc = new THREE.Color(), tc = new THREE.Color();
+  const enterables = [];
   for (const b of map.buildings) {
+    if (b.enter) { enterables.push(buildEnterable(root, map, b)); continue; }
     const style = facadeStyle(b);
     col.setHex(b.color);
     const lighten = style === 'office' ? 0.35 : style === 'brick' ? 0.08 : style === 'industrial' ? 0.3 : 0.2;
     col.lerp(WHITE, lighten);
-    const W = g(style);
+    const house = b.kind === 'house' || b.kind === 'farmhouse';
+    const variant = style === 'office' ? Math.floor(hb(b.id, 1) * 3) : house && style !== 'industrial' ? Math.floor(hb(b.id, 1) * 4) : 0;
+    const balconies = house && b.facing && b.roof !== 'gable' && b.h >= 6.4 && (style === 'plaster' || style === 'brick') && hb(b.id, 4) < 0.45;
+    const W = g(`${style}:${balconies ? 2 : variant}`);
+    tc.setHex(TRIMS[Math.floor(hb(b.id, 2) * TRIMS.length)]);
     const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
     const yb = b.y0 - (b.townId == null ? 1.5 : 0.05), yt = b.y0 + b.h;
     const flat = b.roof !== 'gable';
     const para = flat && b.kind !== 'wall' ? 0.6 : 0;
-    // ściany (CCW patrząc z zewnątrz): południe(+z), wschód(+x), północ(-z), zachód(-x)
     W.wall(x0, z1, x1, z1, yb, yt + para, col, { vBase: b.y0 });
     W.wall(x1, z1, x1, z0, yb, yt + para, col, { vBase: b.y0, u0: 1.3 });
     W.wall(x1, z0, x0, z0, yb, yt + para, col, { vBase: b.y0, u0: 2.1 });
@@ -387,16 +437,35 @@ function buildBuildings(root, map) {
     if (flat) {
       const uv = [[x0 / 6, z1 / 6], [x1 / 6, z1 / 6], [x1 / 6, z0 / 6], [x0 / 6, z0 / 6]];
       roofFlat.quad([x0, yt, z1], [x1, yt, z1], [x1, yt, z0], [x0, yt, z0], [0, 1, 0], uv, ROOF_TOP);
-      if (para) { // wewnętrzna strona attyki + jej wierzch
-        const i = 0.25, pc = new THREE.Color(0x9a9a9a);
-        roofFlat.wall(x1 - i, z1 - i, x0 + i, z1 - i, yt, yt + para, pc); roofFlat.wall(x0 + i, z1 - i, x0 + i, z0 + i, yt, yt + para, pc);
-        roofFlat.wall(x0 + i, z0 + i, x1 - i, z0 + i, yt, yt + para, pc); roofFlat.wall(x1 - i, z0 + i, x1 - i, z1 - i, yt, yt + para, pc);
-        const yp = yt + para, cap = new THREE.Color(0xc9c6bf);
-        roofFlat.quad([x0, yp, z1], [x1, yp, z1], [x1 - i, yp, z1 - i], [x0 + i, yp, z1 - i], [0, 1, 0], [[0, 0], [1, 0], [1, 0.1], [0, 0.1]], cap);
-        roofFlat.quad([x1, yp, z0], [x0, yp, z0], [x0 + i, yp, z0 + i], [x1 - i, yp, z0 + i], [0, 1, 0], [[0, 0], [1, 0], [1, 0.1], [0, 0.1]], cap);
-        roofFlat.quad([x1, yp, z1], [x1, yp, z0], [x1 - i, yp, z0 + i], [x1 - i, yp, z1 - i], [0, 1, 0], [[0, 0], [1, 0], [1, 0.1], [0, 0.1]], cap);
-        roofFlat.quad([x0, yp, z0], [x0, yp, z1], [x0 + i, yp, z1 - i], [x0 + i, yp, z0 + i], [0, 1, 0], [[0, 0], [1, 0], [1, 0.1], [0, 0.1]], cap);
+      if (para) parapet(roofFlat, x0, x1, z0, z1, yt, para);
+      if (b.kind !== 'wall') {
+        // gzyms w kolorze akcentu (jak czerwone obramowania w modelu biurowca)
+        const o = 0.22, yc = yt + para;
+        if (b.kind !== 'hall' || hb(b.id, 3) < 0.5) gbox(deco, x0 - o, x1 + o, yc - 0.45, yc, z0 - o, z1 + o, tc);
+        // pasy międzypiętrowe
+        if (!house || hb(b.id, 5) < 0.4) if (b.h >= 9 && style !== 'office' && style !== 'industrial' && hb(b.id, 6) < 0.5)
+          for (let y = b.y0 + 3.2; y < yt - 1; y += 3.2) gbox(deco, x0 - 0.07, x1 + 0.07, y - 0.09, y + 0.09, z0 - 0.07, z1 + 0.07, tc);
+        // nadbudówka (uskok) na wyższych budynkach
+        let top = yt + para, sx0 = x0, sx1 = x1, sz0 = z0, sz1 = z1;
+        if (b.h >= 12 && b.kind !== 'hall' && hb(b.id, 7) < 0.45) {
+          const k = 0.3 + hb(b.id, 8) * 0.12, hh = 3.2 * (1 + Math.floor(hb(b.id, 9) * 2));
+          sx0 = x0 + b.w * k; sx1 = x1 - b.w * k; sz0 = z0 + b.d * k; sz1 = z1 - b.d * k;
+          W.wall(sx0, sz1, sx1, sz1, yt, yt + hh, col, { vBase: b.y0 }); W.wall(sx1, sz1, sx1, sz0, yt, yt + hh, col, { vBase: b.y0, u0: 1.3 });
+          W.wall(sx1, sz0, sx0, sz0, yt, yt + hh, col, { vBase: b.y0, u0: 2.1 }); W.wall(sx0, sz0, sx0, sz1, yt, yt + hh, col, { vBase: b.y0, u0: 0.7 });
+          roofFlat.quad([sx0, yt + hh, sz1], [sx1, yt + hh, sz1], [sx1, yt + hh, sz0], [sx0, yt + hh, sz0], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], ROOF_TOP);
+          gbox(deco, sx0 - 0.18, sx1 + 0.18, yt + hh - 0.4, yt + hh, sz0 - 0.18, sz1 + 0.18, tc);
+          top = yt + hh;
+        }
+        // sprzęt na dachu: klimatyzatory, zbiornik wody, antena
+        const n = 1 + Math.floor(hb(b.id, 10) * 3), cx = (sx0 + sx1) / 2, cz = (sz0 + sz1) / 2, rw = (sx1 - sx0) / 2 - 1.2, rd = (sz1 - sz0) / 2 - 1.2;
+        if (rw > 0.8 && rd > 0.8) {
+          for (let i = 0; i < n; i++) cbox(deco, cx + (hb(b.id, 11 + i) - 0.5) * 2 * rw, top, cz + (hb(b.id, 15 + i) - 0.5) * 2 * rd, 1.3, 0.9, 1.0, PROP_GREY);
+          if (hb(b.id, 19) < 0.3 && b.kind !== 'hall') { const tx = cx - rw * 0.5, tz = cz + rd * 0.4; for (const [a, c] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) cbox(deco, tx + a, top, tz + c, 0.12, 1.4, 0.12, DARK); cbox(deco, tx, top + 1.4, tz, 1.8, 1.8, 1.8, new THREE.Color(0x8b6b4a)); }
+          if (b.h >= 18 && hb(b.id, 20) < 0.6) { cbox(deco, cx + rw * 0.4, top, cz - rd * 0.4, 0.18, 6, 0.18, DARK); cbox(deco, cx + rw * 0.4, top + 6, cz - rd * 0.4, 0.4, 0.4, 0.4, new THREE.Color(0xef4444)); }
+        }
       }
+    } else if (hb(b.id, 21) < 0.4 && Math.abs(b.w - b.d) < Math.min(b.w, b.d) * 0.9) {
+      hipRoof(roofTile, b, x0, x1, z0, z1, yt, rc);
     } else {
       // dach dwuspadowy z okapem; kalenica wzdłuż roofAxis
       const o = 0.45, rh = Math.min(b.w, b.d) * 0.35;
@@ -407,17 +476,34 @@ function buildBuildings(root, map) {
         const n1 = new THREE.Vector3(0, b.d / 2, rh).normalize(), n2 = new THREE.Vector3(0, b.d / 2, -rh).normalize();
         roofTile.quad([ax0, sy, az1], [ax1, sy, az1], [ax1, ry, zr], [ax0, ry, zr], n1.toArray(), [[ax0 / 3, 0], [ax1 / 3, 0], [ax1 / 3, slope / 3], [ax0 / 3, slope / 3]], rc);
         roofTile.quad([ax1, sy, az0], [ax0, sy, az0], [ax0, ry, zr], [ax1, ry, zr], n2.toArray(), [[ax1 / 3, 0], [ax0 / 3, 0], [ax0 / 3, slope / 3], [ax1 / 3, slope / 3]], rc);
-        // szczyty (trójkąty ścian)
-        gables.tri([x1, yt, z1], [x1, yt, z0], [x1, ry, zr], [1, 0, 0], [[0, b.h / 3.2], [b.d / 4, b.h / 3.2], [b.d / 8, (b.h + rh) / 3.2]], col);
-        gables.tri([x0, yt, z0], [x0, yt, z1], [x0, ry, zr], [-1, 0, 0], [[0, b.h / 3.2], [b.d / 4, b.h / 3.2], [b.d / 8, (b.h + rh) / 3.2]], col);
+        gables.tri([x1, yt, z1], [x1, yt, z0], [x1, ry, zr], [1, 0, 0], [[0, 0], [0, 0], [0, 0]], col);
+        gables.tri([x0, yt, z0], [x0, yt, z1], [x0, ry, zr], [-1, 0, 0], [[0, 0], [0, 0], [0, 0]], col);
       } else {
         const xr = b.x, ry = yt + rh, ax0 = x0 - o, ax1 = x1 + o, az0 = z0 - o, az1 = z1 + o;
         const slope = Math.hypot(b.w / 2 + o, rh + o * rh / (b.w / 2)), sy = yt - o * rh / (b.w / 2);
         const n1 = new THREE.Vector3(rh, b.w / 2, 0).normalize(), n2 = new THREE.Vector3(-rh, b.w / 2, 0).normalize();
         roofTile.quad([ax1, sy, az1], [ax1, sy, az0], [xr, ry, az0], [xr, ry, az1], n1.toArray(), [[az1 / 3, 0], [az0 / 3, 0], [az0 / 3, slope / 3], [az1 / 3, slope / 3]], rc);
         roofTile.quad([ax0, sy, az0], [ax0, sy, az1], [xr, ry, az1], [xr, ry, az0], n2.toArray(), [[az0 / 3, 0], [az1 / 3, 0], [az1 / 3, slope / 3], [az0 / 3, slope / 3]], rc);
-        gables.tri([x0, yt, z1], [x1, yt, z1], [xr, ry, z1], [0, 0, 1], [[0, b.h / 3.2], [b.w / 4, b.h / 3.2], [b.w / 8, (b.h + rh) / 3.2]], col);
-        gables.tri([x1, yt, z0], [x0, yt, z0], [xr, ry, z0], [0, 0, -1], [[0, b.h / 3.2], [b.w / 4, b.h / 3.2], [b.w / 8, (b.h + rh) / 3.2]], col);
+        gables.tri([x0, yt, z1], [x1, yt, z1], [xr, ry, z1], [0, 0, 1], [[0, 0], [0, 0], [0, 0]], col);
+        gables.tri([x1, yt, z0], [x0, yt, z0], [xr, ry, z0], [0, 0, -1], [[0, 0], [0, 0], [0, 0]], col);
+      }
+      if (hb(b.id, 22) < 0.5) { // komin
+        const cx = b.x + (alongX ? b.w * 0.25 : b.w * 0.18), cz = b.z + (alongX ? b.d * 0.18 : b.d * 0.25);
+        cbox(deco, cx, yt, cz, 0.7, rh + 0.9, 0.7, new THREE.Color(0x8a4030));
+      }
+    }
+    // balkony na froncie domów wielorodzinnych
+    if (balconies) {
+      const [fx, fz] = b.facing;
+      const side = fz === 1 ? [x0, z1, 1, 0, 0] : fx === 1 ? [x1, z1, 0, -1, 1.3] : fz === -1 ? [x1, z0, -1, 0, 2.1] : [x0, z0, 0, 1, 0.7];
+      const [sx, sz, dx, dz, u0] = side, len = fx ? b.d : b.w, rail = hb(b.id, 23) < 0.5 ? tc : new THREE.Color(0xf3f4f6);
+      for (let y = b.y0 + 3.2; y < yt - 1; y += 3.2) for (let i = 0; i < 20; i++) {
+        const a = (i + 0.5) * 4 - u0; if (a < 1.4) continue; if (a > len - 1.4) break;
+        const px = sx + dx * a + fx * 0.55, pz = sz + dz * a + fz * 0.55;
+        const bw = Math.abs(dx) * 2.6 + Math.abs(fx) * 1.1, bd = Math.abs(dz) * 2.6 + Math.abs(fz) * 1.1;
+        cbox(deco, px, y - 0.02, pz, bw, 0.16, bd, ROOF_TOP);
+        const rx = sx + dx * a + fx * 1.08, rz = sz + dz * a + fz * 1.08;
+        cbox(deco, rx, y, rz, Math.abs(dx) * 2.6 + Math.abs(fx) * 0.06, 1.0, Math.abs(dz) * 2.6 + Math.abs(fz) * 0.06, rail);
       }
     }
     // drzwi / witryna od strony ulicy
@@ -434,23 +520,194 @@ function buildBuildings(root, map) {
         const off = fw > 7 ? fw * 0.22 : 0, hw = 0.6;
         const dx = cx + tx * off, dz = cz + tz * off;
         doors.quad([dx - tx * hw, b.y0, dz - tz * hw], [dx + tx * hw, b.y0, dz + tz * hw], [dx + tx * hw, b.y0 + 2.3, dz + tz * hw], [dx - tx * hw, b.y0 + 2.3, dz - tz * hw], [fx, 0, fz], [[0, 0], [1, 0], [1, 1], [0, 1]], WHITE);
+        if (house && hb(b.id, 24) < 0.6) { // daszek nad drzwiami
+          const ax = dx + fx * 0.5, az = dz + fz * 0.5;
+          cbox(deco, ax, b.y0 + 2.5, az, Math.abs(tx) * 2 + Math.abs(fx) * 1.0, 0.14, Math.abs(tz) * 2 + Math.abs(fz) * 1.0, tc);
+        }
       }
     }
   }
   const solid = (geo, m) => { const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; root.add(mesh); return mesh; };
   const overlay = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
-  for (const [style, geo] of walls) {
+  for (const [key, geo] of walls) {
+    const [style, variant] = key.split(':');
     const built = geo.build();
     solid(built, lam());
-    const wt = TX.windowTexture(style); // okna: ta sama siatka, nakładka z alfą (szyby nie przyjmują koloru ściany)
+    const wt = TX.windowTexture(style, +variant); // okna: ta sama siatka, nakładka z alfą (szyby nie przyjmują koloru ściany)
     if (wt) { const w = new THREE.Mesh(built, new THREE.MeshLambertMaterial({ map: wt, alphaTest: 0.5, ...overlay })); w.receiveShadow = true; root.add(w); }
   }
-  if (!gables.empty) solid(gables.build(), lam());
-  if (!plinth.empty) solid(plinth.build(), lam());
-  if (!roofTile.empty) solid(roofTile.build(), lam());
-  if (!roofFlat.empty) solid(roofFlat.build(), lam());
+  for (const geo of [gables, plinth, roofTile, roofFlat, deco]) if (!geo.empty) solid(geo.build(), lam());
   if (!doors.empty) root.add(new THREE.Mesh(doors.build(), lam({ map: TX.doorTexture(), ...overlay })));
   for (const k of ['pawn', 'shop']) if (!fronts[k].empty) root.add(new THREE.Mesh(fronts[k].build(), lam({ map: TX.shopfrontTexture(k), ...overlay })));
+  return enterables;
+}
+
+function parapet(geo, x0, x1, z0, z1, yt, para) {
+  const i = 0.25, pc = new THREE.Color(0x9a9a9a);
+  geo.wall(x1 - i, z1 - i, x0 + i, z1 - i, yt, yt + para, pc); geo.wall(x0 + i, z1 - i, x0 + i, z0 + i, yt, yt + para, pc);
+  geo.wall(x0 + i, z0 + i, x1 - i, z0 + i, yt, yt + para, pc); geo.wall(x1 - i, z0 + i, x1 - i, z1 - i, yt, yt + para, pc);
+  const yp = yt + para, cap = new THREE.Color(0xc9c6bf), u = [[0, 0], [1, 0], [1, 0.1], [0, 0.1]];
+  geo.quad([x0, yp, z1], [x1, yp, z1], [x1 - i, yp, z1 - i], [x0 + i, yp, z1 - i], [0, 1, 0], u, cap);
+  geo.quad([x1, yp, z0], [x0, yp, z0], [x0 + i, yp, z0 + i], [x1 - i, yp, z0 + i], [0, 1, 0], u, cap);
+  geo.quad([x1, yp, z1], [x1, yp, z0], [x1 - i, yp, z0 + i], [x1 - i, yp, z1 - i], [0, 1, 0], u, cap);
+  geo.quad([x0, yp, z0], [x0, yp, z1], [x0 + i, yp, z1 - i], [x0 + i, yp, z0 + i], [0, 1, 0], u, cap);
+}
+
+// Dach kopertowy (cztery połacie, jak zielony dach-piramida w modelu biurowca).
+function hipRoof(geo, b, x0, x1, z0, z1, yt, rc) {
+  const o = 0.45, ax0 = x0 - o, ax1 = x1 + o, az0 = z0 - o, az1 = z1 + o;
+  const rh = Math.min(b.w, b.d) * 0.42, ry = yt + rh;
+  const inset = Math.min(b.w, b.d) / 2 + o;
+  const rx0 = Math.min(b.x, ax0 + inset), rx1 = Math.max(b.x, ax1 - inset), rz0 = Math.min(b.z, az0 + inset), rz1 = Math.max(b.z, az1 - inset);
+  const sy = yt - 0.2, n = (a, c, d) => { const v1 = new THREE.Vector3().subVectors(new THREE.Vector3(...c), new THREE.Vector3(...a)), v2 = new THREE.Vector3().subVectors(new THREE.Vector3(...d), new THREE.Vector3(...a)); return v1.cross(v2).normalize().toArray(); };
+  const z4 = [[0, 0], [0, 0], [0, 0], [0, 0]];
+  const A = [ax0, sy, az1], B = [ax1, sy, az1], C = [ax1, sy, az0], D = [ax0, sy, az0];
+  const R0 = [rx0, ry, (rz0 + rz1) / 2], R1 = [rx1, ry, (rz0 + rz1) / 2];
+  if (b.w >= b.d) {
+    geo.quad(A, B, R1, R0, n(A, B, R1), z4, rc); geo.quad(C, D, R0, R1, n(C, D, R0), z4, rc);
+    geo.tri(B, C, R1, n(B, C, R1), z4, rc); geo.tri(D, A, R0, n(D, A, R0), z4, rc);
+  } else {
+    const Q0 = [b.x, ry, rz0], Q1 = [b.x, ry, rz1];
+    geo.quad(B, C, Q0, Q1, n(B, C, Q0), z4, rc); geo.quad(D, A, Q1, Q0, n(D, A, Q1), z4, rc);
+    geo.tri(A, B, Q1, n(A, B, Q1), z4, rc); geo.tri(C, D, Q0, n(C, D, Q0), z4, rc);
+  }
+}
+
+// ------------------------------------------------------------------ budynki z wnętrzem
+// Ściany z otworami drzwi (z obu stron), podłoga, meble. Część nad sufitem (wyższe piętra
+// i dach) jest osobną siatką, którą gra chowa, gdy gracz jest w środku – widać wtedy wnętrze.
+function buildEnterable(root, map, b) {
+  const T = WALL_T, E = b.enter, y0 = b.y0, yc = y0 + E.ceil, yt = y0 + b.h;
+  const style = facadeStyle(b);
+  const ext = new THREE.Color(b.color).lerp(WHITE, style === 'office' ? 0.15 : 0.1), inn = new THREE.Color(E.inner), cap = new THREE.Color(0xd6d3cd);
+  const shell = new Geo(), win = new Geo(), up = new Geo(), upWin = new Geo(), bars = new Geo(), glass = new Geo();
+  const frameC = new THREE.Color(TRIMS[Math.floor(hb(b.id, 2) * TRIMS.length)]);
+  const shop = ['pawn', 'shop', 'fuelShop', 'store'].includes(b.kind);
+  // pionowy prostokąt w płaszczyźnie ściany; n = znak normalnej (na zewnątrz płaszczyzny)
+  const vrect = (geo, alongX, a0, a1, plane, ya, yb, n, c, opt) => {
+    if (a1 - a0 < 1e-3 || yb - ya < 1e-3) return;
+    if (alongX) n > 0 ? geo.wall(a0, plane, a1, plane, ya, yb, c, opt) : geo.wall(a1, plane, a0, plane, ya, yb, c, opt);
+    else n > 0 ? geo.wall(plane, a1, plane, a0, ya, yb, c, opt) : geo.wall(plane, a0, plane, a1, ya, yb, c, opt);
+  };
+  // ścianka prostopadła (ościeże) w punkcie a, między płaszczyznami p0..p1, normalna wzdłuż ściany (n)
+  const jamb = (geo, alongX, a, p0, p1, ya, yb, n, c) => {
+    if (alongX) n > 0 ? geo.wall(a, p1, a, p0, ya, yb, c) : geo.wall(a, p0, a, p1, ya, yb, c);
+    else n > 0 ? geo.wall(p0, a, p1, a, ya, yb, c) : geo.wall(p1, a, p0, a, ya, yb, c);
+  };
+  const hrect = (geo, alongX, a0, a1, p0, p1, y, up1, c) => {
+    const [xa, xb, za, zb] = alongX ? [a0, a1, p0, p1] : [p0, p1, a0, a1];
+    const z4 = [[0, 0], [0, 0], [0, 0], [0, 0]];
+    if (up1) geo.quad([xa, y, zb], [xb, y, zb], [xb, y, za], [xa, y, za], [0, 1, 0], z4, c);
+    else geo.quad([xa, y, za], [xb, y, za], [xb, y, zb], [xa, y, zb], [0, -1, 0], z4, c);
+  };
+  const pieces = (w) => { const out = []; let a = w.a0; for (const gp of w.gaps) { const g0 = gp.c - gp.w / 2, g1 = gp.c + gp.w / 2; if (g0 > a) out.push([a, g0]); a = Math.max(a, g1); } if (a < w.a1) out.push([a, w.a1]); return out; };
+  for (const w of b.walls) {
+    if (w.kind === 'bars') { // krata celi
+      for (let a = w.a0 + 0.1; a < w.a1; a += 0.24) {
+        const [x, z] = w.alongX ? [a, w.fixed] : [w.fixed, a];
+        cbox(bars, x, y0, z, 0.06, w.h, 0.06, DARK);
+      }
+      for (const yy of [0.05, 1.1, w.h - 0.12]) {
+        const [xa, xb, za, zb] = w.alongX ? [w.a0, w.a1, w.fixed - 0.06, w.fixed + 0.06] : [w.fixed - 0.06, w.fixed + 0.06, w.a0, w.a1];
+        gbox(bars, xa, xb, y0 + yy, y0 + yy + 0.1, za, zb, DARK);
+      }
+      continue;
+    }
+    if (w.kind === 'inner') {
+      const p0 = w.fixed - T / 2, p1 = w.fixed + T / 2, top = y0 + w.h;
+      for (const [a0, a1] of pieces(w)) {
+        vrect(shell, w.alongX, a0, a1, p1, y0, top, 1, inn); vrect(shell, w.alongX, a0, a1, p0, y0, top, -1, inn);
+        hrect(shell, w.alongX, a0, a1, p0, p1, top, true, cap);
+        jamb(shell, w.alongX, a0, p0, p1, y0, top, -1, inn); jamb(shell, w.alongX, a1, p0, p1, y0, top, 1, inn);
+      }
+      continue;
+    }
+    // ściana zewnętrzna
+    const s = w.alongX ? w.out[1] : w.out[0];
+    const pe = w.fixed + s * T / 2, pi = w.fixed - s * T / 2;
+    const u0 = (w.alongX ? (s > 0 ? w.a0 : -w.a1) : (s > 0 ? -w.a1 : w.a0));
+    const opt = { vBase: y0, u0 };
+    const front = w.gaps.length > 0;
+    for (const [a0, a1] of pieces(w)) {
+      vrect(shell, w.alongX, a0, a1, pe, y0 - 0.3, yc, s, ext, opt);
+      if (!(front && shop)) vrect(win, w.alongX, a0, a1, pe, y0 - 0.3, yc, s, ext, opt);
+      else if (a1 - a0 > 1.6) vrect(glass, w.alongX, a0 + 0.3, a1 - 0.3, pe + s * 0.02, y0 + 0.7, y0 + 2.7, s, WHITE); // witryna
+      vrect(shell, w.alongX, a0, a1, pi, y0, yc, -s, inn);
+    }
+    hrect(shell, w.alongX, w.a0, w.a1, Math.min(pe, pi), Math.max(pe, pi), yc, true, cap); // wierzch ściany (widoczny po schowaniu dachu)
+    for (const gp of w.gaps) {
+      const g0 = gp.c - gp.w / 2, g1 = gp.c + gp.w / 2, yd = y0 + DOOR_H;
+      vrect(shell, w.alongX, g0, g1, pe, yd, yc, s, ext); vrect(shell, w.alongX, g0, g1, pi, yd, yc, -s, inn);
+      jamb(shell, w.alongX, g0, Math.min(pe, pi), Math.max(pe, pi), y0, yd, 1, frameC); jamb(shell, w.alongX, g1, Math.min(pe, pi), Math.max(pe, pi), y0, yd, -1, frameC);
+      hrect(shell, w.alongX, g0, g1, Math.min(pe, pi), Math.max(pe, pi), yd, false, frameC);
+      // ramka drzwi i szyld/markiza nad wejściem
+      const [cx, cz] = w.alongX ? [gp.c, pe + s * 0.06] : [pe + s * 0.06, gp.c];
+      const along = (lw, lt) => (w.alongX ? [lw, lt] : [lt, lw]);
+      const [fw, fd] = along(gp.w + 0.5, 0.14);
+      cbox(shell, cx, yd, cz, fw, 0.22, fd, frameC);
+      for (const k of [-1, 1]) { const [px, pz] = w.alongX ? [gp.c + k * (gp.w / 2 + 0.12), cz] : [cx, gp.c + k * (gp.w / 2 + 0.12)]; const [bw, bd] = along(0.22, 0.14); cbox(shell, px, y0, pz, bw, DOOR_H, bd, frameC); }
+      const [mw, md] = along(gp.w + 2.4, 1.3);
+      const [mx, mz] = w.alongX ? [gp.c, pe + s * 0.65] : [pe + s * 0.65, gp.c];
+      cbox(shell, mx, yd + 0.45, mz, mw, 0.18, md, frameC);
+    }
+    // wyższe piętra (chowane razem z dachem)
+    if (yt > yc + 0.05) { vrect(up, w.alongX, w.a0, w.a1, pe, yc, yt, s, ext, opt); vrect(upWin, w.alongX, w.a0, w.a1, pe, yc, yt, s, ext, opt); }
+  }
+  const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
+  // podłoga (nad chodnikiem)
+  shell.quad([x0 + T, y0 + 0.19, z1 - T], [x1 - T, y0 + 0.19, z1 - T], [x1 - T, y0 + 0.19, z0 + T], [x0 + T, y0 + 0.19, z0 + T], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], new THREE.Color(E.floor));
+  // sufit (od spodu) + dach z attyką i gzymsem
+  up.quad([x0, yc - 0.01, z0], [x1, yc - 0.01, z0], [x1, yc - 0.01, z1], [x0, yc - 0.01, z1], [0, -1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], inn);
+  up.quad([x0, yt, z1], [x1, yt, z1], [x1, yt, z0], [x0, yt, z0], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], ROOF_TOP);
+  parapet(up, x0, x1, z0, z1, yt, 0.6);
+  up.wall(x0, z1, x1, z1, yt, yt + 0.6, ext); up.wall(x1, z1, x1, z0, yt, yt + 0.6, ext); up.wall(x1, z0, x0, z0, yt, yt + 0.6, ext); up.wall(x0, z0, x0, z1, yt, yt + 0.6, ext);
+  gbox(up, x0 - 0.22, x1 + 0.22, yt + 0.15, yt + 0.6, z0 - 0.22, z1 + 0.22, frameC);
+  for (let i = 0; i < 2; i++) cbox(up, b.x + (hb(b.id, 30 + i) - 0.5) * (b.w - 3), yt, b.z + (hb(b.id, 32 + i) - 0.5) * (b.d - 3), 1.3, 0.9, 1.0, PROP_GREY);
+  // meble
+  const furn = new THREE.Group();
+  for (const f of b.furn) addFurniture(furn, f, y0 + 0.19);
+  const group = new THREE.Group(), upper = new THREE.Group();
+  const mk = (geo, m, parent, cast = true) => { if (geo.empty) return; const mesh = new THREE.Mesh(geo.build(), m); mesh.castShadow = cast; mesh.receiveShadow = true; parent.add(mesh); return mesh; };
+  const overlay = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
+  mk(shell, lam({ side: THREE.DoubleSide }), group);
+  const wt = TX.windowTexture(style === 'wall' ? 'plaster' : style, b.kind === 'hq' ? 1 : 0);
+  if (wt) { mk(win, new THREE.MeshLambertMaterial({ map: wt, alphaTest: 0.5, ...overlay }), group, false); mk(upWin, new THREE.MeshLambertMaterial({ map: wt, alphaTest: 0.5, ...overlay }), upper, false); }
+  mk(glass, new THREE.MeshLambertMaterial({ color: 0x8fd0ee, transparent: true, opacity: 0.45, depthWrite: false, ...overlay }), group, false);
+  mk(bars, lam(), group);
+  mk(up, lam(), upper);
+  const baked = bake(furn); baked.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  group.add(baked, upper);
+  root.add(group);
+  return { b, upper, minX: x0, maxX: x1, minZ: z0, maxZ: z1 };
+}
+
+// Proste meble low-poly z brył.
+function addFurniture(g, f, y) {
+  const add = (m) => (g.add(m), m);
+  const lo = (w, h, d, c, dx = 0, dy = 0, dz = 0) => add(box(w, h, d, c, f.x + dx, y + dy + h / 2, f.z + dz));
+  const lighter = new THREE.Color(f.color).lerp(WHITE, 0.35).getHex();
+  switch (f.kind) {
+    case 'counter': lo(f.w, f.h - 0.08, f.d, f.color); lo(f.w + 0.1, 0.08, f.d + 0.1, lighter, 0, f.h - 0.08); lo(0.4, 0.3, 0.35, 0x111827, f.w / 4, f.h); break; // lada + kasa
+    case 'shelf': {
+      lo(f.w, f.h, f.d, f.color);
+      const cols = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0xa855f7];
+      const long = f.w > f.d, L = long ? f.w : f.d;
+      for (let k = 0; k < 3; k++) for (let i = 0; i < Math.floor(L / 0.7); i++) {
+        const t = -L / 2 + 0.35 + i * 0.7, c = cols[(i + k * 2) % cols.length];
+        lo(long ? 0.45 : f.w + 0.06, 0.3, long ? f.d + 0.06 : 0.45, c, long ? t : 0, 0.35 + k * 0.55, long ? 0 : t);
+      }
+      break;
+    }
+    case 'case': lo(f.w, 0.8, f.d, f.color); lo(f.w, f.h - 0.8, f.d, 0x9fd8f0, 0, 0.8); for (let i = 0; i < 4; i++) lo(0.18, 0.12, 0.18, 0xfacc15, 0, 0.82, (f.d > f.w ? (i - 1.5) * f.d / 4.5 : 0)); break;
+    case 'desk': lo(f.w, 0.08, f.d, f.color, 0, f.h - 0.08); for (const [a, c] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lo(0.08, f.h - 0.08, 0.08, 0x1f2937, a * (f.w / 2 - 0.1), 0, c * (f.d / 2 - 0.1)); lo(0.5, 0.35, 0.05, 0x111827, 0, f.h, 0); break;
+    case 'locker': lo(f.w, f.h, f.d, f.color); break;
+    case 'bench': lo(f.w, 0.12, f.d, f.color, 0, 0.4); lo(f.w, 0.4, 0.1, 0x374151, 0, 0, 0); break;
+    case 'vault': lo(f.w, f.h, f.d, f.color); add(cyl(0.6, 0.6, 0.12, 0x9ca3af, f.x, y + f.h / 2, f.z + f.d / 2 + 0.06, 12)).rotation.x = Math.PI / 2; add(cyl(0.6, 0.6, 0.12, 0x9ca3af, f.x, y + f.h / 2, f.z - f.d / 2 - 0.06, 12)).rotation.x = Math.PI / 2; break;
+    case 'sofa': lo(f.w, 0.45, f.d, f.color); lo(f.w, 0.5, 0.3, f.color, 0, 0.45, -f.d / 2 + 0.15); break;
+    case 'table': lo(f.w, 0.08, f.d, f.color, 0, f.h - 0.08); lo(0.15, f.h - 0.08, 0.15, 0x1f2937); break;
+    case 'crate': lo(f.w, f.h, f.d, f.color); lo(f.w + 0.04, 0.1, f.d + 0.04, 0x6b4f2a, 0, f.h * 0.5); break;
+    default: lo(f.w, f.h, f.d, f.color);
+  }
 }
 
 // ------------------------------------------------------------------ drzewa low-poly (bryły)
@@ -640,23 +897,25 @@ function buildBase(root, map, b, myTeam) {
   const team = b.team;
   const police = team === 'police';
   const Y = b.y ?? 0;
-  const lbl = (text, x, y, z, bg, scale = 1.5) => { const s = textSprite(text, { size: 40, bg, scale }); s.position.set(x, Y + y, z); root.add(s); };
+  const lbl = (text, x, y, z, bg, scale = 1.5) => { const s = textSprite(text, { size: 40, bg, scale }); s.position.set(x, Y + y, z); root.add(s); return s; };
   const accent = police ? 'rgba(29,78,216,0.9)' : 'rgba(127,29,29,0.9)';
-  // plac bazy
+  // plac bazy (kostka)
   const geo = new Geo(), c = new THREE.Color(police ? 0xc4c8cf : 0xb3a99a);
   const x0 = b.x - b.halfW, x1 = b.x + b.halfW, z0 = b.z - b.halfD, z1 = b.z + b.halfD, y = Y + 0.05;
   geo.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], [[x0 / 4, z1 / 4], [x1 / 4, z1 / 4], [x1 / 4, z0 / 4], [x0 / 4, z0 / 4]], c);
-  root.add(new THREE.Mesh(geo.build(), lam({ map: TX.pavingTexture() })));
-  lbl(police ? '🚓 ' + b.name.toUpperCase() : '🎭 ' + b.name.toUpperCase(), b.x, 24, b.z, accent, 2.4);
-  lbl(police ? '🛡 ZBROJOWNIA' : '🎭 PASER', b.weaponShop.x, 10, b.weaponShop.z, accent);
-  lbl('🚗 POJAZDY', b.vehicleShop.x, 10, b.vehicleShop.z, accent);
-  lbl('🔧 GARAŻ', b.garage.x, 11, b.garage.z, accent);
+  const plaza = new THREE.Mesh(geo.build(), lam({ map: TX.pavingTexture() })); plaza.receiveShadow = true; root.add(plaza);
+  const M = map.buildings[b.mainId];
+  lbl(police ? '🚓 ' + b.name.toUpperCase() : '🎭 ' + b.name.toUpperCase(), M.x, M.h + 4, M.z, accent, 1.6);
+  // napisy w środku – widoczne po wejściu (dach się chowa)
+  lbl(police ? '🛡 KWATERMISTRZ' : '🎭 PASER', b.npc.x, 3.1, b.npc.z, accent, 0.5);
+  lbl('🚗 POJAZDY', b.vehicleShop.x, 7.5, b.vehicleShop.z, accent, 1.1);
+  lbl('🔧 GARAŻ', b.garage.x, 8.5, b.garage.z, accent, 1.1);
   const zones = [b.npc, b.vehicleShop.zone, b.garage.zone];
-  if (b.safe) { zones.push(b.safe.zone); lbl('💰 SEJF DRUŻYNY', b.safe.x, 7, b.safe.z, 'rgba(120,90,0,0.92)'); }
+  if (b.safe) { zones.push(b.safe.zone); lbl('💰 SEJF', b.safe.x, 3.4, b.safe.z, 'rgba(120,90,0,0.92)', 0.5); }
   if (b.jailDoor) zones.push(b.jailDoor);
   for (const z of zones) {
-    const ring = new THREE.Mesh(new THREE.RingGeometry(3.2, 3.8, 24), new THREE.MeshBasicMaterial({ color: team === myTeam ? 0x22d3ee : 0x777777, transparent: true, opacity: 0.7 }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(z.x, Y + 0.12, z.z); root.add(ring);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: team === myTeam ? 0x22d3ee : 0x777777, transparent: true, opacity: 0.7 }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(z.x, Y + 0.24, z.z); root.add(ring);
   }
   const cv = document.createElement('canvas'); cv.width = cv.height = 128;
   const ctx = cv.getContext('2d');
@@ -664,28 +923,15 @@ function buildBase(root, map, b, myTeam) {
   ctx.strokeStyle = '#facc15'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(64, 64, 52, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = '#fff'; ctx.font = 'bold 70px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('H', 64, 68);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-  const pad = new THREE.Mesh(new THREE.CircleGeometry(12, 32), new THREE.MeshLambertMaterial({ map: tex }));
-  pad.rotation.x = -Math.PI / 2; pad.position.set(b.helipad.x, Y + 0.11, b.helipad.z); root.add(pad);
+  const pad = new THREE.Mesh(new THREE.CircleGeometry(7, 24), new THREE.MeshLambertMaterial({ map: tex }));
+  pad.rotation.x = -Math.PI / 2; pad.position.set(b.helipad.x, Y + 0.11, b.helipad.z); pad.receiveShadow = true; root.add(pad);
   const flag = new THREE.Group();
-  flag.add(cyl(0.15, 0.15, 12, 0xd4d4d8, b.spawn.x + 8, Y + 6, b.spawn.z));
-  flag.add(box(3, 1.8, 0.05, police ? 0x1d4ed8 : 0x111111, b.spawn.x + 9.5, Y + 11, b.spawn.z));
+  const fp = b.local(16, 4);
+  flag.add(cyl(0.15, 0.15, 12, 0xd4d4d8, fp.x, Y + 6, fp.z));
+  flag.add(box(3, 1.8, 0.05, police ? 0x1d4ed8 : 0x111111, fp.x + 1.5, Y + 11, fp.z));
   for (const p of b.pads) flag.add(box(5, 0.04, 7, 0x52525b, p.x, Y + 0.08, p.z));
-  if (b.safe) { // drzwi sejfu
-    const sz = b.safe.zone, dx = sz.x - b.safe.x, dz = sz.z - b.safe.z, l = Math.hypot(dx, dz);
-    const fx = b.safe.x + (dx / l) * ((Math.abs(dx) > Math.abs(dz) ? b.safe.w : b.safe.d) / 2 + 0.05), fz = b.safe.z + (dz / l) * ((Math.abs(dx) > Math.abs(dz) ? b.safe.w : b.safe.d) / 2 + 0.05);
-    const door = cyl(1.3, 1.3, 0.2, 0x9ca3af, 0, 0, 0, 20); door.rotation.x = Math.PI / 2; door.rotation.y = Math.atan2(dx, dz);
-    const dg = new THREE.Group(); dg.add(door); dg.position.set(fx, Y + 1.8, fz); flag.add(dg);
-  }
+  for (const k of [-1, 1]) { const q = b.local(k * 9.5, map.bases.police === b ? 36 : 36); flag.add(box(1.2, 3.2, 1.2, police ? 0x1e3a8a : 0x3f2d22, q.x, Y + 1.6, q.z)); } // słupki bramy
   root.add(bake(flag));
-  if (police && b.jail) {
-    const j = b.jail;
-    const g = new THREE.Group();
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(j.w, j.d), mat(0x52525b)); floor.rotation.x = -Math.PI / 2; floor.position.y = 0.12; g.add(floor);
-    for (let x = -j.w / 2; x <= j.w / 2 + 0.01; x += 1) { g.add(box(0.08, 3, 0.08, 0x27272a, x, 1.5, -j.d / 2)); g.add(box(0.08, 3, 0.08, 0x27272a, x, 1.5, j.d / 2)); }
-    for (let z = -j.d / 2; z <= j.d / 2 + 0.01; z += 1) { g.add(box(0.08, 3, 0.08, 0x27272a, -j.w / 2, 1.5, z)); g.add(box(0.08, 3, 0.08, 0x27272a, j.w / 2, 1.5, z)); }
-    g.add(box(j.w + 0.4, 0.2, j.d + 0.4, 0x3f3f46, 0, 3.1, 0));
-    g.position.set(j.x, Y, j.z); root.add(bake(g));
-    lbl('⛓ ARESZT', j.x, 6, j.z, 'rgba(60,60,60,0.9)');
-    lbl('🔓 DRZWI ARESZTU', b.jailDoor.x, 3.4, b.jailDoor.z, 'rgba(60,60,60,0.85)', 0.45);
-  }
+  if (police && b.jail) lbl('⛓ ARESZT', b.jail.x, 3.6, b.jail.z, 'rgba(60,60,60,0.9)', 0.55);
+  if (police && b.jailDoor) lbl('🔓 DRZWI ARESZTU', b.jailDoor.x, 2.6, b.jailDoor.z, 'rgba(60,60,60,0.85)', 0.4);
 }

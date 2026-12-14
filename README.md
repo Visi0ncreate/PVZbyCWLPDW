@@ -51,6 +51,7 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 | Q / E | boczny ruch (tylko pilot helikoptera) |
 | 1–5 | pasek szybkiego dostępu (pusty slot = schowana broń) |
 | Tab | ekwipunek: 20 miejsc, przeciąganie/zamiana, wyrzucanie na ziemię |
+| F8 | jakość grafiki: wysoka / średnia / niska |
 | R | przeładowanie |
 | E | akcja: napad, kajdanki, rozmowa z NPC (kwatermistrz / paser), sejf drużyny, podnieś przedmiot, odbij kolegów z aresztu, sklep z pojazdami, garaż |
 | F | wsiądź / wysiądź |
@@ -128,6 +129,23 @@ tests/                    testy node:test
 - Oświetlenie: światło nieba (półsfera) + słońce widoczne na niebie (ok. 45°) z prawdziwymi cieniami
   w promieniu ~90 m wokół kamery (`game.js → initRender`). Na słabym komputerze cienie można wyłączyć,
   ustawiając tam `sun.castShadow = false`.
+
+### Bazy, wnętrza i shadery (v5)
+- **Bazy są mniejsze** i składają się z budynków, do których się wchodzi. Komenda policji to biurowiec
+  z kwatermistrzem przy ladzie, biurkami, szafkami i **aresztem jako pokojem z kratami** w środku
+  (zamiast dawnego wielkiego kojca). Kryjówki złodziei to ceglane budynki z paserem, sejfem drużyny,
+  kanapą i skrzyniami. Obok stoją mały salon pojazdów, garaż, lądowisko i mur z bramą.
+- **Każdy punkt napadu ma wnętrze**: drzwi, ladę, regały lub gabloty (lombard). Napad robi się w środku.
+- Gdy jesteś w budynku, jego piętra i dach chowają się, żeby kamera widziała pokój. Kamera nie
+  przechodzi przez ściany (przybliża się do postaci).
+- **Większa różnorodność budynków**: różne układy okien, gzymsy i pasy w kolorach akcentu, cofnięte
+  najwyższe piętra, klimatyzatory, zbiorniki i anteny na dachach, dachy kopertowe, kominy, balkony, daszki nad drzwiami.
+- **Lepsze shadery** (`client/js/postfx.js`): cieniowanie kontaktowe AO (miękkie cienie w kątach),
+  korekcja barw z winietą i animowana, fasetkowa woda z efektem Fresnela.
+- **Jakość grafiki**: w menu (Wysoka / Średnia / Niska) albo klawiszem **F8** w grze. Niska wyłącza
+  cienie i efekty, dla słabszych komputerów.
+- Ograniczenia: kule nadal liczą ściany budynków jako przeszkodę, ale wnętrza mają jedno piętro
+  (wyższe piętra są tylko z zewnątrz).
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 

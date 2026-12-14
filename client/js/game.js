@@ -1,6 +1,7 @@
 // Klient rundy: render Three.js, sterowanie, przewidywanie ruchu, interpolacja innych graczy,
 // strzelanie (wysyłane na serwer), efekty, HUD. Serwer ma ostatnie słowo we wszystkim.
 import * as THREE from 'three';
+import { PostFX, QUALITY, QUALITY_PL, setQuality } from './postfx.js';
 import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt } from '/shared/map.js';
 import { stepFoot, stepVehicle } from '/shared/physics.js';
 import { VEHICLE_BY_ID, vehicleRadius } from '/shared/vehicles.js';
@@ -83,7 +84,8 @@ export class GameClient {
     this.buildBaseNpcs();
     this.camFlash = new Map();
     this.tracerMat = new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9 });
-    this.onResize = () => { r.setSize(window.innerWidth, window.innerHeight); this.camera.aspect = window.innerWidth / window.innerHeight; this.camera.updateProjectionMatrix(); };
+    this.fx = new PostFX(r, scene, this.camera, sun);
+    this.onResize = () => { this.fx.resize(); this.camera.aspect = window.innerWidth / window.innerHeight; this.camera.updateProjectionMatrix(); };
     window.addEventListener('resize', this.onResize);
   }
 
@@ -253,6 +255,14 @@ export class GameClient {
     if (k === 'KeyP') { this.hud.scoreboard(down); }
     if (down) this.keys.add(k); else { this.keys.delete(k); return; }
     if (e.repeat) return;
+    if (k === 'F8') { // przełącz jakość grafiki: niska → średnia → wysoka
+      e.preventDefault();
+      const q = QUALITY[(QUALITY.indexOf(this.fx.q) + 1) % QUALITY.length];
+      setQuality(q); this.fx.apply(q);
+      const el = document.createElement('div'); el.className = 'toast'; el.textContent = `Jakość grafiki: ${QUALITY_PL[q]} (F8 – zmień)`;
+      $('toasts')?.appendChild(el); setTimeout(() => el.remove(), 2500);
+      return;
+    }
     if (k === 'Escape') { if (this.inv.open) this.inv.toggle(false); else if (this.shop.mode) this.shop.close(); else if (!$('bailModal').classList.contains('hidden')) this.shop.closeBail(); return; }
     if (this.shop.open) return;
     const slot = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4 }[k];
@@ -447,7 +457,8 @@ export class GameClient {
     const dt = Math.min(0.05, (nowMs - this.lastFrame) / 1000); this.lastFrame = nowMs;
     const now = nowMs / 1000;
     if (this.snap) this.step(dt, now);
-    this.renderer.render(this.scene, this.camera);
+    for (const m of this.world.animated) if (m.userData.sh) m.userData.sh.uniforms.time.value = now;
+    this.fx.render();
   }
 
   input() {
@@ -562,6 +573,11 @@ export class GameClient {
     // --- kamera ---
     this.updateCamera(dt);
     this.world.sky.position.copy(this.camera.position);
+    // we wnętrzu chowamy piętra i dach tego budynku – kamera z tyłu widzi pomieszczenie
+    for (const e of this.world.enterables) {
+      const inside = this.me.x > e.minX && this.me.x < e.maxX && this.me.z > e.minZ && this.me.z < e.maxZ;
+      e.upper.visible = !inside;
+    }
     { // słońce (i obszar cieni) podąża za kamerą; pozycja zaokrąglona, żeby cienie nie migotały
       const cp = this.camera.position, d = this.world.sunDir;
       this.camera.getWorldDirection(this._fwd || (this._fwd = new THREE.Vector3()));
@@ -643,11 +659,32 @@ export class GameClient {
     const f = new THREE.Vector3(Math.sin(this.camYaw) * cp, -sp, Math.cos(this.camYaw) * cp);
     const right = new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
     const target = new THREE.Vector3(this.me.x, this.me.y + h, this.me.z).addScaledVector(right, shoulder);
+    // kamera nie wchodzi w ściany: skracamy ramię do pierwszej przeszkody (ściany budynków)
+    if (!v || v.def.kind !== 'heli') distC = this.cameraArm(target, f, distC);
     const pos = target.clone().addScaledVector(f, -distC);
     const gy = heightAt(this.map, pos.x, pos.z) + 0.5;
     if (pos.y < gy) pos.y = gy;
     this.camera.position.copy(pos);
     this.camera.lookAt(pos.clone().add(f));
+  }
+
+  cameraArm(t, f, len) {
+    const ex = t.x - f.x * len, ez = t.z - f.z * len, ey = t.y - f.y * len;
+    let best = len;
+    for (const c of collidersInBox(this.map, Math.min(t.x, ex) - 0.5, Math.min(t.z, ez) - 0.5, Math.max(t.x, ex) + 0.5, Math.max(t.z, ez) + 0.5)) {
+      if (c.tree || c.furn) continue;
+      // przecięcie odcinka (t -> t - f*len) z prostopadłościanem kolizji (lekko powiększonym)
+      const m = 0.25, mn = [c.minX - m, c.y0, c.minZ - m], mx = [c.maxX + m, c.y0 + c.h, c.maxZ + m];
+      const o = [t.x, t.y, t.z], d = [-f.x, -f.y, -f.z];
+      let t0 = 0, t1 = len, ok = true;
+      for (let k = 0; k < 3 && ok; k++) {
+        if (Math.abs(d[k]) < 1e-6) { if (o[k] < mn[k] || o[k] > mx[k]) ok = false; continue; }
+        let a = (mn[k] - o[k]) / d[k], b = (mx[k] - o[k]) / d[k]; if (a > b) [a, b] = [b, a];
+        t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) ok = false;
+      }
+      if (ok && t0 > 0.05 && t0 < best) best = t0;
+    }
+    return Math.max(0.8, best - 0.15);
   }
 
   alt(v) { return v.y - heightAt(this.map, v.x, v.z); }
@@ -668,7 +705,7 @@ export class GameClient {
     document.exitPointerLock?.();
     this.shop.preview?.stop();
     $('shop').classList.add('hidden'); $('invPanel').classList.add('hidden'); $('bailModal').classList.add('hidden'); $('bigmap').classList.add('hidden'); $('scoreboard').classList.add('hidden');
-    this.renderer.dispose();
+    this.fx.dispose(); this.renderer.dispose();
     canvas.remove();
   }
 }
