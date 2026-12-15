@@ -8,6 +8,7 @@ import { ITEM_BY_ID } from '../../shared/items.js';
 import { hasItem, useOne } from './inventory.js';
 
 const BODY_Y = 1.0, BODY_R = 0.85;
+const CROUCH_Y = 0.68, CROUCH_R = 0.68; // kucający: niższy i mniejszy cel
 
 export function switchWeapon(g, p, id) {
   if (!hasItem(p, id)) return;
@@ -82,7 +83,7 @@ export function shoot(g, p, m) {
   for (let i = 0; i < w.pellets; i++) {
     let ddx = dx, ddy = dy, ddz = dz;
     // celowanie z przybliżeniem (PPM) zmniejsza rozrzut o 60% (śrut ze strzelby tylko o 25%)
-    const sp = w.spread * (m.ads ? (w.pellets > 1 ? 0.75 : 0.4) : 1);
+    const sp = w.spread * (m.ads ? (w.pellets > 1 ? 0.75 : 0.4) : 1) * (p.crouch && !veh ? 0.8 : 1); // kucanie: stabilniej
     if (sp > 0) {
       ddx += (g.random() - 0.5) * 2 * sp; ddy += (g.random() - 0.5) * 2 * sp; ddz += (g.random() - 0.5) * 2 * sp;
       const l = Math.hypot(ddx, ddy, ddz); ddx /= l; ddy /= l; ddz /= l;
@@ -117,7 +118,8 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range) {
       const v = g.vehicles.get(q.vehicleId);
       if (v && VEHICLE_BY_ID[v.def].kind !== 'moto') continue; // w aucie/heli chroni karoseria
     }
-    const t = raySphere(ox, oy, oz, dx, dy, dz, q.x, q.y + BODY_Y + (q.vehicleId ? 0.4 : 0), q.z, BODY_R);
+    const cr = q.crouch && !q.vehicleId;
+    const t = raySphere(ox, oy, oz, dx, dy, dz, q.x, q.y + (cr ? CROUCH_Y : BODY_Y) + (q.vehicleId ? 0.4 : 0), q.z, cr ? CROUCH_R : BODY_R);
     if (t >= 0 && t <= range && (!best || t < best.t)) best = { t, player: q };
   }
   for (const v of g.vehicles.values()) {

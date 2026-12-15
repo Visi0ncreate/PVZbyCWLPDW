@@ -46,8 +46,8 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 | WASD | ruch / jazda |
 | Mysz | rozglądanie; LPM – strzał / cios; PPM – celowanie z przybliżeniem (kliknij w grę, by przechwycić kursor) |
 | Shift | sprint (pieszo) · wznoszenie (helikopter) |
-| Spacja | hamulec ręczny – poślizg / drift (auto, motor) · wznoszenie (helikopter) |
-| Ctrl / C | opadanie (helikopter) |
+| Spacja | skok (pieszo; z kucania – wstawanie) · hamulec ręczny – poślizg / drift (auto, motor) · wznoszenie (helikopter) |
+| C | kucanie (pieszo, przełącznik) · opadanie (helikopter, też Ctrl) |
 | Q / E | boczny ruch (tylko pilot helikoptera) |
 | 1–5 | pasek szybkiego dostępu (pusty slot = schowana broń) |
 | Tab | ekwipunek: 20 miejsc, przeciąganie/zamiana, wyrzucanie na ziemię |
@@ -180,6 +180,19 @@ tests/                    testy node:test
 - **Odczucia:** odrzut kamery przy strzale, czerwony błysk krawędzi ekranu i drgnięcie po trafieniu,
   pulsowanie przy niskim HP, szersze pole widzenia przy dużej prędkości, kroki, szum wiatru,
   kołyszące się na wietrze drzewa i zboże.
+
+### Nowe postacie, skakanie i kucanie (v8)
+- **Modele:** policjant i złodziej to modele od Patryka (`client/models/police.glb`, `thief.glb`).
+  Źródło jest w `tools/characters/`: `characters.mjs` (modele), `animations.mjs` (animacje z modelami),
+  `extra-animations.mjs` (animacje dorobione do gry) i `export.mjs`. Ponowny eksport: `cd tools/characters && node export.mjs`.
+  Cywile (NPC) dalej używają starego modelu człowieka.
+- **Animacje z pliku:** postój, chód, bieg, skok, kucanie, chód w kucki, ich wersje z bronią w rękach, salut policjanta
+  (kwatermistrz salutuje, gdy podchodzisz).
+- **Dorobione:** siedzenie na motocyklu (ręce na kierownicy), leżenie po powaleniu, przeładowanie, cios pałką/łomem,
+  ręce skute za plecami w areszcie. Tułów pochyla się za celownikiem (celowanie w górę/dół).
+- **Skok (Spacja):** ok. 1,1 m, 0,8 s w powietrzu; pozwala przeskoczyć niskie przeszkody. W powietrzu słabe sterowanie.
+- **Kucanie (C):** wolniejszy, cichszy chód, kamera niżej, rozrzut ×0.8, mniejsza i niższa sylwetka dla strzałów przeciwnika.
+  Sprint, wejście do pojazdu albo Spacja kończą kucanie. Serwer ogranicza wysokość skoku (anty-cheat).
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 

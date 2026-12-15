@@ -7,6 +7,7 @@ import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
 import { dist } from '../shared/geom.js';
 import { NpcSim } from '../shared/npcsim.js';
+import { MAX_JUMP_H } from '../shared/physics.js';
 import * as vehicles from './systems/vehicles.js';
 import * as combat from './systems/combat.js';
 import * as economy from './systems/economy.js';
@@ -163,7 +164,12 @@ export class Game {
       Object.assign(veh, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, speed: p.speed,
         lean: +m.lean || 0, pitch: +m.pitch || 0, roll: +m.roll || 0 });
       vehicles.syncOccupants(this, veh);
-    } else p.y = ground;
+    } else {
+      // skok i kucanie (pieszo): wysokość skoku ograniczona fizyką, kucanie zmniejsza sylwetkę
+      p.jh = Number.isFinite(m.jh) ? Math.min(MAX_JUMP_H, Math.max(0, m.jh)) : 0;
+      p.crouch = !!m.cr && p.jh === 0;
+      p.y = ground + p.jh;
+    }
   }
 
   onInteract(p) {
@@ -249,7 +255,7 @@ export class Game {
   // ---------------------------------------------------------------- narzędzia
   teleport(p, x, y, z, yaw) {
     if (y == null) y = heightAt(this.map, x, z);
-    p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.tpSeq++; p.lastMoveAt = this.now; p.speed = 0;
+    p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.tpSeq++; p.lastMoveAt = this.now; p.speed = 0; p.jh = 0; p.crouch = false;
     this.send(p.id, { t: 'tp', x, y, z, yaw, seq: p.tpSeq });
   }
 
@@ -297,7 +303,7 @@ export class Game {
         id: p.id, tm: p.team === TEAMS.POLICE ? 1 : 2,
         x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), s: r2(p.speed),
         v: p.vehicleId, hp: Math.round(p.hp), st: p.state, w: p.cur,
-        rl: p.reloadUntil > now ? 1 : 0, stn: p.stunnedUntil > now ? 1 : 0,
+        rl: p.reloadUntil > now ? 1 : 0, stn: p.stunnedUntil > now ? 1 : 0, cr: p.crouch && !p.vehicleId ? 1 : 0,
         sp: p.spottedUntil > now ? 1 : 0,
         ch: p.chaseUntil > now ? 1 : 0,
       })),

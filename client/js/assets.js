@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export const ASSETS = { human: null, vehicles: {}, vehiclesFlat: {}, ready: false };
+export const ASSETS = { human: null, chars: {}, vehicles: {}, vehiclesFlat: {}, ready: false };
+// Postacie graczy (modele od Patryka, tools/characters → client/models/police.glb, thief.glb).
+const CHAR_FILES = { police: 'police', thieves: 'thief' };
 const VEHICLE_FILES = {
   hatch: 'car_hatch', sedan: 'car_sedan', coupe: 'car_coupe', suv: 'car_suv', van: 'car_van', super: 'car_super', muscle: 'car_muscle', armored: 'car_armored',
   moto_small: 'moto_small', moto_road: 'moto_road', moto_sport: 'moto_sport', moto_tour: 'moto_tour', moto_dirt: 'moto_dirt', moto_chopper: 'moto_chopper',
@@ -17,10 +19,11 @@ let promise = null;
 export function loadAssets(onProgress = () => {}) {
   if (promise) return promise;
   const loader = new GLTFLoader();
-  const jobs = [['human', '/models/human.glb'], ...Object.entries(VEHICLE_FILES).map(([body, f]) => ['v:' + body, `/models/${f}.glb`])];
+  const jobs = [['human', '/models/human.glb'], ...Object.entries(CHAR_FILES).map(([team, f]) => ['c:' + team, `/models/${f}.glb`]), ...Object.entries(VEHICLE_FILES).map(([body, f]) => ['v:' + body, `/models/${f}.glb`])];
   let done = 0;
   promise = Promise.all(jobs.map(([key, url]) => loader.loadAsync(url).then((g) => {
     if (key === 'human') ASSETS.human = prepareHuman(g);
+    else if (key.startsWith('c:')) ASSETS.chars[key.slice(2)] = prepareRig(g);
     else { flatVehicle(g.scene); ASSETS.vehiclesFlat[key.slice(2)] = optimizeVehicle(g.scene.clone(true), false); ASSETS.vehicles[key.slice(2)] = optimizeVehicle(g.scene); }
   }).catch((e) => console.warn('Nie wczytano modelu', url, e)).finally(() => onProgress(++done / jobs.length)))).then(() => { ASSETS.ready = true; return ASSETS; });
   return promise;
@@ -118,4 +121,41 @@ function prepareHuman(g) {
   mergeHuman(g.scene);
   g.scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; } });
   return { scene: g.scene, clips };
+}
+
+// Postać z nowym szkieletem (Hips/Spine/Chest/…/Weapon_R): wszystkie części w jednej siatce
+// z kolorami wierzchołków (1 wywołanie rysowania), płaskie cieniowanie jak reszta gry.
+// Klipy dzielimy na nogi+tułów (":lower") i ręce (":arms"), żeby ręce mogły przeładowywać / bić
+// niezależnie od chodu.
+export const RIG_ARM_BONES = new Set(['UpperArm_L', 'LowerArm_L', 'Hand_L', 'UpperArm_R', 'LowerArm_R', 'Hand_R', 'Weapon_R']);
+function prepareRig(g) {
+  const skinned = []; g.scene.traverse((o) => { if (o.isSkinnedMesh) skinned.push(o); });
+  let doubleSide = false;
+  const geoms = skinned.map((o) => {
+    const src = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(src.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k)) src.deleteAttribute(k);
+    const n = src.attributes.position.count, col = new Float32Array(n * 3), c = o.material.color;
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    src.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    // "part" = indeks materiału (np. Skin), żeby móc zmieniać odcień skóry per gracz
+    src.setAttribute('part', new THREE.Float32BufferAttribute(new Float32Array(n).fill(o.material.name === 'Skin' ? 1 : 0), 1));
+    if (o.material.side === THREE.DoubleSide) doubleSide = true;
+    return src;
+  });
+  const merged = mergeGeometries(geoms, false);
+  const first = skinned[0];
+  const mesh = new THREE.SkinnedMesh(merged, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: doubleSide ? THREE.DoubleSide : THREE.FrontSide }));
+  mesh.name = 'RigBody';
+  first.parent.add(mesh);
+  mesh.bind(first.skeleton, first.bindMatrix);
+  for (const o of skinned) o.parent.remove(o);
+  mesh.frustumCulled = false;
+  const box = new THREE.Box3().setFromBufferAttribute(merged.attributes.position);
+  const clips = {};
+  for (const c of g.animations) {
+    clips[c.name] = c;
+    clips[c.name + ':lower'] = new THREE.AnimationClip(c.name + ':lower', c.duration, c.tracks.filter((t) => !RIG_ARM_BONES.has(boneOf(t))));
+    clips[c.name + ':arms'] = new THREE.AnimationClip(c.name + ':arms', c.duration, c.tracks.filter((t) => RIG_ARM_BONES.has(boneOf(t))));
+  }
+  return { scene: g.scene, clips, top: box.max.y };
 }
