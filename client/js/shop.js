@@ -164,8 +164,8 @@ export class Shop {
     const g = this.g, me = g.snap?.me; if (!me) return;
     const list = me.bail || [];
     const bank = g.snap.loot;
-    $('bailList').innerHTML = `<p class="muted">Gotówka przy sobie: ${money(me.money)} · sejf drużyny: ${money(bank)}. Kaucja = ${Math.round(g.setup.bailShare * 100)}% łupu ukradzionego w tej rundzie (min. ${money(g.setup.bailMin)}). Kaucję można wpłacić z dowolnego miejsca.</p>` +
-      (list.length ? list.map((b) => `<div class="bail-row"><span>⛓ ${esc(g.names.get(b.id) || b.name)}${b.id === g.myId ? ' (ty)' : ''} · ${b.left} s</span>
+    $('bailList').innerHTML = `<p class="muted">Gotówka przy sobie: ${money(me.money)} · sejf drużyny: ${money(bank)}. ${g.setup.bailOfThreshold > 0 ? `Kaucja = ${Math.round(g.setup.bailOfThreshold * 100)}% progu łupu (${money(g.setup.lootThreshold)}).` : `Kaucja = ${Math.round(g.setup.bailShare * 100)}% łupu ukradzionego w tej rundzie (min. ${money(g.setup.bailMin)}).`} Kaucję można wpłacić z dowolnego miejsca.</p>` +
+      (list.length ? list.map((b) => `<div class="bail-row"><span>⛓ ${esc(g.names.get(b.id) || b.name)}${b.id === g.myId ? ' (ty)' : ''} · ${b.left < 0 ? 'bez limitu' : b.left + ' s'}</span>
         <span><button class="btn small" data-bail="${b.id}" data-src="cash" ${me.money < b.amount ? 'disabled' : ''}>Gotówką ${money(b.amount)}</button>
         <button class="btn small" data-bail="${b.id}" data-src="bank" ${bank < b.amount ? 'disabled' : ''}>Z sejfu ${money(b.amount)}</button></span></div>`).join('')
         : '<p>Nikt z drużyny nie siedzi w areszcie.</p>');

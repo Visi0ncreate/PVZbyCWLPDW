@@ -2,7 +2,7 @@
 // strzelanie (wysyłane na serwer), efekty, HUD. Serwer ma ostatnie słowo we wszystkim.
 import * as THREE from 'three';
 import { PostFX, QUALITY, QUALITY_PL, setQuality } from './postfx.js';
-import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad } from '/shared/map.js';
+import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf } from '/shared/map.js';
 import { stepFoot, stepVehicle } from '/shared/physics.js';
 import { VEHICLE_BY_ID, vehicleRadius } from '/shared/vehicles.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
@@ -225,6 +225,23 @@ export class GameClient {
     return collidersInBox(this.map, x - 0.6, z - 0.6, x + 0.6, z + 0.6).some((c) => y >= c.y0 - 0.5 && y <= c.y0 + c.h + 0.5);
   }
 
+  // Wstęp do baz przeciwnika (v9): serwer podaje w snapshocie, do których wolno wejść (pościg / kolega w areszcie).
+  // Granica zamkniętej bazy działa jak ściana; serwer i tak to sprawdza.
+  blockedBase(px, pz, x, z, now) {
+    const enemy = this.team === 'police' ? 'thieves' : 'police';
+    const list = basesOf(this.map, enemy), eb = this.snap?.me?.eb || [];
+    const idx = (ax, az) => list.findIndex((b) => Math.abs(ax - b.x) < b.halfW && Math.abs(az - b.z) < b.halfD);
+    const i = idx(x, z);
+    if (i < 0 || eb[i] || idx(px, pz) === i) return false;
+    if (!(this.baseToastAt > now - 3)) {
+      this.baseToastAt = now;
+      const el = document.createElement('div'); el.className = 'toast';
+      el.textContent = this.team === 'police' ? '🚫 Do kryjówki złodziei tylko w pościgu' : '🚫 Do komendy tylko w pościgu albo gdy kolega siedzi w areszcie';
+      $('toasts')?.appendChild(el); setTimeout(() => el.remove(), 2500);
+    }
+    return true;
+  }
+
   // Efekty wysyłane przez serwer wszystkim: wybuch pojazdu, klakson.
   onFx(m) {
     const d = dist(this.me.x, this.me.z, m.x, m.z);
@@ -356,7 +373,7 @@ export class GameClient {
   interactionContext() {
     const myP = this.players.get(this.myId); const me = this.snap?.me;
     if (!myP || !me) return null;
-    if (me.st === 'jailed') return this.team === 'thieves' ? { text: `[B] Kaucja · odsiadka jeszcze ${me.jl} s` } : null;
+    if (me.st === 'jailed') return this.team === 'thieves' ? { text: me.jl < 0 ? '[B] Kaucja · czekaj na odbicie przez kolegów' : `[B] Kaucja · odsiadka jeszcze ${me.jl} s` } : null;
     if (me.st !== 'alive') return null;
     if (myP.v) {
       const v = this.vehicles.get(myP.v);
@@ -536,7 +553,9 @@ export class GameClient {
       if (this.driving) {
         const def = VEHICLE_BY_ID[myVeh.d];
         this.local.defId = myVeh.d;
+        const px = this.local.x, pz = this.local.z;
         const impact = stepVehicle(this.local, def, inp, dt, this.map);
+        if (this.blockedBase(px, pz, this.local.x, this.local.z, now)) { this.local.x = px; this.local.z = pz; this.local.vx = 0; this.local.vz = 0; this.local.speed = 0; }
         this.vehicleCollisions(def, now);
         if (impact > 2.5) this.onCrash(impact, now, this.local.x, this.local.z);
         Object.assign(this.me, { x: this.local.x, y: this.local.y, z: this.local.z, yaw: this.local.yaw, speed: this.local.speed });
@@ -545,8 +564,10 @@ export class GameClient {
       } else if (myVeh) {
         Object.assign(this.me, { x: myVeh.x, y: myVeh.y, z: myVeh.z });
       } else {
+        const px = this.me.x, pz = this.me.z;
         stepFoot(this.me, inp, dt, this.map);
         this.pushOutOfVehicles();
+        if (this.blockedBase(px, pz, this.me.x, this.me.z, now)) { this.me.x = px; this.me.z = pz; this.me.vx = 0; this.me.vz = 0; }
         this.me.yaw = this.camYaw;
         if (this.me.jumped) { this.me.jumped = false; sfx.playStep(true, 0.7); }
         if (this.me.landed) { sfx.playStep(true, 1.6); sfx.playThud(0.25); this.shake = Math.max(this.shake, 0.06); }
@@ -604,11 +625,20 @@ export class GameClient {
       const reloadLeft = isMe ? this.reloadingUntil - now : (p.rl ? 1 : -1);
       const reloadPhase = isMe ? (reloadLeft > 0 && w ? 1 - reloadLeft / w.reload : -1) : (p.rl ? (now * 0.6) % 1 : -1);
       const spd = isMe ? Math.hypot(this.me.speed || 0) : p.s || 0;
+      // kierunek ruchu względem kierunku patrzenia (dla skrętu nóg przy ruchu w bok / do tyłu)
+      let turn = 0;
+      if (isMe) turn = spd > 0.5 && this.me.moveYaw != null ? wrapAngle(this.me.moveYaw - this.me.yaw) : 0;
+      else {
+        const mx = p.x - (p.lx ?? p.x), mz = p.z - (p.lz ?? p.z);
+        if (Math.hypot(mx, mz) > dt * 0.5) p.mv = Math.atan2(mx, mz);
+        turn = p.mv != null ? wrapAngle(p.mv - p.yaw) : 0;
+      }
+      p.lx = p.x; p.lz = p.z;
       const stn = isMe ? meS.stun > 0 : !!p.stn;
       const air = !veh && (isMe ? (this.me.jh || 0) > 0.05 : (p.ty - heightAt(this.map, p.tx, p.tz)) > 0.12);
       const crouch = !veh && (isMe ? !!this.me.crouch : !!p.cr);
       animateCharacter(p.obj, dt, { speed: veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh, noAim: stn,
-        driver: !!veh && veh.drv === p.id, crouch, air, jailed: p.st === 'jailed', pitch: isMe && this.aiming ? this.camPitch : isMe ? this.camPitch * 0.5 : 0 });
+        driver: !!veh && veh.drv === p.id, crouch, air, turn, jailed: p.st === 'jailed', pitch: isMe && this.aiming ? this.camPitch : isMe ? this.camPitch * 0.5 : 0 });
       if (stn && !veh) { p.obj.rotation.z = Math.sin(now * 40) * 0.05; p.obj.rotation.x = 0.25; }
       if (p.shadow) p.shadow.visible = !veh;
       p.spotRing.visible = this.team === 'police' && !!p.sp && p.team === 'thieves';

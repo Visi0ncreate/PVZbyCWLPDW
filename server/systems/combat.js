@@ -101,7 +101,7 @@ export function shoot(g, p, m) {
       applyDamage(g, hit.player, w.damage, p.id, { weapon: w });
       g.send(p.id, { t: 'hit', pid: hit.player.id });
     } else if (hit.vehicle) {
-      g._vehicles.damageVehicle(g, hit.vehicle, w.damage * 0.8, p.id);
+      g._vehicles.damageVehicle(g, hit.vehicle, w.damage * (g.cfg.bulletVehicleDamage ?? 0.8), p.id);
       g.send(p.id, { t: 'hit', vid: hit.vehicle.id });
     }
   }
