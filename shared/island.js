@@ -79,6 +79,7 @@ export const POIS = {
   farm: { name: 'Greenfield Farm', c: [905, 262] },
   lighthouse: { name: 'Latarnia morska', c: [1276, 180] },
   swampHut: { c: [262, 548] },
+  port: { name: 'Port rybacki', c: [337, 718] }, // v11: opuszczony port na południowo-zachodnim wybrzeżu, przy General Store
 };
 
 // ---------------------------------------------------------------- drogi
@@ -119,4 +120,13 @@ export const ROADS = [
   [[146, 476], [195, 470]],
   // General Store
   [[528, 606], [528, 624]],
+  // v11: zjazd z południowej obwodnicy do portu rybackiego (plaża na zachód od General Store)
+  [[300, 616], [318, 680], [337, 711]],
+];
+
+// v11: trasa misji „Przewóz tajnego towaru”: port → na zachód, obok Kryjówki #2 → północna
+// obwodnica → latarnia morska. Wierzchołki pokrywają się z drogami powyżej (jazda po istniejących drogach).
+export const MISSION_ROUTE = [
+  [337, 711], [318, 680], [300, 616], [175, 602], [160, 560], [195, 470], [205, 396], [212, 330], [245, 262], [330, 214],
+  [460, 194], [590, 194], [700, 196], [780, 200], [900, 196], [1055, 196], [1130, 192], [1190, 190], [1268, 184],
 ];

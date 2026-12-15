@@ -43,7 +43,12 @@ export const VEHICLES = [
   V({ id: 't_heli',    team: 'thieves', kind: 'heli', name: 'Black Raven',       price: 90000, maxSpeed: 185, accel: 7.0, handling: 0.65, hp: 200, seats: 4, mass: 1.5, offroad: 1, body: 'heli', desc: 'Szybka ucieczka i przerzut 4-osobowej ekipy między miasteczkami.' }),
 ];
 
-export const VEHICLE_BY_ID = Object.fromEntries(VEHICLES.map((v) => [v.id, v]));
+// v11: bus z misji „Przewóz tajnego towaru” – nie ma go w sklepie ani w garażu, pojawia się tylko
+// w hangarze portu po przyjęciu zlecenia. Duża furgonetka: VMAX 90 km/h, ociężała, wytrzymała.
+export const MISSION_VAN = V({ id: 'm_van', team: 'thieves', kind: 'car', name: 'Furgon przemytnika', price: null, mission: true,
+  maxSpeed: 90, accel: 3.4, handling: 0.4, hp: 380, seats: 2, mass: 2.6, offroad: 0.5, body: 'van', paint: 0x5b6b4e, desc: 'Bus z tajnym towarem z portu rybackiego.' });
+
+export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, MISSION_VAN].map((v) => [v.id, v]));
 
 export function vehiclesForTeam(team) {
   return VEHICLES.filter((v) => v.team === team);

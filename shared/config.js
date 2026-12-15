@@ -52,6 +52,15 @@ export const CONFIG = {
   breakoutSec: 12,        // tyle trzeba stać przy drzwiach aresztu, żeby odbić kolegów
   breakoutRadius: 4,
 
+  // --- Misja: przewóz tajnego towaru (v11) ---
+  missionReward: 30000,         // nagroda do sejfu złodziei za dostarczenie busa do latarni
+  missionCooldownSec: 200,      // przerwa przed następnym zleceniem (po sukcesie lub porażce)
+  missionAlertShare: 0.3,       // po tej części trasy policja dostaje zgłoszenie i widzi trasę
+  missionRouteTolerance: 35,    // bus musi jechać w tej odległości (m) od trasy, żeby postęp rósł
+  missionMinRouteShare: 0.9,    // tyle trasy trzeba przejechać, żeby oddać bus
+  missionAbandonSec: 180,       // bus bez kierowcy dłużej niż tyle = zlecenie przepada
+  randomThiefBase: true,        // v11: złodzieje startują w losowej kryjówce
+
   // --- Fotoradary ---
   cameraSpeedLimitKmh: 80,
   cameraRadius: 18,

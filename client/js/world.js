@@ -682,7 +682,7 @@ function buildBuildings(root, map) {
       plinth.wall(x1 + o, z0 - o, x0 - o, z0 - o, yb, yp, PLINTH); plinth.wall(x0 - o, z0 - o, x0 - o, z1 + o, yb, yp, PLINTH);
     }
     const rcols = ROOF_COLORS[style] || ROOF_COLORS.plaster;
-    rc.setHex(rcols[b.id % rcols.length]);
+    rc.setHex(b.roofColor ?? rcols[b.id % rcols.length]);
     if (flat) {
       const uv = [[x0 / 6, z1 / 6], [x1 / 6, z1 / 6], [x1 / 6, z0 / 6], [x0 / 6, z0 / 6]];
       roofFlat.quad([x0, yt, z1], [x1, yt, z1], [x1, yt, z0], [x0, yt, z0], [0, 1, 0], uv, ROOF_TOP);
@@ -1187,8 +1187,42 @@ function buildProps(root0, map) {
     } else if (p.type === 'rock') {
       const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), mat(0x8a8f96));
       m.scale.set(p.s * 1.15, p.s * 0.7, p.s); m.rotation.set(0.3, p.rot, 0.2); m.position.set(p.x, p.y + p.s * 0.25, p.z); root.add(m);
-    } else if (p.type === 'boat') { // łódka na wodzie (kołysze się – osobno niżej)
+    } else if (p.type === 'boat' || p.type === 'fishingBoat') { // łodzie na wodzie (kołyszą się – osobno niżej)
       continue;
+    } else if (p.type === 'hangar') { root.add(portHangar(p));
+    } else if (p.type === 'pier') { root.add(portPier(p));
+    } else if (p.type === 'crate') {
+      const g = new THREE.Group(); g.add(box(p.s, p.s, p.s, 0x9a6b3c, 0, p.s / 2, 0));
+      for (const sy of [0.08, p.s - 0.08]) g.add(box(p.s + 0.04, 0.12, p.s + 0.04, 0x6b4423, 0, sy, 0));
+      const x1 = box(0.1, p.s * 1.3, p.s + 0.03, 0x6b4423, 0, p.s / 2, 0); x1.rotation.x = 0.78; g.add(x1);
+      g.rotation.y = (p.x * 7.3) % 0.6; g.position.set(p.x, p.y, p.z); root.add(g);
+    } else if (p.type === 'barrel') {
+      const g = new THREE.Group(); g.add(cyl(0.38, 0.34, 1, 0x7c4a26, 0, 0.5, 0, 10));
+      for (const yy of [0.18, 0.82]) g.add(cyl(0.4, 0.4, 0.07, 0x3f3f46, 0, yy, 0, 10));
+      g.position.set(p.x, p.y, p.z); root.add(g);
+    } else if (p.type === 'netRack') { // stojak z siecią rybacką
+      const g = new THREE.Group();
+      for (const sx of [-2, 2]) g.add(box(0.22, 2.6, 0.22, 0x6b4423, sx, 1.3, 0));
+      g.add(box(4.4, 0.2, 0.2, 0x6b4423, 0, 2.5, 0));
+      const net = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 2), new THREE.MeshLambertMaterial({ map: netTexture(), transparent: true, alphaTest: 0.3, side: THREE.DoubleSide }));
+      net.position.set(0, 1.35, 0); g.add(net);
+      g.rotation.y = p.rot || 0; g.position.set(p.x, p.y, p.z); root.add(g);
+    } else if (p.type === 'portLamp') { // drewniany słup z latarnią
+      const g = new THREE.Group();
+      g.add(box(0.22, 3.4, 0.22, 0x5c3b1e, 0, 1.7, 0)); g.add(box(0.9, 0.15, 0.15, 0x5c3b1e, 0.35, 3.3, 0));
+      g.add(box(0.32, 0.42, 0.32, 0x1f2937, 0.72, 2.95, 0)); g.add(box(0.24, 0.3, 0.24, 0xfcd34d, 0.72, 2.95, 0, mat(0xfcd34d, { emissive: 0xf59e0b, emissiveIntensity: 0.8 })));
+      g.position.set(p.x, p.y, p.z); root.add(g);
+    } else if (p.type === 'portFence') {
+      const g = new THREE.Group();
+      for (let k = 0; k < p.pts.length - 1; k++) {
+        const [ax, az] = p.pts[k], [bx, bz] = p.pts[k + 1], l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 1.8);
+        for (let q = 0; q <= n; q++) g.add(box(0.16, 1.1, 0.16, 0x6b4423, ax + (bx - ax) * q / n, p.y + 0.55, az + (bz - az) * q / n));
+        for (const yy of [0.45, 0.9]) { const r = box(l, 0.1, 0.07, 0x8b5a2b, (ax + bx) / 2, p.y + yy, (az + bz) / 2); r.rotation.y = Math.atan2(-(bz - az), bx - ax); g.add(r); }
+      }
+      root.add(g);
+    } else if (p.type === 'portChimney') {
+      const g = new THREE.Group(); g.add(box(0.8, 1.8, 0.8, 0x78716c, 0, 0.9, 0)); g.add(box(0.95, 0.2, 0.95, 0x57534e, 0, 1.85, 0));
+      g.position.set(p.x, p.y, p.z); root.add(g);
     } else if (p.type === 'tent') {
       const g = new THREE.Group();
       g.add(new THREE.Mesh(new THREE.ConeGeometry(2.4, 2.2, 4).translate(0, 1.1, 0).rotateY(Math.PI / 4), mat(0xf97316)));
@@ -1256,6 +1290,7 @@ function buildProps(root0, map) {
       b.userData.bob = { y: p.y, ph: p.x * 0.13 }; root0.add(b);
     }
   }
+  for (const p of map.props) if (p.type === 'fishingBoat') { const b = bake(fishingBoat()); b.rotation.y = p.rot || 0; b.position.set(p.x, p.y, p.z); b.userData.bob = { y: p.y, ph: 2.1 }; root0.add(b); }
   // obracające się / świecące elementy osobno
   for (const p of map.props) {
     if (p.type === 'lighthouse') {
@@ -1268,6 +1303,90 @@ function buildProps(root0, map) {
       rotor.position.set(p.x, p.y + p.h, p.z + 1.2); rotor.userData.spinZ = 1.2; root0.add(rotor);
     }
   }
+}
+
+// ------------------------------------------------------------------ port rybacki (v11)
+const hp = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+const WOOD = [0x8b5a2b, 0x7a4b22, 0x9a6b3c, 0x6e4520, 0x83562e];
+let netTex = null;
+function netTexture() {
+  if (netTex) return netTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  x.strokeStyle = '#c8a46a'; x.lineWidth = 2;
+  for (let k = -128; k < 256; k += 14) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k + 128, 128); x.stroke(); x.beginPath(); x.moveTo(k + 128, 0); x.lineTo(k, 128); x.stroke(); }
+  netTex = new THREE.CanvasTexture(c); netTex.colorSpace = THREE.SRGBColorSpace; return netTex;
+}
+// Stary hangar: drewniana rama, ściany z desek (część wybita, część krzywa), dwuspadowy dach z dziurami.
+// Otwarty od północy (-z), czyli od placu – tędy wyjeżdża bus.
+function portHangar(p) {
+  const g = new THREE.Group(), { w, d, h } = p, x0 = -w / 2, z1 = d / 2;
+  const post = (x, z) => g.add(box(0.35, h, 0.35, 0x5c3b1e, x, h / 2, z));
+  for (const x of [x0, 0, -x0]) for (let z = -d / 2; z <= d / 2 + 0.01; z += d / 4) if (x !== 0 || Math.abs(z) > d / 2 - 0.01) post(x, z);
+  // deski pionowe na ścianach: lewa, prawa, tylna; deski w otwartym froncie tylko nad wjazdem
+  const plank = (cx, cz, alongX, k, top = h) => {
+    const r = hp(cx + k, cz - k);
+    if (r < 0.14) return; // wybita deska
+    const len = r < 0.3 ? top * (0.35 + r) : top; // odłamana
+    const m = box(alongX ? 0.48 : 0.09, len, alongX ? 0.09 : 0.48, WOOD[Math.floor(hp(k, cz) * WOOD.length)], cx, len / 2, cz);
+    if (r > 0.9) m.rotation[alongX ? 'z' : 'x'] = (r - 0.9) * 2.2; // krzywa
+    g.add(m);
+  };
+  let k = 0;
+  for (let z = -d / 2 + 0.25; z < d / 2; z += 0.5) { plank(x0, z, false, k++); plank(-x0, z, false, k++); }
+  for (let x = x0 + 0.25; x < -x0; x += 0.5) plank(x, z1, true, k++);
+  for (let x = x0 + 0.25; x < -x0; x += 0.5) { const r = hp(x, 9); if (r > 0.25) g.add(box(0.48, 1.4 * r, 0.09, WOOD[k++ % WOOD.length], x, h - 0.7 * r, -d / 2)); }
+  g.add(box(w + 0.3, 0.3, 0.3, 0x5c3b1e, 0, h, -d / 2)); g.add(box(w + 0.3, 0.3, 0.3, 0x5c3b1e, 0, h, d / 2));
+  // dach dwuspadowy (płyty łupkowe, kilka brakujących)
+  const pitch = 0.5, half = w / 2 + 0.6, sl = half / Math.cos(pitch);
+  for (const sx of [-1, 1]) for (let z = -d / 2 - 0.4; z < d / 2 + 0.4; z += 1.2) {
+    if (hp(sx * 3 + z, 4) < 0.1) continue;
+    const t = box(sl, 0.14, 1.22, hp(z, sx) < 0.5 ? 0x3f4656 : 0x4a5263, sx * half / 2, h + Math.tan(pitch) * half / 2 + 0.1, z + 0.6);
+    t.rotation.z = -sx * pitch; g.add(t);
+  }
+  g.add(box(0.3, 0.3, d + 0.8, 0x5c3b1e, 0, h + Math.tan(pitch) * half + 0.15, 0));
+  // szczyty (trójkąty z desek) z przodu i z tyłu
+  for (const zz of [-d / 2, d / 2]) for (let x = x0 + 0.25; x < -x0; x += 0.5) {
+    const top = Math.tan(pitch) * (w / 2 - Math.abs(x)); if (top < 0.2 || hp(x, zz) < 0.12) continue;
+    g.add(box(0.48, top, 0.09, WOOD[Math.floor(hp(x, zz + 1) * WOOD.length)], x, h + top / 2, zz));
+  }
+  // w środku: skrzynie i stara łódź na kozłach
+  g.add(box(1.2, 1.2, 1.2, 0x9a6b3c, x0 + 1.2, 0.6, d / 2 - 1.4)); g.add(box(1, 1, 1, 0x7a4b22, x0 + 1.3, 1.7, d / 2 - 1.4));
+  g.position.set(p.x, p.y, p.z); return g;
+}
+// Kładka na palach: deski w poprzek, pale co 3 m, poprzeczny pomost na końcu, niskie barierki z belek.
+function portPier(p) {
+  const g = new THREE.Group(), W = p.w, hd = p.head;
+  const deckY = (z) => p.y0 + (p.y - p.y0) * Math.min(1, Math.max(0, (z - p.z0) / (p.z1 - p.z0)));
+  for (let z = p.z0; z < p.z1; z += 0.55) {
+    const r = hp(z, 3); if (r < 0.04 && z > p.z0 + 4) continue; // pojedyncze brakujące deski
+    g.add(box(W + (r > 0.85 ? 0.3 : 0), 0.12, 0.5, WOOD[Math.floor(r * WOOD.length)], p.x + (r - 0.5) * 0.1, deckY(z) - 0.06, z + 0.25));
+  }
+  for (const sx of [-1, 1]) g.add(box(0.25, 0.25, p.z1 - p.z0, 0x5c3b1e, p.x + sx * (W / 2 - 0.15), deckY((p.z0 + p.z1) / 2) - 0.25, (p.z0 + p.z1) / 2));
+  for (let z = p.z0 + 3; z <= p.z1 - 1; z += 3) for (const sx of [-1, 1]) {
+    const yt = deckY(z) + 0.9;
+    g.add(box(0.3, yt + 4, 0.3, 0x5c3b1e, p.x + sx * (W / 2 + 0.1), yt - (yt + 4) / 2, z));
+  }
+  // pomost poprzeczny
+  for (let x = hd.x0; x < hd.x1; x += 0.55) { const r = hp(x, 5); g.add(box(0.5, 0.12, hd.d, WOOD[Math.floor(r * WOOD.length)], x + 0.25, p.y - 0.06, hd.z)); }
+  for (let x = hd.x0 + 1; x <= hd.x1 - 0.5; x += 3) for (const sz of [-1, 1]) g.add(box(0.3, 4.9, 0.3, 0x5c3b1e, x, p.y + 0.9 - 2.45, hd.z + sz * (hd.d / 2 + 0.1)));
+  g.add(box(hd.x1 - hd.x0, 0.18, 0.18, 0x6b4423, (hd.x0 + hd.x1) / 2, p.y + 0.85, hd.z + hd.d / 2 + 0.1));
+  // pachołki cumownicze
+  for (const x of [hd.x0 + 2, hd.x1 - 2]) g.add(cyl(0.22, 0.26, 0.6, 0x3f3f46, x, p.y + 0.3, hd.z - hd.d / 2 + 0.4, 8));
+  return g;
+}
+// Kuter rybacki (biało-czerwony kadłub, granatowe dno, sterówka, maszt) – jak w projekcie portu.
+function fishingBoat() {
+  const g = new THREE.Group();
+  g.add(box(2.8, 0.7, 7, 0x1e3a5f, 0, -0.1, 0));
+  g.add(box(3, 0.8, 7.2, 0xf8fafc, 0, 0.6, 0)); g.add(box(3.05, 0.22, 7.25, 0xb91c1c, 0, 0.95, 0));
+  g.add(new THREE.Mesh(new THREE.ConeGeometry(1.52, 2.6, 4).rotateX(Math.PI / 2).rotateZ(Math.PI / 4).scale(1, 0.55, 1).translate(0, 0.62, 4.85), mat(0xf8fafc)));
+  g.add(box(2.4, 0.1, 6.6, 0x9a6b3c, 0, 1.0, 0));
+  g.add(box(1.9, 1.5, 1.9, 0xf8fafc, 0, 1.8, -0.9)); g.add(box(2.1, 0.18, 2.1, 0xb91c1c, 0, 2.62, -0.9));
+  g.add(box(1.5, 0.5, 0.06, 0x7dd3fc, 0, 2.0, 0.07)); for (const sx of [-1, 1]) g.add(box(0.06, 0.5, 1.2, 0x7dd3fc, sx * 0.96, 2.0, -0.9));
+  g.add(cyl(0.07, 0.09, 4.2, 0x6b4423, 0, 3.1, 1.6, 6)); g.add(box(1.6, 0.08, 0.08, 0x6b4423, 0, 4.3, 1.6));
+  g.add(cyl(0.05, 0.06, 2.4, 0x6b4423, 0, 2.2, -2.9, 6));
+  for (const z of [-3, 2.6]) g.add(box(0.6, 0.6, 0.6, 0x9a6b3c, 0.6, 1.35, z));
+  return g;
 }
 
 // ------------------------------------------------------------------ bazy

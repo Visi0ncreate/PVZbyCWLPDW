@@ -76,7 +76,7 @@ export function buyAmmo(g, p, id) {
 
 export function buyVehicle(g, p, id) {
   const v = VEHICLE_BY_ID[id];
-  if (!v || v.team !== p.team) return;
+  if (!v || v.team !== p.team || v.mission) return; // bus z misji nie jest na sprzedaż
   if (!nearShop(g, p, 'vehicle')) return g.notifyPlayer(p, { kind: 'error', text: 'Musisz stać przy sklepie z pojazdami.' });
   if (p.garage.has(id)) return g.notifyPlayer(p, { kind: 'error', text: 'Ten pojazd jest już w twoim garażu.' });
   if (!g.spend(p, v.price)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });

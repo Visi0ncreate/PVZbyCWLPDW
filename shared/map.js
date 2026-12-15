@@ -209,7 +209,7 @@ function buildMap() {
 
   // ---------- 4. punkty specjalne (płaskie place) ----------
   const poi = (key, extra = {}) => { const d = L.POIS[key]; const [x, z] = L.px(...d.c); const p = { key, name: d.name, x, z, face: d.face, ...extra }; map.pois[key] = p; return p; };
-  const fuel = poi('fuel'), store = poi('store'), farm = poi('farm'), light = poi('lighthouse'), hut = poi('swampHut');
+  const fuel = poi('fuel'), store = poi('store'), farm = poi('farm'), light = poi('lighthouse'), hut = poi('swampHut'), port = poi('port');
   for (const p of [fuel, store]) p.y = Math.round(Math.max(3, map.raw(p.x, p.z)));
   farm.y = Math.round(map.raw(farm.x, farm.z));
   light.y = 4; hut.y = null;
@@ -217,6 +217,10 @@ function buildMap() {
   map.flats.push({ x: store.x, z: store.z, hw: 28, hd: 22, y: store.y, paved: true });
   map.flats.push({ x: farm.x, z: farm.z, hw: 40, hd: 26, y: farm.y });
   map.flats.push({ x: light.x, z: light.z, hw: 22, hd: 22, y: light.y });
+  // v11: nabrzeże portu – niski, płaski plac (morze nie obcina go przy brzegu, patrz buildHeight)
+  port.y = PORT.y; port.x = PORT.cx; port.z = PORT.cz;
+  map.flats.push({ x: PORT.cx, z: PORT.cz, hw: PORT.hw, hd: PORT.hd, y: PORT.y, quay: true });
+  map.areas.push({ kind: 'poi', name: 'Port rybacki', minX: PORT.cx - PORT.hw - 20, maxX: PORT.cx + PORT.hw + 10, minZ: PORT.cz - PORT.hd - 10, maxZ: PORT.cz + PORT.hd + 45 });
   map.areas.push({ kind: 'poi', name: 'Fuel Stop', minX: fuel.x - 40, maxX: fuel.x + 40, minZ: fuel.z - 34, maxZ: fuel.z + 34 });
   map.areas.push({ kind: 'poi', name: 'General Store', minX: store.x - 36, maxX: store.x + 36, minZ: store.z - 30, maxZ: store.z + 30 });
   map.areas.push({ kind: 'poi', name: 'Latarnia morska', minX: light.x - 60, maxX: light.x + 60, minZ: light.z - 60, maxZ: light.z + 60 });
@@ -540,6 +544,7 @@ function buildMap() {
     addBuilding(null, hut.x, hut.z, 8, 7, 4, 0x5c4033, 'house', { y0: Math.max(0.5, hy), roof: 'gable', roofAxis: 'x', style: 'wood', facing: [1, 0] });
     map.props.push({ type: 'boardwalk', x: hut.x + 22, z: hut.z, y: 0.35, w: 32, d: 3 });
   }
+  buildPort(map, addBuilding, light);
   map.areas.push({ kind: 'swamp', name: map.swamp.name, ellipse: map.swamp });
   map.areas.push({ kind: 'forest', name: map.forest.name, poly: map.forest.area });
   map.areas.push({ kind: 'mountains', name: map.mountains.name, poly: map.mountains.area });
@@ -795,11 +800,13 @@ function buildHeight(map) {
   }
   // 6. morze: plaże i dno
   const polys = [map.coast, ...map.islets];
+  const quays = map.flats.filter((f) => f.quay);
   for (let j = 0; j < n; j++) {
     const z = X(j);
     for (let i = 0; i < n; i++) {
       const x = X(i);
       const k = j * n + i;
+      if (quays.some((q) => x >= q.x - q.hw && x <= q.x + q.hw && z >= q.z - q.hd && z <= q.z + q.hd)) continue; // nabrzeże portu
       let sd = -1e9;
       if (x > isl.minX - 150 && x < isl.maxX + 150 && z > isl.minZ - 150 && z < isl.maxZ + 150) for (const p of polys) sd = Math.max(sd, signedPolyDist(x, z, p));
       else sd = -200;
@@ -840,6 +847,65 @@ function buildHeight(map) {
     b.minZ = Math.min(b.az, b.bz) - b.w; b.maxZ = Math.max(b.az, b.bz) + b.w;
     b.len = dist(b.ax, b.az, b.bx, b.bz);
   }
+}
+
+// ------------------------------------------------------------------ port rybacki (v11)
+// Opuszczony port na południowo-zachodnim wybrzeżu: nabrzeże, drewniana kładka z pomostem,
+// kuter przy kładce, domek rybaka, stary hangar z powybijanymi deskami i NPC zleceniodawca.
+// Wszystko w osiach świata (kolizje są prostokątami). Wjazd od północy, morze na południe i zachód.
+export const PORT = {
+  cx: -702, cz: 540, hw: 26, hd: 22, y: 2,
+  hangar: { x: -686, z: 548, w: 12, d: 16, h: 6.5 },      // otwarty od północy (od placu)
+  house: { x: -720, z: 528, w: 8, d: 7 },
+  npc: { x: -714, z: 535.5, yaw: Math.PI / 2 },
+  pier: { x: -712, z0: 558, z1: 597, w: 4, y: 1.75 },     // kładka na południe, w morze
+  head: { x0: -723, x1: -701, z: 594.5, d: 5 },            // poprzeczny pomost na końcu kładki
+  boat: { x: -719.5, z: 582, rot: 0 },
+};
+function buildPort(map, addBuilding, light) {
+  const P = PORT, y = P.y;
+  const solid = (minX, maxX, minZ, maxZ, h, kind, y0 = y) => map.colliders.push({ minX, maxX, minZ, maxZ, y0, h, id: -7, kind });
+  // domek rybaka (czerwony dach, dwuspadowy) – drzwiami na plac
+  addBuilding(null, P.house.x, P.house.z, P.house.w, P.house.d, 3.6, 0xf1e3c8, 'house', { y0: y, roof: 'gable', roofAxis: 'x', style: 'plaster', facing: [1, 0], roofColor: 0xb3342b });
+  map.props.push({ type: 'portChimney', x: P.house.x - 2.2, z: P.house.z - 1.4, y: y + 3.6 });
+  // hangar: ściany boczne i tylna jako kolizje (przód otwarty – tędy wyjeżdża bus)
+  const H = P.hangar, x0 = H.x - H.w / 2, x1 = H.x + H.w / 2, z0 = H.z - H.d / 2, z1 = H.z + H.d / 2, T = 0.35;
+  solid(x0, x0 + T, z0, z1, H.h, 'hangar'); solid(x1 - T, x1, z0, z1, H.h, 'hangar'); solid(x0, x1, z1 - T, z1, H.h, 'hangar');
+  map.props.push({ type: 'hangar', x: H.x, z: H.z, y, w: H.w, d: H.d, h: H.h });
+  // kładka i pomost (drewno na palach) – chodzi się po nich jak po moście
+  const pr = P.pier, hd = P.head;
+  map.bridges.push({ ax: pr.x, az: pr.z0, bx: pr.x, bz: pr.z1, w: pr.w, y0: y - 0.02, y1: pr.y, pier: true });
+  map.bridges.push({ ax: hd.x0, az: hd.z, bx: hd.x1, bz: hd.z, w: hd.d, y0: pr.y, y1: pr.y, pier: true });
+  for (const b of map.bridges.slice(-2)) {
+    b.minX = Math.min(b.ax, b.bx) - b.w; b.maxX = Math.max(b.ax, b.bx) + b.w; b.minZ = Math.min(b.az, b.bz) - b.w; b.maxZ = Math.max(b.az, b.bz) + b.w;
+    b.len = dist(b.ax, b.az, b.bx, b.bz);
+  }
+  map.props.push({ type: 'pier', x: pr.x, z0: pr.z0, z1: pr.z1, w: pr.w, y: pr.y, y0: y, head: hd });
+  map.props.push({ type: 'fishingBoat', x: P.boat.x, z: P.boat.z, y: 0.05, rot: P.boat.rot });
+  // rekwizyty: skrzynie, beczki, sieć na stojaku, latarnie na słupach, płot przy domku
+  const crate = (x, z, s = 1.1) => { map.props.push({ type: 'crate', x, z, y, s }); solid(x - s / 2, x + s / 2, z - s / 2, z + s / 2, s, 'crate'); };
+  const barrel = (x, z) => { map.props.push({ type: 'barrel', x, z, y }); solid(x - 0.4, x + 0.4, z - 0.4, z + 0.4, 1, 'barrel'); };
+  crate(-678.5, 543); crate(-678.5, 544.3, 0.9); crate(-677.6, 546.2); barrel(-716.5, 532.6); barrel(-715.6, 533.4); barrel(-704, 557.5);
+  crate(-707, 556.8, 0.8); crate(-688.5, 554, 1.2); crate(-690, 554.2, 0.9);
+  map.props.push({ type: 'netRack', x: -701.5, z: 552, y, rot: 0 });
+  solid(-703.6, -699.4, 551.7, 552.3, 2.4, 'net');
+  for (const [x, z, yy] of [[-714.4, 559, y], [-709.6, 559, y], [-722, 592.4, pr.y], [-702, 592.4, pr.y]]) map.props.push({ type: 'portLamp', x, z, y: yy });
+  map.props.push({ type: 'portFence', pts: [[-724.6, 523.5], [-724.6, 534], [-718, 534]], y });
+  // misja: zleceniodawca, bus w hangarze, trasa do latarni i punkt oddania przy latarni
+  const route = L.MISSION_ROUTE.map((q) => L.px(...q));
+  const [ex, ez] = route[route.length - 1], [px0, pz0] = route[route.length - 2];
+  const l = dist(ex, ez, px0, pz0), dx = (px0 - ex) / l, dz = (pz0 - ez) / l;
+  const drop = { x: ex + dx * 6, z: ez + dz * 6, r: 6 };
+  route[route.length - 1] = [drop.x, drop.z];
+  const cum = [0];
+  for (let i = 1; i < route.length; i++) cum.push(cum[i - 1] + dist(route[i - 1][0], route[i - 1][1], route[i][0], route[i][1]));
+  map.mission = {
+    name: 'Przewóz tajnego towaru',
+    npc: { ...P.npc, y },
+    van: { x: H.x, z: H.z + 0.5, yaw: Math.PI }, // przodem do wyjazdu z hangaru (na północ)
+    route, cum, length: cum[cum.length - 1],
+    drop: { ...drop, y: heightAt(map, drop.x, drop.z), name: light.name },
+  };
 }
 
 export function terrainAt(map, x, z) {

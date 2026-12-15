@@ -44,7 +44,7 @@ test('mosty: na zakręcie mostu nie ma szczeliny między przęsłami', () => {
   for (const rl of map.roadLines) {
     for (let i = 1; i < rl.pts.length - 1; i++) {
       const [x, z] = rl.pts[i];
-      const on = map.bridges.filter((b) => Math.hypot(b.ax - x, b.az - z) < 8 || Math.hypot(b.bx - x, b.bz - z) < 8);
+      const on = map.bridges.filter((b) => !b.pier && (Math.hypot(b.ax - x, b.az - z) < 8 || Math.hypot(b.bx - x, b.bz - z) < 8));
       if (on.length < 2) continue;
       // wierzchołek w środku mostu: punkty po zewnętrznej stronie łuku też mają pomost
       const y = heightAt(map, x, z);
@@ -52,5 +52,5 @@ test('mosty: na zakręcie mostu nie ma szczeliny między przęsłami', () => {
     }
   }
   assert.ok(map.bridges.length > 5);
-  for (const b of map.bridges) assert.ok(b.w >= ROAD_WIDTH + 3.6, 'pomost węższy niż droga z poboczem');
+  for (const b of map.bridges) if (!b.pier) assert.ok(b.w >= ROAD_WIDTH + 3.6, 'pomost węższy niż droga z poboczem');
 });

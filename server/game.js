@@ -15,6 +15,7 @@ import * as heists from './systems/heists.js';
 import * as cameras from './systems/cameras.js';
 import * as arrests from './systems/arrests.js';
 import * as inventory from './systems/inventory.js';
+import * as mission from './systems/mission.js';
 
 export class Game {
   /**
@@ -44,7 +45,7 @@ export class Game {
     this.cameraReadyAt = new Map();
     this.nextSalaryAt = this.startedAt + this.cfg.policeSalaryIntervalSec;
     this.stats = { totalLoot: 0, heists: 0, heistsFailed: 0, arrests: 0, bails: 0, cameraFlashes: 0,
-      deposited: 0, withdrawn: 0, lostLoot: 0, breakouts: 0, eliminations: 0 };
+      deposited: 0, withdrawn: 0, lostLoot: 0, breakouts: 0, eliminations: 0, missions: 0, missionsFailed: 0 };
     this.teamBank = 0;                // wspólny, bezpieczny sejf złodziei (3 kryjówki = jedno konto)
     this.groundItems = new Map();     // id -> przedmiot leżący na ziemi
     this.nextGroundId = 1;
@@ -55,6 +56,7 @@ export class Game {
     this.events = []; // log (przydaje się w testach)
     // referencje między systemami (unikamy cyklicznych importów)
     this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory;
+    mission.initMission(this);
     for (const p of players) this.addPlayer(p);
   }
 
@@ -63,8 +65,9 @@ export class Game {
   get timeLeft() { return Math.max(0, this.cfg.roundDurationSec - this.elapsed); }
 
   addPlayer({ id, name, team }) {
-    // złodzieje rozkładają się po 3 kryjówkach (każdy ma swoją "domową")
-    const homeBase = team === TEAMS.THIEVES ? this.thiefCount++ % this.map.thiefBases.length : 0;
+    // v11: złodziej startuje w losowej z 3 kryjówek (wcześniej kolejno: #1, #2, #3…)
+    const nb = this.map.thiefBases.length;
+    const homeBase = team === TEAMS.THIEVES ? (this.cfg.randomThiefBase ? Math.min(nb - 1, Math.floor(this.random() * nb)) : this.thiefCount++ % nb) : 0;
     const base = team === TEAMS.THIEVES ? this.map.thiefBases[homeBase] : this.map.bases.police;
     const n = [...this.players.values()].filter((q) => q.team === team).length;
     const free = freeVehicleFor(team);
@@ -120,6 +123,7 @@ export class Game {
       case 'spawnVehicle': return vehicles.spawnFromGarage(this, p, msg.id);
       case 'bail': return arrests.payBail(this, p, msg.target, msg.source === 'bank' ? 'bank' : 'cash');
       case 'transfer': return economy.transfer(this, p, msg.to, msg.amount);
+      case 'mission': return msg.a === 'deliver' ? mission.deliver(this, p) : msg.a === 'start' ? mission.start(this, p) : undefined;
       default: return;
     }
   }
@@ -197,6 +201,7 @@ export class Game {
     vehicles.update(this, now, dt);
     economy.update(this, now);
     inventory.update(this, now);
+    mission.update(this, now);
     this.stepNpcs(dt, now);
     this.updateChase(now);
     this.updateBaseIntruders(now);
@@ -246,7 +251,7 @@ export class Game {
       winner, reason,
       totalLoot: this.stats.totalLoot, teamBank: this.teamBank, threshold: this.cfg.lootThreshold,
       deposited: this.stats.deposited, lostLoot: this.stats.lostLoot, breakouts: this.stats.breakouts, eliminations: this.stats.eliminations,
-      heists: this.stats.heists, heistsFailed: this.stats.heistsFailed,
+      heists: this.stats.heists, heistsFailed: this.stats.heistsFailed, missions: this.stats.missions, missionsFailed: this.stats.missionsFailed,
       arrests: this.stats.arrests, bails: this.stats.bails, cameraFlashes: this.stats.cameraFlashes,
       durationSec: Math.round(Math.min(this.elapsed, this.cfg.roundDurationSec)),
       best: players[0] || null,
@@ -381,7 +386,7 @@ export class Game {
         dl: p.state === 'downed' ? Math.max(0, Math.ceil(p.downedAt + (p.team === TEAMS.THIEVES ? this.cfg.thiefDownedSec : this.cfg.policeDownedSec) - this.now)) : 0,
         inv: inventory.snapshotInv(p), home: p.homeBase,
         jl: p.state === 'jailed' ? (p.jailUntil ? Math.max(0, Math.ceil(p.jailUntil - this.now)) : -1) : 0,
-        eb: this.enemyBaseAccess(p),
+        eb: this.enemyBaseAccess(p), ms: mission.snapshot(this, p),
         seq: p.tpSeq, salaryIn: p.team === TEAMS.POLICE ? Math.max(0, Math.ceil(this.nextSalaryAt - this.now)) : undefined,
         bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q), left: q.jailUntil ? Math.max(0, Math.ceil(q.jailUntil - this.now)) : -1 })) : undefined,
       },
@@ -400,6 +405,7 @@ export class Game {
       heistRadius: c.heistRadius, cameraSpeedLimitKmh: c.cameraSpeedLimitKmh, allowMoneyTransfer: c.allowMoneyTransfer,
       cuffRange: c.cuffRange, taserStunSec: c.taserStunSec, policeSalary: c.policeSalary, policeSalaryIntervalSec: c.policeSalaryIntervalSec, cuffHpThreshold: c.cuffHpThreshold, bailShare: c.bailShare, bailMin: c.bailMin, bailOfThreshold: c.bailOfThreshold, jailUnlimited: c.jailUnlimited,
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,
+      missionReward: c.missionReward, missionCooldownSec: c.missionCooldownSec, missionAlertShare: c.missionAlertShare,
       breakoutSec: c.breakoutSec, breakoutRadius: c.breakoutRadius, lockpickFactor: c.lockpickFactor,
       players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team })),
     };

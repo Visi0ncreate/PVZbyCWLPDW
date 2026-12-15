@@ -161,6 +161,38 @@ export class Hud {
       const dd = m.bases.police.jailDoor; const [x, y] = P(dd.x, dd.z);
       if (inView(x, y)) { ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(x, y, (6 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); }
     }
+    // v11: misja przemytu – trasa GPS (złodzieje: od startu; policja: po zgłoszeniu), port i punkt oddania
+    const MS = m.mission, ms = g.snap?.me.ms;
+    if (MS) {
+      const showRoute = ms && ms.st && ms.pr != null;
+      if (showRoute) {
+        const done = ms.pr * MS.length, pol = team === 'police';
+        const path = (from, to) => {
+          ctx.beginPath(); let started = false;
+          for (let i = 0; i < MS.route.length - 1; i++) {
+            const a0 = MS.cum[i], a1 = MS.cum[i + 1]; if (a1 < from || a0 > to) continue;
+            const f0 = Math.max(0, (from - a0) / (a1 - a0)), f1 = Math.min(1, (to - a0) / (a1 - a0));
+            const [ax, az] = MS.route[i], [bx, bz] = MS.route[i + 1];
+            const p0 = P(ax + (bx - ax) * f0, az + (bz - az) * f0), p1 = P(ax + (bx - ax) * f1, az + (bz - az) * f1);
+            if (!started) { ctx.moveTo(...p0); started = true; } ctx.lineTo(...p1);
+          }
+          ctx.stroke();
+        };
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 7 * k; path(done, MS.length);
+        ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 4 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; path(done, MS.length); ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(148,163,184,.6)'; ctx.lineWidth = 3 * k; path(0, done);
+        const [dx, dy] = P(MS.drop.x, MS.drop.z);
+        if (inView(dx, dy)) upright(dx, dy, () => { ctx.font = `${(full ? 20 : 15) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('📦', 0, 0); ctx.textBaseline = 'alphabetic'; });
+        else if (!full && team === 'thieves') { const ang = Math.atan2(dy, dx), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(ang) * rr, Math.sin(ang) * rr); ctx.rotate(ang); ctx.fillStyle = '#22c55e'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+        const van = ms.vid != null ? g.vehicles.get(ms.vid) : null;
+        if (van) { const [vx, vy] = P(van.x, van.z); if (inView(vx, vy)) { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
+      }
+      if (team === 'thieves') {
+        const [nx, ny] = P(MS.npc.x, MS.npc.z);
+        if (inView(nx, ny)) upright(nx, ny, () => { ctx.font = `${(full ? 18 : 13) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = ms && !ms.st && !ms.cd ? 1 : 0.55; ctx.fillText('🎣', 0, 0); ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic'; });
+      }
+    }
     this.markers = this.markers.filter((mk) => mk.until > now);
     for (const mk of this.markers) {
       const [x, y] = P(mk.x, mk.z);
@@ -339,6 +371,19 @@ export class Hud {
       $('heistBox').querySelector('.heist-title').textContent = '🔓 ODBIJANIE Z ARESZTU';
       $('heistFill').style.width = myBreak.pr * 100 + '%';
       $('heistText').textContent = `${esc(g.names.get(myBreak.by) || '?')} wyważa drzwi – ${Math.floor(myBreak.pr * dur)} / ${dur} s`;
+    }
+    // v11: panel misji przemytu
+    const ms = mm.ms, mbox = $('missionBox');
+    const showM = !!(ms && ms.st && ms.pr != null);
+    mbox.classList.toggle('hidden', !showM); mbox.classList.toggle('police', g.team === 'police');
+    if (showM) {
+      const pct = Math.round(ms.pr * 100), alertAt = Math.round((g.setup.missionAlertShare ?? 0.3) * 100);
+      $('missionTitle').textContent = g.team === 'police' ? '🚨 PRZEMYT: BUS Z TAJNYM TOWAREM' : '🚐 PRZEWÓZ TAJNEGO TOWARU';
+      $('missionFill').style.width = pct + '%'; $('missionMark').style.left = alertAt + '%';
+      const inVan = g.myVehicle && g.myVehicle.id === ms.vid;
+      $('missionText').innerHTML = g.team === 'police'
+        ? `Bus jedzie z portu do latarni morskiej – trasa ${pct}% (czerwona linia na mapie [M]). Zatrzymaj go lub zniszcz!`
+        : `Trasa: ${pct}% · ${ms.al ? '<b style="color:#fca5a5">policja zna trasę!</b>' : `zgłoszenie do policji przy ${alertAt}%`}${ms.off ? '<br><b style="color:#fca5a5">Zjechałeś z trasy – wróć na pomarańczową linię.</b>' : ''}${!inVan && pct < 1 ? '<br>Bus czeka w hangarze w porcie.' : ''}${pct >= 90 ? '<br>Zaparkuj na zielonym znaczniku przy latarni i oddaj bus [E].' : ''}`;
     }
     $('chase').classList.toggle('hidden', !(g.team === 'thieves' && mm.ch && mm.st === 'alive'));
     // nakładki stanu
