@@ -638,7 +638,7 @@ export class GameClient {
       const air = !veh && (isMe ? (this.me.jh || 0) > 0.05 : (p.ty - heightAt(this.map, p.tx, p.tz)) > 0.12);
       const crouch = !veh && (isMe ? !!this.me.crouch : !!p.cr);
       animateCharacter(p.obj, dt, { speed: veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh, noAim: stn,
-        driver: !!veh && veh.drv === p.id, crouch, air, turn, jailed: p.st === 'jailed', pitch: isMe && this.aiming ? this.camPitch : isMe ? this.camPitch * 0.5 : 0 });
+        driver: !!veh && veh.drv === p.id, crouch, air, turn, jailed: p.st === 'jailed', pitch: isMe && this.aiming ? this.camPitch : 0 });
       if (stn && !veh) { p.obj.rotation.z = Math.sin(now * 40) * 0.05; p.obj.rotation.x = 0.25; }
       if (p.shadow) p.shadow.visible = !veh;
       p.spotRing.visible = this.team === 'police' && !!p.sp && p.team === 'thieves';
@@ -847,7 +847,7 @@ export class GameClient {
     const v = this.myVehicle;
     let distC = 5.2, h = 1.65, shoulder = 0.7;
     this.zoom = (this.zoom || 0) + ((this.aiming ? 1 : 0) - (this.zoom || 0)) * Math.min(1, dt * 12);
-    const wcur = WEAPON_BY_ID[this.snap.me.cur], scope = wcur && wcur.id === 'sniper';
+    const wcur = WEAPON_BY_ID[this.snap.me.cur], scope = !!wcur && wcur.id === 'sniper'; // !! – toggle(x, undefined) przełączał lunetę co klatkę
     // pole widzenia: przybliżenie przy celowaniu, lekko szersze przy dużej prędkości (wrażenie pędu)
     const spd = this.driving ? Math.abs(this.local.speed || 0) : 0;
     const fov = 70 + Math.min(14, spd * 0.28) - this.zoom * (scope ? 55 : 24);

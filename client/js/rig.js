@@ -10,6 +10,7 @@ const SKINS = [0xe9b58f, 0xd9a882, 0xc68b62, 0x9c6b4a, 0x70482f, 0xf0cfb4];
 const LOCO = ['Idle', 'Walk', 'Run', 'Crouch_Idle', 'Crouch_Walk'];
 const FULL = ['Jump', 'Sit', 'Downed'];
 const ARMS_ONLY = ['Reload', 'Melee', 'Cuffed', 'Salute'];
+const _q = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const approach = (v, to, k) => v + (to - v) * Math.min(1, k);
 
@@ -46,7 +47,7 @@ export function buildRigCharacter(team, opts = {}) {
   root.userData = {
     rig: true, glb: true, model, mixer, act, mount, gunMount: mount, handMount, weapon: null, weaponModel: null, melee: true,
     headTopY: C.top + 0.06, gun: 0, cr: 0, jt: -1,
-    chest: model.getObjectByName('Chest'), spine: model.getObjectByName('Spine'), hips: model.getObjectByName('Hips'),
+    chest: model.getObjectByName('Chest'), spine: model.getObjectByName('Spine'), hips: model.getObjectByName('Hips'), legs: ['UpperLeg_L', 'UpperLeg_R'].map((n) => model.getObjectByName(n)).filter(Boolean),
   };
   root.traverse((o) => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
   return root;
@@ -132,9 +133,10 @@ export function animateRig(ch, dt, a) {
   ts('Run', dir * Math.max(0.8, Math.min(2.1, sp / 3.4)));
   ts('Crouch_Walk', dir * Math.max(0.6, Math.min(2.4, sp / 0.9)));
   u.mixer.update(dt);
-  if (Math.abs(u.legYaw) > 0.01 && u.hips) { u.hips.rotateY(u.legYaw); u.spine.rotateY(-u.legYaw * 0.65); u.chest.rotateY(-u.legYaw * 0.35); }
+  // tułów zostaje nieruchomy – skręcają tylko nogi (obrót ud wokół pionu w stawie biodrowym)
+  if (Math.abs(u.legYaw) > 0.01 && u.legs) { _q.setFromAxisAngle(_up, u.legYaw); for (const b of u.legs) b.quaternion.premultiply(_q); }
 
-  // celowanie w górę / w dół: pochylenie tułowia za kamerą
+  // celowanie w górę / w dół: pochylenie tułowia za kamerą (tylko przy celowaniu PPM)
   if (a.pitch && u.gun > 0.01 && !seat && !dn && u.chest) {
     const p = Math.max(-0.9, Math.min(0.9, a.pitch)) * u.gun;
     u.spine.rotateX(p * 0.3); u.chest.rotateX(p * 0.45);
