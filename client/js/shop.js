@@ -17,7 +17,7 @@ export class Shop {
     $('shop').addEventListener('click', (e) => { if (e.target.dataset.close !== undefined || e.target.id === 'shop') this.close(); });
     $('bailModal').addEventListener('click', (e) => { if (e.target.dataset.close !== undefined || e.target.id === 'bailModal') this.closeBail(); });
   }
-  get open() { return this.mode !== null || !$('bailModal').classList.contains('hidden'); }
+  get open() { return this.mode !== null || !$('bailModal').classList.contains('hidden') || !$('missionModal').classList.contains('hidden'); }
 
   show(mode) {
     this.mode = mode;

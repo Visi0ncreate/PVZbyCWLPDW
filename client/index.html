@@ -102,6 +102,7 @@
       <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
       <div id="hint"></div>
       <div id="heistBox" class="glass hidden"><div class="heist-title">💰 NAPAD W TOKU</div><div class="bar"><div id="heistFill"></div></div><div id="heistText"></div></div>
+      <div id="missionBox" class="glass hidden"><div class="ms-title" id="missionTitle"></div><div class="bar"><div id="missionFill"></div><i id="missionMark"></i></div><div id="missionText"></div></div>
       <div id="chase" class="hidden">🚨 POŚCIG</div>
       <div id="stunChip" class="hidden">⚡ SPARALIŻOWANY <span id="stunLeft"></span></div>
       <!-- lewy dół: zdrowie i pojazd -->
@@ -152,6 +153,15 @@
             <div id="shopInfo"></div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Zlecenie rybaka (v11) -->
+    <div id="missionModal" class="modal hidden">
+      <div class="panel mission-panel">
+        <div class="shop-head"><h2>🎣 Przewóz tajnego towaru</h2><button class="btn small ghost" id="missionClose">✕ Zamknij [Esc]</button></div>
+        <div id="missionBody"></div>
+        <div class="row end"><button class="btn ghost" id="missionCancel">Nie teraz</button><button class="btn big" id="missionAccept">Przyjmij zlecenie</button></div>
       </div>
     </div>
 

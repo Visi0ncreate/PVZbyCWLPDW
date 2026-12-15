@@ -112,6 +112,72 @@ export class GameClient {
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b });
     }
+    // v11: rybak w porcie – zleceniodawca misji „Przewóz tajnego towaru”
+    const M = this.map.mission;
+    if (M) {
+      const obj = buildCharacter('civ', { seed: 90210 });
+      setCharacterWeapon(obj, null);
+      obj.add(blobShadow(1, 1));
+      obj.position.set(M.npc.x, heightAt(this.map, M.npc.x, M.npc.z), M.npc.z); obj.rotation.y = M.npc.yaw;
+      const tag = textSprite('🎣 Stary rybak', { size: 34, color: '#fde68a', scale: 0.26 }); tag.position.y = 2.25; obj.add(tag);
+      if (this.team === 'thieves') { const t2 = textSprite('[E] zlecenie', { size: 26, color: '#fde68a', scale: 0.2 }); t2.position.y = 2.02; obj.add(t2); }
+      this.scene.add(obj);
+      this.baseNpcs.push({ obj, b: { team: 'civ', npc: M.npc } });
+      this.buildMissionMarkers();
+    }
+  }
+
+  // Znaczniki misji w świecie: punkt oddania busa przy latarni (krąg + słup światła) i słup nad busem.
+  buildMissionMarkers() {
+    const M = this.map.mission, d = M.drop;
+    const g = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.RingGeometry(d.r - 0.5, d.r, 40), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.25; g.add(ring);
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(d.r - 0.5, 40), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.18, depthWrite: false }));
+    fill.rotation.x = -Math.PI / 2; fill.position.y = 0.22; g.add(fill);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 120, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    col.position.y = 60; g.add(col);
+    const tag = textSprite('📦 ODDAJ BUS TUTAJ', { size: 40, color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)', scale: 0.9 }); tag.position.y = 6; g.add(tag);
+    g.position.set(d.x, heightAt(this.map, d.x, d.z), d.z); g.visible = false;
+    this.scene.add(g); this.missionDrop = g;
+    const vb = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 90, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    vb.visible = false; this.scene.add(vb); this.missionVanBeacon = vb;
+  }
+
+  updateMissionMarkers(now) {
+    const ms = this.snap?.me?.ms; if (!this.missionDrop) return;
+    const active = !!(ms && ms.st);
+    const myV = this.myVehicle;
+    const inVan = !!(myV && ms && myV.id === ms.vid);
+    this.missionDrop.visible = active && this.team === 'thieves';
+    if (this.missionDrop.visible) this.missionDrop.children[0].material.opacity = 0.55 + 0.35 * Math.sin(now * 4);
+    const van = active && ms.vid ? this.vehicles.get(ms.vid) : null;
+    this.missionVanBeacon.visible = !!van && !inVan && (this.team === 'thieves' || ms.al);
+    if (this.missionVanBeacon.visible) { this.missionVanBeacon.position.set(van.x, van.y + 46, van.z); this.missionVanBeacon.material.color.setHex(this.team === 'police' ? 0xef4444 : 0xf59e0b); }
+  }
+
+  // Okno zlecenia u rybaka.
+  openMission() {
+    document.exitPointerLock?.(); this.mouseDown = false;
+    this.renderMission();
+    $('missionModal').classList.remove('hidden');
+  }
+  closeMission() { $('missionModal').classList.add('hidden'); this.requestLock(); }
+  renderMission() {
+    const ms = this.snap?.me?.ms || {}, S = this.setup, M = this.map.mission;
+    const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
+    const km = (M.length / 1000).toFixed(1);
+    let status, can = false;
+    if (ms.st) status = ms.by === this.myId ? 'To zlecenie już prowadzisz – bus czeka w hangarze.' : 'Ktoś z twojej drużyny właśnie wiezie towar.';
+    else if (ms.cd > 0) status = `Następny transport będzie gotowy za ${ms.cd} s.`;
+    else { status = 'Towar czeka. Bierzesz?'; can = true; }
+    $('missionBody').innerHTML = `<p class="mission-quote">„Mam skrzynki, o które nikt nie powinien pytać. Bus stoi w starym hangarze. Zawieź go do latarni morskiej – drogą na zachód, obok Kryjówki #2, i dalej północną obwodnicą. Tylko nie daj się złapać.”</p>
+      <ul class="mission-list"><li>🚐 Bus dostawczy: maks. 90 km/h, ciężki i wolny</li><li>🗺 Trasa: ok. ${km} km, wyznaczona na mapie [M] i minimapie</li>
+      <li>🚨 Po ${Math.round((S.missionAlertShare ?? 0.3) * 100)}% trasy ktoś doniesie policji – zobaczą trasę</li><li>📦 Zaparkuj na zielonym znaczniku przy latarni i oddaj bus [E]</li>
+      <li>💰 Nagroda: <b>${fmtM(S.missionReward ?? 30000)}</b> do sejfu drużyny · przerwa między zleceniami ${S.missionCooldownSec ?? 200} s</li></ul>
+      <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
+    const btn = $('missionAccept'); btn.disabled = !can;
+    btn.onclick = () => { this.net.send({ t: 'mission', a: 'start' }); this.closeMission(); };
   }
 
   // Przedmioty leżące na ziemi: obracający się model + świecący pierścień + podpis.
@@ -188,6 +254,7 @@ export class GameClient {
     // sklep: odśwież tylko gdy zmieniły się pieniądze/ekwipunek
     const sig = [me.money, s.loot, me.garage.join(), Object.entries(me.w).map(([k, a]) => k + a[1]).join(), JSON.stringify(me.inv), me.vr, me.av, (me.bail || []).map((b) => b.id + b.amount + ':' + b.left).join()].join('|');
     if (sig !== this.shopSig) { this.shopSig = sig; this.shop.render(); this.shop.renderBail(); }
+    if (!$('missionModal').classList.contains('hidden')) { const ms = me.ms || {}; const ms2 = `${ms.st}|${ms.cd}`; if (ms2 !== this.msSig) { this.msSig = ms2; this.renderMission(); } }
     this.inv.render();
   }
 
@@ -260,8 +327,9 @@ export class GameClient {
   onEvent(ev) {
     this.hud.feed(ev);
     this.hud.addMarker(ev);
-    if (ev.x != null && ['heistAlert', 'camera', 'spot', 'downed'].includes(ev.kind)) this.addBeacon(ev);
-    if (ev.kind === 'heistAlert') sfx.playAlert();
+    if (ev.x != null && ['heistAlert', 'camera', 'spot', 'downed', 'missionAlert'].includes(ev.kind)) this.addBeacon(ev);
+    if (ev.kind === 'heistAlert' || ev.kind === 'missionAlert') sfx.playAlert();
+    else if (ev.kind === 'missionDone') sfx.playCash();
     else if (ev.kind === 'camera') { sfx.playFlash(); this.camFlash.set(ev.cam, performance.now() / 1000 + 1.5); }
     else if (ev.kind === 'loot' || ev.kind === 'salary' || ev.kind === 'buy' || ev.kind === 'arrest' && this.team === 'police') sfx.playCash();
     else if (ev.kind === 'warn' || ev.kind === 'downed') sfx.playAlert();
@@ -271,6 +339,8 @@ export class GameClient {
   bindInput() {
     const canvas = this.renderer.domElement;
     this.requestLock = () => { if (!this.shop.open && !this.inv?.open && document.pointerLockElement !== canvas) canvas.requestPointerLock?.(); };
+    $('missionClose').onclick = $('missionCancel').onclick = () => this.closeMission();
+    $('missionModal').onclick = (e) => { if (e.target.id === 'missionModal') this.closeMission(); };
     this.h = {
       click: () => { sfx.initAudio(); this.requestLock(); },
       mousemove: (e) => {
@@ -312,7 +382,7 @@ export class GameClient {
       $('toasts')?.appendChild(el); setTimeout(() => el.remove(), 2500);
       return;
     }
-    if (k === 'Escape') { if (this.inv.open) this.inv.toggle(false); else if (this.shop.mode) this.shop.close(); else if (!$('bailModal').classList.contains('hidden')) this.shop.closeBail(); return; }
+    if (k === 'Escape') { if (!$('missionModal').classList.contains('hidden')) { this.closeMission(); return; } if (this.inv.open) this.inv.toggle(false); else if (this.shop.mode) this.shop.close(); else if (!$('bailModal').classList.contains('hidden')) this.shop.closeBail(); return; }
     if (this.shop.open) return;
     const slot = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4 }[k];
     if (slot != null) { this.selectSlot(slot); return; }
@@ -377,6 +447,16 @@ export class GameClient {
     if (me.st !== 'alive') return null;
     if (myP.v) {
       const v = this.vehicles.get(myP.v);
+      // v11: bus z misji na znaczniku przy latarni – oddanie towaru
+      const ms = me.ms;
+      if (v && ms && ms.st && v.id === ms.vid && v.drv === this.myId) {
+        const dp = this.map.mission.drop, L = this.local || v;
+        if (dist(L.x, L.z, dp.x, dp.z) < dp.r + 1) {
+          if (Math.abs(this.local ? this.local.speed : v.s || 0) > 1.5) return { text: 'Zatrzymaj bus na znaczniku…' };
+          if ((ms.pr || 0) < 0.9) return { text: 'Najpierw przejedź wyznaczoną trasą (zobacz mapę [M])' };
+          return { text: '[E] Oddaj bus – dostarcz tajny towar', action: () => this.net.send({ t: 'mission', a: 'deliver' }) };
+        }
+      }
       const heli = v && v.def.kind === 'heli';
       const car = v && v.drv === this.myId && !heli;
       return { text: `[E] Wysiądź${car ? ' · [Spacja] ręczny' : ''}${car && this.team === 'police' ? ' · [H] Syrena' : ''}${heli && v.drv === this.myId ? ' (po wylądowaniu) · Spacja/Shift ↑ · Ctrl/C ↓ · Q/E bok' : ''}`, action: () => this.net.send({ t: 'exit' }) };
@@ -385,6 +465,12 @@ export class GameClient {
     // przedmiot na ziemi ma pierwszeństwo (inaczej nie dałoby się podnieść rzeczy wyrzuconej przy NPC)
     const gi = this.nearestGroundItem();
     if (gi) return { text: `[E] Podnieś: ${ITEM_BY_ID[gi.it].name}${gi.q > 1 ? ' ×' + gi.q : ''}`, action: () => this.net.send({ t: 'pickup', id: gi.id }) };
+    // v11: rybak w porcie – zlecenie przemytu
+    const mn = this.map.mission?.npc;
+    if (mn && d(mn) < this.setup.npcRadius + 0.5) {
+      if (this.team !== 'thieves') return { text: '🎣 Rybak: „Nic nie wiem, panie władzo. Tylko łowię ryby.”' };
+      return { text: '[E] Stary rybak – zlecenie: Przewóz tajnego towaru', action: () => this.openMission() };
+    }
     const b = baseAt(this.map, this.team, this.me.x, this.me.z, 5);
     if (b) {
       if (d(b.npc) < this.setup.npcRadius) return { text: this.team === 'police' ? '[E] Kwatermistrz – odbierz sprzęt / zbrojownia' : '[E] Paser – czarny rynek', action: () => this.openShop('npc') };
@@ -692,6 +778,7 @@ export class GameClient {
       n.near = d0 < 8 && (n.near || d0 < 6); n.salT = Math.max(0, (n.salT || 0) - dt);
       animateCharacter(n.obj, dt, { speed: 0, recoil: 0, reload: -1, melee: 0, salute: n.salT > 0 }); const dd = d0; const want = dd < 14 ? Math.atan2(this.me.x - n.obj.position.x, this.me.z - n.obj.position.z) : n.b.npc.yaw; n.obj.rotation.y += wrapAngle(want - n.obj.rotation.y) * Math.min(1, dt * 4); }
 
+    this.updateMissionMarkers(now);
     // --- NPC (liczeni na serwerze, tu tylko rysowani) i efekty ---
     this.npcs.update(dt, this.camera.position, now);
     this.updateEffects(dt, now);
@@ -911,7 +998,7 @@ export class GameClient {
     window.removeEventListener('resize', this.onResize);
     document.exitPointerLock?.();
     this.shop.preview?.stop();
-    $('shop').classList.add('hidden'); $('invPanel').classList.add('hidden'); $('bailModal').classList.add('hidden'); $('bigmap').classList.add('hidden'); $('scoreboard').classList.add('hidden');
+    $('shop').classList.add('hidden'); $('invPanel').classList.add('hidden'); $('bailModal').classList.add('hidden'); $('missionModal').classList.add('hidden'); $('bigmap').classList.add('hidden'); $('scoreboard').classList.add('hidden');
     this.fx.dispose(); this.renderer.dispose();
     canvas.remove();
   }

@@ -207,6 +207,18 @@ tests/                    testy node:test
 - **Skrzyżowania:** każde skrzyżowanie ma własną łatę asfaltu z łukami między drogami (jak prawdziwe skrzyżowanie). Drogi są ucinane dokładnie na jej krawędzi, a wjazdy do baz łączą się z szosą jako skrzyżowania typu T. Nie ma już okrągłych plam, wcięć ani dziur na zboczach (`roadNetwork` w `client/js/world.js`).
 - **Mosty:** jeden ciągły pomost na całe przejście, prowadzony po tej samej zaokrąglonej linii co asfalt. Ma bariery po obu stronach i filary w wodzie. Na zakręcie mostu nie ma szczeliny, a samochód nie spada z krawędzi. Usunięte zostały dwa „mosty” na płytkich zagłębieniach terenu.
 
+### Nowości v11 – port rybacki i przemyt
+- **Port rybacki** na plaży na zachód od General Store, ze zjazdem z południowej obwodnicy. Jest tam niskie nabrzeże, drewniana kładka z poprzecznym pomostem (można po niej chodzić), kuter przy kładce, domek rybaka z czerwonym dachem i stary hangar z powybijanymi i krzywymi deskami. Są też skrzynie, beczki, sieć na stojaku i latarnie na słupach.
+- **Misja „Przewóz tajnego towaru”** (`server/systems/mission.js`, liczona na serwerze, wspólna dla wszystkich graczy):
+  1. Złodziej rozmawia ze starym rybakiem [E] i przyjmuje zlecenie w okienku.
+  2. W hangarze pojawia się *Furgon przemytnika* (duża furgonetka, VMAX 90 km/h, wolno przyspiesza). Nie ma go w sklepie ani w garażu.
+  3. Na minimapie i mapie [M] pojawia się trasa po istniejących drogach: na zachód obok Kryjówki #2, północną obwodnicą do latarni morskiej. Postęp rośnie tylko wtedy, gdy bus jedzie wzdłuż trasy (do 35 m od niej), więc skróty nie działają.
+  4. Po 30% trasy policja dostaje jedno zgłoszenie i od tej chwili widzi trasę oraz bus.
+  5. Bus trzeba zatrzymać na zielonym znaczniku przy latarni i oddać [E]. Drużyna dostaje wtedy **$30 000 do sejfu**, raz, a bus znika.
+  6. Następne zlecenie można wziąć po 200 s, także po porażce. Porażka to zniszczony bus albo bus porzucony bez kierowcy na 3 min.
+  - Parametry są w `shared/config.js` (`mission*`), trasa w `shared/island.js` (`MISSION_ROUTE`), układ portu w `shared/map.js` (`PORT`).
+- **Losowa kryjówka startowa:** każdy złodziej zaczyna (i wraca po powaleniu) w losowej z 3 kryjówek. `randomThiefBase: false` przywraca stary podział po kolei.
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |

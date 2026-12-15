@@ -251,3 +251,19 @@ body.in-game #menuBg { display: none; }
 #menu h1 .pol { color: #60a5fa; } #menu h1 .thf { color: #f87171; }
 #menu .sub { letter-spacing: 3px; text-transform: uppercase; font-size: 12px; }
 @media (max-width: 1100px) { #menuBg .hero { opacity: .35; } }
+
+/* v11: misja „Przewóz tajnego towaru” */
+.mission-panel { width: min(560px, 92vw); }
+.mission-quote { font-style: italic; color: #e7d7b4; background: rgba(120, 82, 40, .18); border-left: 3px solid #b7791f; padding: 10px 12px; border-radius: 8px; line-height: 1.45; }
+.mission-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; font-size: 14px; color: #e2e8f0; }
+.mission-status { font-weight: 700; color: #fca5a5; }
+.mission-status.ok { color: #86efac; }
+.mission-panel .row.end { display: flex; justify-content: flex-end; gap: 10px; }
+#missionBox { position: absolute; left: 16px; top: 200px; width: 300px; padding: 10px 14px; }
+#missionBox .ms-title { font-weight: 900; color: #fbbf24; letter-spacing: 1px; font-size: 14px; }
+#missionBox.police .ms-title { color: #fca5a5; }
+#missionBox .bar { position: relative; overflow: visible; }
+#missionFill { height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #f59e0b, #22c55e); }
+#missionBox.police #missionFill { background: linear-gradient(90deg, #ef4444, #f97316); }
+#missionMark { position: absolute; top: -3px; width: 2px; height: 18px; background: #f87171; left: 30%; }
+#missionText { font-size: 12.5px; color: #e2e8f0; line-height: 1.4; }
