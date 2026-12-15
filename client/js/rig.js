@@ -1,0 +1,137 @@
+// Postacie graczy: modele policjanta i złodzieja (client/models/police.glb, thief.glb – źródło w tools/characters).
+// Animacje z pliku: Idle/Walk/Run, Crouch_Idle/Crouch_Walk, Jump i ich wersje z bronią (Weapon_*), Salute;
+// dorobione: Sit (motocykl), Downed (powalony), Reload, Melee, Cuffed (areszt).
+// Nogi/tułów i ręce są mieszane osobno, więc przeładowanie albo cios grają w trakcie biegu czy kucania.
+import * as THREE from 'three';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { ASSETS } from './assets.js';
+
+const SKINS = [0xe9b58f, 0xd9a882, 0xc68b62, 0x9c6b4a, 0x70482f, 0xf0cfb4];
+const LOCO = ['Idle', 'Walk', 'Run', 'Crouch_Idle', 'Crouch_Walk'];
+const FULL = ['Jump', 'Sit', 'Downed'];
+const ARMS_ONLY = ['Reload', 'Melee', 'Cuffed', 'Salute'];
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const approach = (v, to, k) => v + (to - v) * Math.min(1, k);
+
+export function buildRigCharacter(team, opts = {}) {
+  const C = ASSETS.chars[team];
+  const root = new THREE.Group();
+  const model = SkeletonUtils.clone(C.scene);
+  root.add(model);
+  const body = model.getObjectByName('RigBody');
+  // odcień skóry zależny od gracza (stały dla danego id)
+  if (body && opts.seed != null) {
+    const tone = new THREE.Color(SKINS[Math.abs(Math.floor(opts.seed)) % SKINS.length]);
+    const g = body.geometry.clone(), part = g.attributes.part, col = g.attributes.color.clone();
+    for (let i = 0; i < part.count; i++) if (part.getX(i) === 1) col.setXYZ(i, tone.r, tone.g, tone.b);
+    g.setAttribute('color', col); body.geometry = g;
+  }
+  const mixer = new THREE.AnimationMixer(model);
+  const act = {};
+  const add = (key, clip, manual = false) => {
+    if (!clip) return;
+    const a = mixer.clipAction(clip); a.play(); a.setEffectiveWeight(0);
+    if (manual) a.timeScale = 0; // czas ustawiany ręcznie (skok, przeładowanie, cios)
+    act[key] = a;
+  };
+  for (const n of LOCO) for (const pre of ['', 'Weapon_']) for (const part of ['lower', 'arms']) add(`${pre}${n}:${part}`, C.clips[`${pre}${n}:${part}`]);
+  for (const n of FULL) for (const part of ['lower', 'arms']) add(`${n}:${part}`, C.clips[`${n}:${part}`], n === 'Jump');
+  for (const n of ARMS_ONLY) add(n, C.clips[`${n}:arms`], n === 'Reload' || n === 'Melee');
+  // broń trzymana w gnieździe Weapon_R (przód lufy = +Z, góra = +Y przy chwycie oburącz)
+  const socket = model.getObjectByName('Weapon_R') || model.getObjectByName('Hand_R');
+  const mount = new THREE.Group(); socket.add(mount);
+  // przedmioty trzymane jedną ręką (pałka, łom, kajdanki…): w dłoni, czubkiem do przodu i lekko w dół
+  const hand = model.getObjectByName('Hand_R');
+  const handMount = new THREE.Group(); handMount.position.copy(socket.position); handMount.rotation.x = 0.35; hand.add(handMount);
+  root.userData = {
+    rig: true, glb: true, model, mixer, act, mount, gunMount: mount, handMount, weapon: null, weaponModel: null, melee: true,
+    headTopY: C.top + 0.06, gun: 0, cr: 0, jt: -1,
+    chest: model.getObjectByName('Chest'), spine: model.getObjectByName('Spine'),
+  };
+  root.traverse((o) => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
+  return root;
+}
+
+export function setRigWeapon(ch, model, buildFn) {
+  const u = ch.userData;
+  if (u.weaponModel === model) return;
+  if (u.weapon) u.weapon.removeFromParent();
+  u.melee = !model || ['baton', 'crowbar', 'cuffs', 'medkit', 'lockpick'].includes(model);
+  u.mount = u.melee ? u.handMount : u.gunMount;
+  u.weapon = model ? buildFn(model) : null;
+  if (u.weapon) { u.mount.add(u.weapon); u.weapon.traverse((o) => { if (o.isMesh) o.castShadow = true; }); }
+  u.weaponModel = model;
+}
+
+// a: { speed, recoil, reload (0..1 lub -1), melee (0..1), downed, seated, driver, noAim,
+//      crouch, air (w powietrzu), jailed (skute ręce), salute, pitch (pochylenie kamery – celowanie w górę/dół) }
+export function animateRig(ch, dt, a) {
+  const u = ch.userData, A = u.act;
+  const set = (k, w) => { if (A[k]) A[k].setEffectiveWeight(w); };
+  const seat = a.seated ? 1 : 0, dn = a.downed && !a.seated ? 1 : 0;
+  const sp = seat || dn ? 0 : Math.max(0, a.speed || 0);
+  const gunTarget = !u.melee && !a.noAim && !a.driver && !dn && !a.jailed ? 1 : 0;
+  u.gun = approach(u.gun, gunTarget, dt * 10);
+  u.cr = approach(u.cr, a.crouch && !seat && !dn ? 1 : 0, dt * 10);
+
+  // --- skok: start od wybicia, w powietrzu do 0.9 s klipu, po wylądowaniu amortyzacja (do 1.3 s)
+  let jw = 0;
+  if (a.air && !seat && !dn) {
+    if (u.jt < 0 || u.jt > 0.94) u.jt = 0.26;
+    u.jt = Math.min(0.9, u.jt + dt * 0.85); jw = 1;
+  } else if (u.jt >= 0) {
+    u.jt = Math.max(u.jt, 0.94) + dt * 1.5;
+    jw = u.jt < 1.05 ? 1 : clamp01(1 - (u.jt - 1.05) / 0.25);
+    if (u.jt >= 1.3) u.jt = -1;
+    if (sp > 3) jw *= 0.5; // lądowanie w biegu – krótsza amortyzacja
+  }
+  if (A['Jump:lower'] && u.jt >= 0) { A['Jump:lower'].time = u.jt; A['Jump:arms'].time = u.jt; }
+
+  // --- lokomocja: postój / chód / bieg (oraz kucanie), prędkość animacji dopasowana do ruchu
+  const wRun = clamp01((sp - 2.6) / 1.6);
+  const wWalk = clamp01(sp / 1.2) * (1 - wRun);
+  const wIdle = 1 - wWalk - wRun;
+  const stand = 1 - u.cr;
+  const loco = { Idle: wIdle * stand, Walk: wWalk * stand, Run: wRun * stand, Crouch_Idle: wIdle * u.cr, Crouch_Walk: (wWalk + wRun) * u.cr };
+  const ov = Math.max(seat, dn, jw); // pełne nadpisanie (siedzenie, leżenie, skok)
+  const base = 1 - ov;
+  const rel = a.reload >= 0 && u.gun > 0.5 && !dn ? 1 : 0;
+  const mel = a.melee > 0 && !dn ? 1 : 0;
+  const cuf = a.jailed && !dn ? 1 : 0;
+  const sal = a.salute && !rel && !mel ? 1 : 0;
+  const over = Math.min(1, rel + mel + cuf + sal);
+  for (const n of LOCO) {
+    const w = loco[n] * base;
+    set(`${n}:lower`, w * (1 - u.gun)); set(`Weapon_${n}:lower`, w * u.gun);
+    set(`${n}:arms`, w * (1 - u.gun) * (1 - over)); set(`Weapon_${n}:arms`, w * u.gun * (1 - over));
+  }
+  // w powietrzu / na siodle z bronią ręce trzymają broń (Weapon_Idle)
+  const holdArms = (jw + seat) * u.gun * (1 - over);
+  if (A['Weapon_Idle:arms']) A['Weapon_Idle:arms'].setEffectiveWeight(A['Weapon_Idle:arms'].getEffectiveWeight() + holdArms);
+  set('Jump:lower', jw); set('Jump:arms', jw * (1 - u.gun) * (1 - over));
+  set('Sit:lower', seat * (1 - dn)); set('Sit:arms', seat * (1 - u.gun) * (1 - over));
+  set('Downed:lower', dn); set('Downed:arms', dn);
+  set('Reload', rel); set('Melee', mel); set('Cuffed', cuf); set('Salute', sal);
+  if (sal && !u.salOn && A.Salute) A.Salute.time = 0;
+  u.salOn = !!sal;
+  if (rel && A.Reload) A.Reload.time = clamp01(a.reload) * A.Reload.getClip().duration;
+  if (mel && A.Melee) A.Melee.time = (1 - clamp01(a.melee)) * A.Melee.getClip().duration;
+  // tempo kroków
+  const ts = (k, v) => { for (const pre of ['', 'Weapon_']) for (const part of [':lower', ':arms']) if (A[pre + k + part]) A[pre + k + part].timeScale = v; };
+  ts('Walk', Math.max(0.6, Math.min(2.2, sp / 1.3)));
+  ts('Run', Math.max(0.8, Math.min(2.1, sp / 3.4)));
+  ts('Crouch_Walk', Math.max(0.6, Math.min(2.4, sp / 0.9)));
+  u.mixer.update(dt);
+
+  // celowanie w górę / w dół: pochylenie tułowia za kamerą
+  if (a.pitch && u.gun > 0.01 && !seat && !dn && u.chest) {
+    const p = Math.max(-0.9, Math.min(0.9, a.pitch)) * u.gun;
+    u.spine.rotateX(p * 0.3); u.chest.rotateX(p * 0.45);
+  }
+  // odrzut i błysk
+  if (u.weapon) {
+    u.weapon.position.z = -(a.recoil || 0) * 0.06;
+    if (u.weapon.userData.flash) u.weapon.userData.flash.visible = (a.recoil || 0) > 0.7;
+  }
+  u.model.rotation.x = 0; u.model.position.set(0, 0, 0);
+}

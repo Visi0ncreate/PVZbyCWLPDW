@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ASSETS, HUMAN_PARTS } from './assets.js';
+import { buildRigCharacter, animateRig, setRigWeapon } from './rig.js';
 
 const matCache = new Map();
 export function mat(color, opts = {}) {
@@ -136,6 +137,8 @@ function rigidAttach(bone, obj, worldPos) {
 }
 
 export function buildCharacter(team, opts = {}) {
+  // gracze i NPC drużyn: nowe modele policjanta i złodzieja (gdy wczytane)
+  if (ASSETS.chars[team]) return buildRigCharacter(team, opts);
   const H = ASSETS.human;
   if (!H) return buildCharacterBox(team === 'police' ? 'police' : 'thieves');
   const root = new THREE.Group();
@@ -259,6 +262,7 @@ export function buildCharacter(team, opts = {}) {
 
 export function setCharacterWeapon(ch, model, buildFn = buildWeapon) {
   const u = ch.userData;
+  if (u.rig) return setRigWeapon(ch, model, buildFn);
   if (!u.glb) return setBoxWeapon(ch, model, buildFn);
   if (u.weaponModel === model) return;
   if (u.weapon) u.mount.remove(u.weapon);
@@ -271,6 +275,7 @@ export function setCharacterWeapon(ch, model, buildFn = buildWeapon) {
 // a: { speed, recoil, reload (0..1 lub -1), melee (0..1), downed, seated, wave }
 export function animateCharacter(ch, dt, a) {
   const u = ch.userData;
+  if (u.rig) return animateRig(ch, dt, a);
   if (!u.glb) return animateBox(ch, dt, a);
   const A = u.act, sp = a.seated || a.downed ? 0 : Math.max(0, a.speed || 0);
   // wagi lokomocji

@@ -8,14 +8,22 @@ import { KMH, vehicleRadius } from './vehicles.js';
 
 export const FOOT_SPEED = 5.2;
 export const SPRINT_SPEED = 8.3;
+export const CROUCH_SPEED = 2.1;
+export const JUMP_SPEED = 5.4;    // m/s w górę → skok ok. 1.1 m, ~0.8 s w powietrzu
+export const JUMP_GRAVITY = 13;   // trochę mocniej niż 9.81 – skok jest żwawszy
+export const MAX_JUMP_H = 1.3;
 export const PLAYER_RADIUS = 0.45;
 export const HELI_MAX_ALT = 120;
 export const HELI_CLIMB = 10;
 const G = 9.81;
 
-// Pieszy. input: { f, r, yaw (kamera), sprint }
+// Pieszy. input: { f, r, yaw (kamera), sprint, jump (wybicie), crouch }
+// Stan: x,y,z, vx,vz, jh (wysokość nad ziemią w skoku), vy, crouch.
 export function stepFoot(s, input, dt, map) {
-  let spd = input.sprint ? SPRINT_SPEED : FOOT_SPEED;
+  const air = (s.jh || 0) > 0 || (s.vy || 0) > 0;
+  s.crouch = !!input.crouch && !air;
+  if (input.jump && !air && !s.crouch) { s.vy = JUMP_SPEED; s.jh = 0.001; s.jumped = true; }
+  let spd = s.crouch ? CROUCH_SPEED : input.sprint ? SPRINT_SPEED : FOOT_SPEED;
   let f = input.f || 0, r = input.r || 0;
   const len = Math.hypot(f, r);
   if (len > 1) { f /= len; r /= len; }
@@ -26,13 +34,22 @@ export function stepFoot(s, input, dt, map) {
   const sl = slopeAt(map, s.x, s.z);
   const up = (vx * sl.dx + vz * sl.dz) / Math.max(0.01, spd);
   if (up > 0.35) { vx *= 0.5; vz *= 0.5; }
-  // płynne przyspieszanie
-  s.vx = (s.vx || 0) + (vx - (s.vx || 0)) * Math.min(1, dt * 12);
-  s.vz = (s.vz || 0) + (vz - (s.vz || 0)) * Math.min(1, dt * 12);
-  const res = resolveCircle(map, s.x + s.vx * dt, s.z + s.vz * dt, PLAYER_RADIUS, heightAt(map, s.x, s.z) + 0.5);
+  // płynne przyspieszanie (w powietrzu słabe sterowanie – skok zachowuje rozpęd)
+  const acc = air ? 2.5 : 12;
+  s.vx = (s.vx || 0) + (vx - (s.vx || 0)) * Math.min(1, dt * acc);
+  s.vz = (s.vz || 0) + (vz - (s.vz || 0)) * Math.min(1, dt * acc);
+  // w skoku można przeskoczyć niskie przeszkody (płotki, ławki, żywopłoty)
+  const res = resolveCircle(map, s.x + s.vx * dt, s.z + s.vz * dt, PLAYER_RADIUS, heightAt(map, s.x, s.z) + 0.5 + (s.jh || 0));
   // głęboka woda (morze, rzeka): nie wchodzimy – chyba że już w niej stoimy (wtedy można wyjść)
   if (heightAt(map, res.x, res.z) < DEEP_WATER && heightAt(map, res.x, res.z) < heightAt(map, s.x, s.z)) { res.x = s.x; res.z = s.z; s.vx = 0; s.vz = 0; }
-  s.x = res.x; s.z = res.z; s.y = heightAt(map, s.x, s.z);
+  s.x = res.x; s.z = res.z;
+  s.landed = false;
+  if ((s.jh || 0) > 0 || (s.vy || 0) > 0) {
+    s.vy = (s.vy || 0) - JUMP_GRAVITY * dt;
+    s.jh = Math.min(MAX_JUMP_H, (s.jh || 0) + s.vy * dt);
+    if (s.jh <= 0) { s.jh = 0; s.landed = s.vy < -2; s.vy = 0; }
+  } else { s.jh = 0; s.vy = 0; }
+  s.y = heightAt(map, s.x, s.z) + s.jh;
   s.speed = Math.hypot(s.vx, s.vz);
   if (s.speed > 0.3) s.moveYaw = Math.atan2(s.vx, s.vz);
   return s;

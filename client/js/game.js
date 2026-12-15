@@ -155,7 +155,7 @@ export class GameClient {
         ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15; ring.visible = false; p.obj.add(ring); p.spotRing = ring;
         this.scene.add(p.obj); this.players.set(sp.id, p);
       }
-      Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch, stn: sp.stn });
+      Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch, stn: sp.stn, cr: sp.cr });
     }
     for (const [id, p] of this.players) if (!seen.has(id)) { this.scene.remove(p.obj); this.players.delete(id); }
 
@@ -303,6 +303,9 @@ export class GameClient {
     if (k === 'KeyM') $('bigmap').classList.toggle('hidden');
     if (k === 'KeyB' && this.team === 'thieves') { document.exitPointerLock?.(); this.shop.showBail(); }
     if (k === 'KeyR') this.reload();
+    // pieszo: Spacja = skok (z kucania najpierw wstaje), C = kucanie (przełącznik)
+    if (k === 'Space' && !this.myVehicle) { e.preventDefault(); if (this.crouched) this.crouched = false; else this.jumpQueued = true; }
+    if (k === 'KeyC' && !this.myVehicle) this.crouched = !this.crouched;
     if (k === 'KeyF') this.toggleVehicle(); // stary klawisz nadal działa
     if (k === 'KeyH') this.net.send({ t: 'siren' });
     if (k === 'KeyG' && this.myVehicle) this.net.send({ t: 'horn' });
@@ -437,7 +440,7 @@ export class GameClient {
     const dir = new THREE.Vector3(); this.camera.getWorldDirection(dir);
     const skip = camPos.distanceTo(new THREE.Vector3(this.me.x, this.me.y + 1.5, this.me.z));
     const aim = this.aimPoint(camPos, dir, skip, w.melee ? 4 : w.range + 40);
-    const o = new THREE.Vector3(this.me.x, this.me.y + 1.4, this.me.z);
+    const o = new THREE.Vector3(this.me.x, this.me.y + (this.me.crouch && !myP.v ? 0.95 : 1.4), this.me.z);
     const d = aim.clone().sub(o).normalize();
     if (w.melee) { d.set(Math.sin(this.camYaw), -0.1, Math.cos(this.camYaw)).normalize(); }
     this.net.send({ t: 'shoot', ox: o.x, oy: o.y, oz: o.z, dx: d.x, dy: d.y, dz: d.z, ads: this.zoom > 0.6 ? 1 : 0 });
@@ -513,6 +516,7 @@ export class GameClient {
     return {
       f: f * ads, r: r * ads, yaw: this.camYaw, sprint: ads === 1 && (k.has('ShiftLeft') || k.has('ShiftRight')),
       throttle: f, steer: r, brake: k.has('Space'),
+      jump: this.jumpQueued, crouch: this.crouched && !this.myVehicle,
       up: (k.has('Space') || k.has('ShiftLeft') ? 1 : 0) - (k.has('ControlLeft') || k.has('KeyC') ? 1 : 0),
       strafe: (k.has('KeyE') ? 1 : 0) - (k.has('KeyQ') ? 1 : 0),
     };
@@ -524,6 +528,8 @@ export class GameClient {
     const stunned = meS.stun > 0;
     const inp = this.shop.open || this.inv.open || stunned ? { f: 0, r: 0, yaw: this.camYaw, throttle: 0, steer: 0, up: 0, strafe: 0 } : this.input();
     let myVeh = this.myVehicle;
+    this.jumpQueued = false;
+    if (this.crouched && (inp.sprint || myVeh || meS.st !== 'alive' && meS.st !== 'jailed')) this.crouched = false;
 
     // --- ruch lokalny ---
     if (myP && meS.st === 'alive') {
@@ -542,6 +548,8 @@ export class GameClient {
         stepFoot(this.me, inp, dt, this.map);
         this.pushOutOfVehicles();
         this.me.yaw = this.camYaw;
+        if (this.me.jumped) { this.me.jumped = false; sfx.playStep(true, 0.7); }
+        if (this.me.landed) { sfx.playStep(true, 1.6); sfx.playThud(0.25); this.shake = Math.max(this.shake, 0.06); }
       }
     } else if (myP && meS.st === 'jailed') {
       stepFoot(this.me, inp, dt, this.map);
@@ -555,7 +563,8 @@ export class GameClient {
     if (now - this.lastSend >= 1 / SEND_HZ) {
       this.lastSend = now;
       const L = this.driving ? this.local : this.me;
-      this.net.send({ t: 'st', seq: this.seq, x: +L.x.toFixed(2), y: +(L.y || 0).toFixed(2), z: +L.z.toFixed(2), yaw: +L.yaw.toFixed(3), speed: +(L.speed || 0).toFixed(2), lean: +(L.lean || 0).toFixed(2), pitch: +(L.pitch || 0).toFixed(2), roll: +(L.roll || 0).toFixed(2) });
+      this.net.send({ t: 'st', seq: this.seq, x: +L.x.toFixed(2), y: +(L.y || 0).toFixed(2), z: +L.z.toFixed(2), yaw: +L.yaw.toFixed(3), speed: +(L.speed || 0).toFixed(2), lean: +(L.lean || 0).toFixed(2), pitch: +(L.pitch || 0).toFixed(2), roll: +(L.roll || 0).toFixed(2),
+        jh: this.driving ? 0 : +(this.me.jh || 0).toFixed(2), cr: !this.driving && this.me.crouch ? 1 : 0 });
     }
 
     if (this.mouseDown) this.tryShoot(now);
@@ -596,7 +605,10 @@ export class GameClient {
       const reloadPhase = isMe ? (reloadLeft > 0 && w ? 1 - reloadLeft / w.reload : -1) : (p.rl ? (now * 0.6) % 1 : -1);
       const spd = isMe ? Math.hypot(this.me.speed || 0) : p.s || 0;
       const stn = isMe ? meS.stun > 0 : !!p.stn;
-      animateCharacter(p.obj, dt, { speed: veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh, noAim: stn });
+      const air = !veh && (isMe ? (this.me.jh || 0) > 0.05 : (p.ty - heightAt(this.map, p.tx, p.tz)) > 0.12);
+      const crouch = !veh && (isMe ? !!this.me.crouch : !!p.cr);
+      animateCharacter(p.obj, dt, { speed: veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh, noAim: stn,
+        driver: !!veh && veh.drv === p.id, crouch, air, jailed: p.st === 'jailed', pitch: isMe && this.aiming ? this.camPitch : isMe ? this.camPitch * 0.5 : 0 });
       if (stn && !veh) { p.obj.rotation.z = Math.sin(now * 40) * 0.05; p.obj.rotation.x = 0.25; }
       if (p.shadow) p.shadow.visible = !veh;
       p.spotRing.visible = this.team === 'police' && !!p.sp && p.team === 'thieves';
@@ -643,7 +655,12 @@ export class GameClient {
     }
     for (const t of this.world.waters) { t.offset.x = (now * 0.004) % 1; t.offset.y = (now * 0.0025) % 1; }
     for (const g of this.groundObjs.values()) { g.userData.spinner.rotation.y += dt * 1.5; g.userData.ring.material.opacity = 0.5 + 0.3 * Math.sin(now * 4); }
-    for (const n of this.baseNpcs) { animateCharacter(n.obj, dt, { speed: 0, recoil: 0, reload: -1, melee: 0 }); const dd = dist(n.obj.position.x, n.obj.position.z, this.me.x, this.me.z); const want = dd < 14 ? Math.atan2(this.me.x - n.obj.position.x, this.me.z - n.obj.position.z) : n.b.npc.yaw; n.obj.rotation.y += wrapAngle(want - n.obj.rotation.y) * Math.min(1, dt * 4); }
+    for (const n of this.baseNpcs) {
+      const d0 = dist(n.obj.position.x, n.obj.position.z, this.me.x, this.me.z);
+      // kwatermistrz salutuje, gdy podchodzimy (raz na podejście)
+      if (n.b.team === 'police' && d0 < 6 && !n.near) n.salT = 2.3;
+      n.near = d0 < 8 && (n.near || d0 < 6); n.salT = Math.max(0, (n.salT || 0) - dt);
+      animateCharacter(n.obj, dt, { speed: 0, recoil: 0, reload: -1, melee: 0, salute: n.salT > 0 }); const dd = d0; const want = dd < 14 ? Math.atan2(this.me.x - n.obj.position.x, this.me.z - n.obj.position.z) : n.b.npc.yaw; n.obj.rotation.y += wrapAngle(want - n.obj.rotation.y) * Math.min(1, dt * 4); }
 
     // --- NPC (liczeni na serwerze, tu tylko rysowani) i efekty ---
     this.npcs.update(dt, this.camera.position, now);
@@ -654,9 +671,9 @@ export class GameClient {
     for (const v of this.vehicles.values()) if (v.sir) sirenVol = Math.max(sirenVol, 1 - dist(v.x, v.z, this.me.x, this.me.z) / 180);
     sfx.setSiren(Math.max(0, sirenVol));
     // kroki i szum wiatru (wiatr głośniejszy wysoko i poza miastem)
-    if (!this.myVehicle && this.snap.me.st === 'alive' && (this.me.speed || 0) > 1) {
+    if (!this.myVehicle && this.snap.me.st === 'alive' && (this.me.speed || 0) > 1 && !((this.me.jh || 0) > 0)) {
       this.stepT = (this.stepT || 0) + dt * (0.9 + this.me.speed * 0.28);
-      if (this.stepT > 1) { this.stepT = 0; sfx.playStep(isOnRoad(this.map, this.me.x, this.me.z) || inBase(this.map, this.team, this.me.x, this.me.z) || this.map.towns.some((t) => this.me.x > t.minX && this.me.x < t.maxX && this.me.z > t.minZ && this.me.z < t.maxZ), 1); }
+      if (this.stepT > 1) { this.stepT = 0; sfx.playStep(isOnRoad(this.map, this.me.x, this.me.z) || inBase(this.map, this.team, this.me.x, this.me.z) || this.map.towns.some((t) => this.me.x > t.minX && this.me.x < t.maxX && this.me.z > t.minZ && this.me.z < t.maxZ), this.me.crouch ? 0.35 : 1); }
     }
     sfx.setAmbient(0.5 + Math.min(0.5, Math.max(0, this.me.y - 20) / 120));
     const kind = this.driving ? VEHICLE_BY_ID[this.local.defId]?.kind : 'car';
@@ -810,6 +827,8 @@ export class GameClient {
     if (v) { const k = v.def.kind; distC = k === 'heli' ? 20 : k === 'moto' ? 6.5 : v.def.body === 'van' || v.def.body === 'armored' ? 11 : 9; h = k === 'heli' ? 3 : 2; shoulder = 0; }
     const meS = this.snap.me;
     if (meS.st === 'downed') { distC = 9; shoulder = 0; }
+    this.crCam = (this.crCam || 0) + ((!v && this.me.crouch ? 1 : 0) - (this.crCam || 0)) * Math.min(1, dt * 10);
+    h -= 0.5 * this.crCam;
     if (!v) { distC += (2.3 - distC) * this.zoom; shoulder += (0.85 - shoulder) * this.zoom; h -= 0.08 * this.zoom; }
     const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
     const f = new THREE.Vector3(Math.sin(this.camYaw) * cp, -sp, Math.cos(this.camYaw) * cp);
