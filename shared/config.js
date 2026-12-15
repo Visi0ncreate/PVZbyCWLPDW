@@ -41,9 +41,11 @@ export const CONFIG = {
   taserStunSec: 3.5,      // tyle sekund trafiony taserem nie może się ruszać ani strzelać
 
   // --- Kaucja ---
-  bailShare: 0.5,         // 50% kwoty ukradzionej w tej rundzie
+  bailOfThreshold: 0.3,   // v9: kaucja = 30% progu łupu potrzebnego do wygranej (0 = stary sposób niżej)
+  bailShare: 0.5,         // (stary sposób) 50% kwoty ukradzionej w tej rundzie
   bailMin: 1000,          // minimalna kaucja (żeby złodziej bez łupu nie wychodził za darmo)
   // --- Więzienie ---
+  jailUnlimited: true,    // v9: skuty siedzi bez limitu – wychodzi tylko po odbiciu albo kaucji (false = odsiadka niżej)
   jailBaseSec: 120,       // odsiadka: 2 min...
   jailPerThousandSec: 10, // ...+10 s za każde $1000 przejętej gotówki
   jailMaxSec: 300,        // max 5 min
@@ -62,6 +64,9 @@ export const CONFIG = {
 
   // --- Pojazdy ---
   vehicleRespawnCooldownSec: 20,
+  bulletVehicleDamage: 0.3, // v9: pojazd dostaje 30% obrażeń broni (było 80%) – auta dużo odporniejsze na strzały
+  baseEntryChaseRadius: 120, // v9: policja wjeżdża do kryjówki, gdy ściga złodzieja w tej kryjówce lub w tym promieniu od niej
+  baseEntryGraceSec: 6,      // v9: tyle sekund można zostać w obcej bazie po końcu pościgu, potem wyrzuca za bramę
   maxRamDamage: 60,
   crashMinImpact: 4,      // od tej prędkości uderzenia (m/s, ok. 15 km/h) auto zaczyna się niszczyć
   crashDamage: 0.19,      // obrażenia = crashDamage × (uderzenie − 3,5)² / masa^0,3 (motocykl ×0,6)

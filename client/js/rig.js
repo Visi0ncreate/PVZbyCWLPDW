@@ -46,7 +46,7 @@ export function buildRigCharacter(team, opts = {}) {
   root.userData = {
     rig: true, glb: true, model, mixer, act, mount, gunMount: mount, handMount, weapon: null, weaponModel: null, melee: true,
     headTopY: C.top + 0.06, gun: 0, cr: 0, jt: -1,
-    chest: model.getObjectByName('Chest'), spine: model.getObjectByName('Spine'),
+    chest: model.getObjectByName('Chest'), spine: model.getObjectByName('Spine'), hips: model.getObjectByName('Hips'),
   };
   root.traverse((o) => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
   return root;
@@ -117,11 +117,22 @@ export function animateRig(ch, dt, a) {
   if (rel && A.Reload) A.Reload.time = clamp01(a.reload) * A.Reload.getClip().duration;
   if (mel && A.Melee) A.Melee.time = (1 - clamp01(a.melee)) * A.Melee.getClip().duration;
   // tempo kroków
+  // ruch w bok / do tyłu: nogi skręcają w stronę ruchu (maks. 70°), tułów zostaje przodem do celownika;
+  // przy cofaniu kroki grają wstecz – postać nie odwraca się plecami do kamery
+  let legTarget = 0, dir = 1;
+  if (sp > 0.6 && Number.isFinite(a.turn) && !ov) {
+    let r = a.turn;
+    if (Math.abs(r) > Math.PI * 0.6) { dir = -1; r = r > 0 ? r - Math.PI : r + Math.PI; }
+    legTarget = Math.max(-1.2, Math.min(1.2, r));
+  }
+  u.legYaw = approach(u.legYaw || 0, legTarget, dt * 8);
+  u.dir = dir;
   const ts = (k, v) => { for (const pre of ['', 'Weapon_']) for (const part of [':lower', ':arms']) if (A[pre + k + part]) A[pre + k + part].timeScale = v; };
-  ts('Walk', Math.max(0.6, Math.min(2.2, sp / 1.3)));
-  ts('Run', Math.max(0.8, Math.min(2.1, sp / 3.4)));
-  ts('Crouch_Walk', Math.max(0.6, Math.min(2.4, sp / 0.9)));
+  ts('Walk', dir * Math.max(0.6, Math.min(2.2, sp / 1.3)));
+  ts('Run', dir * Math.max(0.8, Math.min(2.1, sp / 3.4)));
+  ts('Crouch_Walk', dir * Math.max(0.6, Math.min(2.4, sp / 0.9)));
   u.mixer.update(dt);
+  if (Math.abs(u.legYaw) > 0.01 && u.hips) { u.hips.rotateY(u.legYaw); u.spine.rotateY(-u.legYaw * 0.65); u.chest.rotateY(-u.legYaw * 0.35); }
 
   // celowanie w górę / w dół: pochylenie tułowia za kamerą
   if (a.pitch && u.gun > 0.01 && !seat && !dn && u.chest) {

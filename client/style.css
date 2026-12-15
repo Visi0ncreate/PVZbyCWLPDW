@@ -232,3 +232,22 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin: 0 2px; b
   box-shadow: 0 0 0 200vmax rgba(5,8,12,.94), inset 0 0 40px rgba(0,0,0,.8); background:
   linear-gradient(#000, #000) center/100% 1px no-repeat, linear-gradient(#000, #000) center/1px 100% no-repeat; }
 body.ads #crosshair i { background: #fde68a; }
+
+/* ---------- v9: menu główne z ujęciem mapy w tle i postaciami ---------- */
+#menuBg { position: fixed; inset: 0; overflow: hidden; z-index: 0; pointer-events: none; }
+#menuBg .bg-img { position: absolute; inset: -3%; background: url(img/menu-bg.jpg) center/cover no-repeat; animation: bgPan 40s ease-in-out infinite alternate; filter: saturate(1.1); }
+#menuBg::after { content: ''; position: absolute; inset: 0; background:
+  radial-gradient(ellipse at 50% 45%, rgba(8,12,24,.05) 0%, rgba(8,12,24,.4) 60%, rgba(8,12,24,.8) 100%),
+  linear-gradient(180deg, rgba(8,12,24,.25) 0%, rgba(8,12,24,0) 30%, rgba(8,12,24,.65) 100%); }
+#menuBg .hero { position: absolute; bottom: -2vh; height: 74vh; z-index: 1; filter: drop-shadow(0 18px 30px rgba(0,0,0,.55)); transition: opacity .4s; }
+#menuBg .hero-pol { left: max(2vw, calc(50% - 560px - 18vh)); animation: heroIn .9s ease-out both; }
+#menuBg .hero-thf { right: max(1vw, calc(50% - 560px - 26vh)); height: 62vh; animation: heroIn .9s .15s ease-out both; }
+@keyframes bgPan { from { transform: scale(1.0) translate(0, 0); } to { transform: scale(1.08) translate(-1.5%, -1%); } }
+@keyframes heroIn { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: none; } }
+body.in-game #menuBg { display: none; }
+#menu.screen, #lobby.screen, #summary.screen { z-index: 2; background: transparent; }
+#menu .panel, #lobby .panel, #summary .panel { background: rgba(13, 19, 33, 0.78); backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2); border-color: rgba(148, 163, 184, .25); }
+#menu h1 { font-size: 40px; font-weight: 900; text-transform: uppercase; letter-spacing: 2px; text-shadow: 0 3px 0 rgba(0,0,0,.35); }
+#menu h1 .pol { color: #60a5fa; } #menu h1 .thf { color: #f87171; }
+#menu .sub { letter-spacing: 3px; text-transform: uppercase; font-size: 12px; }
+@media (max-width: 1100px) { #menuBg .hero { opacity: .35; } }

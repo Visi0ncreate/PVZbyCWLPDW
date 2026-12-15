@@ -15,6 +15,7 @@ window.__pvz = app; // pomocne przy debugowaniu w konsoli
 
 function show(screen) {
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === screen);
+  document.body.classList.toggle('in-game', screen === 'game'); // tło menu (ujęcie mapy) tylko poza grą
 }
 function toast(text, ms = 3500) {
   const el = document.createElement('div'); el.className = 'toast'; el.textContent = text;

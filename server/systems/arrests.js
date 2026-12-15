@@ -13,6 +13,7 @@ import { hasItem } from './inventory.js';
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
 
 export function bailAmount(g, thief) {
+  if (g.cfg.bailOfThreshold > 0) return Math.round((g.cfg.lootThreshold * g.cfg.bailOfThreshold) / 50) * 50;
   return Math.max(g.cfg.bailMin, Math.round((thief.stolen * g.cfg.bailShare) / 50) * 50);
 }
 
@@ -62,15 +63,17 @@ export function arrest(g, thief, cop) {
   const s = settle(g, thief, cop, g.cfg.arrestCashShare) || { seized: 0, reward: 0 };
   const bonus = g.cfg.arrestBaseReward || 0;
   cop.money += bonus; cop.arrests++;
+  const unlimited = !!g.cfg.jailUnlimited;
   const sentence = sentenceFor(g, s.seized);
-  thief.state = 'jailed'; thief.jailedAt = g.now; thief.jailUntil = g.now + sentence;
+  thief.state = 'jailed'; thief.jailedAt = g.now; thief.jailUntil = unlimited ? 0 : g.now + sentence;
   thief.hp = g.cfg.playerHp; thief.reloadUntil = 0; thief.stunnedUntil = 0; thief.downedBy = null;
   g.stats.arrests++;
   const j = g.map.bases.police.jail;
   g.teleport(thief, j.x + (g.random() - 0.5) * (j.w - 4), null, j.z + (g.random() - 0.5) * (j.d - 4), 0);
   g.notifyTeam(TEAMS.POLICE, { kind: 'arrest', text: `${cop.name} zatrzymał: ${thief.name}. Przejęto ${fmt(s.seized)}, nagroda 60%: +${fmt(s.reward + bonus)}.` });
-  g.notifyPlayer(thief, { kind: 'arrest', text: `Zostałeś zatrzymany! Straciłeś ${fmt(s.seized)} gotówki. Odsiadka: ${sentence} s. Koledzy mogą cię odbić albo wpłacić kaucję ${fmt(bailAmount(g, thief))}.` });
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'arrest', text: `${thief.name} trafił do aresztu na ${sentence} s! Kaucja: ${fmt(bailAmount(g, thief))} [B] albo odbij go przy drzwiach aresztu w komendzie.`, pid: thief.id });
+  const term = unlimited ? 'bez limitu czasu' : `na ${sentence} s`;
+  g.notifyPlayer(thief, { kind: 'arrest', text: `Zostałeś zatrzymany! Straciłeś ${fmt(s.seized)} gotówki. Siedzisz ${term}${unlimited ? ' – wyjdziesz tylko, gdy' : '. Wcześniej, jeśli'} koledzy cię odbiją albo wpłacą kaucję ${fmt(bailAmount(g, thief))}.` });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'arrest', text: `${thief.name} trafił do aresztu ${term}! Kaucja: ${fmt(bailAmount(g, thief))} [B] albo odbij go przy drzwiach aresztu w komendzie.`, pid: thief.id });
 }
 
 // Eliminacja złodzieja (dobity przez policję albo wykrwawił się): traci gotówkę przy sobie,
@@ -109,6 +112,7 @@ export function release(g, t, where = 'home') {
   t.state = 'alive'; t.hp = g.cfg.playerHp; t.jailUntil = 0; t.life++;
   if (where === 'door') {
     const d = g.map.bases.police.jailDoor;
+    t.flaggedUntil = Math.max(t.flaggedUntil || 0, g.now + 30); // ucieczka z komendy = pościg
     g.teleport(t, d.x + (g.random() - 0.5) * 4, null, d.z + (g.random() - 0.5) * 4, g.map.bases.police.facing);
   } else {
     const b = g.map.thiefBases[t.homeBase] || g.map.thiefBases[0];
@@ -183,7 +187,7 @@ export function update(g, now) {
   for (const q of g.players.values()) {
     if (q.state === 'jailed' && q.jailUntil && now >= q.jailUntil) {
       release(g, q, 'home');
-      g.notifyPlayer(q, { kind: 'info', text: 'Odsiadka zakończona. Wracasz do kryjówki.' });
+      g.notifyPlayer(q, { kind: 'info', text: 'Odsiadka zakończona. Wracasz do kryjówki.' }); // tylko gdy jailUnlimited = false
       g.notifyTeam(TEAMS.POLICE, { kind: 'info', text: `${q.name} odsiedział wyrok i wyszedł.` });
     }
   }

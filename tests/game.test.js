@@ -100,7 +100,7 @@ test('wykrwawienie: 30% dla policjanta, który powalił złodzieja; bez podwójn
 });
 
 test('zatrzymanie: 60% gotówki dla policjanta, cela, odsiadka z licznikiem, wyjście do kryjówki', () => {
-  const { game, advance, place, P, evs } = makeGame();
+  const { game, advance, place, P, evs } = makeGame({ config: { jailUnlimited: false, bailOfThreshold: 0 } }); // stary tryb (odsiadka, kaucja od łupu) – nadal dostępny w config
   const cop = place('c0', 0, 0), th = place('t0', 0, 2);
   th.money = 10000; th.hp = 30;
   game.handle('c0', { t: 'interact' });
@@ -171,7 +171,7 @@ test('kajdanki: potrzebny przedmiot "Kajdanki"; skuwa osłabionego złodzieja (H
 });
 
 test('kaucja: 50% ukradzionej kwoty, płaci kolega, wraca do bazy', () => {
-  const { game, place, P } = makeGame();
+  const { game, place, P } = makeGame({ config: { jailUnlimited: false, bailOfThreshold: 0 } }); // stary tryb (odsiadka, kaucja od łupu) – nadal dostępny w config
   const th = P('t0'), mate = P('t1'), cop = P('c0');
   th.stolen = 10000; th.money = 0;
   game._arrests.arrest(game, th, cop);

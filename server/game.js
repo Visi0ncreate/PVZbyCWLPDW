@@ -1,7 +1,7 @@
 // Autorytatywna logika rundy. Klasa nie zna WebSocketów: dostaje funkcję send()
 // i zegar, dzięki czemu cała rozgrywka jest testowalna w node:test.
 import { CONFIG, TEAMS } from '../shared/config.js';
-import { generateMap, inBase, heightAt } from '../shared/map.js';
+import { generateMap, inBase, heightAt, baseAt, basesOf } from '../shared/map.js';
 import { STARTER_ITEMS } from '../shared/items.js';
 import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
@@ -156,6 +156,7 @@ export class Game {
       this.teleport(p, p.x, p.y, p.z, p.yaw); // korekta – odrzucamy podejrzany ruch
       return;
     }
+    const prev = { x: p.x, z: p.z };
     p.x = m.x; p.z = m.z; p.yaw = m.yaw; p.lastMoveAt = now;
     p.speed = Number.isFinite(m.speed) ? Math.min(Math.abs(m.speed), vehicles.plausibleSpeed(def)) : 0;
     const ground = heightAt(this.map, p.x, p.z);
@@ -163,12 +164,14 @@ export class Game {
       p.y = def.kind === 'heli' ? Math.max(ground, Math.min(ground + 125, m.y)) : ground;
       Object.assign(veh, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, speed: p.speed,
         lean: +m.lean || 0, pitch: +m.pitch || 0, roll: +m.roll || 0 });
+      this.enforceBases(p, prev);
       vehicles.syncOccupants(this, veh);
     } else {
       // skok i kucanie (pieszo): wysokość skoku ograniczona fizyką, kucanie zmniejsza sylwetkę
       p.jh = Number.isFinite(m.jh) ? Math.min(MAX_JUMP_H, Math.max(0, m.jh)) : 0;
       p.crouch = !!m.cr && p.jh === 0;
       p.y = ground + p.jh;
+      this.enforceBases(p, prev);
     }
   }
 
@@ -196,6 +199,7 @@ export class Game {
     inventory.update(this, now);
     this.stepNpcs(dt, now);
     this.updateChase(now);
+    this.updateBaseIntruders(now);
     this.checkEnd();
   }
 
@@ -278,6 +282,52 @@ export class Game {
 
   isInBase(p) { return inBase(this.map, p.team, p.x, p.z); }
 
+  // ---------------------------------------------------------------- wstęp do baz przeciwnika (v9)
+  // Policja: do kryjówki złodziei tylko w pościgu – ścigany złodziej jest w tej kryjówce albo blisko niej.
+  // Złodziej: do komendy tylko, gdy sam jest w pościgu albo ktoś z jego drużyny siedzi w areszcie.
+  enemyTeam(p) { return p.team === TEAMS.POLICE ? TEAMS.THIEVES : TEAMS.POLICE; }
+  canEnterBase(p, b) {
+    const now = this.now;
+    if (p.team === TEAMS.THIEVES) {
+      return p.chaseUntil > now || [...this.players.values()].some((q) => q.team === TEAMS.THIEVES && q.state === 'jailed');
+    }
+    const R = this.cfg.baseEntryChaseRadius;
+    return [...this.players.values()].some((q) => q.team === TEAMS.THIEVES && q.connected && q.state !== 'jailed' && q.chaseUntil > now &&
+      Math.abs(q.x - b.x) < b.halfW + R && Math.abs(q.z - b.z) < b.halfD + R);
+  }
+  enemyBaseAccess(p) { return basesOf(this.map, this.enemyTeam(p)).map((b) => (this.canEnterBase(p, b) ? 1 : 0)); }
+  // Ruch do obcej bazy bez pozwolenia jest cofany (jak ściana na granicy bazy).
+  enforceBases(p, prev) {
+    const b = baseAt(this.map, this.enemyTeam(p), p.x, p.z);
+    if (!b || this.canEnterBase(p, b)) return;
+    if (prev && !baseAt(this.map, this.enemyTeam(p), prev.x, prev.z)) {
+      const veh = p.vehicleId ? this.vehicles.get(p.vehicleId) : null;
+      if (veh) Object.assign(veh, { x: prev.x, z: prev.z, speed: 0 });
+      this.teleport(p, prev.x, null, prev.z, p.yaw);
+      if (!(p.baseWarnAt > this.now - 3)) { p.baseWarnAt = this.now; this.notifyPlayer(p, { kind: 'error', text: this.baseDeniedText(p) }); }
+    }
+  }
+  baseDeniedText(p) {
+    return p.team === TEAMS.POLICE ? 'Do kryjówki złodziei możesz wejść tylko w pościgu za złodziejem.'
+      : 'Do komendy możesz wejść tylko w pościgu albo gdy ktoś z twojej drużyny siedzi w areszcie.';
+  }
+  // Kto został w obcej bazie po końcu pościgu, po chwili ląduje za bramą.
+  updateBaseIntruders(now) {
+    for (const p of this.players.values()) {
+      if (!p.connected || p.state !== 'alive') { p.intruderSince = 0; continue; }
+      const b = baseAt(this.map, this.enemyTeam(p), p.x, p.z);
+      if (!b || this.canEnterBase(p, b)) { p.intruderSince = 0; continue; }
+      if (!p.intruderSince) { p.intruderSince = now; this.notifyPlayer(p, { kind: 'error', text: `Pościg się skończył – opuść tę bazę w ${this.cfg.baseEntryGraceSec} s.` }); continue; }
+      if (now - p.intruderSince >= this.cfg.baseEntryGraceSec) {
+        p.intruderSince = 0;
+        if (p.vehicleId) this._vehicles.exit(this, p, true);
+        const g = b.gateOut || { x: b.x, z: b.z + b.halfD + 8 };
+        this.teleport(p, g.x, null, g.z, p.yaw);
+        this.notifyPlayer(p, { kind: 'error', text: 'Wyprowadzono cię z obcej bazy.' });
+      }
+    }
+  }
+
   setDisconnected(pid, value) {
     const p = this.players.get(pid);
     if (!p) return;
@@ -330,9 +380,10 @@ export class Game {
         vr: Math.max(0, Math.ceil(p.vehicleReadyAt - this.now)), ch: p.chaseUntil > this.now ? 1 : 0, stun: Math.max(0, r2(p.stunnedUntil - this.now)),
         dl: p.state === 'downed' ? Math.max(0, Math.ceil(p.downedAt + (p.team === TEAMS.THIEVES ? this.cfg.thiefDownedSec : this.cfg.policeDownedSec) - this.now)) : 0,
         inv: inventory.snapshotInv(p), home: p.homeBase,
-        jl: p.state === 'jailed' ? Math.max(0, Math.ceil(p.jailUntil - this.now)) : 0,
+        jl: p.state === 'jailed' ? (p.jailUntil ? Math.max(0, Math.ceil(p.jailUntil - this.now)) : -1) : 0,
+        eb: this.enemyBaseAccess(p),
         seq: p.tpSeq, salaryIn: p.team === TEAMS.POLICE ? Math.max(0, Math.ceil(this.nextSalaryAt - this.now)) : undefined,
-        bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q), left: Math.max(0, Math.ceil(q.jailUntil - this.now)) })) : undefined,
+        bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q), left: q.jailUntil ? Math.max(0, Math.ceil(q.jailUntil - this.now)) : -1 })) : undefined,
       },
     };
   }
@@ -347,7 +398,7 @@ export class Game {
     return {
       roundDurationSec: c.roundDurationSec, lootThreshold: c.lootThreshold, heistDurationSec: c.heistDurationSec,
       heistRadius: c.heistRadius, cameraSpeedLimitKmh: c.cameraSpeedLimitKmh, allowMoneyTransfer: c.allowMoneyTransfer,
-      cuffRange: c.cuffRange, taserStunSec: c.taserStunSec, policeSalary: c.policeSalary, policeSalaryIntervalSec: c.policeSalaryIntervalSec, cuffHpThreshold: c.cuffHpThreshold, bailShare: c.bailShare, bailMin: c.bailMin,
+      cuffRange: c.cuffRange, taserStunSec: c.taserStunSec, policeSalary: c.policeSalary, policeSalaryIntervalSec: c.policeSalaryIntervalSec, cuffHpThreshold: c.cuffHpThreshold, bailShare: c.bailShare, bailMin: c.bailMin, bailOfThreshold: c.bailOfThreshold, jailUnlimited: c.jailUnlimited,
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,
       breakoutSec: c.breakoutSec, breakoutRadius: c.breakoutRadius, lockpickFactor: c.lockpickFactor,
       players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team })),

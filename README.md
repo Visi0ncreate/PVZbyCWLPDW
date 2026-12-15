@@ -68,7 +68,8 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 * **Gotówka przy sobie vs sejf drużyny:** łup trafia do prywatnej gotówki złodzieja i jest **niezabezpieczony**. W każdej z 3 kryjówek stoi **sejf** [E] – wpłata przenosi pieniądze na **jedno wspólne konto drużyny**, gdzie są bezpieczne. Z sejfu można też wypłacić gotówkę (np. na zakupy u pasera). O wygranej po czasie decyduje stan sejfu.
 * **Eliminacja (30%):** złodziej powalony i **dobity bronią palną** przez policję albo taki, który się wykrwawi (25 s), traci całą gotówkę przy sobie; policjant, który go powalił/dobił, dostaje **30%**. Złodziej odradza się w najbliższej kryjówce.
 * **Zatrzymanie (60%):** policjant z **kajdankami** w ekwipunku skuwa [E] złodzieja powalonego, sparaliżowanego taserem albo osłabionego (HP ≤ 40). Złodziej traci gotówkę przy sobie, policjant dostaje **60%**. Gotówka jest rozliczana dokładnie raz na „życie” złodzieja, więc nie da się dostać podwójnej nagrody.
-* **Więzienie:** zatrzymany trafia do celi w komendzie i ma status więźnia z licznikiem: **2 min + 10 s za każde przejęte $1 000 (max 5 min)**. Po odsiadce wraca do swojej kryjówki. Wcześniej może wyjść: **kaucja** (50% ukradzionej w rundzie kwoty, min. $1 000) płacona gotówką albo z sejfu – przez niego samego lub kolegę [B], albo **odbicie**: kolega stoi **12 s** przy drzwiach aresztu [E] (policja dostaje alarm); jeśli wytrwa, wszyscy więźniowie wychodzą przed drzwi.
+* **Więzienie (v9):** zatrzymany trafia do celi w komendzie i siedzi **bez limitu czasu**. Wychodzi tylko przez **kaucję** (**30% progu łupu**, przy domyślnym progu $30 000) płaconą gotówką albo z sejfu – przez niego samego lub kolegę [B], albo przez **odbicie**: kolega stoi **12 s** przy drzwiach aresztu [E] (policja dostaje alarm); jeśli wytrwa, wszyscy więźniowie wychodzą przed drzwi i są w pościgu. (Stary tryb z odsiadką 2–5 min i kaucją 50% łupu można włączyć w `shared/config.js`: `jailUnlimited: false`, `bailOfThreshold: 0`.)
+* **Wstęp do baz przeciwnika (v9):** policja może wejść do kryjówki złodziei tylko w **pościgu** (ścigany złodziej jest w tej kryjówce albo w promieniu 120 m). Złodziej może wejść do komendy tylko, gdy sam jest w pościgu albo ktoś z jego drużyny siedzi w areszcie. Granica zamkniętej bazy działa jak ściana; kto zostanie w środku po końcu pościgu, po 6 s ląduje za bramą.
 * **NPC w bazach:** **Kwatermistrz** w komendzie wydaje darmowy przydział (Glock, taser, kajdanki, apteczka – utracone można odebrać ponownie) i sprzedaje broń zbrojowni. **Paser** w kominiarce w każdej kryjówce sprzedaje broń złodziei, apteczki i wytrychy za gotówkę przy sobie.
 * **Ekwipunek [TAB]:** 20 miejsc, pierwszy rząd to pasek 1–5. Przeciąganie przenosi i zamienia przedmioty, układ jest zapamiętywany w przeglądarce (osobno dla każdej drużyny) i odtwarzany w kolejnej rundzie. Przedmiot upuszczony na pole „Wyrzuć” leży na ziemi (niebieski znacznik na mapie, 5 min), podnosi się go [E]; gdy kilku graczy sięga naraz, dostaje go pierwszy, reszta widzi komunikat. Pieniędzy nie da się wyrzucić.
 * **Taser (policja, darmowy):** zasięg 12 m, 1 strzał i 2,5 s ładowania. Trafiony złodziej jest **sparaliżowany przez 3,5 s**. Taser nie zabija.
@@ -193,6 +194,12 @@ tests/                    testy node:test
 - **Skok (Spacja):** ok. 1,1 m, 0,8 s w powietrzu; pozwala przeskoczyć niskie przeszkody. W powietrzu słabe sterowanie.
 - **Kucanie (C):** wolniejszy, cichszy chód, kamera niżej, rozrzut ×0.8, mniejsza i niższa sylwetka dla strzałów przeciwnika.
   Sprint, wejście do pojazdu albo Spacja kończą kucanie. Serwer ogranicza wysokość skoku (anty-cheat).
+
+### Poprawki v9
+- **Postać się nie obraca w biegu:** tułów nie skręca się już w rytm kroków ani przy broni. Przy ruchu w bok nogi skręcają w stronę ruchu, a przy cofaniu kroki grają wstecz, tułów zawsze patrzy za celownikiem.
+- **Auta odporniejsze na strzały:** pocisk zadaje pojazdowi 30% obrażeń broni (było 80%), `bulletVehicleDamage` w `shared/config.js`.
+- **Menu główne:** w tle ujęcie miasta Eastgate z gry (`client/img/menu-bg.jpg`, powoli się przybliża), po bokach policjant i złodziej; to samo tło w lobby i na podsumowaniu.
+- Areszt bez limitu, kaucja 30% progu i wstęp do baz – zob. „Zasady w skrócie”.
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 

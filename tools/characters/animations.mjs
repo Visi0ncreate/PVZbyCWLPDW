@@ -6,6 +6,10 @@ import { V, HOLD, quatFromAxes } from './characters.mjs';
 import { extraClips } from './extra-animations.mjs';
 
 const FPS = 30;
+// (v9, PVZ) tułów nie skręca się: w grze wyglądało to jak obracanie się postaci podczas chodu i biegu.
+// TWIST – skręt tułowia przy broni (było 0.3 rad), SWAY – mnożnik skrętu bioder/ramion w rytm kroków (było 1).
+const TWIST = 0;
+const SWAY = 0.25;
 const TAU = Math.PI * 2;
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -167,8 +171,8 @@ export function makeClips(char, { salute = false } = {}) {
   // ---- poses (weapon=true swaps arm FK for the two-handed weapon hold)
   const idle = (weapon) => (t, u) => ({
     hips: [0, -0.012 - 0.004 * Math.sin(TAU * u), 0],
-    chest: [0.02 * Math.sin(TAU * u), weapon ? -0.3 : 0, 0],
-    head: [-0.02 * Math.sin(TAU * u), weapon ? 0.3 : 0, 0],
+    chest: [0.02 * Math.sin(TAU * u), weapon ? -TWIST : 0, 0],
+    head: [-0.02 * Math.sin(TAU * u), weapon ? TWIST : 0, 0],
     legs: feetAt(0, 0, 0, 0, 0.015),
     arms: weapon ? 'weapon' : relaxedArms(u, 0.02),
   });
@@ -179,10 +183,10 @@ export function makeClips(char, { salute = false } = {}) {
     const sway = (l.z - r.z) / (2 * S);
     return {
       hips: [0, -0.04 - 0.02 * Math.cos(2 * TAU * u), 0],
-      hipsRot: [0, -0.08 * sway, 0],
+      hipsRot: [0, -0.08 * SWAY * sway, 0],
       spine: [0.04, 0, 0],
-      chest: [0, 0.16 * sway + (weapon ? -0.3 : 0), 0],
-      head: [-0.04, -0.08 * sway + (weapon ? 0.3 : 0), 0],
+      chest: [0, 0.16 * SWAY * sway + (weapon ? -TWIST : 0), 0],
+      head: [-0.04, -0.08 * SWAY * sway + (weapon ? TWIST : 0), 0],
       legs,
       arms: weapon ? 'weapon' : {
         L: { fk: [0.38 * l.z / S, 0, 0.07], elbow: -0.2 - 0.3 * clamp01(-l.z / S) },
@@ -197,10 +201,10 @@ export function makeClips(char, { salute = false } = {}) {
     const sway = (l.z - r.z) / (2 * S);
     return {
       hips: [0, -0.075 - 0.035 * Math.cos(2 * TAU * (u - 0.8)), 0],
-      hipsRot: [0.05, -0.12 * sway, 0],
+      hipsRot: [0.05, -0.12 * SWAY * sway, 0],
       spine: [weapon ? 0.12 : 0.17, 0, 0],
-      chest: [0.03, 0.25 * sway + (weapon ? -0.3 : 0), 0],
-      head: [-0.2, -0.13 * sway + (weapon ? 0.3 : 0), 0],
+      chest: [0.03, 0.25 * SWAY * sway + (weapon ? -TWIST : 0), 0],
+      head: [-0.2, -0.13 * SWAY * sway + (weapon ? TWIST : 0), 0],
       legs,
       arms: weapon ? 'weapon' : {
         L: { fk: [0.75 * l.z / S - 0.15, 0, 0.12], elbow: -1.45 },
@@ -221,7 +225,7 @@ export function makeClips(char, { salute = false } = {}) {
     L: { fk: [-0.55 + sw, 0, 0.13], elbow: -1.05 },
     R: { fk: [-0.55 - sw, 0, -0.13], elbow: -1.05 },
   });
-  const weaponChest = (b) => ({ ...b, chest: [b.chest[0], -0.3, 0], head: [b.head[0], 0.3, 0] });
+  const weaponChest = (b) => ({ ...b, chest: [b.chest[0], -TWIST, 0], head: [b.head[0], TWIST, 0] });
 
   const crouchIdle = (weapon) => (t, u) => {
     const body = crouchBody(u, -0.36);
