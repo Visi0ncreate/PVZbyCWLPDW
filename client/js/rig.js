@@ -57,7 +57,7 @@ export function setRigWeapon(ch, model, buildFn) {
   const u = ch.userData;
   if (u.weaponModel === model) return;
   if (u.weapon) u.weapon.removeFromParent();
-  u.melee = !model || ['baton', 'crowbar', 'cuffs', 'medkit', 'lockpick'].includes(model);
+  u.melee = !model || ['baton', 'crowbar', 'cuffs', 'medkit', 'lockpick', 'key'].includes(model);
   u.mount = u.melee ? u.handMount : u.gunMount;
   u.weapon = model ? buildFn(model) : null;
   if (u.weapon) { u.mount.add(u.weapon); u.weapon.traverse((o) => { if (o.isMesh) o.castShadow = true; }); }

@@ -123,7 +123,7 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range) {
     if (t >= 0 && t <= range && (!best || t < best.t)) best = { t, player: q };
   }
   for (const v of g.vehicles.values()) {
-    if (v.team === p.team) continue;
+    if (g._vehicles.vehTeam(g, v) === p.team) continue; // własne auto (albo prowadzone przez kolegę)
     const def = VEHICLE_BY_ID[v.def];
     const r = vehicleRadius(def) * (def.kind === 'moto' ? 0.6 : 0.85);
     const t = raySphere(ox, oy, oz, dx, dy, dz, v.x, v.y + (def.kind === 'heli' ? 2 : 0.9), v.z, r);
@@ -168,7 +168,8 @@ export function applyDamage(g, q, amount, byId, info = {}) {
 }
 
 export function refillAll(p) {
-  for (const [id, a] of Object.entries(p.weapons)) { const w = WEAPON_BY_ID[id]; a.mag = w.mag; a.reserve = maxReserve(w); }
+  // dokupione magazynki (v12, bez limitu) nie przepadają – zapas uzupełnia się tylko do pełna
+  for (const [id, a] of Object.entries(p.weapons)) { const w = WEAPON_BY_ID[id]; a.mag = w.mag; a.reserve = Math.max(a.reserve, maxReserve(w)); }
 }
 
 function useMedkit(g, p) {

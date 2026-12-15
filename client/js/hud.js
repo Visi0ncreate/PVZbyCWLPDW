@@ -330,7 +330,7 @@ export class Hud {
       const vy = g.driving ? g.local.y : v.y, vx = g.driving ? g.local.x : v.x, vz = g.driving ? g.local.z : v.z;
       const alt = vy - heightAt(g.map, vx, vz);
       this.drawSpeedo((spd || 0) / KMH, def.maxSpeed, def.kind, alt);
-      $('vehName').textContent = def.name;
+      $('vehName').textContent = def.name + (v.lk ? ' 🔒' : '');
       $('vehAlt').textContent = def.kind === 'heli' ? `wysokość ${Math.round(alt)} m` : (g.driving && g.local.drift > 0.3 ? 'POŚLIZG!' : '');
       $('vhpFill').style.width = Math.max(0, (v.hp / def.hp) * 100) + '%';
     }
@@ -340,7 +340,7 @@ export class Hud {
     if (this.iconFor !== (mm.cur || '')) { this.iconFor = mm.cur || ''; try { $('weaponIcon').src = it ? (w ? weaponIcon(w) : itemIcon(it.id)) : ''; } catch { /* brak WebGL */ } $('weaponIcon').style.visibility = it ? 'visible' : 'hidden'; }
     const a = mm.w[mm.cur] || [0, 0];
     const cnt = (mm.inv || []).reduce((n, e) => n + (e && e[0] === mm.cur ? e[1] : 0), 0);
-    $('ammo').innerHTML = !it ? '—' : !w ? (it.kind === 'consumable' ? `×${cnt}<small> LPM: użyj</small>` : '<small>[E]</small>') : w.melee ? '∞' : `${a[0]}<small> / ${a[1] < 0 || w.infiniteReserve ? '∞' : a[1]}</small>`;
+    $('ammo').innerHTML = !it ? '—' : !w ? (it.kind === 'consumable' ? `×${cnt}<small> LPM: użyj</small>` : it.kind === 'key' ? '<small>[U] zamknij / otwórz</small>' : '<small>[E]</small>') : w.melee ? '∞' : `${a[0]}<small> / ${a[1] < 0 || w.infiniteReserve ? '∞' : a[1]}</small>`;
     $('ammo').classList.toggle('low', !!w && !w.melee && a[0] <= Math.max(1, Math.floor(w.mag / 4)));
     const rl = g.reloadingUntil - performance.now() / 1000;
     $('reloadFill').style.width = rl > 0 && w ? `${100 - (rl / w.reload) * 100}%` : '0';

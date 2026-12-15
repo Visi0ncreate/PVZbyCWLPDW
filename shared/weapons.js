@@ -53,6 +53,12 @@ export function ammoRefillPrice(w) {
   return Math.max(100, Math.round(w.price * 0.1 / 50) * 50);
 }
 
+// v12: cena jednego magazynka (kupowanie bez limitu zamiast „amunicji do pełna”): 3% ceny broni, min. $50.
+export function magPrice(w) {
+  if (w.melee || w.infiniteReserve) return 0;
+  return Math.max(50, Math.round(w.price * 0.03 / 10) * 10);
+}
+
 export function maxReserve(w) {
   return w.melee ? 0 : w.mag * w.reserveMags;
 }

@@ -5,6 +5,42 @@ import { dist } from '../../shared/geom.js';
 import { heightAt, baseAt, nearestBase } from '../../shared/map.js';
 
 const alt = (g, v) => v.y - heightAt(g.map, v.x, v.z);
+export const LOCK_RANGE = 40; // zasięg pilota w kluczykach (m)
+
+// v12: drużyna, po której stronie jest pojazd: kierowcy (np. złodziej w radiowozie), a bez kierowcy – właściciela.
+export function vehTeam(g, v) {
+  const d = v.driver && g.players.get(v.driver);
+  return d ? d.team : v.team;
+}
+
+// Kluczyki: jeden przedmiot w ekwipunku, pasuje do aktualnego pojazdu gracza (z garażu).
+export function giveKey(g, p) {
+  const inv = g._inventory;
+  if (inv.hasItem(p, 'carKey')) return true;
+  if (!inv.addItem(p, 'carKey', 1)) { g.notifyPlayer(p, { kind: 'error', text: 'Brak miejsca w ekwipunku na kluczyki.' }); return false; }
+  return true;
+}
+
+// Czy gracz może wsiąść: zamknięte – nikt; auta własnej drużyny – tak; otwarte auta innych graczy – tak
+// (także drugiej drużyny); bus z misji i auta NPC – nie. Nie siada się razem z przeciwnikami.
+export function canBoard(g, p, v) {
+  if (v.locked) return { ok: false, why: 'Pojazd jest zamknięty.' };
+  if (v.team !== p.team && (v.mission || !v.owner)) return { ok: false, why: 'Tego pojazdu nie możesz użyć.' };
+  for (const id of v.occupants) { const q = id && g.players.get(id); if (q && q.team !== p.team) return { ok: false, why: 'W środku siedzi ktoś z drugiej drużyny.' }; }
+  return { ok: true };
+}
+
+// [U] – zamyka / otwiera własny pojazd (kluczyki w ekwipunku, do 40 m albo ze środka).
+export function toggleLock(g, p) {
+  if (p.state !== 'alive' && p.state !== 'downed') return;
+  if (!g._inventory.hasItem(p, 'carKey')) return g.notifyPlayer(p, { kind: 'error', text: 'Nie masz kluczyków.' });
+  const v = p.activeVehicle && g.vehicles.get(p.activeVehicle);
+  if (!v) return g.notifyPlayer(p, { kind: 'error', text: 'Twój pojazd stoi w garażu – wyjmij go najpierw.' });
+  if (p.vehicleId !== v.id && dist(p.x, p.z, v.x, v.z) > LOCK_RANGE) return g.notifyPlayer(p, { kind: 'error', text: `Jesteś za daleko od pojazdu (pilot działa do ${LOCK_RANGE} m).` });
+  v.locked = !v.locked;
+  g.fx({ k: 'lock', x: v.x, z: v.z, on: v.locked ? 1 : 0, vid: v.id });
+  g.notifyPlayer(p, { kind: 'info', text: `${VEHICLE_BY_ID[v.def].name}: ${v.locked ? 'zamknięty 🔒' : 'otwarty 🔓'}` });
+}
 
 export const plausibleSpeed = maxPlausibleSpeed;
 const ZONE_R = 10;
@@ -26,10 +62,11 @@ export function spawnFromGarage(g, p, defId) {
   const v = {
     id: g.nextVehicleId++, def: defId, team: p.team, owner: p.id,
     x: pos.x, y: heightAt(g.map, pos.x, pos.z), z: pos.z, yaw: base.facing, speed: 0, lean: 0, pitch: 0, roll: 0,
-    hp: def.hp, driver: null, occupants: new Array(def.seats).fill(null), siren: false,
+    hp: def.hp, driver: null, occupants: new Array(def.seats).fill(null), siren: false, locked: false,
   };
   g.vehicles.set(v.id, v);
   p.activeVehicle = v.id;
+  giveKey(g, p);
   g.notifyPlayer(p, { kind: 'info', text: `${def.name} czeka na ${def.kind === 'heli' ? 'lądowisku' : 'stanowisku przed garażem'}.` });
   return v;
 }
@@ -46,13 +83,15 @@ export function despawn(g, vid) {
 export function enter(g, p, vid) {
   if (p.state !== 'alive' || p.vehicleId) return;
   let v = vid != null ? g.vehicles.get(vid) : null;
-  if (!v) { // najbliższy pojazd własnej drużyny
+  if (!v) { // najbliższy pojazd, do którego wolno wsiąść
     let bd = Infinity;
-    for (const c of g.vehicles.values()) { const d = dist(p.x, p.z, c.x, c.z); if (c.team === p.team && d < bd) { bd = d; v = c; } }
+    for (const c of g.vehicles.values()) { const d = dist(p.x, p.z, c.x, c.z); if (d < bd && canBoard(g, p, c).ok) { bd = d; v = c; } }
   }
-  if (!v || v.team !== p.team) return;
+  if (!v) return;
   const def = VEHICLE_BY_ID[v.def];
   if (dist(p.x, p.z, v.x, v.z) > vehicleRadius(def) + 4 || alt(g, v) > 3) return;
+  const can = canBoard(g, p, v);
+  if (!can.ok) return g.notifyPlayer(p, { kind: 'error', text: can.why });
   const seat = v.occupants.indexOf(null);
   if (seat < 0) return g.notifyPlayer(p, { kind: 'error', text: 'Brak wolnych miejsc.' });
   v.occupants[seat] = p.id;
@@ -203,7 +242,7 @@ export function ram(g, p, m) {
     const ratio = def.mass / od.mass;
     const dmgOther = Math.min(g.cfg.maxRamDamage * 1.5, (imp - 3) * 2.2 * ratio);
     // własne uszkodzenia kierowca zgłasza osobno (crash), tu tylko taranowany wróg
-    if (o.team !== v.team) damageVehicle(g, o, dmgOther, p.id);
+    if (vehTeam(g, o) !== vehTeam(g, v)) damageVehicle(g, o, dmgOther, p.id);
   } else if (m.kind === 'p') {
     const q = g.players.get(m.id);
     if (!q || q.team === p.team || q.vehicleId || q.state !== 'alive') return;

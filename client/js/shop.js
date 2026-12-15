@@ -1,6 +1,6 @@
 // Menu NPC i sklepów: kwatermistrz (darmowy sprzęt + zbrojownia) / paser w kryjówce (sklep),
 // pojazdy (podgląd, kup), garaż (wyjmij), sejf drużyny (wpłata / wypłata / kaucja). Kaucja i przelewy [B].
-import { ammoRefillPrice, maxReserve, WEAPON_BY_ID } from '/shared/weapons.js';
+import { ammoRefillPrice, magPrice, maxReserve, WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, POLICE_FREE_GEAR, FENCE_STOCK, ARMORY_STOCK } from '/shared/items.js';
 import { vehiclesForTeam, VEHICLE_BY_ID } from '/shared/vehicles.js';
 import { vehicleIcon, itemIcon, Preview } from './icons.js';
@@ -93,7 +93,7 @@ export class Shop {
     const owned = me.w[w.id];
     const rpm = Math.round(60 / w.fireInterval);
     const stat = (label, val, max, txt) => `<div class="stat"><span>${label}</span><div class="bar"><div style="width:${Math.min(100, (val / max) * 100)}%"></div></div><span>${txt}</span></div>`;
-    const refill = ammoRefillPrice(w);
+    const mp = magPrice(w);
     $('shopInfo').innerHTML = `<h3>${esc(w.name)}</h3><p class="muted">${esc(w.desc)}</p>
       ${stat('Obrażenia', w.damage * w.pellets, 90, w.pellets > 1 ? `${w.pellets}×${w.damage}` : w.damage)}
       ${stat('Szybkostrzelność', rpm, 860, `${rpm}/min`)}
@@ -102,12 +102,13 @@ export class Shop {
       ${stat('Przeładowanie', w.reload, 4, w.melee ? '—' : `${w.reload} s`)}
       <div class="row">
         ${owned ? `<button class="btn ghost" disabled>Posiadasz</button>` : free ? `<button class="btn green" id="claimBtn">Odbierz z przydziału</button>` : `<button class="btn green" id="buyBtn" ${me.money < w.price ? 'disabled' : ''}>Kup za ${money(w.price)}</button>`}
-        ${owned && refill ? `<button class="btn" id="ammoBtn">Amunicja do pełna (${money(refill)}) · ${owned[1]}/${maxReserve(w)}</button>` : ''}
+        ${owned && mp ? `<button class="btn" id="ammoBtn" ${me.money < mp ? 'disabled' : ''}>Magazynek +${w.mag} (${money(mp)})</button><button class="btn" id="ammo5Btn" ${me.money < mp * 5 ? 'disabled' : ''}>5 magazynków (${money(mp * 5)})</button><span class="muted">Zapas: ${owned[1]} naboi · bez limitu</span>` : ''}
         ${owned && w.infiniteReserve ? '<span class="muted">Amunicja zapasowa: ∞</span>' : ''}
       </div>`;
     $('buyBtn') && ($('buyBtn').onclick = () => this.g.net.send({ t: 'buyItem', id: w.id }));
     $('claimBtn') && ($('claimBtn').onclick = () => this.g.net.send({ t: 'claimGear', id: w.id }));
-    $('ammoBtn') && ($('ammoBtn').onclick = () => this.g.net.send({ t: 'buyAmmo', id: w.id }));
+    $('ammoBtn') && ($('ammoBtn').onclick = () => this.g.net.send({ t: 'buyAmmo', id: w.id, n: 1 }));
+    $('ammo5Btn') && ($('ammo5Btn').onclick = () => this.g.net.send({ t: 'buyAmmo', id: w.id, n: 5 }));
   }
 
   renderVehicle(v, me) {

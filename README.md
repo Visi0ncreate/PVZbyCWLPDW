@@ -219,6 +219,16 @@ tests/                    testy node:test
   - Parametry są w `shared/config.js` (`mission*`), trasa w `shared/island.js` (`MISSION_ROUTE`), układ portu w `shared/map.js` (`PORT`).
 - **Losowa kryjówka startowa:** każdy złodziej zaczyna (i wraca po powaleniu) w losowej z 3 kryjówek. `randomThiefBase: false` przywraca stary podział po kolei.
 
+### Nowości v12 – kluczyki i magazynki
+- **Kluczyki** trafiają do ekwipunku przy zakupie auta i przy wyjęciu go z garażu. Nie da się ich wyrzucić.
+- **[U]** zamyka i otwiera twój pojazd: ze środka albo z odległości do 40 m. Słychać wtedy piknięcie i nad autem pojawia się kłódka.
+  - Do zamkniętego auta nikt nie wsiądzie, nawet właściciel, dopóki go nie otworzy. Z zamkniętego auta można wysiąść.
+- **Cudze auta:** do otwartego auta innego gracza można wsiąść, także drugiej drużyny, czyli np. ukraść radiowóz.
+  - Auto prowadzone przez złodzieja jest dla policji pojazdem złodziei: można do niego strzelać, a fotoradary je łapią.
+  - Nie da się wsiąść do auta, w którym siedzi przeciwnik.
+  - Do aut NPC i do busa z misji wsiąść się nie da (bus jest tylko dla złodziei).
+- **Magazynki zamiast „amunicji do pełna”:** u NPC w bazie kupujesz 1 albo 5 magazynków naraz, bez limitu zapasu. Magazynek kosztuje 3% ceny broni (min. $50). Dokupione naboje nie przepadają.
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |

@@ -4,7 +4,7 @@
 //  • wpłata do sejfu zabezpiecza pieniądze (nie przepadają przy zatrzymaniu ani śmierci);
 //  • zakupy u NPC (paser, kwatermistrz) i pojazdy płaci się z prywatnej gotówki.
 // Wszystkie operacje są sprawdzane tutaj (serwer), a klient tylko prosi.
-import { WEAPON_BY_ID, maxReserve, ammoRefillPrice } from '../../shared/weapons.js';
+import { WEAPON_BY_ID, maxReserve, ammoRefillPrice, magPrice } from '../../shared/weapons.js';
 import { VEHICLE_BY_ID } from '../../shared/vehicles.js';
 import { ITEM_BY_ID, POLICE_FREE_GEAR, FENCE_STOCK, ARMORY_STOCK } from '../../shared/items.js';
 import { baseAt } from '../../shared/map.js';
@@ -63,15 +63,15 @@ export function claimGear(g, p, id) {
   return true;
 }
 
-export function buyAmmo(g, p, id) {
+// v12: zamiast „amunicji do pełna” – magazynki, kupowane pojedynczo lub po 5, bez limitu zapasu.
+export function buyAmmo(g, p, id, count = 1) {
   const w = WEAPON_BY_ID[id], a = p.weapons[id];
   if (!w || !a || w.melee || w.infiniteReserve) return;
-  if (!nearNpc(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Amunicję kupisz u NPC w swojej bazie.' });
-  if (a.reserve >= maxReserve(w) && a.mag >= w.mag) return;
-  const price = ammoRefillPrice(w);
+  if (!nearNpc(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Magazynki kupisz u NPC w swojej bazie.' });
+  const n = Math.max(1, Math.min(10, count | 0 || 1)), price = magPrice(w) * n;
   if (!g.spend(p, price)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });
-  a.reserve = maxReserve(w); a.mag = w.mag;
-  g.notifyPlayer(p, { kind: 'buy', text: `Uzupełniono amunicję: ${w.name} (−${fmt(price)})` });
+  a.reserve += w.mag * n;
+  g.notifyPlayer(p, { kind: 'buy', text: `Kupiono ${n === 1 ? 'magazynek' : n + ' magazynki'}: ${w.name} (+${w.mag * n} naboi, −${fmt(price)})` });
 }
 
 export function buyVehicle(g, p, id) {
@@ -81,7 +81,8 @@ export function buyVehicle(g, p, id) {
   if (p.garage.has(id)) return g.notifyPlayer(p, { kind: 'error', text: 'Ten pojazd jest już w twoim garażu.' });
   if (!g.spend(p, v.price)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });
   p.garage.add(id);
-  g.notifyPlayer(p, { kind: 'buy', text: `${v.name} trafia do garażu (−${fmt(v.price)}).` });
+  const key = g._vehicles.giveKey(g, p);
+  g.notifyPlayer(p, { kind: 'buy', text: `${v.name} trafia do garażu (−${fmt(v.price)}).${key ? ' Kluczyki są w ekwipunku [U].' : ''}` });
 }
 
 // ---------------------------------------------------------------- sejf drużyny złodziei

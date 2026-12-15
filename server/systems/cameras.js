@@ -10,7 +10,7 @@ export function update(g, now) {
   for (const cam of g.map.cameras) {
     if ((g.cameraReadyAt.get(cam.id) || 0) > now) continue;
     for (const v of g.vehicles.values()) {
-      if (v.team !== TEAMS.THIEVES || !v.driver) continue; // policji nie zgłaszamy
+      if (!v.driver || g._vehicles.vehTeam(g, v) !== TEAMS.THIEVES) continue; // policji nie zgłaszamy
       const def = VEHICLE_BY_ID[v.def];
       if (def.kind === 'heli' && v.y - heightAt(g.map, v.x, v.z) > 2) continue;     // helikopter leci nad radarem
       if (Math.abs(v.speed) <= limit) continue;
