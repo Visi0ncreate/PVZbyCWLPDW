@@ -81,8 +81,10 @@ export function shoot(g, p, m) {
   const tracers = [];
   for (let i = 0; i < w.pellets; i++) {
     let ddx = dx, ddy = dy, ddz = dz;
-    if (w.spread > 0) {
-      ddx += (g.random() - 0.5) * 2 * w.spread; ddy += (g.random() - 0.5) * 2 * w.spread; ddz += (g.random() - 0.5) * 2 * w.spread;
+    // celowanie z przybliżeniem (PPM) zmniejsza rozrzut o 60% (śrut ze strzelby tylko o 25%)
+    const sp = w.spread * (m.ads ? (w.pellets > 1 ? 0.75 : 0.4) : 1);
+    if (sp > 0) {
+      ddx += (g.random() - 0.5) * 2 * sp; ddy += (g.random() - 0.5) * 2 * sp; ddz += (g.random() - 0.5) * 2 * sp;
       const l = Math.hypot(ddx, ddy, ddz); ddx /= l; ddy /= l; ddz /= l;
     }
     const hit = raycast(g, p, ox, oy, oz, ddx, ddy, ddz, w.range + (w.melee ? 0.6 : 0));

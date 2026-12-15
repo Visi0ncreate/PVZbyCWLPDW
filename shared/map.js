@@ -782,6 +782,17 @@ function buildHeight(map) {
       });
     }
   }
+  // 5b. skarpy wokół miast i baz: teren przy krawędzi płaskiego placu nie może tworzyć pionowej ściany
+  // (np. koryto rzeki tuż przy Maplewood) – najwyżej ok. 30° spadku od krawędzi
+  for (const f of flats.slice(0, map.towns.length + map.allBases.length)) {
+    const M = 70, SL = 0.58;
+    forRect(f.minX - M, f.maxX + M, f.minZ - M, f.maxZ + M, (i, j, x, z) => {
+      const d = Math.hypot(Math.max(0, f.minX - x, x - f.maxX), Math.max(0, f.minZ - z, z - f.maxZ));
+      if (d === 0) return;
+      const k = j * n + i;
+      data[k] = clamp(data[k], f.y - SL * d, f.y + SL * d);
+    });
+  }
   // 6. morze: plaże i dno
   const polys = [map.coast, ...map.islets];
   for (let j = 0; j < n; j++) {
@@ -834,7 +845,10 @@ export function terrainAt(map, x, z) {
   const fx = clamp((x + H) / HCELL, 0, g.n - 1.001), fz = clamp((z + H) / HCELL, 0, g.n - 1.001);
   const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
   const d = g.data, n = g.n;
-  return lerp(lerp(d[j * n + i], d[j * n + i + 1], u), lerp(d[(j + 1) * n + i], d[(j + 1) * n + i + 1], u), v);
+  // ta sama triangulacja co siatka terenu w kliencie (przekątna b–c), więc postać stoi dokładnie
+  // na widocznej powierzchni także na stromych zboczach (wcześniej mogła się w nią zapadać)
+  const a = d[j * n + i], b = d[j * n + i + 1], c = d[(j + 1) * n + i], e = d[(j + 1) * n + i + 1];
+  return u + v <= 1 ? a + (b - a) * u + (c - a) * v : e + (c - e) * (1 - u) + (b - e) * (1 - v);
 }
 
 // Wysokość podłoża (teren lub pomost mostu).

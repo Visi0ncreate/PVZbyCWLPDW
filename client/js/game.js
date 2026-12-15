@@ -8,7 +8,7 @@ import { VEHICLE_BY_ID, vehicleRadius } from '/shared/vehicles.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { rayAabb, raySphere, dist, wrapAngle } from '/shared/geom.js';
-import { buildWorld, textSprite } from './world.js';
+import { buildWorld, textSprite, SWAY_TIME } from './world.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS } from './models.js';
 import { Npcs } from './npc.js';
 import { Effects } from './fx.js';
@@ -258,20 +258,23 @@ export class GameClient {
       click: () => { sfx.initAudio(); this.requestLock(); },
       mousemove: (e) => {
         if (document.pointerLockElement !== canvas) return;
-        this.camYaw -= e.movementX * 0.0025;
-        this.camPitch = Math.max(-0.6, Math.min(1.2, this.camPitch + e.movementY * 0.0022));
+        const sens = this.camera.fov / 70; // przy przybliżeniu mysz jest proporcjonalnie wolniejsza
+        this.camYaw -= e.movementX * 0.0025 * sens;
+        this.camPitch = Math.max(-0.6, Math.min(1.2, this.camPitch + e.movementY * 0.0022 * sens));
         this.lastMouseMove = performance.now() / 1000;
       },
-      mousedown: (e) => { if (e.button === 0 && document.pointerLockElement === canvas) this.mouseDown = true; },
-      mouseup: (e) => { if (e.button === 0) this.mouseDown = false; },
+      mousedown: (e) => { if (document.pointerLockElement !== canvas) return; if (e.button === 0) this.mouseDown = true; if (e.button === 2) this.aimHeld = true; },
+      mouseup: (e) => { if (e.button === 0) this.mouseDown = false; if (e.button === 2) this.aimHeld = false; },
+      contextmenu: (e) => { if (document.pointerLockElement === canvas || e.target === canvas) e.preventDefault(); },
       keydown: (e) => this.onKey(e, true),
       keyup: (e) => this.onKey(e, false),
-      blur: () => { this.keys.clear(); this.mouseDown = false; },
+      blur: () => { this.keys.clear(); this.mouseDown = false; this.aimHeld = false; },
     };
     canvas.addEventListener('click', this.h.click);
     document.addEventListener('mousemove', this.h.mousemove);
     document.addEventListener('mousedown', this.h.mousedown);
     document.addEventListener('mouseup', this.h.mouseup);
+    document.addEventListener('contextmenu', this.h.contextmenu);
     document.addEventListener('keydown', this.h.keydown);
     document.addEventListener('keyup', this.h.keyup);
     window.addEventListener('blur', this.h.blur);
@@ -437,7 +440,11 @@ export class GameClient {
     const o = new THREE.Vector3(this.me.x, this.me.y + 1.4, this.me.z);
     const d = aim.clone().sub(o).normalize();
     if (w.melee) { d.set(Math.sin(this.camYaw), -0.1, Math.cos(this.camYaw)).normalize(); }
-    this.net.send({ t: 'shoot', ox: o.x, oy: o.y, oz: o.z, dx: d.x, dy: d.y, dz: d.z });
+    this.net.send({ t: 'shoot', ox: o.x, oy: o.y, oz: o.z, dx: d.x, dy: d.y, dz: d.z, ads: this.zoom > 0.6 ? 1 : 0 });
+    if (!w.melee) { // odrzut: kamera lekko podskakuje (mniej przy celowaniu)
+      const kick = Math.min(0.05, 0.006 + w.damage * 0.0004) * (this.zoom > 0.6 ? 0.5 : 1);
+      this.camPitch = Math.max(-0.6, this.camPitch - kick); this.camYaw += (Math.random() - 0.5) * kick * 0.4;
+    }
     if (myP) { if (w.melee) myP.melee = 1; else myP.recoil = 1; }
     sfx.playShot(w.id, 1);
     if (!w.melee) this.effects.muzzle(o.x + d.x * 0.8, o.y + d.y * 0.8, o.z + d.z * 0.8);
@@ -494,6 +501,7 @@ export class GameClient {
     const now = nowMs / 1000;
     if (this.snap) this.step(dt, now);
     for (const m of this.world.animated) if (m.userData.sh) m.userData.sh.uniforms.time.value = now;
+    SWAY_TIME.value = now;
     this.fx.render();
   }
 
@@ -501,8 +509,9 @@ export class GameClient {
     const k = this.keys;
     const f = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
     const r = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+    const ads = this.aiming && !this.driving ? 0.55 : 1; // celując idziemy wolniej i bez sprintu
     return {
-      f, r, yaw: this.camYaw, sprint: k.has('ShiftLeft') || k.has('ShiftRight'),
+      f: f * ads, r: r * ads, yaw: this.camYaw, sprint: ads === 1 && (k.has('ShiftLeft') || k.has('ShiftRight')),
       throttle: f, steer: r, brake: k.has('Space'),
       up: (k.has('Space') || k.has('ShiftLeft') ? 1 : 0) - (k.has('ControlLeft') || k.has('KeyC') ? 1 : 0),
       strafe: (k.has('KeyE') ? 1 : 0) - (k.has('KeyQ') ? 1 : 0),
@@ -609,6 +618,12 @@ export class GameClient {
 
     // --- kamera ---
     this.updateCamera(dt);
+    // trafienie mnie: czerwony błysk na krawędziach ekranu i drgnięcie kamery; przy niskim HP pulsowanie
+    { const hp = this.snap.me.hp;
+      if (this.lastHp != null && hp < this.lastHp - 0.5) { this.hurt = Math.min(1, (this.hurt || 0) + 0.35 + (this.lastHp - hp) / 60); this.shake = Math.max(this.shake, 0.25); sfx.playHurt(); }
+      this.lastHp = hp; this.hurt = Math.max(0, (this.hurt || 0) - dt * 1.4);
+      const low = this.snap.me.st === 'alive' && hp < 30 ? (0.35 + 0.25 * Math.sin(now * 5)) * (1 - hp / 30) : 0;
+      const el = $('hurt'); if (el) el.style.opacity = Math.min(1, Math.max(this.hurt, low)).toFixed(3); }
     this.world.sky.position.copy(this.camera.position);
     // we wnętrzu chowamy piętra i dach tego budynku – kamera z tyłu widzi pomieszczenie
     for (const e of this.world.enterables) {
@@ -638,6 +653,12 @@ export class GameClient {
     let sirenVol = 0;
     for (const v of this.vehicles.values()) if (v.sir) sirenVol = Math.max(sirenVol, 1 - dist(v.x, v.z, this.me.x, this.me.z) / 180);
     sfx.setSiren(Math.max(0, sirenVol));
+    // kroki i szum wiatru (wiatr głośniejszy wysoko i poza miastem)
+    if (!this.myVehicle && this.snap.me.st === 'alive' && (this.me.speed || 0) > 1) {
+      this.stepT = (this.stepT || 0) + dt * (0.9 + this.me.speed * 0.28);
+      if (this.stepT > 1) { this.stepT = 0; sfx.playStep(isOnRoad(this.map, this.me.x, this.me.z) || inBase(this.map, this.team, this.me.x, this.me.z) || this.map.towns.some((t) => this.me.x > t.minX && this.me.x < t.maxX && this.me.z > t.minZ && this.me.z < t.maxZ), 1); }
+    }
+    sfx.setAmbient(0.5 + Math.min(0.5, Math.max(0, this.me.y - 20) / 120));
     const kind = this.driving ? VEHICLE_BY_ID[this.local.defId]?.kind : 'car';
     sfx.setEngine(this.driving ? this.local.speed : 0, !!this.driving, kind);
     sfx.setSkid(this.driving && kind !== 'heli' ? Math.min(1, Math.max(0, ((this.local.drift || 0) - 2.5) / 6) + (this.local.slip || 0) * Math.min(1, Math.abs(this.local.speed) / 10) * 0.6) : 0);
@@ -768,12 +789,28 @@ export class GameClient {
     this.me.x = res.x; this.me.z = res.z;
   }
 
-  updateCamera() {
+  // Celowanie (PPM): broń dystansowa, nie za kierownicą. Snajperka = luneta.
+  get aiming() {
+    if (!this.aimHeld || !this.snap) return false;
+    const me = this.snap.me, w = WEAPON_BY_ID[me.cur];
+    return me.st === 'alive' && !!w && !w.melee && !this.driving && !this.shop.open && !this.inv.open;
+  }
+
+  updateCamera(dt = 0.016) {
     const v = this.myVehicle;
     let distC = 5.2, h = 1.65, shoulder = 0.7;
+    this.zoom = (this.zoom || 0) + ((this.aiming ? 1 : 0) - (this.zoom || 0)) * Math.min(1, dt * 12);
+    const wcur = WEAPON_BY_ID[this.snap.me.cur], scope = wcur && wcur.id === 'sniper';
+    // pole widzenia: przybliżenie przy celowaniu, lekko szersze przy dużej prędkości (wrażenie pędu)
+    const spd = this.driving ? Math.abs(this.local.speed || 0) : 0;
+    const fov = 70 + Math.min(14, spd * 0.28) - this.zoom * (scope ? 55 : 24);
+    if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), fov); }
+    $('scope')?.classList.toggle('on', scope && this.zoom > 0.85);
+    document.body.classList.toggle('ads', this.zoom > 0.5);
     if (v) { const k = v.def.kind; distC = k === 'heli' ? 20 : k === 'moto' ? 6.5 : v.def.body === 'van' || v.def.body === 'armored' ? 11 : 9; h = k === 'heli' ? 3 : 2; shoulder = 0; }
     const meS = this.snap.me;
     if (meS.st === 'downed') { distC = 9; shoulder = 0; }
+    if (!v) { distC += (2.3 - distC) * this.zoom; shoulder += (0.85 - shoulder) * this.zoom; h -= 0.08 * this.zoom; }
     const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
     const f = new THREE.Vector3(Math.sin(this.camYaw) * cp, -sp, Math.cos(this.camYaw) * cp);
     const right = new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
@@ -812,12 +849,13 @@ export class GameClient {
   dispose() {
     this.alive = false;
     this.npcs?.dispose(); this.effects?.dispose();
-    sfx.setSiren(0); sfx.setEngine(0, false); sfx.setSkid(0);
+    sfx.setSiren(0); sfx.setEngine(0, false); sfx.setSkid(0); sfx.setAmbient(0);
     const canvas = this.renderer.domElement;
     canvas.removeEventListener('click', this.h.click);
     document.removeEventListener('mousemove', this.h.mousemove);
     document.removeEventListener('mousedown', this.h.mousedown);
     document.removeEventListener('mouseup', this.h.mouseup);
+    document.removeEventListener('contextmenu', this.h.contextmenu);
     document.removeEventListener('keydown', this.h.keydown);
     document.removeEventListener('keyup', this.h.keyup);
     window.removeEventListener('blur', this.h.blur);

@@ -44,7 +44,7 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 | Klawisz | Akcja |
 |---|---|
 | WASD | ruch / jazda |
-| Mysz | rozglądanie; LPM – strzał / cios (kliknij w grę, by przechwycić kursor) |
+| Mysz | rozglądanie; LPM – strzał / cios; PPM – celowanie z przybliżeniem (kliknij w grę, by przechwycić kursor) |
 | Shift | sprint (pieszo) · wznoszenie (helikopter) |
 | Spacja | hamulec ręczny – poślizg / drift (auto, motor) · wznoszenie (helikopter) |
 | Ctrl / C | opadanie (helikopter) |
@@ -170,6 +170,16 @@ tests/                    testy node:test
 - **Efekty:** wybuchy (błysk, kula ognia, dym, odłamki, fala, wstrząs kamery), iskry przy zderzeniach,
   dym i ogień z uszkodzonych aut, kurz spod kół poza drogą i pod helikopterem, kurz i iskry w miejscu trafienia
   pocisku, błysk z lufy. **Dźwięki:** wybuch, zderzenie, pisk opon, potrącenie, drzwi, klakson, silnik z biegami.
+
+### Poprawki v7
+- **Maplewood Town:** koniec Dopływu Klonowego wcinał się w miasto (12-metrowy rów, w który dało się „wejść w ziemię”).
+  Rzeka kończy się teraz przed miastem, a wokół miast i baz teren tworzy łagodną skarpę zamiast pionowej ściany.
+  Wysokość pod nogami liczona jest dokładnie tak, jak rysowana jest siatka terenu, więc na stromych zboczach postać się nie zapada.
+- **Celowanie (PPM):** prawy przycisk myszy przybliża widok zza ramienia, zmniejsza rozrzut o 60% (strzelby 25%)
+  i spowalnia ruch. Karabin snajperski ma lunetę. Mysz przy przybliżeniu jest proporcjonalnie wolniejsza.
+- **Odczucia:** odrzut kamery przy strzale, czerwony błysk krawędzi ekranu i drgnięcie po trafieniu,
+  pulsowanie przy niskim HP, szersze pole widzenia przy dużej prędkości, kroki, szum wiatru,
+  kołyszące się na wietrze drzewa i zboże.
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 

@@ -235,6 +235,28 @@ function buildWater(root, map) {
 
 // Shader wody low-poly: powierzchnia podzielona na trójkąty (5 m), każdy ma własne, falujące
 // nachylenie – słońce odbija się w "fasetkach", a kolor lekko zmienia się z kątem patrzenia.
+// Kołysanie na wietrze (korony drzew, zboże): przesunięcie wierzchołków rośnie z wysokością,
+// faza zależy od pozycji instancji – każda roślina buja się trochę inaczej. Jeden wspólny zegar.
+export const SWAY_TIME = { value: 0 };
+function swayShader(mat, amp) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uSway = SWAY_TIME;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uSway;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+#else
+  vec3 ip = vec3(0.0);
+#endif
+  float sw = sin(uSway * 1.6 + ip.x * 0.21 + ip.z * 0.17) + 0.45 * sin(uSway * 2.9 + ip.x * 0.5 - ip.z * 0.3);
+  float hh = max(0.0, transformed.y);
+  transformed.x += sw * ${amp.toFixed(4)} * hh;
+  transformed.z += sw * ${(amp * 0.6).toFixed(4)} * hh;`);
+  };
+  mat.customProgramCacheKey = () => 'sway' + amp;
+  return mat;
+}
+
 function waterShader(mat) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.time = { value: 0 };
@@ -823,7 +845,7 @@ function buildTrees(root, map) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
   for (const [type, list] of Object.entries(byType)) {
     if (!list.length) continue;
-    const leaves = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: type === 'palm' ? THREE.DoubleSide : THREE.FrontSide });
+    const leaves = swayShader(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: type === 'palm' ? THREE.DoubleSide : THREE.FrontSide }), type === 'dead' ? 0.004 : 0.011);
     const crown = new THREE.InstancedMesh(crownGeo(type), leaves, list.length);
     const th = { birch: 6.5, pine: 2.2, palm: 7.6, dead: 4.6 }[type] ?? 4.2, tr = { birch: 0.17, pine: 0.28, palm: 0.2, dead: 0.2 }[type] ?? 0.3;
     const tg = new THREE.CylinderGeometry(tr * 0.6, tr, th, 6, 1, true).translate(0, th / 2 - 0.3, 0);
@@ -876,7 +898,7 @@ function buildFarmland(root, map, hAt) {
       const h1 = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, r1 = h1 - Math.floor(h1), h2 = Math.sin(x * 39.34 + z * 11.13) * 24634.63, r2 = h2 - Math.floor(h2);
       pos.push(x + (r1 - 0.5) * P.step * P.jit * 2, z + (r2 - 0.5) * P.step * P.jit * 2, r1, r2);
     }
-    const im = new THREE.InstancedMesh(P.geo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), pos.length / 4);
+    const im = new THREE.InstancedMesh(P.geo, swayShader(new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), crop === 'corn' ? 0.05 : 0.09), pos.length / 4);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color(), base = new THREE.Color(P.col);
     for (let k = 0; k < pos.length / 4; k++) {
       const x = pos[k * 4], z = pos[k * 4 + 1], r1 = pos[k * 4 + 2], r2 = pos[k * 4 + 3];

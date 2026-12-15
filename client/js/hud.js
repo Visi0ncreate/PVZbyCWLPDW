@@ -323,7 +323,7 @@ export class Hud {
       }).join('');
     }
     // celownik rozszerza się w ruchu i po strzale
-    const spread = 6 + Math.min(14, (g.me.speed || 0) * 1.2) + Math.max(0, 0.25 - (performance.now() / 1000 - g.lastShotT)) * 40;
+    const spread = (6 + Math.min(14, (g.me.speed || 0) * 1.2) + Math.max(0, 0.25 - (performance.now() / 1000 - g.lastShotT)) * 40) * (1 - 0.6 * (g.zoom || 0));
     $('crosshair').style.setProperty('--gap', spread.toFixed(1) + 'px');
     // napad
     const myHeist = s.h.find((h) => h.by === g.myId);

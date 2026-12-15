@@ -138,3 +138,34 @@ export function playDoor() { beep(220, 0.06, 'square', 0.12); setTimeout(() => b
 
 // Klakson.
 export function playHorn(vol = 1) { if (vol < 0.02) return; beep(392, 0.35, 'square', 0.08 * vol); beep(494, 0.35, 'square', 0.06 * vol); }
+
+// Ból (trafienie mnie): krótki, niski "puk" z szumem.
+export function playHurt() {
+  if (!ctx) return;
+  const src = ctx.createBufferSource(); src.buffer = noiseBuffer(0.12);
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500;
+  const g = ctx.createGain(); g.gain.value = 0.7; src.connect(f).connect(g).connect(master); src.start();
+  beep(110, 0.12, 'sine', 0.35);
+}
+
+// Kroki: cichy, krótki szum (twardy grunt jaśniej, trawa głucho).
+export function playStep(hard = true, vol = 1) {
+  if (!ctx || vol < 0.02) return;
+  const src = ctx.createBufferSource(); src.buffer = noiseBuffer(0.05);
+  const f = ctx.createBiquadFilter(); f.type = hard ? 'bandpass' : 'lowpass'; f.frequency.value = hard ? 1500 + Math.random() * 400 : 600; f.Q.value = 1.2;
+  const g = ctx.createGain(); g.gain.value = 0.16 * vol; src.connect(f).connect(g).connect(master); src.start();
+}
+
+// Tło: delikatny wiatr (filtrowany szum, którego głośność powoli faluje).
+let wind = null;
+export function setAmbient(vol) {
+  if (!ctx) return;
+  if (!wind && vol > 0.01) {
+    const src = ctx.createBufferSource(); src.buffer = loopNoise(); src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 380;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.08; const lg = ctx.createGain(); lg.gain.value = 160; lfo.connect(lg).connect(f.frequency); lfo.start();
+    const g = ctx.createGain(); g.gain.value = 0;
+    src.connect(f).connect(g).connect(master); src.start(); wind = { g };
+  }
+  if (wind) wind.g.gain.setTargetAtTime(Math.min(0.12, vol * 0.12), ctx.currentTime, 0.8);
+}
