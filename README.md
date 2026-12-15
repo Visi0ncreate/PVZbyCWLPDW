@@ -44,18 +44,19 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 | Klawisz | Akcja |
 |---|---|
 | WASD | ruch / jazda |
-| Mysz | rozglądanie; LPM – strzał / cios (kliknij w grę, by przechwycić kursor) |
+| Mysz | rozglądanie; LPM – strzał / cios; PPM – celowanie z przybliżeniem (kliknij w grę, by przechwycić kursor) |
 | Shift | sprint (pieszo) · wznoszenie (helikopter) |
-| Spacja | hamulec ręczny · wznoszenie (helikopter) |
+| Spacja | hamulec ręczny – poślizg / drift (auto, motor) · wznoszenie (helikopter) |
 | Ctrl / C | opadanie (helikopter) |
 | Q / E | boczny ruch (tylko pilot helikoptera) |
 | 1–5 | pasek szybkiego dostępu (pusty slot = schowana broń) |
 | Tab | ekwipunek: 20 miejsc, przeciąganie/zamiana, wyrzucanie na ziemię |
 | F8 | jakość grafiki: wysoka / średnia / niska |
 | R | przeładowanie |
-| E | akcja: napad, kajdanki, rozmowa z NPC (kwatermistrz / paser), sejf drużyny, podnieś przedmiot, odbij kolegów z aresztu, sklep z pojazdami, garaż |
-| F | wsiądź / wysiądź |
+| E | wsiądź / wysiądź z pojazdu · akcja: napad, kajdanki, rozmowa z NPC (kwatermistrz / paser), sejf drużyny, podnieś przedmiot, odbij kolegów z aresztu, sklep z pojazdami, garaż |
+| F | wsiądź / wysiądź (stary klawisz, nadal działa) |
 | H | syrena (policja) |
+| G | klakson |
 | B | kaucja (gotówką lub z sejfu) i przelewy (złodzieje) |
 | M | duża mapa |
 | P | tabela graczy (przytrzymaj) |
@@ -147,6 +148,39 @@ tests/                    testy node:test
 - Ograniczenia: kule nadal liczą ściany budynków jako przeszkodę, ale wnętrza mają jedno piętro
   (wyższe piętra są tylko z zewnątrz).
 
+### Fizyka aut, wspólni NPC i mapa (v6)
+- **NPC są takie same u każdego gracza.** Przechodniów i cywilne auta liczy teraz serwer
+  (`shared/npcsim.js`) i wysyła je w snapshotach (tylko te w pobliżu gracza). Przeglądarka tylko je rysuje.
+- **Zderzenia z NPC:** auto nie zwalnia już przy mijaniu NPC. Potrącony przechodzień przewraca się i odlatuje,
+  a auto jedzie dalej. Auta NPC i graczy odbijają się od siebie zgodnie z masą (cięższe pcha lżejsze),
+  uderzenie z boku obraca auto. Rozbite auto NPC staje, dymi, a mocno rozbite wybucha.
+- **Hamulec ręczny (Spacja):** blokuje tył, auto wpada w poślizg. Z gazem i kontrą poślizg można utrzymać (drift).
+  Spod kół leci dym i zostają czarne ślady opon.
+- **Uszkodzenia:** każde uderzenie w budynek lub auto niszczy pojazd zależnie od prędkości (kwadratowo, cięższe
+  auta mniej). Przy 60% wytrzymałości z maski leci dym, przy 25% ogień. Przy 0 auto **wybucha**: kierowca
+  i pasażerowie przeżywają z **1 HP**, piesi obok dostają obrażenia, zostaje płonący wrak.
+- **E = wsiadanie i wysiadanie** (F nadal działa). **G = klakson.**
+- **Drogi:** każda droga to jedna ciągła wstęga z zaokrąglonymi zakrętami, a skrzyżowania mają osobną łatę
+  asfaltu, więc nie ma już szczelin ani migotania tekstur na łączeniach.
+- **Nowy most:** droga z Fuel Stop do Oakridge City przez Dopływ Klonowy.
+- **Farma:** pola z roślinami (pszenica, kukurydza, rzepak, młode zboże), skoszone ściernisko z belami siana,
+  kombajn, ciągnik z przyczepą i sterta kostek. **Na mapie:** latarnie przy drogach koło miast, linia energetyczna,
+  billboardy, skały w górach i na wybrzeżu, łódki przy latarni morskiej, biwak w lesie z ogniskiem.
+- **Motocykl:** kierowca siedzi na siodle (za bakiem), pasażer za nim.
+- **Efekty:** wybuchy (błysk, kula ognia, dym, odłamki, fala, wstrząs kamery), iskry przy zderzeniach,
+  dym i ogień z uszkodzonych aut, kurz spod kół poza drogą i pod helikopterem, kurz i iskry w miejscu trafienia
+  pocisku, błysk z lufy. **Dźwięki:** wybuch, zderzenie, pisk opon, potrącenie, drzwi, klakson, silnik z biegami.
+
+### Poprawki v7
+- **Maplewood Town:** koniec Dopływu Klonowego wcinał się w miasto (12-metrowy rów, w który dało się „wejść w ziemię”).
+  Rzeka kończy się teraz przed miastem, a wokół miast i baz teren tworzy łagodną skarpę zamiast pionowej ściany.
+  Wysokość pod nogami liczona jest dokładnie tak, jak rysowana jest siatka terenu, więc na stromych zboczach postać się nie zapada.
+- **Celowanie (PPM):** prawy przycisk myszy przybliża widok zza ramienia, zmniejsza rozrzut o 60% (strzelby 25%)
+  i spowalnia ruch. Karabin snajperski ma lunetę. Mysz przy przybliżeniu jest proporcjonalnie wolniejsza.
+- **Odczucia:** odrzut kamery przy strzale, czerwony błysk krawędzi ekranu i drgnięcie po trafieniu,
+  pulsowanie przy niskim HP, szersze pole widzenia przy dużej prędkości, kroki, szum wiatru,
+  kołyszące się na wietrze drzewa i zboże.
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |
@@ -157,7 +191,7 @@ tests/                    testy node:test
 | Blender | Wtyczka Blendera nie była dostępna jako narzędzie w mojej sesji, więc użyłem Blendera 5.3 jako modułu Pythona (`bpy`, bez okna). Modele powstają ze skryptów w `tools/blender/` i są zapisane jako `client/models/*.glb`. | Możesz je wygenerować ponownie: `blender -b -P tools/blender/human.py` oraz `blender -b -P tools/blender/vehicles.py` (albo `python` z pakietem `bpy`). Modele można też otworzyć i poprawić w Blenderze, a potem wyeksportować jako .glb pod tą samą nazwą. |
 | Modele 3D | Postać ludzka ze szkieletem (≈1 500 trójkątów), 8 nadwozi aut, 6 motocykli i helikopter z .glb. 26 pojazdów gry korzysta z tych nadwozi (kolor lakieru, pasy i koguty zależą od drużyny). Bronie są nadal z brył. | Jeśli pliki .glb się nie wczytają, gra użyje starych modeli z brył (gra dalej działa). |
 | Animacje | Szkieletowe z Blendera: bezczynność, chód, bieg, celowanie, przeładowanie, cios, siedzenie (motocykl), machanie (NPC). Nogi i ręce są animowane osobno, więc postać celuje w biegu. | Powalenie to obrócenie modelu (bez osobnej animacji upadku). |
-| NPC | Przechodnie i ruch uliczny działają tylko w przeglądarce każdego gracza (każdy widzi trochę inny tłum). | Synchronizacja NPC przez serwer wymagałaby dużo ruchu sieciowego, a nie wpływa na wynik gry. |
+| NPC | Od v6 przechodniów i ruch uliczny liczy serwer – wszyscy widzą to samo. Serwer wysyła tylko NPC w promieniu ok. 200 m (piesi) i 500 m (auta) od gracza. | Kierowca zgłasza potrącenie / zderzenie, serwer sprawdza odległość i prędkość. Potrącenie przechodnia nie daje kar ani punktów. |
 | Dźwięk | Syntezowany w WebAudio (strzały, syrena, silnik, alarmy). | Brak plików audio, zero pobierania. |
 | „Outlaw Chopper – dużo miejsca na łup” | Odwzorowane jako 2 miejsca i bardzo wysoka wytrzymałość jak na motor. | Gra nie ma limitu pojemności łupu, więc „pojemność” przełożyłem na przeżywalność. |
 | Kaucja bez łupu | Minimalna kaucja $1 000 (`bailMin`). | Inaczej złodziej, który nic nie ukradł, wychodziłby za $0 od razu. Ustaw `bailMin: 0`, aby wyłączyć. |

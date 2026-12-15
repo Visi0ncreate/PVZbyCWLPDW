@@ -102,30 +102,87 @@ export function toggleSiren(g, p) {
   v.siren = !v.siren;
 }
 
+export function horn(g, p) {
+  const v = p.vehicleId && g.vehicles.get(p.vehicleId);
+  if (!v || v.driver !== p.id || (v.lastHorn || 0) > g.now - 0.6) return;
+  v.lastHorn = g.now;
+  g.fx({ k: 'horn', x: v.x, z: v.z });
+}
+
 export function damageVehicle(g, v, amount, by) {
   if (amount <= 0 || !g.vehicles.has(v.id)) return;
   v.hp -= amount;
   if (v.hp <= 0) destroy(g, v, by);
 }
 
+// Wybuch pojazdu: kierowca i pasażerowie przeżywają z 1 HP (wyrzuceni obok wraku),
+// piesi w pobliżu dostają obrażenia, sąsiednie pojazdy są uszkadzane.
 export function destroy(g, v, by) {
   const def = VEHICLE_BY_ID[v.def];
   const occ = v.occupants.filter(Boolean).map((id) => g.players.get(id));
+  const { x, y, z, yaw } = v;
   despawn(g, v.id);
   const owner = g.players.get(v.owner);
   if (owner) owner.vehicleReadyAt = g.now + g.cfg.vehicleRespawnCooldownSec;
-  g.notifyAll({ kind: 'boom', text: `${def.name} został zniszczony!`, x: v.x, z: v.z });
-  for (const q of occ) if (q) g._combat.applyDamage(g, q, 35, by, { explosion: true });
+  g.notifyAll({ kind: 'boom', text: `${def.name} wybuchł!`, x, z });
+  g.fx({ k: 'boom', x, y, z, yaw, vd: def.id });
+  for (const q of occ) if (q && q.state === 'alive') q.hp = 1;
+  explosion(g, x, z, by, new Set(occ.filter(Boolean).map((q) => q.id)));
 }
 
-// Uderzenie w budynek zgłoszone przez kierowcę.
+export function explosion(g, x, z, by, skip = new Set()) {
+  const R = g.cfg.explosionRadius;
+  for (const q of g.players.values()) {
+    if (skip.has(q.id) || q.vehicleId || q.state !== 'alive') continue;
+    const d = dist(x, z, q.x, q.z);
+    if (d < R) g._combat.applyDamage(g, q, g.cfg.explosionDamage * (1 - d / R), by, { explosion: true });
+  }
+  for (const o of [...g.vehicles.values()]) {
+    const d = dist(x, z, o.x, o.z);
+    if (d < R + 1) damageVehicle(g, o, 60 * (1 - d / (R + 1)), by);
+  }
+  g.npcs?.panic(x, z, 90, g.now);
+}
+
+// Obrażenia od uderzenia (m/s) – zależą od prędkości (kwadratowo) i masy pojazdu.
+export function crashDamage(g, def, impact) {
+  const imp = Math.min(Math.abs(impact), plausibleSpeed(def));
+  if (imp < g.cfg.crashMinImpact) return 0;
+  return g.cfg.crashDamage * (imp - 3.5) ** 2 / def.mass ** 0.3 * (def.kind === 'moto' ? 0.6 : 1);
+}
+
+// Uderzenie w budynek, inne auto lub auto NPC zgłoszone przez kierowcę.
 export function crash(g, p, impact) {
   const v = p.vehicleId && g.vehicles.get(p.vehicleId);
   if (!v || v.driver !== p.id || !Number.isFinite(impact)) return;
+  if ((v.lastCrash || 0) > g.now - 0.25) return; // jedno uderzenie = jedno zgłoszenie
+  const dmg = crashDamage(g, VEHICLE_BY_ID[v.def], impact);
+  if (dmg <= 0) return;
+  v.lastCrash = g.now;
+  damageVehicle(g, v, dmg, null);
+}
+
+// Potrącenie przechodnia lub zderzenie z autem NPC. Serwer sprawdza odległość i prędkość.
+export function npcHit(g, p, m) {
+  const v = p.vehicleId && g.vehicles.get(p.vehicleId);
+  if (!v || v.driver !== p.id || !g.npcs) return;
   const def = VEHICLE_BY_ID[v.def];
-  const imp = Math.min(Math.abs(impact), plausibleSpeed(def));
-  if (imp < 9) return;
-  damageVehicle(g, v, (imp - 8) * 1.5 / Math.max(0.5, def.mass), null);
+  if (def.kind === 'heli' && alt(g, v) > 2) return;
+  const i = m.i | 0, now = g.now;
+  const sp = Math.abs(v.speed || 0), vx = Math.sin(v.yaw) * v.speed, vz = Math.cos(v.yaw) * v.speed;
+  if (m.k === 'p') {
+    const q = g.npcs.peds[i];
+    if (!q || sp < 2.5 || dist(v.x, v.z, q.x, q.z) > vehicleRadius(def) + 4) return;
+    g.npcs.hitPed(i, vx, vz, now);
+  } else if (m.k === 'c') {
+    const c = g.npcs.cars[i];
+    if (!c || dist(v.x, v.z, c.x, c.z) > vehicleRadius(def) + 7) return;
+    const imp = Math.min(Math.abs(+m.imp || 0), sp + 4, plausibleSpeed(def));
+    let dx = +m.dx, dz = +m.dz; // kierunek odepchnięcia auta NPC (od mojego pojazdu)
+    if (!Number.isFinite(dx) || !Number.isFinite(dz) || Math.hypot(dx, dz) < 1e-3) { dx = vx; dz = vz; }
+    const r = g.npcs.hitCar(i, dx, dz, imp, now);
+    if (r && r.wrecked) { g.fx({ k: 'boom', x: r.x, y: heightAt(g.map, r.x, r.z), z: r.z, yaw: c.yaw, vd: 'civ' }); explosion(g, r.x, r.z, null); }
+  }
 }
 
 // Taranowanie pojazdu lub pieszego. Serwer sprawdza odległość i prędkość.
@@ -145,9 +202,8 @@ export function ram(g, p, m) {
     if (dist(v.x, v.z, o.x, o.z) > vehicleRadius(def) + vehicleRadius(od) + 3) return;
     const ratio = def.mass / od.mass;
     const dmgOther = Math.min(g.cfg.maxRamDamage * 1.5, (imp - 3) * 2.2 * ratio);
-    const dmgSelf = Math.min(g.cfg.maxRamDamage, (imp - 3) * 2.2 / ratio * 0.5);
+    // własne uszkodzenia kierowca zgłasza osobno (crash), tu tylko taranowany wróg
     if (o.team !== v.team) damageVehicle(g, o, dmgOther, p.id);
-    damageVehicle(g, v, dmgSelf, null);
   } else if (m.kind === 'p') {
     const q = g.players.get(m.id);
     if (!q || q.team === p.team || q.vehicleId || q.state !== 'alive') return;

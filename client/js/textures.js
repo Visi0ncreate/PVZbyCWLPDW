@@ -153,7 +153,7 @@ export function groundDetailTexture() { return plainTexture(); }
 // ------------------------------------------------------------------ POLA UPRAWNE (płaskie pasy)
 const CROPS = {
   wheat: ['#e9c46a', '#d9ae4a'], green: ['#7cb342', '#689f38'], plowed: ['#8d6e4f', '#7a5c40'],
-  corn: ['#5c8f2e', '#4d7a24'], rapeseed: ['#f5d90a', '#e2c400'],
+  corn: ['#5c8f2e', '#4d7a24'], rapeseed: ['#f5d90a', '#e2c400'], stubble: ['#d9c27c', '#bfa45a'],
 };
 export function cropTexture(crop) {
   return memo('crop:' + crop, () => {

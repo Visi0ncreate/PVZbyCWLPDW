@@ -6,6 +6,7 @@ import { STARTER_ITEMS } from '../shared/items.js';
 import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
 import { dist } from '../shared/geom.js';
+import { NpcSim } from '../shared/npcsim.js';
 import * as vehicles from './systems/vehicles.js';
 import * as combat from './systems/combat.js';
 import * as economy from './systems/economy.js';
@@ -30,6 +31,8 @@ export class Game {
     this.random = random || Math.random;
     this.onEnd = onEnd || (() => {});
     this.map = generateMap();
+    // przechodnie i cywilne auta – wspólni dla wszystkich graczy (liczeni tutaj, nie w przeglądarkach)
+    this.npcs = new NpcSim(this.map, { pedestrians: this.cfg.npcPedestrians, cars: this.cfg.npcCars });
     this.startedAt = this.clock();
     this.lastTick = this.startedAt;
     this.players = new Map();
@@ -98,8 +101,10 @@ export class Game {
       case 'enter': return vehicles.enter(this, p, msg.id);
       case 'exit': return vehicles.exit(this, p);
       case 'siren': return vehicles.toggleSiren(this, p);
+      case 'horn': return vehicles.horn(this, p);
       case 'crash': return vehicles.crash(this, p, msg.impact);
       case 'ram': return vehicles.ram(this, p, msg);
+      case 'npcHit': return vehicles.npcHit(this, p, msg);
       case 'select': return inventory.select(this, p, msg.slot);
       case 'invMove': return inventory.move(this, p, msg.from, msg.to);
       case 'invLayout': return inventory.applyLayout(this, p, msg.layout);
@@ -183,9 +188,20 @@ export class Game {
     vehicles.update(this, now, dt);
     economy.update(this, now);
     inventory.update(this, now);
+    this.stepNpcs(dt, now);
     this.updateChase(now);
     this.checkEnd();
   }
+
+  stepNpcs(dt, now) {
+    const obs = [];
+    for (const q of this.players.values()) if (q.connected && !q.vehicleId && q.state !== 'jailed') obs.push({ x: q.x, z: q.z, r: 0.5 });
+    for (const v of this.vehicles.values()) obs.push({ x: v.x, z: v.z, r: VEHICLE_BY_ID[v.def].kind === 'moto' ? 1 : 2.2 });
+    this.npcs.step(dt, now, obs);
+  }
+
+  // Efekt widoczny u wszystkich (wybuch itp.) – bez wpisu w dzienniku zdarzeń.
+  fx(m) { for (const q of this.players.values()) if (q.connected) this.send(q.id, { t: 'fx', ...m }); }
 
   updateChase(now) {
     const cops = [...this.players.values()].filter((q) => q.team === TEAMS.POLICE && q.connected && q.state === 'alive');
@@ -301,6 +317,7 @@ export class Game {
     const team = [...this.players.values()].filter((q) => q.team === p.team);
     return {
       t: 's', ...common,
+      n: this.npcs.snapshot(p.x, p.z),
       me: {
         money: p.money, stolen: p.stolen, hp: p.hp, st: p.state, cur: p.cur, w,
         rl: Math.max(0, r2(p.reloadUntil - this.now)), garage: [...p.garage], av: p.activeVehicle,

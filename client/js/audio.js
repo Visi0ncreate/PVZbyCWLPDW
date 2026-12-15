@@ -57,16 +57,115 @@ export function setSiren(vol) {
   if (sirenNode) sirenNode.g.gain.setTargetAtTime(Math.min(0.12, vol * 0.12), ctx.currentTime, 0.1);
 }
 
-// Silnik: jeden oscylator, którego wysokość zależy od prędkości.
+// Silnik: dwa oscylatory (podstawa + chropowatość) z "biegami" – obroty rosną z prędkością
+// i spadają przy zmianie biegu; ciężkie auta brzmią niżej, motocykle wyżej.
 let engine = null;
-export function setEngine(speed, on) {
+export function setEngine(speed, on, kind = 'car') {
   if (!ctx) return;
   if (!engine) {
     const o = ctx.createOscillator(); o.type = 'sawtooth';
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 400;
+    const o2 = ctx.createOscillator(); o2.type = 'square';
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520; f.Q.value = 2;
     const g = ctx.createGain(); g.gain.value = 0;
-    o.connect(f).connect(g).connect(master); o.start(); engine = { o, g };
+    const g2 = ctx.createGain(); g2.gain.value = 0.35;
+    o.connect(f); o2.connect(g2).connect(f); f.connect(g).connect(master); o.start(); o2.start(); engine = { o, o2, f, g };
   }
-  engine.o.frequency.setTargetAtTime(40 + Math.abs(speed) * 3, ctx.currentTime, 0.1);
-  engine.g.gain.setTargetAtTime(on ? 0.05 : 0, ctx.currentTime, 0.15);
+  const v = Math.abs(speed), gearW = kind === 'moto' ? 11 : 9;
+  const gear = Math.min(5, Math.floor(v / gearW)), inGear = (v - gear * gearW) / gearW;
+  const base = kind === 'moto' ? 70 : kind === 'heli' ? 28 : 42;
+  const rpm = base + (kind === 'heli' ? v * 0.6 : 25 + inGear * 70 - gear * 4);
+  engine.o.frequency.setTargetAtTime(rpm, ctx.currentTime, 0.06);
+  engine.o2.frequency.setTargetAtTime(rpm * 0.5, ctx.currentTime, 0.06);
+  engine.f.frequency.setTargetAtTime(380 + inGear * 500, ctx.currentTime, 0.1);
+  engine.g.gain.setTargetAtTime(on ? 0.055 : 0, ctx.currentTime, 0.15);
+}
+
+// Pisk opon (poślizg, hamulec ręczny): szum przez filtr pasmowy, głośność 0..1.
+let skid = null;
+export function setSkid(vol) {
+  if (!ctx) return;
+  if (!skid && vol > 0.01) {
+    const src = ctx.createBufferSource(); src.buffer = loopNoise(); src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1600; f.Q.value = 6;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 9; const lg = ctx.createGain(); lg.gain.value = 180; lfo.connect(lg).connect(f.frequency); lfo.start();
+    const g = ctx.createGain(); g.gain.value = 0;
+    src.connect(f).connect(g).connect(master); src.start(); skid = { g };
+  }
+  if (skid) skid.g.gain.setTargetAtTime(Math.min(0.35, vol * 0.35), ctx.currentTime, 0.05);
+}
+let _loop = null;
+function loopNoise() {
+  if (_loop) return _loop;
+  _loop = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const d = _loop.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return _loop;
+}
+
+// Wybuch: długi, niski szum + uderzenie basu.
+export function playExplosion(vol = 1) {
+  if (!ctx || vol < 0.02) return;
+  const src = ctx.createBufferSource(); src.buffer = noiseBuffer(1.8);
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+  f.frequency.setTargetAtTime(160, ctx.currentTime + 0.05, 0.4);
+  const g = ctx.createGain(); g.gain.value = 1.4 * vol;
+  src.connect(f).connect(g).connect(master); src.start();
+  const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'sine'; o.frequency.value = 75; o.frequency.exponentialRampToValueAtTime(30, ctx.currentTime + 0.6);
+  og.gain.value = 0.9 * vol; og.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
+  o.connect(og).connect(master); o.start(); o.stop(ctx.currentTime + 0.85);
+}
+
+// Zderzenie: głuche uderzenie + metaliczny brzęk (mocniejszy przy większej sile).
+export function playCrash(strength = 0.5, vol = 1) {
+  if (!ctx || vol < 0.02) return;
+  const s = Math.min(1, strength);
+  const src = ctx.createBufferSource(); src.buffer = noiseBuffer(0.25 + s * 0.35);
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700 + s * 900;
+  const g = ctx.createGain(); g.gain.value = (0.5 + s) * vol;
+  src.connect(f).connect(g).connect(master); src.start();
+  for (const fr of [420, 610, 890]) beep(fr * (0.9 + Math.random() * 0.2), 0.12 + s * 0.2, 'square', 0.05 * s * vol);
+}
+
+// Potrącenie przechodnia / upadek: krótki, głuchy dźwięk.
+export function playThud(vol = 1) {
+  if (!ctx || vol < 0.02) return;
+  const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = 140; o.frequency.exponentialRampToValueAtTime(55, ctx.currentTime + 0.15);
+  g.gain.value = 0.5 * vol; g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
+  o.connect(g).connect(master); o.start(); o.stop(ctx.currentTime + 0.22);
+}
+
+// Drzwi pojazdu (wsiadanie / wysiadanie).
+export function playDoor() { beep(220, 0.06, 'square', 0.12); setTimeout(() => beep(160, 0.08, 'square', 0.14), 90); }
+
+// Klakson.
+export function playHorn(vol = 1) { if (vol < 0.02) return; beep(392, 0.35, 'square', 0.08 * vol); beep(494, 0.35, 'square', 0.06 * vol); }
+
+// Ból (trafienie mnie): krótki, niski "puk" z szumem.
+export function playHurt() {
+  if (!ctx) return;
+  const src = ctx.createBufferSource(); src.buffer = noiseBuffer(0.12);
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500;
+  const g = ctx.createGain(); g.gain.value = 0.7; src.connect(f).connect(g).connect(master); src.start();
+  beep(110, 0.12, 'sine', 0.35);
+}
+
+// Kroki: cichy, krótki szum (twardy grunt jaśniej, trawa głucho).
+export function playStep(hard = true, vol = 1) {
+  if (!ctx || vol < 0.02) return;
+  const src = ctx.createBufferSource(); src.buffer = noiseBuffer(0.05);
+  const f = ctx.createBiquadFilter(); f.type = hard ? 'bandpass' : 'lowpass'; f.frequency.value = hard ? 1500 + Math.random() * 400 : 600; f.Q.value = 1.2;
+  const g = ctx.createGain(); g.gain.value = 0.16 * vol; src.connect(f).connect(g).connect(master); src.start();
+}
+
+// Tło: delikatny wiatr (filtrowany szum, którego głośność powoli faluje).
+let wind = null;
+export function setAmbient(vol) {
+  if (!ctx) return;
+  if (!wind && vol > 0.01) {
+    const src = ctx.createBufferSource(); src.buffer = loopNoise(); src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 380;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.08; const lg = ctx.createGain(); lg.gain.value = 160; lfo.connect(lg).connect(f.frequency); lfo.start();
+    const g = ctx.createGain(); g.gain.value = 0;
+    src.connect(f).connect(g).connect(master); src.start(); wind = { g };
+  }
+  if (wind) wind.g.gain.setTargetAtTime(Math.min(0.12, vol * 0.12), ctx.currentTime, 0.8);
 }

@@ -136,8 +136,9 @@ export function buildWorld(map, myTeam) {
   for (const b of map.allBases) buildBase(root, map, b, myTeam);
   void H;
   const spinners = [], waters = [];
-  root.traverse((o) => { if (o.userData.spin || o.userData.spinZ) spinners.push(o); if (o.userData.water) waters.push(o.userData.water); });
-  return { root, rings, camLights, sky, sunDir, spinners, waters, enterables, animated };
+  root.traverse((o) => { if (o.userData.spin || o.userData.spinZ || o.userData.bob) spinners.push(o); if (o.userData.water) waters.push(o.userData.water); });
+  const fires = map.props.filter((p) => p.type === 'campfire');
+  return { root, rings, camLights, sky, sunDir, spinners, waters, enterables, animated, fires };
 }
 
 // ------------------------------------------------------------------ teren
@@ -234,6 +235,28 @@ function buildWater(root, map) {
 
 // Shader wody low-poly: powierzchnia podzielona na trójkąty (5 m), każdy ma własne, falujące
 // nachylenie – słońce odbija się w "fasetkach", a kolor lekko zmienia się z kątem patrzenia.
+// Kołysanie na wietrze (korony drzew, zboże): przesunięcie wierzchołków rośnie z wysokością,
+// faza zależy od pozycji instancji – każda roślina buja się trochę inaczej. Jeden wspólny zegar.
+export const SWAY_TIME = { value: 0 };
+function swayShader(mat, amp) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uSway = SWAY_TIME;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uSway;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+#else
+  vec3 ip = vec3(0.0);
+#endif
+  float sw = sin(uSway * 1.6 + ip.x * 0.21 + ip.z * 0.17) + 0.45 * sin(uSway * 2.9 + ip.x * 0.5 - ip.z * 0.3);
+  float hh = max(0.0, transformed.y);
+  transformed.x += sw * ${amp.toFixed(4)} * hh;
+  transformed.z += sw * ${(amp * 0.6).toFixed(4)} * hh;`);
+  };
+  mat.customProgramCacheKey = () => 'sway' + amp;
+  return mat;
+}
+
 function waterShader(mat) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.time = { value: 0 };
@@ -290,37 +313,97 @@ function buildBridges(root, map) {
 }
 
 // ------------------------------------------------------------------ drogi, ulice, chodniki
+const ROAD_W = 12;
+const segDist = (x, z, a, b) => { const vx = b[0] - a[0], vz = b[1] - a[1], l2 = vx * vx + vz * vz || 1; const t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / l2)); return Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t); };
+// Łamana -> gęsta ścieżka z zaokrąglonymi narożnikami (krzywa Béziera w każdym wierzchołku).
+// Zwraca punkty {x, z, s (droga od początku), nx, nz (normalna w prawo)} co ok. `step` m.
+export function filletPath(pts, radius, step) {
+  const raw = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i - 1], [px, pz] = pts[i], [bx, bz] = pts[i + 1];
+    const l1 = Math.hypot(px - ax, pz - az), l2 = Math.hypot(bx - px, bz - pz);
+    const d1 = [(px - ax) / l1, (pz - az) / l1], d2 = [(bx - px) / l2, (bz - pz) / l2];
+    const th = Math.acos(Math.max(-1, Math.min(1, d1[0] * d2[0] + d1[1] * d2[1])));
+    if (th < 0.03) { raw.push(pts[i]); continue; }
+    const c = Math.min(radius * Math.tan(th / 2), l1 * 0.45, l2 * 0.45);
+    const A = [px - d1[0] * c, pz - d1[1] * c], B = [px + d2[0] * c, pz + d2[1] * c];
+    const n = Math.max(3, Math.ceil(th * 10));
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, u = 1 - t;
+      raw.push([u * u * A[0] + 2 * u * t * px + t * t * B[0], u * u * A[1] + 2 * u * t * pz + t * t * B[1]]);
+    }
+  }
+  raw.push(pts[pts.length - 1]);
+  // zagęszczenie odcinków prostych
+  const out = [];
+  for (let i = 0; i < raw.length - 1; i++) {
+    const [ax, az] = raw[i], [bx, bz] = raw[i + 1], len = Math.hypot(bx - ax, bz - az);
+    const n = Math.max(1, Math.ceil(len / step));
+    for (let k = 0; k < n; k++) out.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
+  }
+  out.push(raw[raw.length - 1]);
+  const res = []; let s = 0;
+  for (let i = 0; i < out.length; i++) {
+    if (i > 0) { const dd = Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]); if (dd < 0.05) continue; s += dd; }
+    const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)];
+    const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1;
+    res.push({ x: out[i][0], z: out[i][1], s, nx: -tz / tl, nz: tx / tl });
+  }
+  return res;
+}
 function buildRoads(root, map, hAt) {
   const hw = new Geo(), shoulder = new Geo(), streets = new Geo(), paving = new Geo(), lawn = new Geo(), curb = new Geo();
   const inTown = (x, z, m = 0) => map.towns.some((t) => x > t.minX - m && x < t.maxX + m && z > t.minZ - m && z < t.maxZ + m);
   const inBaseRect = (x, z) => map.allBases.some((b) => Math.abs(x - b.x) < b.halfW && Math.abs(z - b.z) < b.halfD);
   const shoulderCol = new THREE.Color(0x9a8f7a);
-  // Szosy: pas próbkowany co 4 m wzdłuż, wysokość z terenu, przerwany w miastach/bazach.
-  for (const r of map.roads) {
-    if (r.kind !== 'highway' && r.kind !== 'base') continue;
-    const len = Math.hypot(r.bx - r.ax, r.bz - r.az);
-    const dx = (r.bx - r.ax) / len, dz = (r.bz - r.az) / len, nx = -dz, nz = dx;
-    const half = r.w / 2, steps = Math.max(1, Math.ceil(len / 4));
+  // Szosy: każda łamana z układu to JEDNA ciągła wstęga (zaokrąglone zakręty, ciągłe UV),
+  // a skrzyżowania przykrywa osobna łata asfaltu – bez szczelin i migotania na łączeniach.
+  const lines = map.roadLines.map((rl) => ({ pts: rl.pts, w: ROAD_W, hwy: true }));
+  for (const r of map.roads) if (r.kind === 'base') lines.push({ pts: [[r.ax, r.az], [r.bx, r.bz]], w: r.w, hwy: false });
+  const nk = (x, z) => `${Math.round(x)}:${Math.round(z)}`;
+  const nodeUse = new Map(); // ile linii przechodzi / kończy się w węźle
+  for (const l of lines) for (const [x, z] of l.pts) { const k = nk(x, z); nodeUse.set(k, (nodeUse.get(k) || 0) + 1); }
+  // koniec linii leżący na innej drodze (np. wjazd do bazy) też jest skrzyżowaniem
+  const touchesOther = (l, x, z) => lines.some((o) => o !== l && o.pts.some((p, i) => i > 0 && segDist(x, z, o.pts[i - 1], p) < o.w / 2 + 1));
+  const isJunction = (l, x, z) => (nodeUse.get(nk(x, z)) || 0) > 1 || touchesOther(l, x, z);
+  const junctions = new Map();
+  for (const l of lines) {
+    const half = l.w / 2, path = filletPath(l.pts, Math.max(16, l.w * 1.4), 4);
+    // skróć końce, które wchodzą w skrzyżowanie (resztę przykryje łata)
+    const last = l.pts[l.pts.length - 1];
+    const trimA = isJunction(l, ...l.pts[0]) ? half * 0.6 : 0, trimB = isJunction(l, ...last) ? half * 0.6 : 0;
+    for (const [x, z] of l.pts) if (isJunction(l, x, z)) junctions.set(nk(x, z), { x, z, r: Math.max(junctions.get(nk(x, z))?.r || 0, half * 1.45) });
     let prev = null;
-    for (let s = 0; s <= steps; s++) {
-      const d = (s / steps) * len, cx = r.ax + dx * d, cz = r.az + dz * d;
-      const skip = r.kind === 'highway' && (inTown(cx, cz, -2) || inBaseRect(cx, cz));
+    for (let i = 0; i < path.length; i++) {
+      const P = path[i];
+      if (P.s < trimA || P.s > path[path.length - 1].s - trimB) { prev = null; continue; }
+      const cx = P.x, cz = P.z;
+      const skip = l.hwy && (inTown(cx, cz, -2) || inBaseRect(cx, cz));
       if (skip) { prev = null; continue; }
+      const nx = P.nx, nz = P.nz;
       const L = [cx - nx * half, cz - nz * half], Rr = [cx + nx * half, cz + nz * half];
       const SL = [cx - nx * (half + 1.8), cz - nz * (half + 1.8)], SR = [cx + nx * (half + 1.8), cz + nz * (half + 1.8)];
       const cur = {
-        d, L: [L[0], hAt(...L) + 0.12, L[1]], R: [Rr[0], hAt(...Rr) + 0.12, Rr[1]],
+        d: P.s, L: [L[0], hAt(...L) + 0.12, L[1]], R: [Rr[0], hAt(...Rr) + 0.12, Rr[1]],
         SL: [SL[0], hAt(...SL) + 0.06, SL[1]], SR: [SR[0], hAt(...SR) + 0.06, SR[1]],
       };
       if (prev) {
         const v0 = prev.d / 12, v1 = cur.d / 12;
-        // normalna przybliżona – drogi są prawie poziome w poprzek
         hw.quad(prev.L, prev.R, cur.R, cur.L, [0, 1, 0], [[0, v0], [1, v0], [1, v1], [0, v1]], WHITE);
         shoulder.quad(prev.SL, prev.L, cur.L, cur.SL, [0, 1, 0], [[0, v0], [0.3, v0], [0.3, v1], [0, v1]], shoulderCol);
         shoulder.quad(prev.R, prev.SR, cur.SR, cur.R, [0, 1, 0], [[0, v0], [0.3, v0], [0.3, v1], [0, v1]], shoulderCol);
       }
       prev = cur;
     }
+  }
+  // łaty skrzyżowań: wielokąt (16 boków) z gładkim asfaltem bez pasów, odrobinę wyżej niż wstęgi
+  const junc = new Geo();
+  for (const j of junctions.values()) {
+    if (inTown(j.x, j.z, -2)) continue;
+    const n = 20, cy = hAt(j.x, j.z) + 0.17, ring = [];
+    for (let k = 0; k <= n; k++) { const a = (k / n) * Math.PI * 2, x = j.x + Math.cos(a) * j.r, z = j.z + Math.sin(a) * j.r; ring.push([x, hAt(x, z) + 0.17, z]); }
+    const ruv = [0.27, 0.3];
+    for (let k = 0; k < n; k++) junc.tri([j.x, cy, j.z], ring[k + 1], ring[k], [0, 1, 0], [ruv, ruv, ruv], WHITE);
   }
   // Miasta: asfalt pod całą dzielnicą (ulice to przerwy między kwartałami), kwartały z krawężnikiem.
   const streetCol = new THREE.Color(0xd0d0d0);
@@ -366,7 +449,8 @@ function buildRoads(root, map, hAt) {
   }
   const add = (g, m) => { if (g.empty) return; const mesh = new THREE.Mesh(g.build(), m); mesh.receiveShadow = true; root.add(mesh); };
   const polyOff = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
-  add(hw, lam({ map: TX.highwayTexture(), ...polyOff }));
+  add(hw, lam({ map: TX.highwayTexture(), ...polyOff, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  add(junc, lam({ map: TX.highwayTexture(), ...polyOff, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
   add(shoulder, lam({ map: TX.pavingTexture(), ...polyOff }));
   add(streets, lam({ map: TX.asphaltTexture() }));
   add(paving, lam({ map: TX.pavingTexture() }));
@@ -761,7 +845,7 @@ function buildTrees(root, map) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
   for (const [type, list] of Object.entries(byType)) {
     if (!list.length) continue;
-    const leaves = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: type === 'palm' ? THREE.DoubleSide : THREE.FrontSide });
+    const leaves = swayShader(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: type === 'palm' ? THREE.DoubleSide : THREE.FrontSide }), type === 'dead' ? 0.004 : 0.011);
     const crown = new THREE.InstancedMesh(crownGeo(type), leaves, list.length);
     const th = { birch: 6.5, pine: 2.2, palm: 7.6, dead: 4.6 }[type] ?? 4.2, tr = { birch: 0.17, pine: 0.28, palm: 0.2, dead: 0.2 }[type] ?? 0.3;
     const tg = new THREE.CylinderGeometry(tr * 0.6, tr, th, 6, 1, true).translate(0, th / 2 - 0.3, 0);
@@ -799,6 +883,33 @@ function buildFarmland(root, map, hAt) {
     }
   }
   for (const [crop, geo] of byCrop) root.add(new THREE.Mesh(geo.build(), lam({ map: TX.cropTexture(crop), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
+  // rośliny na polach (instancje): kłosy pszenicy, wysoka kukurydza, kwitnący rzepak, młode zboże
+  const PLANT = {
+    wheat: { geo: new THREE.ConeGeometry(0.34, 1.05, 4).translate(0, 0.52, 0), col: 0xe2b94c, step: 1.5, jit: 0.25 },
+    corn: { geo: new THREE.ConeGeometry(0.38, 2.3, 4).translate(0, 1.15, 0), col: 0x5f9a30, step: 1.8, jit: 0.2 },
+    rapeseed: { geo: new THREE.IcosahedronGeometry(0.45, 0).translate(0, 0.75, 0), col: 0xf2d20c, step: 1.6, jit: 0.3 },
+    green: { geo: new THREE.ConeGeometry(0.3, 0.55, 4).translate(0, 0.27, 0), col: 0x7cb342, step: 1.7, jit: 0.25 },
+  };
+  for (const [crop, P] of Object.entries(PLANT)) {
+    const list = map.fields.filter((f) => f.crop === crop);
+    if (!list.length) continue;
+    const pos = [];
+    for (const f of list) for (let x = f.x - f.w / 2 + 1.2; x < f.x + f.w / 2 - 1; x += P.step) for (let z = f.z - f.d / 2 + 1.2; z < f.z + f.d / 2 - 1; z += P.step) {
+      const h1 = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, r1 = h1 - Math.floor(h1), h2 = Math.sin(x * 39.34 + z * 11.13) * 24634.63, r2 = h2 - Math.floor(h2);
+      pos.push(x + (r1 - 0.5) * P.step * P.jit * 2, z + (r2 - 0.5) * P.step * P.jit * 2, r1, r2);
+    }
+    const im = new THREE.InstancedMesh(P.geo, swayShader(new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), crop === 'corn' ? 0.05 : 0.09), pos.length / 4);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color(), base = new THREE.Color(P.col);
+    for (let k = 0; k < pos.length / 4; k++) {
+      const x = pos[k * 4], z = pos[k * 4 + 1], r1 = pos[k * 4 + 2], r2 = pos[k * 4 + 3];
+      q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, r1 * 6.28);
+      const s = 0.8 + r2 * 0.4; sc.set(s, 0.85 + r1 * 0.3, s);
+      m4.compose(v.set(x, hAt(x, z) + 0.05, z), q, sc); im.setMatrixAt(k, m4);
+      im.setColorAt(k, c.copy(base).multiplyScalar(0.85 + r2 * 0.25));
+    }
+    im.computeBoundingSphere(); im.receiveShadow = true;
+    root.add(im);
+  }
 
   // Płoty: przezroczyste sztachety (karta dwustronna), z furtką od strony ulicy.
   const fence = new Geo();
@@ -868,6 +979,75 @@ function buildProps(root0, map) {
       g.add(box(p.w, 0.25, p.d, 0x8b6b4a, 0, 0.6, 0));
       for (let x = -p.w / 2 + 1; x < p.w / 2; x += 4) for (const sz of [-1, 1]) g.add(box(0.25, 2.4, 0.25, 0x5c4033, x, -0.5, sz * (p.d / 2 - 0.2)));
       g.position.set(p.x, p.y, p.z); root.add(g);
+    } else if (p.type === 'combine') { // kombajn zbożowy
+      const g = new THREE.Group(), G = 0x2f8f3a, Y = 0xe0a91b;
+      g.add(box(3, 2.2, 6.4, G, 0, 2.3, -0.4)); g.add(box(2.7, 1.3, 2.8, 0x267a30, 0, 4.05, -1.1));
+      g.add(box(2.1, 1.7, 2, 0xbfe3f2, 0, 4.1, 1.9)); g.add(box(2.4, 0.18, 2.3, 0xf1f1f1, 0, 5.05, 1.9));
+      g.add(box(7, 0.7, 1.6, Y, 0, 0.9, 4.4)); g.add(box(7, 0.15, 0.4, 0x9ca3af, 0, 0.55, 5.2));
+      const reel = cyl(0.55, 0.55, 6.6, Y, 0, 1.7, 4.7, 8); reel.rotation.z = Math.PI / 2; g.add(reel);
+      for (const sx of [-1, 1]) {
+        const wf = cyl(1.05, 1.05, 0.7, 0x1f2937, sx * 1.65, 1.05, 1.3, 10); wf.rotation.z = Math.PI / 2; g.add(wf);
+        const wr = cyl(0.65, 0.65, 0.5, 0x1f2937, sx * 1.45, 0.65, -2.8, 10); wr.rotation.z = Math.PI / 2; g.add(wr);
+      }
+      const aug = cyl(0.18, 0.18, 4.4, G, 2.6, 4.4, -1.2, 6); aug.rotation.z = Math.PI / 2 - 0.25; g.add(aug);
+      g.add(cyl(0.1, 0.12, 1.4, 0x374151, -0.9, 5.2, -2.2, 6));
+      g.rotation.y = p.rot || 0; g.position.set(p.x, p.y, p.z); root.add(g);
+    } else if (p.type === 'bale') { // okrągła bela siana
+      const g = new THREE.Group();
+      const b = cyl(0.78, 0.78, 1.25, 0xe2c26a, 0, 0.78, 0, 10); b.rotation.z = Math.PI / 2; g.add(b);
+      const e = cyl(0.62, 0.62, 1.27, 0xc9a54c, 0, 0.78, 0, 10); e.rotation.z = Math.PI / 2; g.add(e);
+      g.rotation.y = p.rot || 0; g.position.set(p.x, p.y, p.z); root.add(g);
+    } else if (p.type === 'baleStack') { // sterta kostek słomy
+      const g = new THREE.Group();
+      for (let l = 0; l < 3; l++) for (let k = 0; k < 4 - l; k++) for (const zz of [-0.7, 0.7]) g.add(box(1.15, 0.55, 1.3, l % 2 ? 0xd9b45a : 0xe3c26e, (k - (3 - l) / 2) * 1.22, 0.28 + l * 0.56, zz));
+      g.rotation.y = p.rot || 0; g.position.set(p.x, p.y, p.z); root.add(g);
+    } else if (p.type === 'tractor') { // ciągnik z przyczepą bel
+      const g = new THREE.Group(), RD = 0xc0392b;
+      g.add(box(1.2, 1.1, 2.2, RD, 0, 1.35, 1.3)); g.add(box(1.5, 0.5, 1.6, RD, 0, 1.0, -0.4));
+      g.add(box(1.4, 1.5, 1.3, 0xbfe3f2, 0, 2.0, -0.5)); g.add(box(1.6, 0.14, 1.5, 0x1f2937, 0, 2.8, -0.5));
+      g.add(cyl(0.07, 0.07, 1, 0x374151, 0.35, 2.3, 1.9, 6));
+      for (const sx of [-1, 1]) {
+        const wr = cyl(0.9, 0.9, 0.55, 0x1f2937, sx * 0.95, 0.9, -0.6, 10); wr.rotation.z = Math.PI / 2; g.add(wr);
+        const wf = cyl(0.5, 0.5, 0.35, 0x1f2937, sx * 0.75, 0.5, 1.7, 10); wf.rotation.z = Math.PI / 2; g.add(wf);
+        const tw = cyl(0.45, 0.45, 0.3, 0x1f2937, sx * 1.05, 0.45, -4.6, 10); tw.rotation.z = Math.PI / 2; g.add(tw);
+      }
+      g.add(box(2.3, 0.25, 4.2, 0x8d6e4f, 0, 0.95, -4.6)); g.add(box(0.15, 0.2, 1.4, 0x374151, 0, 0.8, -2.1));
+      for (const zz of [-3.5, -4.9]) { const b = cyl(0.62, 0.62, 1.0, 0xe2c26a, 0, 1.7, zz, 10); b.rotation.z = Math.PI / 2; g.add(b); }
+      g.rotation.y = p.rot || 0; g.position.set(p.x, p.y, p.z); root.add(g);
+    } else if (p.type === 'lamp') { // latarnia uliczna
+      const g = new THREE.Group();
+      g.add(cyl(0.09, 0.13, 6.6, 0x6b7280, 0, 3.3, 0, 6));
+      g.add(box(0.1, 0.1, 1.7, 0x6b7280, 0, 6.55, 0.8)); g.add(box(0.32, 0.16, 0.6, 0xfef3c7, 0, 6.45, 1.6));
+      g.rotation.y = p.rot || 0; g.position.set(p.x, p.y, p.z); root.add(g);
+    } else if (p.type === 'rock') {
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), mat(0x8a8f96));
+      m.scale.set(p.s * 1.15, p.s * 0.7, p.s); m.rotation.set(0.3, p.rot, 0.2); m.position.set(p.x, p.y + p.s * 0.25, p.z); root.add(m);
+    } else if (p.type === 'boat') { // łódka na wodzie (kołysze się – osobno niżej)
+      continue;
+    } else if (p.type === 'tent') {
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(new THREE.ConeGeometry(2.4, 2.2, 4).translate(0, 1.1, 0).rotateY(Math.PI / 4), mat(0xf97316)));
+      g.add(box(0.9, 1.2, 0.1, 0x7c2d12, 0, 0.6, 1.72));
+      g.rotation.y = p.rot || 0; g.position.set(p.x, p.y, p.z); root.add(g);
+    } else if (p.type === 'campfire') {
+      const g = new THREE.Group();
+      for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; g.add(new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0).translate(Math.cos(a) * 1.1, 0.12, Math.sin(a) * 1.1), mat(0x6b7280))); }
+      for (let k = 0; k < 3; k++) { const l = cyl(0.12, 0.12, 1.4, 0x5c4033, 0, 0.25, 0, 6); l.rotation.set(Math.PI / 2 - 0.4, (k / 3) * Math.PI * 2, 0); g.add(l); }
+      for (const [lx, lz, r] of [[2.6, 0.5, 0.2], [-1.2, 2.5, 1.2]]) { const l = cyl(0.25, 0.25, 2, 0x8d6e4f, lx, 0.25, lz, 8); l.rotation.set(Math.PI / 2, r, 0); g.add(l); }
+      g.position.set(p.x, p.y, p.z); root.add(g);
+    } else if (p.type === 'billboard') {
+      const g = new THREE.Group();
+      for (const sx of [-2.6, 2.6]) g.add(cyl(0.16, 0.18, 7, 0x6b7280, sx, 3.5, 0, 6));
+      g.add(box(8.4, 3.6, 0.3, 0x1f2937, 0, 6.6, 0));
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 220; const x = cv.getContext('2d');
+      const grd = x.createLinearGradient(0, 0, 512, 220); grd.addColorStop(0, '#1d4ed8'); grd.addColorStop(1, '#b91c1c'); x.fillStyle = grd; x.fillRect(0, 0, 512, 220);
+      x.fillStyle = '#fff'; x.font = 'bold 44px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      const words = p.text.split(' '), lines = []; let ln = '';
+      for (const w of words) { if (x.measureText(ln + ' ' + w).width > 470 && ln) { lines.push(ln); ln = w; } else ln = ln ? ln + ' ' + w : w; }
+      lines.push(ln); lines.forEach((t, k) => x.fillText(t, 256, 110 + (k - (lines.length - 1) / 2) * 52));
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      for (const side of [1, -1]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(8, 3.3), new THREE.MeshLambertMaterial({ map: tex })); pl.position.set(0, 6.6, side * 0.17); if (side < 0) pl.rotation.y = Math.PI; g.add(pl); }
+      g.rotation.y = p.rot || 0; g.position.set(p.x, p.y, p.z); root.add(g);
     } else if (p.type === 'silo') {
       const g = new THREE.Group();
       g.add(cyl(3, 3, p.h, 0xb8bec4, 0, p.h / 2 - 1, 0, 14));
@@ -878,6 +1058,39 @@ function buildProps(root0, map) {
     }
   }
   root0.add(bake(root));
+  // linia energetyczna: słupy + zwisające przewody
+  for (const p of map.props) {
+    if (p.type !== 'powerline') continue;
+    const poles = new THREE.Group(), wire = [];
+    for (let k = 0; k < p.pts.length; k++) {
+      const a = p.pts[k]; if (!a) continue;
+      poles.add(cyl(0.16, 0.22, 10, 0x7c5a3c, a[0], a[1] + 5, a[2], 6));
+      const b = p.pts[k + 1];
+      const dirx = b ? b[0] - a[0] : 1, dirz = b ? b[2] - a[2] : 0, l = Math.hypot(dirx, dirz) || 1;
+      const cb = box(3.2, 0.18, 0.18, 0x7c5a3c, a[0], a[1] + 9.4, a[2]); cb.rotation.y = Math.atan2(dirx, dirz) + Math.PI / 2; poles.add(cb);
+      if (!b) continue;
+      const nx = -dirz / l, nz = dirx / l;
+      for (const off of [-1.4, 0, 1.4]) for (let s = 0; s < 8; s++) {
+        const t0 = s / 8, t1 = (s + 1) / 8, sag = (t) => -2.2 * 4 * t * (1 - t);
+        const P = (t) => [a[0] + (b[0] - a[0]) * t + nx * off, a[1] + 9.55 + (b[1] - a[1]) * t + sag(t), a[2] + (b[2] - a[2]) * t + nz * off];
+        wire.push(...P(t0), ...P(t1));
+      }
+    }
+    root0.add(bake(poles));
+    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
+    root0.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x27272a })));
+  }
+  // łódki (kołyszą się na wodzie) i ogniska (ogień i dym rysuje system efektów)
+  for (const p of map.props) {
+    if (p.type === 'boat') {
+      const g = new THREE.Group();
+      g.add(box(2, 0.7, 4.4, 0xf8fafc, 0, 0.35, 0)); g.add(box(2.05, 0.18, 4.45, 0x1d4ed8, 0, 0.62, 0));
+      g.add(new THREE.Mesh(new THREE.ConeGeometry(1.02, 1.6, 4).rotateX(Math.PI / 2).rotateZ(Math.PI / 4).scale(1, 0.5, 1).translate(0, 0.42, 3), mat(0xf8fafc)));
+      g.add(box(1.3, 0.8, 1.3, 0xe5e7eb, 0, 1.1, -0.6)); g.add(box(1.0, 0.35, 0.05, 0x7dd3fc, 0, 1.25, 0.06));
+      const b = bake(g); b.rotation.y = p.rot || 0; b.position.set(p.x, p.y, p.z);
+      b.userData.bob = { y: p.y, ph: p.x * 0.13 }; root0.add(b);
+    }
+  }
   // obracające się / świecące elementy osobno
   for (const p of map.props) {
     if (p.type === 'lighthouse') {

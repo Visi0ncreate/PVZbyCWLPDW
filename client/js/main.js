@@ -126,6 +126,7 @@ net.on('tp', (m) => app.game?.onTeleport(m));
 net.on('seat', (m) => app.game?.onSeat(m));
 net.on('shot', (m) => app.game?.onShot(m));
 net.on('hit', (m) => app.game?.onHit(m));
+net.on('fx', (m) => app.game?.onFx(m));
 net.on('ev', (m) => { if (app.game) app.game.onEvent(m.ev); if (m.ev.kind === 'error' && !app.game) toast(m.ev.text); });
 net.on('end', (m) => {
   if (app.game) { app.game.dispose(); app.game = null; }

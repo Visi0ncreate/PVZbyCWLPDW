@@ -223,3 +223,12 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin: 0 2px; b
 .safe-cash { margin: 12px 0; }
 .safe-cash .warn { color: #fca5a5; font-size: 12px; }
 .safe-box input { width: 110px; }
+
+/* v7: trafienie (czerwone krawędzie), luneta snajperki, celownik przy celowaniu */
+#hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(190,18,18,.55) 85%, rgba(150,0,0,.85) 100%); }
+#scope { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .12s; }
+#scope.on { opacity: 1; }
+#scope .ring { position: absolute; left: 50%; top: 50%; width: 76vh; height: 76vh; transform: translate(-50%, -50%); border-radius: 50%;
+  box-shadow: 0 0 0 200vmax rgba(5,8,12,.94), inset 0 0 40px rgba(0,0,0,.8); background:
+  linear-gradient(#000, #000) center/100% 1px no-repeat, linear-gradient(#000, #000) center/1px 100% no-repeat; }
+body.ads #crosshair i { background: #fde68a; }
