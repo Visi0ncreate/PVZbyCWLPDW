@@ -234,7 +234,7 @@ export class GameClient {
         v = { id: sv.id, d: sv.d, def, obj: buildVehicle(def), x: sv.x, y: sv.y, z: sv.z, yaw: sv.yaw };
         this.scene.add(v.obj); this.vehicles.set(sv.id, v);
       }
-      Object.assign(v, { tx: sv.x, ty: sv.y, tz: sv.z, tyaw: sv.yaw, s: sv.s, ln: sv.ln, pt: sv.pt, rl: sv.rl, hp: sv.hp, drv: sv.drv, occ: sv.occ, sir: sv.sir, own: sv.own });
+      Object.assign(v, { tx: sv.x, ty: sv.y, tz: sv.z, tyaw: sv.yaw, s: sv.s, ln: sv.ln, pt: sv.pt, rl: sv.rl, hp: sv.hp, drv: sv.drv, occ: sv.occ, sir: sv.sir, own: sv.own, lk: sv.lk });
     }
     for (const [id, v] of this.vehicles) if (!vseen.has(id)) { this.scene.remove(v.obj); this.vehicles.delete(id); }
 
@@ -320,6 +320,15 @@ export class GameClient {
       sfx.playExplosion(Math.max(0, 1 - d / 400));
       this.shake = Math.max(this.shake, Math.max(0, 1 - d / 60) * 1.2);
     } else if (m.k === 'horn') sfx.playHorn(Math.max(0, 1 - d / 150));
+    else if (m.k === 'lock') { // v12: pilot w kluczykach – piknięcie i kłódka nad autem
+      sfx.playLock(m.on, Math.max(0, 1 - d / 60));
+      const v = this.vehicles.get(m.vid);
+      if (v && d < 120) {
+        const s = textSprite(m.on ? '🔒' : '🔓', { size: 64, scale: 0.9, bg: m.on ? 'rgba(127,29,29,0.85)' : 'rgba(21,128,61,0.85)' });
+        s.position.set(v.x, v.y + 3.2, v.z); this.scene.add(s);
+        this.beacons.push({ m: s, until: performance.now() / 1000 + 1.6 });
+      }
+    }
   }
 
   onHit() { const h = $('hitmarker'); h.classList.add('on'); sfx.playHit(); clearTimeout(this._hm); this._hm = setTimeout(() => h.classList.remove('on'), 120); }
@@ -396,6 +405,7 @@ export class GameClient {
     if (k === 'KeyF') this.toggleVehicle(); // stary klawisz nadal działa
     if (k === 'KeyH') this.net.send({ t: 'siren' });
     if (k === 'KeyG' && this.myVehicle) this.net.send({ t: 'horn' });
+    if (k === 'KeyU') this.net.send({ t: 'lock' }); // v12: kluczyki – zamknij / otwórz auto
     // E: akcja; w pojeździe – wysiadanie (w helikopterze w powietrzu E to ruch w bok)
     if (k === 'KeyE' && !(this.driving && this.local && VEHICLE_BY_ID[this.local.defId]?.kind === 'heli' && this.local.y - heightAt(this.map, this.local.x, this.local.z) > 1.5)) this.interact();
   }
@@ -433,7 +443,8 @@ export class GameClient {
   nearestVehicle() {
     let best = null, bd = Infinity;
     for (const v of this.vehicles.values()) {
-      if (v.def.team !== this.team) continue;
+      // v12: auta własnej drużyny oraz auta innych graczy (także drugiej drużyny); bez busa misji
+      if (v.def.team !== this.team && (!v.own || v.def.mission)) continue;
       const d = dist(this.me.x, this.me.z, v.x, v.z);
       if (d < vehicleRadius(v.def) + 3.5 && d < bd && this.alt(v) < 3) { bd = d; best = v; }
     }
@@ -510,7 +521,13 @@ export class GameClient {
       }
     }
     const v = this.nearestVehicle();
-    if (v) return { text: `[E] Wsiądź: ${v.def.name}${v.drv ? ' (pasażer)' : ''}`, action: () => this.net.send({ t: 'enter', id: v.id }) };
+    if (v) {
+      const mine = v.own === this.myId, enemy = v.def.team !== this.team;
+      if (v.lk) return { text: `🔒 ${v.def.name} – zamknięty${mine ? ' · [U] otwórz kluczykami' : ''}` };
+      const foe = (v.occ || []).some((id) => this.players.get(id)?.team !== this.team);
+      if (foe) return { text: `${v.def.name} – w środku jest przeciwnik` };
+      return { text: `[E] ${enemy ? 'Ukradnij' : 'Wsiądź'}: ${v.def.name}${v.drv ? ' (pasażer)' : ''}${!mine && v.own ? ` · auto gracza ${this.names.get(v.own) || ''}` : ''}${mine ? ' · [U] zamknij' : ''}`, action: () => this.net.send({ t: 'enter', id: v.id }) };
+    }
     return null;
   }
 

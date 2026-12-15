@@ -72,6 +72,9 @@ export function buildWeapon(model) {
     case 'medkit':
       add(box(0.2, 0.14, 0.09, 0xf5f5f5, 0, 0, 0.06)); add(box(0.1, 0.03, 0.095, 0xdc2626, 0, 0, 0.06)); add(box(0.03, 0.1, 0.095, 0xdc2626, 0, 0, 0.06));
       add(box(0.06, 0.02, 0.02, 0x6b7280, 0, 0.08, 0.06)); break;
+    case 'key': // kluczyki: pilot + grot
+      add(box(0.035, 0.016, 0.06, 0x111827, 0, 0, 0.02)); add(box(0.02, 0.018, 0.012, 0xdc2626, 0, 0.009, 0.03));
+      add(box(0.012, 0.006, 0.07, 0xc0c4c8, 0, 0, 0.085)); add(new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.003, 5, 10), mat(0xc0c4c8))).position.set(0, 0, -0.02); break;
     case 'lockpick':
       add(box(0.012, 0.012, 0.2, STEEL, 0, 0, 0.08)); add(box(0.012, 0.012, 0.2, STEEL, 0.02, 0.005, 0.08)); add(box(0.03, 0.05, 0.06, 0x7c2d12, 0.01, 0, -0.03));
       add(box(0.012, 0.03, 0.012, STEEL, 0, 0.015, 0.18)); break;
@@ -269,7 +272,7 @@ export function setCharacterWeapon(ch, model, buildFn = buildWeapon) {
   u.weapon = model ? buildFn(model) : null;
   if (u.weapon) u.mount.add(u.weapon);
   u.weaponModel = model;
-  u.melee = !model || ['baton', 'crowbar', 'cuffs', 'medkit', 'lockpick'].includes(model);
+  u.melee = !model || ['baton', 'crowbar', 'cuffs', 'medkit', 'lockpick', 'key'].includes(model);
 }
 
 // a: { speed, recoil, reload (0..1 lub -1), melee (0..1), downed, seated, wave }

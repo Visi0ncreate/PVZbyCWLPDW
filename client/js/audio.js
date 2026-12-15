@@ -134,6 +134,7 @@ export function playThud(vol = 1) {
 }
 
 // Drzwi pojazdu (wsiadanie / wysiadanie).
+export function playLock(on, vol = 1) { if (vol < 0.02) return; beep(1250, 0.07, 'square', 0.12 * vol); if (on) setTimeout(() => beep(1250, 0.07, 'square', 0.12 * vol), 130); }
 export function playDoor() { beep(220, 0.06, 'square', 0.12); setTimeout(() => beep(160, 0.08, 'square', 0.14), 90); }
 
 // Klakson.

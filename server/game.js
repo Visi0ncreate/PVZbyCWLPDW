@@ -118,7 +118,8 @@ export class Game {
       case 'withdraw': return economy.withdraw(this, p, msg.amount);
       case 'claimGear': return economy.claimGear(this, p, msg.id);
       case 'buyItem': case 'buyWeapon': return economy.buyItem(this, p, msg.id);
-      case 'buyAmmo': return economy.buyAmmo(this, p, msg.id);
+      case 'buyAmmo': return economy.buyAmmo(this, p, msg.id, msg.n);
+      case 'lock': return vehicles.toggleLock(this, p);
       case 'buyVehicle': return economy.buyVehicle(this, p, msg.id);
       case 'spawnVehicle': return vehicles.spawnFromGarage(this, p, msg.id);
       case 'bail': return arrests.payBail(this, p, msg.target, msg.source === 'bank' ? 'bank' : 'cash');
@@ -365,7 +366,7 @@ export class Game {
       v: [...this.vehicles.values()].map((v) => ({
         id: v.id, d: v.def, x: r2(v.x), y: r2(v.y), z: r2(v.z), yaw: r2(v.yaw), s: r2(v.speed),
         ln: r2(v.lean || 0), pt: r2(v.pitch || 0), rl: r2(v.roll || 0),
-        hp: Math.round(v.hp), drv: v.driver, occ: v.occupants.filter(Boolean), sir: v.siren ? 1 : 0, own: v.owner,
+        hp: Math.round(v.hp), drv: v.driver, occ: v.occupants.filter(Boolean), sir: v.siren ? 1 : 0, own: v.owner, lk: v.locked ? 1 : 0,
       })),
       h: [...this.heists.values()].map((h) => ({ tg: h.targetId, by: h.thiefId, d: Math.round(h.dur), pr: r2(Math.min(1, (now - h.startedAt) / h.dur)) })),
       cd: Object.fromEntries([...this.targetReadyAt].filter(([, t]) => t > now).map(([k, t]) => [k, Math.ceil(t - now)])),
