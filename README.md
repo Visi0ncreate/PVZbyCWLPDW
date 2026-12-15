@@ -201,6 +201,12 @@ tests/                    testy node:test
 - **Menu główne:** w tle ujęcie miasta Eastgate z gry (`client/img/menu-bg.jpg`, powoli się przybliża), po bokach policjant i złodziej; to samo tło w lobby i na podsumowaniu.
 - Areszt bez limitu, kaucja 30% progu i wstęp do baz – zob. „Zasady w skrócie”.
 
+### Poprawki v10
+- **Luneta snajperki:** nie pojawia się już przy kajdankach ani przy gołych rękach (bez broni nakładka lunety przełączała się co klatkę).
+- **Nieruchomy tułów:** biodra, kręgosłup i klatka piersiowa nie kołyszą się ani nie skręcają w żadnej animacji. Ruszają się tylko nogi, ręce i głowa. Przy ruchu w bok skręcają same nogi. Tułów pochyla się za kamerą tylko podczas celowania (PPM).
+- **Skrzyżowania:** każde skrzyżowanie ma własną łatę asfaltu z łukami między drogami (jak prawdziwe skrzyżowanie). Drogi są ucinane dokładnie na jej krawędzi, a wjazdy do baz łączą się z szosą jako skrzyżowania typu T. Nie ma już okrągłych plam, wcięć ani dziur na zboczach (`roadNetwork` w `client/js/world.js`).
+- **Mosty:** jeden ciągły pomost na całe przejście, prowadzony po tej samej zaokrąglonej linii co asfalt. Ma bariery po obu stronach i filary w wodzie. Na zakręcie mostu nie ma szczeliny, a samochód nie spada z krawędzi. Usunięte zostały dwa „mosty” na płytkich zagłębieniach terenu.
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |

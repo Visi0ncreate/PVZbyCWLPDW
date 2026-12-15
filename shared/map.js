@@ -817,9 +817,12 @@ function buildHeight(map) {
       let run = null;
       const flush = () => {
         if (!run) return;
-        if (run.e - run.s > 3) {
-          const t0 = Math.max(0, run.s - 2) / len, t1 = Math.min(len, run.e + 2) / len;
-          map.bridges.push({ ax: lerp(r.ax, r.bx, t0), az: lerp(r.az, r.bz, t0), bx: lerp(r.ax, r.bx, t1), bz: lerp(r.az, r.bz, t1), w: ROAD_WIDTH + 1.5,
+        // v10: płytkie, krótkie zagłębienia pod drogą (np. w górach) to nie rzeka – bez mostu
+        if (run.e - run.s > 3 && (run.depth > 2 || run.e - run.s > 20)) {
+          // v10: przęsło dochodzące do wierzchołka łamanej wychodzi kilka metrów poza niego, żeby
+          // na zakręcie mostu (wstęga drogi jest tam zaokrąglona) nie było szczeliny między przęsłami
+          const t0 = (run.s < 1 ? -6 : Math.max(0, run.s - 2)) / len, t1 = (run.e > len - 2 ? len + 6 : Math.min(len, run.e + 2)) / len;
+          map.bridges.push({ ax: lerp(r.ax, r.bx, t0), az: lerp(r.az, r.bz, t0), bx: lerp(r.ax, r.bx, t1), bz: lerp(r.az, r.bz, t1), w: ROAD_WIDTH + 4,
             y0: rl.profileAt(rl.cum[si] + t0 * len), y1: rl.profileAt(rl.cum[si] + t1 * len), roadId: r.id });
         }
         run = null;
@@ -827,7 +830,7 @@ function buildHeight(map) {
       for (let s = 0; s <= len; s += 1.5) {
         const x = lerp(r.ax, r.bx, s / len), z = lerp(r.az, r.bz, s / len);
         const low = sample(x, z) < rl.profileAt(rl.cum[si] + s) - 0.35 && !flats.some((q) => x >= q.minX && x <= q.maxX && z >= q.minZ && z <= q.maxZ);
-        if (low) { if (!run) run = { s, e: s }; else run.e = s; } else flush();
+        if (low) { if (!run) run = { s, e: s, depth: 0 }; else run.e = s; run.depth = Math.max(run.depth, rl.profileAt(rl.cum[si] + s) - sample(x, z)); } else flush();
       }
       flush();
     });
