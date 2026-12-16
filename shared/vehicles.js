@@ -48,7 +48,12 @@ export const VEHICLES = [
 export const MISSION_VAN = V({ id: 'm_van', team: 'thieves', kind: 'car', name: 'Furgon przemytnika', price: null, mission: true,
   maxSpeed: 90, accel: 3.4, handling: 0.4, hp: 380, seats: 2, mass: 2.6, offroad: 0.5, body: 'van', paint: 0x5b6b4e, desc: 'Bus z tajnym towarem z portu rybackiego.' });
 
-export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, MISSION_VAN].map((v) => [v.id, v]));
+// v15: wywrotka z misji „Mamroł do wulkanu” (model od Patryka, tools/wywrotka). Stoi zamknięta w garażu
+// w Święcanach – otwiera się po rozmowie z właścicielem. [Y] podnosi / opuszcza pakę.
+export const MISSION_TRUCK = V({ id: 'm_truck', team: 'thieves', kind: 'car', name: 'Wywrotka', price: null, mission: true, tipper: true, paint: 0xf2b705,
+  maxSpeed: 85, accel: 3.0, handling: 0.4, hp: 450, seats: 2, mass: 3.2, offroad: 0.65, body: 'wywrotka', desc: 'Wywrotka z garażu w Święcanach. [Y] – wywrot paki.' });
+
+export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, MISSION_VAN, MISSION_TRUCK].map((v) => [v.id, v]));
 
 export function vehiclesForTeam(team) {
   return VEHICLES.filter((v) => v.team === team);
@@ -63,6 +68,7 @@ export function vehicleRadius(def) {
   if (def.kind === 'moto') return 1.1;
   if (def.kind === 'heli') return 3.2;
   if (def.body === 'van' || def.body === 'armored') return 2.6;
+  if (def.body === 'wywrotka') return 2.8;
   return 2.2;
 }
 

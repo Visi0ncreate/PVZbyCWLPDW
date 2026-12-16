@@ -122,6 +122,8 @@ function buildMap() {
   map.forest = { name: L.FOREST.name, area: W(L.FOREST.area) };
   map.palms = { area: W(L.PALMS.area) };
   const mBox = bboxOf(map.mountains.area);
+  // v15: wulkan – stożek ze ściętym szczytem (krater wycina buildHeight)
+  { const V = L.VOLCANO, [vx, vz] = L.px(...V.c); map.volcano = { name: V.name, x: vx, z: vz, rimY: V.rim, lavaY: V.lava, r: V.r, R: V.R, slope: V.slope }; }
 
   // ---------- 1. surowy teren: niziny, góry, wzgórze pod Skołyszyn, bagna ----------
   const maple = L.TOWNS.find((t) => t.hill);
@@ -137,6 +139,12 @@ function buildMap() {
         for (const p of map.mountains.peaks) { const d2 = (x - p.x) ** 2 + (z - p.z) ** 2; m = Math.max(m, p.h * Math.exp(-d2 / (2 * 0.62 * 0.62 * p.r * p.r))); }
         const ridge = 1 - Math.abs(noise(x / 210 + 3, z / 210 + 5, 3));
         h += mask * (12 + m * (0.7 + ridge * 0.45) + ridge * ridge * 34);
+      }
+      // v15: wulkan – zbocza stożka zastępują dawny szczyt (płaski wierzch = krawędź krateru)
+      const V = map.volcano, dv = Math.hypot(x - V.x, z - V.z);
+      if (dv < V.R) {
+        const cone = V.rimY - Math.max(0, dv - V.r) * V.slope + noise(x / 45 + 7, z / 45 - 3, 2) * 4 * smoothstep(V.r, V.r + 40, dv);
+        h = lerp(h, cone, 1 - smoothstep(V.R * 0.5, V.R, dv));
       }
     }
     // wzgórze pod Skołyszyn
@@ -219,6 +227,14 @@ function buildMap() {
   map.flats.push({ x: PORT.cx, z: PORT.cz, hw: PORT.hw, hd: PORT.hd, y: PORT.y, quay: true });
   map.areas.push({ kind: 'poi', name: 'Port rybacki', minX: PORT.cx - PORT.hw - 20, maxX: PORT.cx + PORT.hw + 10, minZ: PORT.cz - PORT.hd - 10, maxZ: PORT.cz + PORT.hd + 45 });
   map.areas.push({ kind: 'poi', name: 'Orlen', minX: fuel.x - 40, maxX: fuel.x + 40, minZ: fuel.z - 34, maxZ: fuel.z + 34 });
+  // v15: szopa Mamroła w Bieździadce (punkt 2 misji) – mały płaski placyk przy drodze
+  { const [x, z] = L.px(...L.MAMROL_SHED.c); map.pois.shed = { name: 'Szopa Mamroła', x, z, y: Math.round(map.raw(x, z) * 10) / 10 };
+    map.flats.push({ x, z, hw: 9, hd: 7, y: map.pois.shed.y }); }
+  // v15: parking przy kraterze wulkanu (koniec górskiej drogi)
+  { const P = L.VOLCANO_PARK, [x, z] = L.px(...P.c), V = map.volcano;
+    V.park = { x, z, hw: P.hw, hd: P.hd, y: V.rimY - 2 };
+    map.flats.push({ x, z, hw: P.hw, hd: P.hd, y: V.park.y, paved: true, volcano: true });
+    map.areas.push({ kind: 'poi', name: V.name, minX: V.x - V.r - 40, maxX: V.x + V.r + 40, minZ: V.z - V.r - 40, maxZ: V.z + V.r + 40 }); }
   map.areas.push({ kind: 'poi', name: 'Rotex', minX: store.x - 36, maxX: store.x + 36, minZ: store.z - 30, maxZ: store.z + 30 });
   map.areas.push({ kind: 'poi', name: 'Latarnia morska', minX: light.x - 60, maxX: light.x + 60, minZ: light.z - 60, maxZ: light.z + 60 });
 
@@ -226,6 +242,8 @@ function buildMap() {
   const nodeId = new Map();
   const nid = (x, z) => { const k = `${Math.round(x)}:${Math.round(z)}`; if (!nodeId.has(k)) nodeId.set(k, 'n' + nodeId.size); return nodeId.get(k); };
   map.roadLines = L.ROADS.map((line, li) => ({ id: li, pts: W(line) }));
+  // v15: droga na wulkan – własny limit nachylenia i wąskie dopasowanie terenu (resztę robi mountainCorridor)
+  map.roadLines.push({ id: map.roadLines.length, pts: W(L.MOUNTAIN_ROAD), mountain: true, maxGrade: 0.145, blendR: 16 });
   for (const rl of map.roadLines) {
     rl.segs = [];
     for (let i = 0; i < rl.pts.length - 1; i++) {
@@ -301,7 +319,7 @@ function buildMap() {
     const sides = [[0, 1, x0, x1, z1 - T / 2], [0, -1, x0, x1, z0 + T / 2], [1, 0, z0, z1, x1 - T / 2], [-1, 0, z0, z1, x0 + T / 2]];
     for (const [fx, fz, a0, a1, fixed] of sides) {
       const centre = fx ? b.z : b.x;
-      const gaps = doors.filter((d) => d.side[0] === fx && d.side[1] === fz).map((d) => ({ c: centre + (d.off || 0), w: d.w || 2.6 }));
+      const gaps = doors.filter((d) => d.side[0] === fx && d.side[1] === fz).map((d) => ({ c: centre + (d.off || 0), w: d.w || 2.6, ...(d.h ? { h: d.h } : {}) }));
       wallLine(b, !fx, a0, a1, fixed, gaps, b.h, 'outer', [fx, fz]);
     }
     for (const p of parts) {
@@ -327,6 +345,8 @@ function buildMap() {
     b.walls.push({ alongX, a0, a1, fixed, gaps: gs, h, kind, out });
   }
   const candidatesT = new Map();
+  const truckGarageAt = L.px(...L.TRUCK_GARAGE.c);
+  let truckBlock = null;
   for (const t of map.towns) {
     const cand = [];
     candidatesT.set(t.id, cand);
@@ -336,6 +356,8 @@ function buildMap() {
         const x0 = bx + m, x1 = bx + BLOCK - m, z0 = bz + m, z1 = bz + BLOCK - m;
         if (hitsHighway(bx + BLOCK / 2, bz + BLOCK / 2, BLOCK / 2 - 8)) continue; // kwartał przecięty drogą krajową
         map.sidewalks.push({ x0: bx + STREET_WIDTH / 2, x1: bx + BLOCK - STREET_WIDTH / 2, z0: bz + STREET_WIDTH / 2, z1: bz + BLOCK - STREET_WIDTH / 2, y: t.plateau, town: t.id });
+        // v15: kwartał z garażem wywrotki (Święcany) zostaje pusty – plac i garaż budujemy niżej
+        if (truckGarageAt[0] >= bx && truckGarageAt[0] < bx + BLOCK && truckGarageAt[1] >= bz && truckGarageAt[1] < bz + BLOCK) { truckBlock = { t, bx, bz, x0, x1, z0, z1 }; continue; }
         const rand = seq(bx, bz, t.id);
         if (d.type === 'downtown') perimeterBlock(t, x0, x1, z0, z1, cand, rand);
         else if (d.type === 'industrial') industrialBlock(t, x0, x1, z0, z1, rand);
@@ -520,6 +542,51 @@ function buildMap() {
     return { kind: 'carDealer', name: 'Salon pojazdów', short: 'SALON POJAZDÓW', npc: [cu, back - 1.2], doorOff: 0, doorW: 3.4, furn, displays, inner: 0xf3f4f6, floor: 0xcbd5e1 };
   });
 
+  // ---------- 9c. v15: misja „Mamroł do wulkanu” – garaż z wywrotką (Święcany), szopa (Bieździadka) ----------
+  buildVolcanoMission();
+  function buildVolcanoMission() {
+    const B = truckBlock;
+    if (!B) throw new Error('Święcany: brak kwartału na garaż wywrotki');
+    const t = B.t, y = t.plateau;
+    // garaż: brama od północy (od ulicy), w środku wywrotka przodem do bramy
+    const G = { w: 10, d: 15, h: 7 };
+    const gx = B.x0 + 1 + G.w / 2 + 2, gz = B.z0 + G.d / 2 + 0.5;
+    const gb = addBuilding(t, gx, gz, G.w, G.d, G.h, 0x9aa3ad, 'truckGarage', { facing: [0, -1], roof: 'flat', style: 'industrial' });
+    makeEnterable(gb, { doors: [{ side: [0, -1], off: 0, w: 5.8, h: 4.6 }], ceil: 6.4, inner: 0xd9dde2, floor: 0x8b8f94 });
+    gb.garageDoor = { w: 5.8, h: 4.6 };
+    const doorZ = gz - G.d / 2;
+    // plac obok: hałda żwiru i szyld firmy
+    map.props.push({ type: 'gravelPile', x: B.x1 - 7, z: B.z1 - 8, y, s: 1.3 });
+    map.colliders.push({ minX: B.x1 - 11, maxX: B.x1 - 3, minZ: B.z1 - 12, maxZ: B.z1 - 4, y0: y, h: 2.2, id: -8, kind: 'gravel' });
+    map.props.push({ type: 'billboard', x: B.x1 - 4, z: B.z0 + 2, y, rot: 0, text: 'WYWROTKI – usługi transportowe' });
+    // szopa w Bieździadce: drzwiami do drogi (na południe), Mamroł stoi przed nią
+    const sh = map.pois.shed;
+    const sb = addBuilding(null, sh.x, sh.z - 1.5, 8, 6, 3.4, 0x7a5232, 'barn', { y0: sh.y, roof: 'gable', roofAxis: 'x', style: 'wood', facing: [0, 1] });
+    sb.shed = true; sb.roofColor = 0x6b4a33;
+    const route = (pts) => { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1])); return { route: pts, cum, length: cum[cum.length - 1] }; };
+    const roadZ = (x, a, b) => lerp(a[1], b[1], (x - a[0]) / (b[0] - a[0]));
+    const farmRoad = L.ROADS.find((r) => r.some((q) => q[0] === 1000 && q[1] === 280));
+    const fi = farmRoad.findIndex((q) => q[0] === 1000 && q[1] === 280);
+    const shedRoad = L.px(L.MAMROL_SHED.c[0], roadZ(L.MAMROL_SHED.c[0], farmRoad[fi - 1], farmRoad[fi]));
+    const front = { x: sh.x, z: sh.z + 4.5 };
+    // ulica na północnym skraju miasteczka prowadzi na wschód, do wjazdu wschodniej drogi
+    const entry = L.px(...L.VOLCANO_ROUTE_A[L.VOLCANO_ROUTE_A.length - 1]);
+    const ptsA = [[gx, doorZ - 3], [gx, B.bz], [entry[0], B.bz], ...[...L.VOLCANO_ROUTE_A].reverse().map((q) => L.px(...q)), L.px(1000, 280), shedRoad, [front.x, front.z]];
+    const rl = map.roadLines.find((q) => q.mountain), V = map.volcano;
+    const ptsB = [[front.x, front.z], shedRoad, ...L.VOLCANO_ROUTE_B.map((q) => L.px(...q)), ...rl.pts.slice(1)];
+    map.volcanoMission = {
+      name: 'Mamroł do wulkanu',
+      garage: { x: gx, z: gz, w: G.w, d: G.d, y, doorZ, buildingId: gb.id },
+      owner: { x: gx + G.w / 2 + 2.2, z: doorZ - 1.6, yaw: Math.PI, y },
+      truck: { x: gx, z: gz + 1.2, yaw: Math.PI },
+      shed: { x: sh.x, z: sh.z, y: sh.y, buildingId: sb.id },
+      mamrol: { x: front.x + 2.5, z: front.z + 0.5, yaw: 0, y: sh.y },
+      a: route(ptsA), b: route(ptsB),
+      park: { ...V.park },
+      crater: { x: V.x, z: V.z, r: V.r, rimY: V.rimY, lavaY: V.lavaY },
+    };
+  }
+
   // ---------- 10. bazy: główny budynek z wnętrzem, garaż, ogrodzenie ----------
   for (const b of map.allBases) {
     const pol = b.team === 'police';
@@ -670,9 +737,22 @@ function buildMap() {
       const mount = signedPolyDist(x, z, map.mountains.area) > -40, coast = signedPolyDist(x, z, map.coast) < 26;
       if (hash01(i, j, 23) > (mount ? 0.55 : coast ? 0.35 : 0.03)) continue;
       if (forbiddenEarly(x, z) || nearRiverW(x, z, 3)) continue;
+      if (dist(x, z, map.volcano.x, map.volcano.z) < map.volcano.r + 10) continue; // v15: nie w kraterze ani na jego krawędzi
       const sc = 0.6 + hash01(i, j, 24) * (mount ? 2.4 : 1.2);
       map.props.push({ type: 'rock', x, z, y: h, s: sc, rot: hash01(i, j, 25) * 6.28 });
       if (sc > 1.4) map.colliders.push({ minX: x - sc * 0.8, maxX: x + sc * 0.8, minZ: z - sc * 0.8, maxZ: z + sc * 0.8, y0: h, h: sc * 1.2, id: -5, kind: 'rock' });
+    }
+    // v15: wulkan – pierścień skał na krawędzi krateru (nie da się wjechać ani wejść do lawy);
+    // lawę, żar i dym rysuje klient (prop 'volcano')
+    {
+      const V = map.volcano, N = 76, R = V.r + 1.7;
+      for (let k = 0; k < N; k++) {
+        const a = (k / N) * Math.PI * 2, x = V.x + Math.cos(a) * R, z = V.z + Math.sin(a) * R, h = heightAt(map, x, z);
+        const sc = 1.05 + hash01(k, 7, 31) * 0.5;
+        map.props.push({ type: 'rimRock', x, z, y: h, s: sc, rot: hash01(k, 7, 32) * 6.28 });
+        map.colliders.push({ minX: x - 1.35, maxX: x + 1.35, minZ: z - 1.35, maxZ: z + 1.35, y0: h, h: 2.4, id: -9, kind: 'rimRock' });
+      }
+      map.props.push({ type: 'volcano', x: V.x, z: V.z, r: V.r, rimY: V.rimY, lavaY: V.lavaY });
     }
     // łodzie: przy latarni i na rzece
     const boatAt = (x, z, rot) => { if (heightAt(map, x, z) < DEEP_WATER) map.props.push({ type: 'boat', x, z, y: 0.05, rot }); };
@@ -697,6 +777,7 @@ function buildMap() {
     if (inAnyTown(x, z, 22 + m)) return true;
     for (const b of map.allBases) if (Math.abs(x - b.x) < b.halfW + 18 + m && Math.abs(z - b.z) < b.halfD + 18 + m) return true;
     if (flatsHit(x, z, 6 + m)) return true;
+    if (dist(x, z, map.volcano.x, map.volcano.z) < map.volcano.r + 110) return true; // v15: nagi stożek wulkanu
     return hitsHighway(x, z, 4 + m);
   };
   const SP = 13;
@@ -791,6 +872,7 @@ function buildHeight(map) {
       });
     }
   };
+  mountainCorridor(map, data, n, X, idx);
   applyFlats(false);
   const sample = (x, z) => {
     const fx = clamp((x + H) / HCELL, 0, n - 1.001), fz = clamp((z + H) / HCELL, 0, n - 1.001);
@@ -808,29 +890,40 @@ function buildHeight(map) {
     let prof = Array.from({ length: ns }, (_, k) => { const [x, z] = pos(Math.min(total, k * STEP)); return Math.max(1.2, sample(x, z)); });
     // próbki w miastach / bazach / placach są przypięte do ich wysokości
     const pin = prof.map((_, k) => { const [x, z] = pos(Math.min(total, k * STEP)); const f = flats.find((q) => x >= q.minX && x <= q.maxX && z >= q.minZ && z <= q.maxZ); return f ? f.y : null; });
+    // v15: droga górska zaczyna się na obwodnicy – pierwszy punkt na wysokości obwodnicy (bez progu na skrzyżowaniu)
+    if (rl.mountain) {
+      const [jx, jz] = rl.pts[0];
+      for (const o of map.roadLines) {
+        if (o === rl || !o.profileAt) continue;
+        const vi = o.pts.findIndex((q) => Math.abs(q[0] - jx) < 0.5 && Math.abs(q[1] - jz) < 0.5);
+        if (vi >= 0) { pin[0] = o.profileAt(o.cum[vi]); break; }
+      }
+    }
     for (let pass = 0; pass < 4; pass++) prof = prof.map((v, k) => { if (pin[k] != null) return pin[k]; let s = 0, c = 0; for (let q = -4; q <= 4; q++) { const kk = k + q; if (kk >= 0 && kk < ns) { s += prof[kk]; c++; } } return s / c; });
+    const GR = rl.maxGrade || 0.12; // v15: droga górska ma własny limit
     for (let pass = 0; pass < 6; pass++) { // nachylenie max ~12%
-      for (let k = 1; k < ns; k++) if (pin[k] == null) prof[k] = clamp(prof[k], prof[k - 1] - STEP * 0.12, prof[k - 1] + STEP * 0.12);
-      for (let k = ns - 2; k >= 0; k--) if (pin[k] == null) prof[k] = clamp(prof[k], prof[k + 1] - STEP * 0.12, prof[k + 1] + STEP * 0.12);
+      for (let k = 1; k < ns; k++) if (pin[k] == null) prof[k] = clamp(prof[k], prof[k - 1] - STEP * GR, prof[k - 1] + STEP * GR);
+      for (let k = ns - 2; k >= 0; k--) if (pin[k] == null) prof[k] = clamp(prof[k], prof[k + 1] - STEP * GR, prof[k + 1] + STEP * GR);
     }
     rl.cum = cum; rl.total = total;
     rl.profileAt = (s) => { const f = clamp(s / STEP, 0, ns - 1.001); const k = Math.floor(f); return lerp(prof[k], prof[k + 1], f - k); };
   }
   // 4. rasteryzacja dróg: najbliższa droga dla każdej komórki
-  const dBest = new Float32Array(n * n).fill(1e9), hBest = new Float32Array(n * n);
+  const dBest = new Float32Array(n * n).fill(1e9), hBest = new Float32Array(n * n), rBest = new Float32Array(n * n);
   const R = 40;
   for (const rl of map.roadLines) {
+    const rr = rl.blendR || R; // v15: droga górska – teren wokół już dopasowany (mountainCorridor), tu tylko jezdnia
     rl.segs.forEach((r, si) => {
       const s0 = rl.cum[si], vx = r.bx - r.ax, vz = r.bz - r.az, len2 = vx * vx + vz * vz, len = Math.sqrt(len2);
       forRect(Math.min(r.ax, r.bx) - R, Math.max(r.ax, r.bx) + R, Math.min(r.az, r.bz) - R, Math.max(r.az, r.bz) + R, (i, j, x, z) => {
         const t = clamp(((x - r.ax) * vx + (z - r.az) * vz) / len2, 0, 1);
         const d = Math.hypot(x - (r.ax + vx * t), z - (r.az + vz * t));
         const k = j * n + i;
-        if (d < dBest[k]) { dBest[k] = d; hBest[k] = rl.profileAt(s0 + t * len); }
+        if (d < dBest[k]) { dBest[k] = d; hBest[k] = rl.profileAt(s0 + t * len); rBest[k] = rr; }
       });
     });
   }
-  for (let k = 0; k < n * n; k++) if (dBest[k] < R) data[k] = lerp(hBest[k], data[k], smoothstep(ROAD_WIDTH / 2 + 2, R, dBest[k]));
+  for (let k = 0; k < n * n; k++) if (dBest[k] < rBest[k]) data[k] = lerp(hBest[k], data[k], smoothstep(ROAD_WIDTH / 2 + 2, rBest[k], dBest[k]));
   applyFlats(true);
   // 5. koryta rzek
   for (const rv of map.rivers) {
@@ -846,6 +939,16 @@ function buildHeight(map) {
       });
     }
   }
+  // 5a. v15: krater wulkanu – lej o stromych ścianach z jeziorem lawy na dnie
+  const V = map.volcano;
+  if (V) forRect(V.x - V.r, V.x + V.r, V.z - V.r, V.z + V.r, (i, j, x, z) => {
+    const d = Math.hypot(x - V.x, z - V.z);
+    if (d >= V.r) return;
+    const f = smoothstep(V.r * 0.42, V.r, d);
+    const bowl = V.lavaY - 5 + (V.rimY + 0.5 - (V.lavaY - 5)) * Math.pow(f, 0.75);
+    const k = j * n + i;
+    if (bowl < data[k]) data[k] = bowl;
+  });
   // 5b. skarpy wokół miast i baz: teren przy krawędzi płaskiego placu nie może tworzyć pionowej ściany
   // (np. koryto rzeki tuż przy Skołyszyn) – najwyżej ok. 30° spadku od krawędzi
   for (const f of flats.slice(0, map.towns.length + map.allBases.length)) {
@@ -905,6 +1008,63 @@ function buildHeight(map) {
     b.minX = Math.min(b.ax, b.bx) - b.w; b.maxX = Math.max(b.ax, b.bx) + b.w;
     b.minZ = Math.min(b.az, b.bz) - b.w; b.maxZ = Math.max(b.az, b.bz) + b.w;
     b.len = dist(b.ax, b.az, b.bx, b.bz);
+  }
+}
+
+// ------------------------------------------------------------------ droga na wulkan (v15)
+// Góry są strome (30–60%), więc sama droga z wygładzonym profilem przecinałaby zbocza głębokimi
+// rowami albo wisiała nad nimi (mosty w powietrzu). Dlatego najpierw projektujemy profil drogi
+// (wygładzony teren, nachylenie do maxGrade, koniec przypięty do parkingu przy kraterze), a potem
+// dopasowujemy teren w korytarzu wokół drogi: tuż przy jezdni = profil, dalej łagodne przejście
+// w naturalne zbocze. Wysokość docelowa to średnia ważona (gaussowsko) z pobliskich punktów drogi,
+// więc między dwiema nitkami serpentyny teren przechodzi płynnie – bez uskoku na „granicy” nitek.
+const CORRIDOR_STEP = 4;
+function mountainCorridor(map, data, n, X, idx) {
+  const rl = map.roadLines.find((q) => q.mountain);
+  if (!rl || !map.volcano) return;
+  const H = map.half;
+  const at = (x, z) => {
+    const fx = clamp((x + H) / HCELL, 0, n - 1.001), fz = clamp((z + H) / HCELL, 0, n - 1.001);
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    return lerp(lerp(data[j * n + i], data[j * n + i + 1], u), lerp(data[(j + 1) * n + i], data[(j + 1) * n + i + 1], u), v);
+  };
+  // gęste próbki osi drogi
+  const S = [];
+  let s = 0;
+  for (let i = 0; i < rl.pts.length - 1; i++) {
+    const [ax, az] = rl.pts[i], [bx, bz] = rl.pts[i + 1], l = dist(ax, az, bx, bz);
+    const m = Math.max(1, Math.round(l / CORRIDOR_STEP));
+    for (let k = 0; k < m; k++) S.push({ x: lerp(ax, bx, k / m), z: lerp(az, bz, k / m), s: s + (l * k) / m });
+    s += l;
+  }
+  S.push({ x: rl.pts[rl.pts.length - 1][0], z: rl.pts[rl.pts.length - 1][1], s });
+  const N = S.length, step = s / (N - 1), G = rl.maxGrade - 0.01;
+  // profil projektowy
+  const raw = S.map((p) => at(p.x, p.z));
+  let prof = raw.slice();
+  for (let pass = 0; pass < 6; pass++) prof = prof.map((_, k) => { let a = 0, c = 0; for (let q = -8; q <= 8; q++) { const kk = k + q; if (kk >= 0 && kk < N) { a += prof[kk]; c++; } } return a / c; });
+  prof[0] = raw[0]; prof[N - 1] = map.volcano.park.y;
+  for (let pass = 0; pass < 8; pass++) {
+    for (let k = 1; k < N - 1; k++) prof[k] = clamp(prof[k], prof[k - 1] - step * G, prof[k - 1] + step * G);
+    for (let k = N - 2; k > 0; k--) prof[k] = clamp(prof[k], prof[k + 1] - step * G, prof[k + 1] + step * G);
+  }
+  S.forEach((p, k) => { p.y = prof[k]; });
+  rl.design = S;
+  // dopasowanie terenu w korytarzu (do 110 m od osi)
+  const M = 110, SIG2 = 14 * 14;
+  const minX = Math.min(...S.map((p) => p.x)) - M, maxX = Math.max(...S.map((p) => p.x)) + M;
+  const minZ = Math.min(...S.map((p) => p.z)) - M, maxZ = Math.max(...S.map((p) => p.z)) + M;
+  const d2 = new Float64Array(N);
+  for (let j = idx(minZ); j <= idx(maxZ); j++) for (let i = idx(minX); i <= idx(maxX); i++) {
+    const x = X(i), z = X(j);
+    let dmin2 = Infinity;
+    for (let k = 0; k < N; k++) { const dx = x - S[k].x, dz = z - S[k].z; d2[k] = dx * dx + dz * dz; if (d2[k] < dmin2) dmin2 = d2[k]; }
+    if (dmin2 > M * M) continue;
+    let sw = 0, sy = 0;
+    for (let k = 0; k < N; k++) { const e = d2[k] - dmin2; if (e > 9 * SIG2) continue; const w = Math.exp(-e / SIG2); sw += w; sy += w * S[k].y; }
+    const T = sy / sw, dmin = Math.sqrt(dmin2), kk = j * n + i;
+    const B = clamp(Math.abs(T - data[kk]) * 1.6, 24, 90);
+    data[kk] = lerp(T, data[kk], smoothstep(ROAD_WIDTH / 2 + 4, ROAD_WIDTH / 2 + 4 + B, dmin));
   }
 }
 

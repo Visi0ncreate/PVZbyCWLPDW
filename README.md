@@ -246,6 +246,18 @@ tests/                    testy node:test
 - **Ustawienia** (menu główne i Esc w grze, zapisywane w przeglądarce): głośność ogólna, muzyka, efekty, otoczenie (wiatr), szybkie wyciszenie; czułość myszy, odwrócona oś Y; jakość grafiki, pole widzenia; lista klawiszy.
 - **Muzyka w tle** generowana na żywo (`client/js/music.js`, bez plików): spokojna w menu, w grze rytm, a w pościgu i podczas napadu mocniejsza perkusja.
 
+### Nowości v15 – droga w Tatry, wulkan i misja „Mamroł do wulkanu”
+- **Droga w Tatry** odchodzi od północnej obwodnicy i serpentynami wjeżdża na szczyt (ok. 1 km). Nachylenie najwyżej ok. 14,5%, bez mostów i schodków: teren wzdłuż drogi jest wyrównywany do jej profilu (`mountainCorridor` w `shared/map.js`, trasa `MOUNTAIN_ROAD` w `shared/island.js`).
+- **Wulkan** na szczycie: krater z lawą (pulsuje i świeci), krąg skał na krawędzi, słup dymu widoczny z daleka, popiół i bazalt na zboczach. Na końcu drogi jest płaski parking przy kraterze.
+- **Misja „Mamroł do wulkanu”** (`server/systems/volcano.js`, raz na rundę, tylko złodzieje):
+  1. W Święcanach przed garażem stoi **Właściciel wywrotki**. Rozmowa [E] i „Przyjmij zlecenie” otwiera wywrotkę w garażu (wcześniej jest zamknięta).
+  2. Fioletowa linia GPS prowadzi do szopy w Bieździadce. Stoi tam **Mamroł** (model od Patryka, 2× większy od gracza). [E] bierze go do ekwipunku (nie da się go wyrzucić). W tej chwili **policja dostaje zgłoszenie** i widzi trasę do wulkanu.
+  3. [E] przy tylnej klapie wywrotki kładzie Mamroła na pace. Potem jazda drogą w Tatry na parking przy kraterze.
+  4. Wywrotka **tyłem do krateru** + **[Y]** (podnosi pakę, tylko na postoju) – Mamroł zsuwa się i wpada do lawy. Nagroda: **$25 000 do sejfu** i **−20% na wszystkie zakupy złodziei** (broń, magazynki, pojazdy) do końca rundy.
+  - Wywrot w złym miejscu albo przodem do krateru zrzuca Mamroła na ziemię za wywrotką. Gdy niosący zostanie powalony, skuty albo się rozłączy, Mamroł też spada na ziemię.
+  - Policjant [E] przy leżącym Mamrole (albo przy tylnej klapie stojącej wywrotki) odprowadza go do domu = misja nieudana. Porażka to też zniszczona albo porzucona (4 min) wywrotka. Po porażce właściciel da nową wywrotkę po 150 s.
+  - Parametry: `volcano*` i `tipSec` w `shared/config.js`. Model wywrotki: `tools/wywrotka/truck.mjs` (eksport: `node tools/wywrotka/export.mjs` → `client/models/wywrotka.glb`). Model Mamroła: `client/models/mamrol.glb`.
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |

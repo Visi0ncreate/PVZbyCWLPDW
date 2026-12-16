@@ -18,6 +18,10 @@ export const ITEMS = [
       desc: 'Kluczyki do twojego pojazdu (dostajesz je przy zakupie auta i przy wyjęciu go z garażu). [U] zamyka i otwiera auto z odległości do 40 m. Do zamkniętego auta nikt nie wsiądzie, ale można z niego wysiąść.' }),
   I({ id: 'lockpick', kind: 'tool', name: 'Wytrych', team: 'thieves', price: 2500, model: 'lockpick',
       desc: 'Gdy masz go w ekwipunku, napad trwa o 30% krócej.' }),
+  // v15: misja „Mamroł do wulkanu” – Mamroł „w ekwipunku” (niesiony na plecach). Nie da się go wyrzucić:
+  // trafia na ziemię dopiero, gdy niosący zostanie powalony, skuty albo się rozłączy.
+  I({ id: 'mamrol', kind: 'cargo', name: 'Mamroł', team: 'thieves', price: 0, droppable: false, model: 'mamrol',
+      desc: 'Niesiesz Mamroła. Podejdź z nim do tyłu wywrotki i naciśnij [E], żeby położyć go na pace.' }),
 ];
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 

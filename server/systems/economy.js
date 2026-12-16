@@ -38,6 +38,10 @@ export function nearShop(g, p, kind) {
 
 export function stockFor(team) { return GUN_SHOP_STOCK[team] || []; }
 
+// v15: zniżka drużyny (nagroda za misję z wulkanem: −20% na wszystkie zakupy złodziei).
+export function discountFor(g, p) { return p.team === TEAMS.THIEVES ? (g.thiefDiscount || 0) : 0; }
+export function priceFor(g, p, base) { const d = discountFor(g, p); return d ? Math.round(base * (1 - d)) : base; }
+
 // Kupno w sklepie z bronią. Broń → zapisana na rundę (odbiór w bazie); apteczka / wytrych → od razu do ekwipunku.
 export function buyItem(g, p, id) {
   const def = ITEM_BY_ID[id];
@@ -45,15 +49,17 @@ export function buyItem(g, p, id) {
   if (!nearShop(g, p, 'weapon')) return g.notifyPlayer(p, { kind: 'error', text: `Broń kupisz w sklepie z bronią w ${g.map.cityShops.weapons.town}.` });
   if (def.kind === 'weapon') {
     if (p.owned.has(id)) return g.notifyPlayer(p, { kind: 'error', text: `Masz już tę broń – odbierzesz ją ${HOME_NPC(p)}.` });
-    if (!g.spend(p, def.price)) return g.notifyPlayer(p, { kind: 'error', text: `Za mało gotówki (${fmt(def.price)}).${p.team === TEAMS.THIEVES ? ' Wypłać pieniądze z sejfu drużyny.' : ''}` });
+    const price = priceFor(g, p, def.price);
+    if (!g.spend(p, price)) return g.notifyPlayer(p, { kind: 'error', text: `Za mało gotówki (${fmt(price)}).${p.team === TEAMS.THIEVES ? ' Wypłać pieniądze z sejfu drużyny.' : ''}` });
     p.owned.add(id);
-    g.notifyPlayer(p, { kind: 'buy', text: `Kupiono: ${def.name} (−${fmt(def.price)}). Odbierz ją ${HOME_NPC(p)} – jest twoja do końca rundy.` });
+    g.notifyPlayer(p, { kind: 'buy', text: `Kupiono: ${def.name} (−${fmt(price)}). Odbierz ją ${HOME_NPC(p)} – jest twoja do końca rundy.` });
     return true;
   }
   if (!inv.canAdd(p, id)) return g.notifyPlayer(p, { kind: 'error', text: 'Ekwipunek jest pełny – wyrzuć coś [TAB].' });
-  if (!g.spend(p, def.price)) return g.notifyPlayer(p, { kind: 'error', text: `Za mało gotówki (${fmt(def.price)}).${p.team === TEAMS.THIEVES ? ' Wypłać pieniądze z sejfu drużyny.' : ''}` });
+  const price = priceFor(g, p, def.price);
+  if (!g.spend(p, price)) return g.notifyPlayer(p, { kind: 'error', text: `Za mało gotówki (${fmt(price)}).${p.team === TEAMS.THIEVES ? ' Wypłać pieniądze z sejfu drużyny.' : ''}` });
   inv.addItem(p, id);
-  g.notifyPlayer(p, { kind: 'buy', text: `Kupiono: ${def.name}${def.price ? ` (−${fmt(def.price)})` : ''}` });
+  g.notifyPlayer(p, { kind: 'buy', text: `Kupiono: ${def.name}${price ? ` (−${fmt(price)})` : ''}` });
   return true;
 }
 // zgodność wsteczna: stara wiadomość 'buyWeapon'
@@ -93,7 +99,7 @@ export function buyAmmo(g, p, id, count = 1) {
   const w = WEAPON_BY_ID[id], a = p.weapons[id];
   if (!w || !a || w.melee || w.infiniteReserve) return;
   if (!nearNpc(g, p) && !nearShop(g, p, 'weapon')) return g.notifyPlayer(p, { kind: 'error', text: 'Magazynki kupisz w sklepie z bronią albo u NPC w swojej bazie.' });
-  const n = Math.max(1, Math.min(10, count | 0 || 1)), price = magPrice(w) * n;
+  const n = Math.max(1, Math.min(10, count | 0 || 1)), price = priceFor(g, p, magPrice(w) * n);
   if (!g.spend(p, price)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });
   a.reserve += w.mag * n;
   g.notifyPlayer(p, { kind: 'buy', text: `Kupiono ${n === 1 ? 'magazynek' : n + ' magazynki'}: ${w.name} (+${w.mag * n} naboi, −${fmt(price)})` });
@@ -106,10 +112,11 @@ export function buyVehicle(g, p, id) {
   if (v.team !== p.team) return g.notifyPlayer(p, { kind: 'error', text: p.team === TEAMS.POLICE ? 'Ten model jest tylko dla złodziei.' : 'Ten model jest tylko dla policji.' });
   if (!nearShop(g, p, 'vehicle')) return g.notifyPlayer(p, { kind: 'error', text: `Pojazdy kupisz w salonie w ${g.map.cityShops.vehicles.town}.` });
   if (p.garage.has(id)) return g.notifyPlayer(p, { kind: 'error', text: 'Ten pojazd jest już w twoim garażu.' });
-  if (!g.spend(p, v.price)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });
+  const price = priceFor(g, p, v.price);
+  if (!g.spend(p, price)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });
   p.garage.add(id);
   const key = g._vehicles.giveKey(g, p);
-  g.notifyPlayer(p, { kind: 'buy', text: `${v.name} czeka w garażu ${p.team === TEAMS.POLICE ? 'komendy' : 'bazy'} (−${fmt(v.price)}). Wyjmiesz go tam w każdej chwili tej rundy.${key ? ' Kluczyki są w ekwipunku [U].' : ''}` });
+  g.notifyPlayer(p, { kind: 'buy', text: `${v.name} czeka w garażu ${p.team === TEAMS.POLICE ? 'komendy' : 'bazy'} (−${fmt(price)}). Wyjmiesz go tam w każdej chwili tej rundy.${key ? ' Kluczyki są w ekwipunku [U].' : ''}` });
 }
 
 // ---------------------------------------------------------------- sejf drużyny złodziei

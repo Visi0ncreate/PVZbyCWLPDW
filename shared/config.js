@@ -59,6 +59,13 @@ export const CONFIG = {
   missionRouteTolerance: 35,    // bus musi jechać w tej odległości (m) od trasy, żeby postęp rósł
   missionMinRouteShare: 0.9,    // tyle trasy trzeba przejechać, żeby oddać bus
   missionAbandonSec: 180,       // bus bez kierowcy dłużej niż tyle = zlecenie przepada
+  // v15: misja „Mamroł do wulkanu” (Święcany → Bieździadka → wulkan w Tatrach)
+  volcanoReward: 25000,         // do sejfu złodziei
+  volcanoDiscount: 0.2,         // −20% na wszystkie zakupy złodziei do końca rundy
+  volcanoCooldownSec: 150,      // po porażce: tyle sekund, zanim właściciel znów da wywrotkę
+  volcanoAbandonSec: 240,       // wywrotka bez kierowcy (a Mamroł nie w drodze) dłużej niż tyle = porażka
+  volcanoGroundSec: 150,        // Mamroł leżący na ziemi tyle sekund wraca do szopy
+  tipSec: 3,                    // pełne podniesienie paki
   randomThiefBase: true,        // v11: złodzieje startują w losowej kryjówce
 
   // --- Fotoradary ---

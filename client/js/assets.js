@@ -4,13 +4,15 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export const ASSETS = { human: null, chars: {}, vehicles: {}, vehiclesFlat: {}, ready: false };
+export const ASSETS = { human: null, chars: {}, vehicles: {}, vehiclesFlat: {}, props: {}, ready: false };
+// v15: modele pojedynczych postaci/obiektów (bez szkieletu) – Mamroł od Patryka (chlopak_gruby.glb).
+const PROP_FILES = { mamrol: 'mamrol' };
 // Postacie graczy (modele od Patryka, tools/characters → client/models/police.glb, thief.glb).
 const CHAR_FILES = { police: 'police', thieves: 'thief' };
 const VEHICLE_FILES = {
   hatch: 'car_hatch', sedan: 'car_sedan', coupe: 'car_coupe', suv: 'car_suv', van: 'car_van', super: 'car_super', muscle: 'car_muscle', armored: 'car_armored',
   moto_small: 'moto_small', moto_road: 'moto_road', moto_sport: 'moto_sport', moto_tour: 'moto_tour', moto_dirt: 'moto_dirt', moto_chopper: 'moto_chopper',
-  heli: 'heli',
+  heli: 'heli', wywrotka: 'wywrotka',
 };
 export const ARM_BONES = new Set(['clavL', 'clavR', 'upperarmL', 'upperarmR', 'forearmL', 'forearmR', 'handL', 'handR']);
 const boneOf = (track) => track.name.split('.')[0];
@@ -19,11 +21,12 @@ let promise = null;
 export function loadAssets(onProgress = () => {}) {
   if (promise) return promise;
   const loader = new GLTFLoader();
-  const jobs = [['human', '/models/human.glb'], ...Object.entries(CHAR_FILES).map(([team, f]) => ['c:' + team, `/models/${f}.glb`]), ...Object.entries(VEHICLE_FILES).map(([body, f]) => ['v:' + body, `/models/${f}.glb`])];
+  const jobs = [['human', '/models/human.glb'], ...Object.entries(CHAR_FILES).map(([team, f]) => ['c:' + team, `/models/${f}.glb`]), ...Object.entries(VEHICLE_FILES).map(([body, f]) => ['v:' + body, `/models/${f}.glb`]), ...Object.entries(PROP_FILES).map(([k, f]) => ['p:' + k, `/models/${f}.glb`])];
   let done = 0;
   promise = Promise.all(jobs.map(([key, url]) => loader.loadAsync(url).then((g) => {
     if (key === 'human') ASSETS.human = prepareHuman(g);
     else if (key.startsWith('c:')) ASSETS.chars[key.slice(2)] = prepareRig(g);
+    else if (key.startsWith('p:')) ASSETS.props[key.slice(2)] = g.scene;
     else { flatVehicle(g.scene); ASSETS.vehiclesFlat[key.slice(2)] = optimizeVehicle(g.scene.clone(true), false); ASSETS.vehicles[key.slice(2)] = optimizeVehicle(g.scene); }
   }).catch((e) => console.warn('Nie wczytano modelu', url, e)).finally(() => onProgress(++done / jobs.length)))).then(() => { ASSETS.ready = true; return ASSETS; });
   return promise;
@@ -52,7 +55,7 @@ function flatVehicle(scene) {
 
 // Mniej wywołań rysowania: części pojazdu scalone per materiał względem "kotwic"
 // (nadwozie, każde koło, wirniki). Koguty i pasy policyjne zostają osobno (ukrywane u złodziei).
-const ANCHOR = /^(Wheel_|Rotor$|TailRotor$)/, KEEP = /^(Lightbar|Livery)/;
+const ANCHOR = /^(Wheel_|Rotor$|TailRotor$|Bed$|Tailgate$|Load$|Hoist$|Hoist_Stage\d$)/, KEEP = /^(Lightbar|Livery)/;
 function optimizeVehicle(scene, movingParts = true) {
   scene.updateMatrixWorld(true);
   const anchors = [scene];

@@ -37,6 +37,10 @@ export const MOUNTAINS = {
   // [x, y, wysokość m, promień px]
   peaks: [[165, 95, 235, 62], [245, 48, 255, 55], [325, 52, 215, 50], [110, 185, 175, 55], [385, 78, 165, 45], [205, 150, 195, 55], [80, 255, 115, 45], [300, 130, 150, 50]],
 };
+// v15: wulkan na szczycie Tatr (najbardziej wysunięty na północny zachód szczyt). c = środek krateru [px],
+// rim = wysokość krawędzi krateru (m), lava = poziom jeziora lawy, r = promień krateru (m), R = promień stożka (m),
+// slope = nachylenie zboczy stożka (spadek m na m).
+export const VOLCANO = { name: 'Wulkan', c: [176, 108], rim: 166, lava: 140, r: 32, R: 215, slope: 0.6 };
 export const SWAMP = { name: 'Park Jasło', c: [330, 508], r: [165, 84] };
 export const FOREST = { name: 'Kopaniny', area: [[792, 52], [1050, 52], [1062, 175], [940, 182], [805, 182]] };
 export const PALMS = { area: [[1150, 470], [1290, 470], [1300, 640], [1240, 690], [1180, 640]] }; // palmy na południowym wschodzie
@@ -86,7 +90,7 @@ export const POIS = {
 // Każda droga to łamana; wierzchołki o tych samych współrzędnych łączą się w skrzyżowania.
 export const ROADS = [
   // północna i zachodnia obwodnica: baza #1 → Szerzyny → góry → baza #2
-  [[1130, 192], [1055, 196], [900, 196], [780, 200], [700, 196], [590, 194], [460, 194], [330, 214], [245, 262], [212, 330], [205, 396], [195, 470], [160, 560], [175, 602]],
+  [[1130, 192], [1055, 196], [900, 196], [780, 200], [700, 196], [590, 194], [460, 194], [400, 203], [330, 214], [245, 262], [212, 330], [205, 396], [195, 470], [160, 560], [175, 602]],
   // południowa obwodnica: Rotex → Święcany → baza #3
   [[175, 602], [300, 616], [450, 612], [528, 606], [546, 604], [690, 598], [738, 604], [748, 706], [880, 708], [1030, 738], [1080, 716], [1115, 710]],
   // wschodnia droga: baza #1 → komenda → Gamrat → Święcany
@@ -123,6 +127,26 @@ export const ROADS = [
   // v11: zjazd z południowej obwodnicy do portu rybackiego (plaża na zachód od Rotex)
   [[300, 616], [318, 680], [337, 711]],
 ];
+
+// v15: droga w góry na wulkan (od północnej obwodnicy przez przełęcz, potem serpentyną wokół stożka
+// na parking przy kraterze). Nachylenie do ok. 14%, teren wzdłuż drogi jest dopasowany do jej profilu
+// (map.js: buildHeight → mountainCorridor), więc nie ma uskoków ani mostów nad zboczem.
+export const MOUNTAIN_ROAD = [
+  [400, 203], [384, 188], [370, 170], [361, 148], [356, 126], [350, 110], [338, 101], [320, 99], [302, 94], [286, 93], [270, 99], [254, 109],
+  // zewnętrzna pętla wokół stożka (zgodnie ze wskazówkami zegara: wschód → południe → zachód)
+  [246, 131], [233, 149], [214, 162], [192, 168], [170, 167], [150, 158], [136, 143], [129, 127],
+  // nawrót na zachodnim zboczu i wewnętrzna pętla z powrotem na południowy wschód, pod krawędź krateru
+  [130, 116], [137, 109], [146, 108], [152, 116], [157, 126], [167, 134], [181, 136], [192, 129], [191.5, 124],
+];
+// parking przy kraterze (koniec drogi): tu wywrotka cofa tyłem do krateru
+export const VOLCANO_PARK = { c: [191.5, 124], hw: 11, hd: 11 }; // hw/hd w metrach
+
+// v15: misja „Mamroł do wulkanu”: garaż z wywrotką w Święcanach (punkt 1), szopa w Bieździadce (punkt 2),
+// parking przy kraterze (punkt 3). Trasy GPS biegną po istniejących drogach (wierzchołki jak w ROADS).
+export const TRUCK_GARAGE = { c: [897, 622] };
+export const MAMROL_SHED = { c: [982, 271] };
+export const VOLCANO_ROUTE_A = [[1060, 300], [1030, 350], [1010, 410], [1000, 500], [965, 532], [930, 562], [940, 606]]; // odwrócona: od Święcan w górę
+export const VOLCANO_ROUTE_B = [[1000, 280], [1060, 300], [1055, 196], [900, 196], [780, 200], [700, 196], [590, 194], [460, 194], [400, 203]];
 
 // v11: trasa misji „Przewóz tajnego towaru”: port → na zachód, obok Bazy #2 → północna
 // obwodnica → latarnia morska. Wierzchołki pokrywają się z drogami powyżej (jazda po istniejących drogach).

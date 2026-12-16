@@ -78,6 +78,9 @@ export function buildWeapon(model) {
     case 'lockpick':
       add(box(0.012, 0.012, 0.2, STEEL, 0, 0, 0.08)); add(box(0.012, 0.012, 0.2, STEEL, 0.02, 0.005, 0.08)); add(box(0.03, 0.05, 0.06, 0x7c2d12, 0.01, 0, -0.03));
       add(box(0.012, 0.03, 0.012, STEEL, 0, 0.015, 0.18)); break;
+    case 'mamrol': { // ikona: mały Mamroł (w ręce się go nie trzyma – patrz setCharacterWeapon)
+      const m = buildMamrol(0.06); m.rotation.y = Math.PI / 2; add(m); break;
+    }
     default: add(box(0.05, 0.05, 0.2, GUN));
   }
   // płomień wylotowy (ukryty)
@@ -264,6 +267,7 @@ export function buildCharacter(team, opts = {}) {
 }
 
 export function setCharacterWeapon(ch, model, buildFn = buildWeapon) {
+  if (model === 'mamrol') model = null; // Mamroła niesie się na plecach (game.js), nie w ręce
   const u = ch.userData;
   if (u.rig) return setRigWeapon(ch, model, buildFn);
   if (!u.glb) return setBoxWeapon(ch, model, buildFn);
@@ -361,6 +365,7 @@ export function buildVehicle(def) {
     if (n === 'Rotor') u.rotor = o;
     if (n === 'TailRotor') u.tail = o;
     if (n === 'SeatPoint') { const sp = o.getWorldPosition(new THREE.Vector3()); u.seatY = sp.y; u.seatZ = sp.z; }
+    if (def.tipper && TIPPER_NODES.has(n)) { u.tipper = u.tipper || {}; u.tipper[n] = o; }
     if (!police && (/^Livery/.test(n) || /^Lightbar/.test(n))) hide.push(o);
     if (o.isMesh) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -375,6 +380,7 @@ export function buildVehicle(def) {
     }
   });
   for (const o of hide) o.visible = false;
+  if (u.tipper?.Load) u.tipper.Load.visible = false; // zamiast żwiru na pace leży Mamroł
   if (def.spotlight) {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
     cone.visible = false; g.add(cone); u.spot = cone;
@@ -412,6 +418,43 @@ export function animateVehicle(obj, def, dt, t, st) {
   if (u.shadow) { u.shadow.position.y = -alt + 0.08; u.shadow.material.opacity = Math.max(0.15, 1 - alt / 60); }
   u.body.rotation.z = st.lean || st.roll || 0;
   u.body.rotation.x = st.pitch || 0;
+}
+
+// v15: wywrotka – paka, siłownik teleskopowy i klapa (geometria jak w tools/wywrotka/truck.mjs: RIG/solveRig).
+const TIPPER_NODES = new Set(['Bed', 'Hoist', 'Hoist_Stage1', 'Hoist_Stage2', 'Hoist_Stage3', 'Tailgate', 'Load']);
+const RIG = { hinge: new THREE.Vector3(0, 1.15, -3.2), hoistBase: new THREE.Vector3(0, 0.8, 1.6), hoistAttach: new THREE.Vector3(0, 1.2, 4.8), stageLen: 1.55, stages: 4, maxTilt: (50 * Math.PI) / 180 };
+const _X = new THREE.Vector3(1, 0, 0), _UP = new THREE.Vector3(0, 1, 0), _v = new THREE.Vector3(), _q = new THREE.Quaternion();
+export function setTipperPose(obj, k) {
+  const T = obj.userData.tipper; if (!T || !T.Bed) return;
+  if (T.k === k) return; T.k = k;
+  const tilt = RIG.maxTilt * Math.max(0, Math.min(1, k));
+  T.Bed.quaternion.setFromAxisAngle(_X, -tilt);
+  _v.copy(RIG.hoistAttach).applyQuaternion(T.Bed.quaternion).add(RIG.hinge).sub(RIG.hoistBase);
+  const L = _v.length();
+  if (T.Hoist) T.Hoist.quaternion.setFromUnitVectors(_UP, _v.normalize());
+  for (let i = 1; i < RIG.stages; i++) { const st = T['Hoist_Stage' + i]; if (st) st.position.y = ((L - RIG.stageLen) * i) / (RIG.stages - 1); }
+  // klapa wisi pionowo (kompensuje przechył paki) i odchyla się przy końcu wywrotu
+  if (T.Tailgate) T.Tailgate.quaternion.setFromAxisAngle(_X, tilt + 0.4 * THREE.MathUtils.smoothstep(k, 0.55, 0.9));
+}
+export const TIPPER_BED = { hinge: RIG.hinge, maxTilt: RIG.maxTilt };
+
+// v15: Mamroł – model od Patryka (chlopak_gruby.glb, 5,67 m wysokości w pliku). h = docelowa wysokość w metrach
+// (w grze 3,6 m – 2× gracz). Bez szkieletu: stoi, a niesiony / leżący jest obracany w całości.
+export function buildMamrol(h = 3.6) {
+  const src = ASSETS.props.mamrol;
+  const g = new THREE.Group();
+  if (src) {
+    const m = src.clone(true);
+    const bb = new THREE.Box3().setFromObject(m), H = bb.max.y - bb.min.y || 1;
+    m.scale.multiplyScalar(h / H); m.position.y = -bb.min.y * (h / H);
+    m.traverse((o) => { if (o.isMesh) { o.castShadow = true; if (o.material) { o.material = o.material.clone(); o.material.roughness = 0.85; o.material.metalness = 0; } } });
+    g.add(m);
+  } else { // zapasowy, gdy model się nie wczytał
+    const k = h / 1.8;
+    g.add(box(0.9 * k, 0.75 * k, 0.55 * k, 0xa5c8ec, 0, 1.2 * k, 0)); g.add(box(0.7 * k, 0.75 * k, 0.45 * k, 0x1f2937, 0, 0.45 * k, 0));
+    g.add(box(0.32 * k, 0.34 * k, 0.32 * k, 0xd39a74, 0, 1.75 * k, 0));
+  }
+  return g;
 }
 
 // ------------------------------------------------------------------ zapasowe modele z brył (gdy .glb nie wczytane)
