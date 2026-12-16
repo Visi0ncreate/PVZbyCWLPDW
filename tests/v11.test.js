@@ -44,7 +44,7 @@ test('port: nabrzeże, kładka nad wodą, hangar i trasa do latarni są na mapie
   assert.ok(heightAt(m, PORT.pier.x, PORT.pier.z1 - 2) > 1.5, 'kładka jest nad wodą i da się po niej chodzić');
   assert.ok(heightAt(m, PORT.boat.x, PORT.boat.z) < -1, 'kuter stoi na wodzie');
   assert.ok(m.mission.length > 2500, 'trasa prowadzi dookoła przez zachód');
-  // trasa przechodzi obok Kryjówki #2 (zachód) i kończy się przy latarni
+  // trasa przechodzi obok Bazy #2 (zachód) i kończy się przy latarni
   const b2 = m.thiefBases[1];
   assert.ok(m.mission.route.some(([x, z]) => Math.hypot(x - b2.x, z - b2.z) < 160));
   const L = m.pois.lighthouse, d = m.mission.drop;

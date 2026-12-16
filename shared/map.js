@@ -123,12 +123,12 @@ function buildMap() {
   map.palms = { area: W(L.PALMS.area) };
   const mBox = bboxOf(map.mountains.area);
 
-  // ---------- 1. surowy teren: niziny, góry, wzgórze pod Maplewood, bagna ----------
+  // ---------- 1. surowy teren: niziny, góry, wzgórze pod Skołyszyn, bagna ----------
   const maple = L.TOWNS.find((t) => t.hill);
   const mapleC = (() => { const r = maple.districts.map((d) => d.r); const x = (Math.min(...r.map((q) => q[0])) + Math.max(...r.map((q) => q[2]))) / 2, y = (Math.min(...r.map((q) => q[1])) + Math.max(...r.map((q) => q[3]))) / 2; return L.px(x, y); })();
   map.raw = (x, z) => {
     let h = 7 + noise(x / 520 + 11, z / 520 - 7, 3) * 6 + noise(x / 160, z / 160, 2) * 2.5;
-    // Rocky Ridge Mountains
+    // Tatry
     if (x > mBox.minX - 300 && x < mBox.maxX + 300 && z > mBox.minZ - 300 && z < mBox.maxZ + 300) {
       const sd = signedPolyDist(x, z, map.mountains.area);
       const mask = smoothstep(-160, 60, sd);
@@ -139,9 +139,9 @@ function buildMap() {
         h += mask * (12 + m * (0.7 + ridge * 0.45) + ridge * ridge * 34);
       }
     }
-    // wzgórze pod Maplewood
+    // wzgórze pod Skołyszyn
     { const d2 = (x - mapleC[0]) ** 2 + (z - mapleC[1]) ** 2; h += 30 * Math.exp(-d2 / (2 * 190 * 190)); }
-    // Misty Swamp: niecka z płytkimi rozlewiskami
+    // Park Jasło: niecka z płytkimi rozlewiskami
     { const e = Math.hypot((x - map.swamp.x) / map.swamp.rx, (z - map.swamp.z) / map.swamp.rz);
       if (e < 1.25) h = lerp(0.3 + noise(x / 38 + 2, z / 38 - 4, 2) * 1.6, h, smoothstep(0.7, 1.25, e)); }
     return h;
@@ -218,8 +218,8 @@ function buildMap() {
   port.y = PORT.y; port.x = PORT.cx; port.z = PORT.cz;
   map.flats.push({ x: PORT.cx, z: PORT.cz, hw: PORT.hw, hd: PORT.hd, y: PORT.y, quay: true });
   map.areas.push({ kind: 'poi', name: 'Port rybacki', minX: PORT.cx - PORT.hw - 20, maxX: PORT.cx + PORT.hw + 10, minZ: PORT.cz - PORT.hd - 10, maxZ: PORT.cz + PORT.hd + 45 });
-  map.areas.push({ kind: 'poi', name: 'Fuel Stop', minX: fuel.x - 40, maxX: fuel.x + 40, minZ: fuel.z - 34, maxZ: fuel.z + 34 });
-  map.areas.push({ kind: 'poi', name: 'General Store', minX: store.x - 36, maxX: store.x + 36, minZ: store.z - 30, maxZ: store.z + 30 });
+  map.areas.push({ kind: 'poi', name: 'Orlen', minX: fuel.x - 40, maxX: fuel.x + 40, minZ: fuel.z - 34, maxZ: fuel.z + 34 });
+  map.areas.push({ kind: 'poi', name: 'Rotex', minX: store.x - 36, maxX: store.x + 36, minZ: store.z - 30, maxZ: store.z + 30 });
   map.areas.push({ kind: 'poi', name: 'Latarnia morska', minX: light.x - 60, maxX: light.x + 60, minZ: light.z - 60, maxZ: light.z + 60 });
 
   // ---------- 5. drogi (łamane z układu) ----------
@@ -402,7 +402,7 @@ function buildMap() {
     }
   }
 
-  // ---------- 9. cele napadów: lombard + sklepy w miastach, Fuel Stop, General Store ----------
+  // ---------- 9. cele napadów: lombard + sklepy w miastach, Orlen, Rotex ----------
   const SHOP_NAMES = ['Jubiler', 'Elektronika', 'Apteka', 'Kiosk', 'Butik', 'Sklep myśliwski', 'Monopolowy', 'Kantor', 'Sklep spożywczy', 'Zegarmistrz', 'Księgarnia', 'Salon gier'];
   let shopNameIdx = 0;
   for (const t of map.towns) {
@@ -439,25 +439,25 @@ function buildMap() {
     for (const s of [-1, 1]) furn.push(box(s * (side - 0.45), 0, 0.8, Math.max(2, deep - 6), type === 'pawn' ? 1.1 : 1.9, shelf, type === 'pawn' ? 'case' : 'shelf'));
     makeEnterable(b, { doors: [{ side: [fx, fz], off: 0, w: 2.6 }], furn, ceil: 4.2, inner: type === 'pawn' ? 0xf1e4cf : 0xf3f4f6, floor: type === 'pawn' ? 0x9a7652 : 0xd6d3cd });
   }
-  // Fuel Stop: sklepik stacji + wiata z dystrybutorami
+  // Orlen: sklepik stacji + wiata z dystrybutorami
   {
     const [fx, fz] = fuel.face;
     const b = addBuilding(null, fuel.x - fx * 14, fuel.z - fz * 14, 16, 10, 5, 0xf1f1f1, 'fuelShop', { y0: fuel.y, style: 'plaster', facing: [fx, fz] });
     map.props.push({ type: 'fuelCanopy', x: fuel.x + fx * 6, z: fuel.z + fz * 6, y: fuel.y, w: 22, d: 12, rot: fx ? Math.PI / 2 : 0 });
     shopInterior(b, 'shop');
-    const t = { id: map.targets.length, type: 'fuel', name: 'Fuel Stop', shortName: 'FUEL STOP', townId: null, area: 'Fuel Stop', x: b.x + fx * 0.8, z: b.z + fz * 0.8, y: fuel.y, buildingId: b.id, face: [fx, fz], inside: true };
+    const t = { id: map.targets.length, type: 'fuel', name: 'Orlen', shortName: 'ORLEN', townId: null, area: 'Orlen', x: b.x + fx * 0.8, z: b.z + fz * 0.8, y: fuel.y, buildingId: b.id, face: [fx, fz], inside: true };
     map.targets.push(t); fuel.targetId = t.id;
   }
-  // General Store: duży sklep wielobranżowy
+  // Rotex: duży sklep wielobranżowy
   {
     const [fx, fz] = store.face;
     const b = addBuilding(null, store.x - fx * 6, store.z - fz * 6, 24, 14, 7, 0xc8553d, 'store', { y0: store.y, style: 'brick', facing: [fx, fz] });
     shopInterior(b, 'shop');
-    const t = { id: map.targets.length, type: 'store', name: 'General Store', shortName: 'GENERAL STORE', townId: null, area: 'General Store', x: b.x + fx * 1.2, z: b.z + fz * 1.2, y: store.y, buildingId: b.id, face: [fx, fz], inside: true };
+    const t = { id: map.targets.length, type: 'store', name: 'Rotex', shortName: 'ROTEX', townId: null, area: 'Rotex', x: b.x + fx * 1.2, z: b.z + fz * 1.2, y: store.y, buildingId: b.id, face: [fx, fz], inside: true };
     map.targets.push(t); store.targetId = t.id;
   }
 
-  // ---------- 9b. sklepy w miastach (v13): sklep z bronią w Sunrise City, salon pojazdów w Oakridge City ----------
+  // ---------- 9b. sklepy w miastach (v13): sklep z bronią w Szerzynach, salon pojazdów w Jaśle ----------
   // Wspólne dla obu drużyn (każda widzi tylko swój towar). Kupione rzeczy odbiera się w bazie:
   // broń u kwatermistrza / magazyniera, pojazdy w garażu. Miejsce = budynek najbliżej punktu z mapy Patryka.
   map.cityShops = {};
@@ -496,16 +496,16 @@ function buildMap() {
     map.cityShops[key] = s;
     return s;
   }
-  // Sklep z bronią – Sunrise City (na mapie: południowa część miasta, przy drodze krajowej)
-  placeCityShop('weapons', 'Sunrise City', [560, 150], 10, ({ box, back, side, deep }) => {
+  // Sklep z bronią – Szerzyny (na mapie: południowa część miasta, przy drodze krajowej)
+  placeCityShop('weapons', 'Szerzyny', [560, 150], 10, ({ box, back, side, deep }) => {
     const furn = [box(0, back - 2.2, Math.min(side * 2 - 3, 7), 0.9, 1.05, 0x3f3f46, 'counter')];
     for (const s of [-1, 1]) furn.push(box(s * (side - 0.3), -0.5, 0.5, Math.max(2, deep - 7), 2.4, 0x5b4636, 'gunrack'));
     furn.push(box(0, back - 0.35, Math.min(side * 2 - 2, 8), 0.4, 2.6, 0x5b4636, 'gunrack'));
     furn.push(box(-side + 1.6, -deep / 2 + 3.2, 1.6, 1.6, 0.9, 0x9fd8f0, 'case'));
     return { kind: 'gunShop', name: 'Sklep z bronią', short: 'SKLEP Z BRONIĄ', npc: [0, back - 1.2], furn, inner: 0xe7e0d4, floor: 0x7c6a58 };
   });
-  // Salon pojazdów – Oakridge City (na mapie: centrum miasta)
-  placeCityShop('vehicles', 'Oakridge City', [690, 460], 15, ({ box, back, side, deep }) => {
+  // Salon pojazdów – Jasło (na mapie: centrum miasta)
+  placeCityShop('vehicles', 'Jasło', [690, 460], 15, ({ box, back, side, deep }) => {
     const cu = side - 2.4;
     const furn = [box(cu, back - 2.2, 3.6, 0.9, 1.05, 0x1f2937, 'counter')];
     const displays = [];
@@ -554,7 +554,7 @@ function buildMap() {
     wall(-(hw + g) / 2, hd, hw - g, T); wall((hw + g) / 2, hd, hw - g, T);
   }
 
-  // ---------- 11. Greenfield Farm ----------
+  // ---------- 11. Bieździadka ----------
   {
     const y = farm.y;
     map.farms.push({ x: farm.x, z: farm.z, y, name: farm.name });
@@ -650,7 +650,7 @@ function buildMap() {
       map.props.push({ type: 'powerline', pts });
     }
     // billboardy przy drogach
-    const boards = [['PVZ – Policja vs Złodzieje', 0, 0.35], ['Witamy w Oakridge City!', 6, 0.5], ['Fuel Stop – tankuj taniej', 10, 0.5], ['Greenfield Farm – świeże mleko', 11, 0.55], ['Riverview – miasto nad rzeką', 1, 0.75]];
+    const boards = [['PVZ – Policja vs Złodzieje', 0, 0.35], ['Witamy w Jaśle!', 6, 0.5], ['Orlen – tankuj taniej', 10, 0.5], ['Bieździadka – świeże mleko', 11, 0.55], ['Święcany – wieś nad rzeką', 1, 0.75]];
     for (const [text, li, t] of boards) {
       const rl = map.roadLines[li]; if (!rl) continue;
       const r = rl.segs[Math.min(rl.segs.length - 1, Math.floor(t * rl.segs.length))];
@@ -847,7 +847,7 @@ function buildHeight(map) {
     }
   }
   // 5b. skarpy wokół miast i baz: teren przy krawędzi płaskiego placu nie może tworzyć pionowej ściany
-  // (np. koryto rzeki tuż przy Maplewood) – najwyżej ok. 30° spadku od krawędzi
+  // (np. koryto rzeki tuż przy Skołyszyn) – najwyżej ok. 30° spadku od krawędzi
   for (const f of flats.slice(0, map.towns.length + map.allBases.length)) {
     const M = 70, SL = 0.58;
     forRect(f.minX - M, f.maxX + M, f.minZ - M, f.maxZ + M, (i, j, x, z) => {

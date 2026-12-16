@@ -87,7 +87,7 @@ export function eliminate(g, thief, killer, why) {
   if (cop && cop.team === TEAMS.POLICE) {
     g.notifyPlayer(cop, { kind: 'arrest', text: `Wyeliminowano: ${thief.name}. Przejęto ${fmt(s.seized)}, nagroda 30%: +${fmt(s.reward)}.` });
   }
-  g._combat.respawnAtBase(g, thief, `${why === 'bleed' ? 'Wykrwawiłeś się' : 'Zostałeś wyeliminowany'}. Straciłeś ${fmt(s.seized)} gotówki przy sobie. Wracasz do najbliższej kryjówki.`);
+  g._combat.respawnAtBase(g, thief, `${why === 'bleed' ? 'Wykrwawiłeś się' : 'Zostałeś wyeliminowany'}. Straciłeś ${fmt(s.seized)} gotówki przy sobie. Wracasz do najbliższej bazy.`);
 }
 
 export function payBail(g, payer, targetId, source = 'cash') {
@@ -187,7 +187,7 @@ export function update(g, now) {
   for (const q of g.players.values()) {
     if (q.state === 'jailed' && q.jailUntil && now >= q.jailUntil) {
       release(g, q, 'home');
-      g.notifyPlayer(q, { kind: 'info', text: 'Odsiadka zakończona. Wracasz do kryjówki.' }); // tylko gdy jailUnlimited = false
+      g.notifyPlayer(q, { kind: 'info', text: 'Odsiadka zakończona. Wracasz do bazy.' }); // tylko gdy jailUnlimited = false
       g.notifyTeam(TEAMS.POLICE, { kind: 'info', text: `${q.name} odsiedział wyrok i wyszedł.` });
     }
   }

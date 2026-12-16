@@ -2,6 +2,9 @@
 // strzelanie (wysyłane na serwer), efekty, HUD. Serwer ma ostatnie słowo we wszystkim.
 import * as THREE from 'three';
 import { PostFX, QUALITY, QUALITY_PL, setQuality } from './postfx.js';
+import { settings } from './settings.js';
+import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
+import { setMusicMood } from './music.js';
 import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf } from '/shared/map.js';
 import { stepFoot, stepVehicle } from '/shared/physics.js';
 import { VEHICLE_BY_ID, vehicleRadius } from '/shared/vehicles.js';
@@ -96,7 +99,7 @@ export class GameClient {
   }
 
   // NPC w bazach: kwatermistrz w komendzie, magazynier w kominiarce w każdej z 3 kryjówek (wydają kupioną broń).
-  // v13: sprzedawcy w miastach – rusznikarz (Sunrise City) i sprzedawca aut (Oakridge City) + auta wystawowe.
+  // v13: sprzedawcy w miastach – rusznikarz (Szerzyny) i sprzedawca aut (Jasło) + auta wystawowe.
   buildBaseNpcs() {
     this.baseNpcs = [];
     for (const b of this.map.allBases) {
@@ -191,7 +194,7 @@ export class GameClient {
     if (ms.st) status = ms.by === this.myId ? 'To zlecenie już prowadzisz – bus czeka w hangarze.' : 'Ktoś z twojej drużyny właśnie wiezie towar.';
     else if (ms.cd > 0) status = `Następny transport będzie gotowy za ${ms.cd} s.`;
     else { status = 'Towar czeka. Bierzesz?'; can = true; }
-    $('missionBody').innerHTML = `<p class="mission-quote">„Mam skrzynki, o które nikt nie powinien pytać. Bus stoi w starym hangarze. Zawieź go do latarni morskiej – drogą na zachód, obok Kryjówki #2, i dalej północną obwodnicą. Tylko nie daj się złapać.”</p>
+    $('missionBody').innerHTML = `<p class="mission-quote">„Mam skrzynki, o które nikt nie powinien pytać. Bus stoi w starym hangarze. Zawieź go do latarni morskiej – drogą na zachód, obok Bazy #2, i dalej północną obwodnicą. Tylko nie daj się złapać.”</p>
       <ul class="mission-list"><li>🚐 Bus dostawczy: maks. 90 km/h, ciężki i wolny</li><li>🗺 Trasa: ok. ${km} km, wyznaczona na mapie [M] i minimapie</li>
       <li>🚨 Po ${Math.round((S.missionAlertShare ?? 0.3) * 100)}% trasy ktoś doniesie policji – zobaczą trasę</li><li>📦 Zaparkuj na zielonym znaczniku przy latarni i oddaj bus [E]</li>
       <li>💰 Nagroda: <b>${fmtM(S.missionReward ?? 30000)}</b> do sejfu drużyny · przerwa między zleceniami ${S.missionCooldownSec ?? 200} s</li></ul>
@@ -323,7 +326,7 @@ export class GameClient {
     if (!(this.baseToastAt > now - 3)) {
       this.baseToastAt = now;
       const el = document.createElement('div'); el.className = 'toast';
-      el.textContent = this.team === 'police' ? '🚫 Do kryjówki złodziei tylko w pościgu' : '🚫 Do komendy tylko w pościgu albo gdy kolega siedzi w areszcie';
+      el.textContent = this.team === 'police' ? '🚫 Do bazy złodziei tylko w pościgu' : '🚫 Do komendy tylko w pościgu albo gdy kolega siedzi w areszcie';
       $('toasts')?.appendChild(el); setTimeout(() => el.remove(), 2500);
     }
     return true;
@@ -369,14 +372,20 @@ export class GameClient {
     const canvas = this.renderer.domElement;
     this.requestLock = () => { if (!this.shop.open && !this.inv?.open && document.pointerLockElement !== canvas) canvas.requestPointerLock?.(); };
     $('missionClose').onclick = $('missionCancel').onclick = () => this.closeMission();
+    // v14: menu gry (Esc) – powrót, ustawienia, klawisze
+    $('pmResume').onclick = () => { sfx.initAudio(); this.requestLock(); };
+    $('pmSettings').onclick = () => openSettings('audio');
+    $('pmKeys').onclick = () => openSettings('keys');
+    setQualityHook((q) => this.fx.apply(q));
     $('missionModal').onclick = (e) => { if (e.target.id === 'missionModal') this.closeMission(); };
     this.h = {
       click: () => { sfx.initAudio(); this.requestLock(); },
       mousemove: (e) => {
         if (document.pointerLockElement !== canvas) return;
-        const sens = this.camera.fov / 70; // przy przybliżeniu mysz jest proporcjonalnie wolniejsza
+        const st = settings();
+        const sens = (this.camera.fov / (st.fov || 70)) * (st.sens || 1); // przy przybliżeniu mysz jest proporcjonalnie wolniejsza
         this.camYaw -= e.movementX * 0.0025 * sens;
-        this.camPitch = Math.max(-0.6, Math.min(1.2, this.camPitch + e.movementY * 0.0022 * sens));
+        this.camPitch = Math.max(-0.6, Math.min(1.2, this.camPitch + e.movementY * 0.0022 * sens * (st.invertY ? -1 : 1)));
         this.lastMouseMove = performance.now() / 1000;
       },
       mousedown: (e) => { if (document.pointerLockElement !== canvas) return; if (e.button === 0) this.mouseDown = true; if (e.button === 2) this.aimHeld = true; },
@@ -841,7 +850,11 @@ export class GameClient {
     const ctx = this.interactionContext();
     this.hintText = ctx ? ctx.text : '';
     const locked = document.pointerLockElement === this.renderer.domElement;
-    $('clickToPlay').classList.toggle('hidden', locked || this.shop.open || this.inv.open);
+    $('clickToPlay').classList.toggle('hidden', locked || this.shop.open || this.inv.open || settingsOpen() ||
+      !$('missionModal').classList.contains('hidden') || !$('bailModal').classList.contains('hidden') || !$('bigmap').classList.contains('hidden'));
+    // muzyka: akcja w pościgu, przy napadzie i przy odbijaniu z aresztu
+    const mmS = this.snap.me;
+    setMusicMood(mmS.ch || (this.snap.h || []).some((hh) => hh.by === this.myId) ? 2 : 1);
     this.reloadingUntil = this.reloadingUntil > now ? this.reloadingUntil : 0;
     this.hud.update(dt);
     if (this.snap.me.w[this.snap.me.cur]) this.snap.me.w[this.snap.me.cur][0] = this.localMag;
@@ -977,7 +990,7 @@ export class GameClient {
     const wcur = WEAPON_BY_ID[this.snap.me.cur], scope = !!wcur && wcur.id === 'sniper'; // !! – toggle(x, undefined) przełączał lunetę co klatkę
     // pole widzenia: przybliżenie przy celowaniu, lekko szersze przy dużej prędkości (wrażenie pędu)
     const spd = this.driving ? Math.abs(this.local.speed || 0) : 0;
-    const fov = 70 + Math.min(14, spd * 0.28) - this.zoom * (scope ? 55 : 24);
+    const fov = (settings().fov || 70) + Math.min(14, spd * 0.28) - this.zoom * (scope ? 55 : 24);
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), fov); }
     $('scope')?.classList.toggle('on', scope && this.zoom > 0.85);
     document.body.classList.toggle('ads', this.zoom > 0.5);
@@ -1023,6 +1036,7 @@ export class GameClient {
   alt(v) { return v.y - heightAt(this.map, v.x, v.z); }
 
   dispose() {
+    setQualityHook(null);
     this.alive = false;
     this.npcs?.dispose(); this.effects?.dispose();
     sfx.setSiren(0); sfx.setEngine(0, false); sfx.setSkid(0); sfx.setAmbient(0);

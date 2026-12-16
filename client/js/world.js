@@ -617,7 +617,7 @@ function buildRoads(root, map, hAt) {
       (type === 'industrial' ? paving : lawn).quad([a0, yy, b1], [a1, yy, b1], [a1, yy, b0], [a0, yy, b0], [0, 1, 0], uvq(a0, a1, b0, b1, type === 'industrial' ? 6 : 7), type === 'industrial' ? concrete : grass);
     }
   }
-  // utwardzone place (Fuel Stop, General Store)
+  // utwardzone place (Orlen, Rotex)
   for (const f of map.flats) {
     if (!f.paved) continue;
     const x0 = f.x - f.hw, x1 = f.x + f.hw, z0 = f.z - f.hd, z1 = f.z + f.hd, y = f.y + 0.06;

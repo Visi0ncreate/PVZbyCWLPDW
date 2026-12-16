@@ -1,6 +1,6 @@
 // Menu NPC i sklepów (v13):
-//  • 'guns'    – sklep z bronią w Sunrise City (kupno broni na rundę, apteczki, wytrych, magazynki),
-//  • 'vehicle' – salon pojazdów w Oakridge City (tylko modele własnej drużyny; pojazd trafia do garażu),
+//  • 'guns'    – sklep z bronią w Szerzynach (kupno broni na rundę, apteczki, wytrych, magazynki),
+//  • 'vehicle' – salon pojazdów w Jaśle (tylko modele własnej drużyny; pojazd trafia do garażu),
 //  • 'npc'     – kwatermistrz / magazynier w bazie: wydaje kupioną broń (też po śmierci), magazynki, sprzęt policji,
 //  • 'garage'  – garaż w bazie (wyjmij), 'safe' – sejf drużyny. Kaucja i przelewy [B].
 import { magPrice, WEAPON_BY_ID, weaponsForTeam } from '/shared/weapons.js';
@@ -143,7 +143,7 @@ export class Shop {
       <div class="row">
         ${owned ? '' : `<button class="btn green" id="buyBtn" ${this.mode === 'garage' ? 'disabled' : ''}>Kup za ${money(v.price)}</button>`}
         ${owned && this.mode === 'garage' ? `<button class="btn" id="spawnBtn" ${canSpawn ? '' : 'disabled'}>Wyjmij z garażu${me.vr ? ` (${me.vr} s)` : ''}</button>` : ''}
-        ${owned && this.mode === 'vehicle' ? `<button class="btn ghost" disabled>✔ Masz go w garażu ${this.g.team === 'police' ? 'komendy' : 'kryjówki'}</button>` : ''}
+        ${owned && this.mode === 'vehicle' ? `<button class="btn ghost" disabled>✔ Masz go w garażu ${this.g.team === 'police' ? 'komendy' : 'bazy'}</button>` : ''}
       </div>
       ${owned && me.av && this.mode === 'garage' ? '<p class="muted">Wyjęcie nowego pojazdu odstawia poprzedni do garażu.</p>' : ''}
       ${this.mode === 'vehicle' ? `<p class="muted">Model ${this.g.team === 'police' ? 'policyjny – tylko dla policji' : 'złodziejski – tylko dla złodziei'}. Kupiony pojazd trafia do garażu w ${this.g.team === 'police' ? 'komendzie' : 'kryjówce'} i jest twój do końca rundy.</p>` : ''}`;

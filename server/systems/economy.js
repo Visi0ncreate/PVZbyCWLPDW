@@ -2,7 +2,7 @@
 //  • każdy gracz ma PRYWATNĄ gotówkę (p.money) – u złodzieja to pieniądze "przy sobie", niezabezpieczone;
 //  • złodzieje mają JEDNO wspólne konto drużyny (g.teamBank) – sejf dostępny w każdej z 3 kryjówek;
 //  • wpłata do sejfu zabezpiecza pieniądze (nie przepadają przy zatrzymaniu ani śmierci);
-//  • v13: broń kupuje się w sklepie z bronią (Sunrise City), pojazdy w salonie (Oakridge City) – oba
+//  • v13: broń kupuje się w sklepie z bronią (Szerzyny), pojazdy w salonie (Jasło) – oba
 //    wspólne dla obu drużyn, każda widzi tylko swój towar. Kupiona broń jest zapisana na rundę (p.owned)
 //    i odbiera się ją u NPC w swojej bazie (kwatermistrz / magazynier) – także po śmierci lub zgubieniu.
 //    Kupiony pojazd trafia do garażu w bazie. Wszystko płaci się prywatną gotówką.
@@ -30,7 +30,7 @@ export function nearSafe(g, p) {
   const b = ownBase(g, p);
   return !!b && p.state === 'alive' && !p.vehicleId && dist(p.x, p.z, b.safe.zone.x, b.safe.zone.z) <= g.cfg.safeRadius + 1;
 }
-// Stoi przy sprzedawcy w mieście? kind: 'weapon' (Sunrise City) | 'vehicle' (Oakridge City)
+// Stoi przy sprzedawcy w mieście? kind: 'weapon' (Szerzyny) | 'vehicle' (Jasło)
 export function nearShop(g, p, kind) {
   const s = g.map.cityShops?.[kind === 'weapon' ? 'weapons' : 'vehicles'];
   return !!s && p.state === 'alive' && !p.vehicleId && dist(p.x, p.z, s.npc.x, s.npc.z) <= g.cfg.npcRadius + 1;
@@ -99,7 +99,7 @@ export function buyAmmo(g, p, id, count = 1) {
   g.notifyPlayer(p, { kind: 'buy', text: `Kupiono ${n === 1 ? 'magazynek' : n + ' magazynki'}: ${w.name} (+${w.mag * n} naboi, −${fmt(price)})` });
 }
 
-// Salon pojazdów (Oakridge City): każda drużyna kupuje tylko swoje modele; pojazd trafia do garażu w bazie.
+// Salon pojazdów (Jasło): każda drużyna kupuje tylko swoje modele; pojazd trafia do garażu w bazie.
 export function buyVehicle(g, p, id) {
   const v = VEHICLE_BY_ID[id];
   if (!v || v.mission) return; // bus z misji nie jest na sprzedaż
@@ -109,7 +109,7 @@ export function buyVehicle(g, p, id) {
   if (!g.spend(p, v.price)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });
   p.garage.add(id);
   const key = g._vehicles.giveKey(g, p);
-  g.notifyPlayer(p, { kind: 'buy', text: `${v.name} czeka w garażu ${p.team === TEAMS.POLICE ? 'komendy' : 'kryjówki'} (−${fmt(v.price)}). Wyjmiesz go tam w każdej chwili tej rundy.${key ? ' Kluczyki są w ekwipunku [U].' : ''}` });
+  g.notifyPlayer(p, { kind: 'buy', text: `${v.name} czeka w garażu ${p.team === TEAMS.POLICE ? 'komendy' : 'bazy'} (−${fmt(v.price)}). Wyjmiesz go tam w każdej chwili tej rundy.${key ? ' Kluczyki są w ekwipunku [U].' : ''}` });
 }
 
 // ---------------------------------------------------------------- sejf drużyny złodziei

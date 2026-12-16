@@ -316,7 +316,7 @@ export class Game {
     }
   }
   baseDeniedText(p) {
-    return p.team === TEAMS.POLICE ? 'Do kryjówki złodziei możesz wejść tylko w pościgu za złodziejem.'
+    return p.team === TEAMS.POLICE ? 'Do bazy złodziei możesz wejść tylko w pościgu za złodziejem.'
       : 'Do komendy możesz wejść tylko w pościgu albo gdy ktoś z twojej drużyny siedzi w areszcie.';
   }
   // Kto został w obcej bazie po końcu pościgu, po chwili ląduje za bramą.

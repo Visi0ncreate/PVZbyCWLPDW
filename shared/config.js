@@ -28,8 +28,8 @@ export const CONFIG = {
   heistRadius: 7,
   lootPawn: [6000, 9000],
   lootShop: [1500, 2500],
-  lootFuel: [3500, 5000],       // Fuel Stop
-  lootStore: [4500, 6500],      // General Store
+  lootFuel: [3500, 5000],       // Orlen
+  lootStore: [4500, 6500],      // Rotex
   lockpickFactor: 0.7,          // wytrych: napad trwa 70% czasu
 
   // --- Walka / zdrowie ---

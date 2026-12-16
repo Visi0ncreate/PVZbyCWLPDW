@@ -289,7 +289,7 @@ test('sklepy: zakup tylko u NPC i za własne pieniądze; darmowe auto w garażu'
   assert.ok(cop.owned.has('shotgun'));
   assert.equal(cop.weapons.shotgun, undefined, 'broń odbiera się w bazie');
   assert.equal(cop.money, 1000);
-  // pojazdy: salon w Oakridge City, wyjęcie w garażu bazy
+  // pojazdy: salon w Jaśle, wyjęcie w garażu bazy
   place('c0', b.garage.zone.x, b.garage.zone.z);
   cop.money = 4000;
   game.handle('c0', { t: 'buyVehicle', id: 'p_scout' });
@@ -462,7 +462,7 @@ test('apteczka leczy 50 HP i znika z ekwipunku', () => {
   assert.equal(game._inventory.hasItem(th, 'medkit'), false);
 });
 
-test('napad na Fuel Stop i General Store daje łup z ich zakresu', () => {
+test('napad na Orlen i Rotex daje łup z ich zakresu', () => {
   const { game, advance, place, P } = makeGame();
   for (const [type, range] of [['fuel', game.cfg.lootFuel], ['store', game.cfg.lootStore]]) {
     const t = game.map.targets.find((x) => x.type === type);

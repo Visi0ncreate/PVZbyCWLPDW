@@ -4,9 +4,52 @@ import { getQuality, setQuality } from './postfx.js';
 import { GameClient } from './game.js';
 import { esc, money } from './hud.js';
 import { loadAssets } from './assets.js';
+import { initAudio } from './audio.js';
+import { startMusic, setMusicMood } from './music.js';
+import { initSettingsUI, openSettings } from './settingsUI.js';
+
+// ---------------- ekran wczytywania (v14): pierścień z procentami, etap i porady
+let assetsFrac = 0;
+const ARC = 2 * Math.PI * 52;
+function setLoad(frac, stage) {
+  const p = Math.max(0, Math.min(1, frac));
+  const arc = document.getElementById('ldArc');
+  if (arc) arc.style.strokeDashoffset = String(ARC * (1 - p));
+  const pct = document.getElementById('ldPct'); if (pct) pct.textContent = Math.round(p * 100) + '%';
+  if (stage) { const st = document.getElementById('ldStage'); st.textContent = stage; st.classList.toggle('done', stage.endsWith('!')); }
+}
+const TIPS = [
+  'Złodzieje: gotówka przy sobie nie jest bezpieczna – zanieś ją do sejfu w bazie.',
+  'Policja: kajdanki zabierają złodziejowi 60% gotówki, a on trafia do aresztu.',
+  'Broń kupisz w sklepie w Szerzynach, a pojazdy w salonie w Jaśle.',
+  'Klawisz U zamyka i otwiera twoje auto – zamkniętego nikt nie ukradnie.',
+  'Spacja w aucie to hamulec ręczny – idealny do driftu na zakrętach.',
+  'Prawy przycisk myszy przybliża celownik i zmniejsza rozrzut.',
+  'Rybak w porcie ma ryzykowne zlecenie za 30 000 $ dla złodziei.',
+  'Koledzy mogą odbić cię z aresztu przy drzwiach w budynku Policji.',
+  'M otwiera dużą mapę, Tab ekwipunek, Esc – menu gry i ustawienia.',
+  'Złodzieje: za szybka jazda obok fotoradaru zdradza policji twoją pozycję.',
+];
+let tipTimer = null;
+function showLoading(on) {
+  const el = document.getElementById('loading');
+  el.classList.toggle('hidden', !on);
+  clearInterval(tipTimer);
+  if (!on) return;
+  let i = Math.floor(Math.random() * TIPS.length);
+  const tip = () => { const t = document.getElementById('ldTip'); t.classList.remove('in'); void t.offsetWidth; t.textContent = TIPS[i++ % TIPS.length]; t.classList.add('in'); };
+  tip(); tipTimer = setInterval(tip, 4200);
+}
 
 // Modele 3D wczytujemy od razu w tle (menu/lobby), żeby start gry był natychmiastowy.
-const assetsReady = loadAssets((f) => { const el = document.getElementById('loadBar'); if (el) el.style.width = Math.round(f * 100) + '%'; });
+const assetsReady = loadAssets((f) => { assetsFrac = f; setLoad(f * 0.7); });
+
+// ---------------- ustawienia i muzyka (start po pierwszym kliknięciu – wymóg przeglądarek)
+initSettingsUI();
+const kickAudio = () => { initAudio(); startMusic(); };
+window.addEventListener('pointerdown', kickAudio);
+window.addEventListener('keydown', kickAudio);
+setMusicMood(0);
 
 const $ = (id) => document.getElementById(id);
 const net = new Net();
@@ -16,6 +59,7 @@ window.__pvz = app; // pomocne przy debugowaniu w konsoli
 function show(screen) {
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === screen);
   document.body.classList.toggle('in-game', screen === 'game'); // tło menu (ujęcie mapy) tylko poza grą
+  if (screen !== 'game') setMusicMood(0);
 }
 function toast(text, ms = 3500) {
   const el = document.createElement('div'); el.className = 'toast'; el.textContent = text;
@@ -26,6 +70,8 @@ function toast(text, ms = 3500) {
 $('nameInput').value = localStorage.getItem('pvz_name') || '';
 $('gfxSelect').value = getQuality();
 $('gfxSelect').onchange = () => setQuality($('gfxSelect').value);
+$('menuSettings').onclick = () => openSettings('audio');
+$('menuKeys').onclick = () => openSettings('keys');
 const name = () => { const n = $('nameInput').value.trim(); localStorage.setItem('pvz_name', n); return n; };
 $('createBtn').onclick = () => net.send({ t: 'create', name: name() });
 $('joinBtn').onclick = () => {
@@ -116,11 +162,16 @@ net.on('lobby', renderLobby);
 net.on('gameStart', async (m) => {
   if (app.game) app.game.dispose();
   show('game');
-  $('loading').classList.remove('hidden');
+  showLoading(true);
+  setLoad(assetsFrac * 0.7, 'Wczytywanie modeli');
   await assetsReady;
-  await new Promise((r) => setTimeout(r, 30)); // pozwól przeglądarce narysować ekran ładowania
+  setLoad(0.75, 'Budowanie wyspy');
+  await new Promise((r) => setTimeout(r, 60)); // pozwól przeglądarce narysować ekran ładowania
   app.game = new GameClient(net, m.setup, m.you);
-  $('loading').classList.add('hidden');
+  setLoad(1, 'Gotowe!');
+  setMusicMood(1);
+  await new Promise((r) => setTimeout(r, 250));
+  showLoading(false);
 });
 net.on('s', (m) => app.game?.onSnapshot(m));
 net.on('tp', (m) => app.game?.onTeleport(m));

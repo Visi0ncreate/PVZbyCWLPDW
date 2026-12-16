@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PVZ – Policja vs Złodzieje</title>
+  <link rel="preload" href="fonts/rajdhani-700-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three-addons/" } }</script>
 </head>
@@ -12,39 +13,21 @@
   <div id="menuBg" aria-hidden="true"><div class="bg-img"></div><img class="hero hero-pol" src="img/police.png" alt=""><img class="hero hero-thf" src="img/thief.png" alt=""></div>
   <section id="menu" class="screen active">
     <div class="panel menu-panel">
+      <div class="menu-sirens" aria-hidden="true"><i></i><i></i></div>
       <h1><span class="pol">POLICJA</span> <small>vs</small> <span class="thf">ZŁODZIEJE</span></h1>
       <p class="sub">PVZ · multiplayer low-poly</p>
       <label>Twój pseudonim <input id="nameInput" maxlength="16" placeholder="np. Kowal"></label>
       <label>Jakość grafiki <select id="gfxSelect"><option value="high">Wysoka (cienie + cieniowanie otoczenia)</option><option value="medium">Średnia (cienie)</option><option value="low">Niska (słabszy komputer)</option></select></label>
-      <button id="createBtn" class="btn big">Utwórz lobby</button>
+      <button id="createBtn" class="btn big">🎮 Utwórz lobby</button>
       <div class="row">
         <input id="codeInput" maxlength="6" placeholder="KOD" class="code-input">
-        <button id="joinBtn" class="btn">Dołącz</button>
+        <button id="joinBtn" class="btn">Dołącz ➜</button>
       </div>
       <p id="menuError" class="error"></p>
-      <details class="controls">
-        <summary>Sterowanie</summary>
-        <table>
-          <tr><td>WASD</td><td>ruch / jazda</td></tr>
-          <tr><td>F8</td><td>zmiana jakości grafiki w trakcie gry</td></tr>
-          <tr><td>Mysz</td><td>rozglądanie, LPM – strzał / cios, PPM – celowanie z przybliżeniem</td></tr>
-          <tr><td>Shift</td><td>sprint · w helikopterze: wznoszenie (też Spacja)</td></tr>
-          <tr><td>Spacja</td><td>skok (pieszo) · hamulec ręczny (drift) · heli: w górę</td></tr>
-          <tr><td>C</td><td>kucanie (pieszo, przełącznik) · heli: w dół (też Ctrl)</td></tr>
-          <tr><td>Q / E w heli</td><td>boczny ruch helikoptera</td></tr>
-          <tr><td>1–5</td><td>pasek szybkiego dostępu (broń, kajdanki, apteczka…)</td></tr>
-          <tr><td>Tab</td><td>ekwipunek: przeciąganie, zamiana miejsc, wyrzucanie</td></tr>
-          <tr><td>R</td><td>przeładowanie</td></tr>
-          <tr><td>E</td><td>wsiądź / wysiądź z pojazdu (F też działa) · akcja: napad / kajdanki / rozmowa z NPC / sejf / podnieś przedmiot / odbij z aresztu / garaż</td></tr>
-          <tr><td>H</td><td>syrena (policja)</td></tr>
-          <tr><td>G</td><td>klakson</td></tr>
-          <tr><td>U</td><td>kluczyki: zamknij / otwórz swój pojazd (do 40 m)</td></tr>
-          <tr><td>B</td><td>kaucja (złodzieje)</td></tr>
-          <tr><td>M</td><td>duża mapa</td></tr>
-          <tr><td>P</td><td>tabela graczy (przytrzymaj)</td></tr>
-          <tr><td>Esc</td><td>uwolnij kursor</td></tr>
-        </table>
-      </details>
+      <div class="menu-extra">
+        <button id="menuSettings" class="btn ghost">⚙ Ustawienia</button>
+        <button id="menuKeys" class="btn ghost">⌨ Sterowanie</button>
+      </div>
     </div>
   </section>
 
@@ -67,7 +50,7 @@
       <div id="settings" class="settings">
         <label>Próg łupu ($) <input id="setLoot" type="number" min="1000" step="5000" value="100000"></label>
         <label>Czas rundy (min) <input id="setMin" type="number" min="1" max="30" value="30"></label>
-        <div class="muted map-note">🗺 Mapa: stała wyspa (Sunrise City, Oakridge City, Eastgate, Maplewood, Riverview)</div>
+        <div class="muted map-note">🗺 Mapa: stała wyspa (Szerzyny, Jasło, Gamrat, Skołyszyn, Święcany)</div>
         <label class="chk"><input id="setTransfer" type="checkbox"> Przelewy w drużynie</label>
       </div>
       <ul id="lobbyErrors" class="error-list"></ul>
@@ -112,18 +95,40 @@
           <canvas id="speedo" width="300" height="300"></canvas>
           <div class="veh-info"><div id="vehName"></div><div id="vehAlt"></div><div class="vhp"><div id="vhpFill"></div></div></div>
         </div>
-        <div class="glass hpBox"><span class="heart">✚</span><div class="hp"><div id="hpFill"></div></div><span id="hpText">100</span></div>
+        <div class="glass hpBox" id="hpBox"><span class="heart">✚</span><div class="hp-col"><div class="hp-lbl">ZDROWIE</div><div class="hp"><div id="hpFill"></div><div class="hp-seg"></div></div></div><span id="hpText">100</span></div>
       </div>
       <!-- prawy dół: broń -->
       <div id="weaponBox" class="glass">
-        <div class="wb-main"><img id="weaponIcon" alt=""><div><div id="weaponName"></div><div id="ammo"></div></div></div>
+        <div class="wb-main"><img id="weaponIcon" alt=""><div><div id="weaponName"></div><div id="ammo"></div><div id="ammoPips"></div></div></div>
         <div class="bar thin"><div id="reloadFill"></div></div>
         <div id="slots"></div>
       </div>
       <div id="overlay" class="hidden"></div>
-      <div id="clickToPlay" class="hidden">🖱 Kliknij, aby sterować</div>
+      <div id="clickToPlay" class="hidden">
+        <div class="pm-title">MENU GRY</div>
+        <div class="pm-sub">Gra toczy się dalej – inni gracze cię widzą!</div>
+        <button class="btn big" id="pmResume">▶ Wróć do gry</button>
+        <button class="btn ghost" id="pmSettings">⚙ Ustawienia</button>
+        <button class="btn ghost" id="pmKeys">⌨ Sterowanie</button>
+        <div class="pm-foot">albo kliknij w świat gry</div>
+      </div>
     </div>
-    <div id="loading" class="hidden"><div class="ld-title">Wczytywanie świata…</div><div class="ld-bar"><div id="loadBar"></div></div></div>
+    <div id="loading" class="hidden">
+      <div class="ld-bg"></div>
+      <div class="ld-lights" aria-hidden="true"><i></i><i></i></div>
+      <div class="ld-center">
+        <div class="ld-logo"><span class="pol">POLICJA</span><small>vs</small><span class="thf">ZŁODZIEJE</span></div>
+        <div class="ld-ring">
+          <svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="ldGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#f87171"/></linearGradient></defs>
+            <circle class="trk" cx="60" cy="60" r="52"/><circle id="ldArc" class="arc" cx="60" cy="60" r="52"/></svg>
+          <div class="ld-spin"></div>
+          <div class="ld-badge">★</div>
+          <div id="ldPct">0%</div>
+        </div>
+        <div id="ldStage">Wczytywanie modeli</div>
+        <div class="ld-tip"><b>PORADA</b><span id="ldTip"></span></div>
+      </div>
+    </div>
     <canvas id="bigmap" class="hidden" width="900" height="900"></canvas>
     <div id="scoreboard" class="hidden panel"></div>
 
@@ -187,6 +192,40 @@
       <div class="row end"><button id="backLobbyBtn" class="btn big">Powrót do lobby</button><span id="waitHost" class="muted"></span></div>
     </div>
   </section>
+
+  <!-- ================= USTAWIENIA (v14) ================= -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="panel set-panel">
+      <div class="shop-head"><h2>⚙ Ustawienia</h2><button class="btn small ghost" id="setClose">✕ Zamknij [Esc]</button></div>
+      <div class="set-tabs" id="setTabs">
+        <button data-tab="audio">🔊 Dźwięk</button><button data-tab="controls">🖱 Sterowanie</button><button data-tab="video">🖥 Obraz</button><button data-tab="keys">⌨ Klawisze</button>
+      </div>
+      <div id="setBody" class="set-body"></div>
+      <div class="row end"><button class="btn ghost" id="setReset">↺ Przywróć domyślne</button><button class="btn" id="setDone">✔ Gotowe</button></div>
+    </div>
+  </div>
+  <template id="controlsTpl">
+        <table>
+          <tr><td>WASD</td><td>ruch / jazda</td></tr>
+          <tr><td>F8</td><td>zmiana jakości grafiki w trakcie gry</td></tr>
+          <tr><td>Mysz</td><td>rozglądanie, LPM – strzał / cios, PPM – celowanie z przybliżeniem</td></tr>
+          <tr><td>Shift</td><td>sprint · w helikopterze: wznoszenie (też Spacja)</td></tr>
+          <tr><td>Spacja</td><td>skok (pieszo) · hamulec ręczny (drift) · heli: w górę</td></tr>
+          <tr><td>C</td><td>kucanie (pieszo, przełącznik) · heli: w dół (też Ctrl)</td></tr>
+          <tr><td>Q / E w heli</td><td>boczny ruch helikoptera</td></tr>
+          <tr><td>1–5</td><td>pasek szybkiego dostępu (broń, kajdanki, apteczka…)</td></tr>
+          <tr><td>Tab</td><td>ekwipunek: przeciąganie, zamiana miejsc, wyrzucanie</td></tr>
+          <tr><td>R</td><td>przeładowanie</td></tr>
+          <tr><td>E</td><td>wsiądź / wysiądź z pojazdu (F też działa) · akcja: napad / kajdanki / rozmowa z NPC / sejf / podnieś przedmiot / odbij z aresztu / garaż</td></tr>
+          <tr><td>H</td><td>syrena (policja)</td></tr>
+          <tr><td>G</td><td>klakson</td></tr>
+          <tr><td>U</td><td>kluczyki: zamknij / otwórz swój pojazd (do 40 m)</td></tr>
+          <tr><td>B</td><td>kaucja (złodzieje)</td></tr>
+          <tr><td>M</td><td>duża mapa</td></tr>
+          <tr><td>P</td><td>tabela graczy (przytrzymaj)</td></tr>
+          <tr><td>Esc</td><td>uwolnij kursor</td></tr>
+        </table>
+  </template>
 
   <div id="toasts"></div>
   <div id="conn" class="hidden">Łączenie z serwerem…</div>

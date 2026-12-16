@@ -150,7 +150,7 @@ export class Hud {
       const [x, y] = P(gi.x, gi.z); if (!inView(x, y)) continue;
       upright(x, y, () => { ctx.rotate(Math.PI / 4); square(ctx, 0, 0, 3.5 * k, '#38bdf8'); });
     }
-    // v13: sklepy w miastach (broń – Sunrise City, pojazdy – Oakridge City)
+    // v13: sklepy w miastach (broń – Szerzyny, pojazdy – Jasło)
     for (const cs of Object.values(m.cityShops || {})) {
       const [x, y] = P(cs.x, cs.z); if (!inView(x, y)) continue;
       upright(x, y, () => { ctx.font = `${(full ? 18 : 13) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(cs.key === 'weapons' ? '🔫' : '🚗', 0, 0); ctx.textBaseline = 'alphabetic'; });
@@ -233,8 +233,8 @@ export class Hud {
     };
     for (const t of m.towns) label(t.name, t.x, full ? t.minZ - 18 : t.z, '#fff');
     if (full) {
-      label('KOMENDA POLICJI', m.bases.police.x, m.bases.police.z - m.bases.police.halfD - 22, '#93c5fd');
-      for (const b of m.thiefBases) label(`KRYJÓWKA #${b.index + 1}`, b.x, b.index === 0 ? b.z - b.halfD - 22 : b.z + b.halfD + 34, '#fca5a5');
+      label('POLICJA', m.bases.police.x, m.bases.police.z - m.bases.police.halfD - 22, '#93c5fd');
+      for (const b of m.thiefBases) label(`BAZA #${b.index + 1}`, b.x, b.index === 0 ? b.z - b.halfD - 22 : b.z + b.halfD + 34, '#fca5a5');
       for (const p of Object.values(m.pois)) if (p.name) label(p.name, p.x - (p.key === 'lighthouse' ? 70 : 0), p.z + 40, '#fde68a');
       label(m.swamp.name, m.swamp.x, m.swamp.z, '#d9f99d');
       const fa = m.forest.area; label(m.forest.name, fa.reduce((a, p) => a + p[0], 0) / fa.length, fa.reduce((a, p) => a + p[1], 0) / fa.length, '#bbf7d0');
@@ -280,8 +280,11 @@ export class Hud {
     ctx.lineCap = 'round';
     ctx.strokeStyle = 'rgba(255,255,255,.1)'; ctx.lineWidth = 14; ctx.beginPath(); ctx.arc(c, c, r, a0, a1); ctx.stroke();
     const grd = ctx.createLinearGradient(0, S, S, 0); grd.addColorStop(0, '#22c55e'); grd.addColorStop(0.6, '#facc15'); grd.addColorStop(1, '#ef4444');
+    // v14: segmentowa (LED) skala prędkości z poświatą
+    ctx.lineCap = 'butt'; ctx.setLineDash([7, 4]); ctx.shadowColor = 'rgba(250,204,21,.55)'; ctx.shadowBlur = 10;
     ctx.strokeStyle = grd; ctx.beginPath(); ctx.arc(c, c, r, a0, ang(Math.abs(kmh))); ctx.stroke();
-    ctx.fillStyle = '#cbd5e1'; ctx.font = '600 17px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.setLineDash([]); ctx.shadowBlur = 0; ctx.lineCap = 'round';
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '700 19px Rajdhani, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let v = 0; v <= top; v += 20) {
       const a = ang(v), big = v % 40 === 0;
       ctx.strokeStyle = big ? '#e2e8f0' : 'rgba(226,232,240,.5)'; ctx.lineWidth = big ? 4 : 2;
@@ -292,8 +295,8 @@ export class Hud {
     ctx.strokeStyle = '#f87171'; ctx.lineWidth = 5; ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 12;
     ctx.beginPath(); ctx.moveTo(c - Math.cos(a) * 14, c - Math.sin(a) * 14); ctx.lineTo(c + Math.cos(a) * (r - 24), c + Math.sin(a) * (r - 24)); ctx.stroke();
     ctx.shadowBlur = 0; ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#f87171'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c, c, 12, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#f8fafc'; ctx.font = '900 46px system-ui'; ctx.fillText(Math.round(Math.abs(kmh)), c, c + 62);
-    ctx.fillStyle = '#94a3b8'; ctx.font = '700 16px system-ui'; ctx.fillText(kind === 'heli' ? `km/h · ${Math.round(alt)} m` : 'km/h', c, c + 98);
+    ctx.fillStyle = '#f8fafc'; ctx.font = '700 54px Rajdhani, system-ui'; ctx.fillText(Math.round(Math.abs(kmh)), c, c + 62);
+    ctx.fillStyle = '#94a3b8'; ctx.font = '700 17px Rajdhani, system-ui'; ctx.fillText(kind === 'heli' ? `km/h · ${Math.round(alt)} m` : 'km/h', c, c + 98);
   }
 
   update(dt) {
@@ -318,6 +321,7 @@ export class Hud {
     // HP
     $('hpFill').style.width = Math.max(0, mm.hp) + '%';
     $('hpText').textContent = `${Math.round(mm.hp)}`;
+    $('hpBox').classList.toggle('low', mm.hp > 0 && mm.hp < 30);
     if (mm.hp < this.lastHp - 0.5) { const v = $('vignette'); v.classList.add('on'); clearTimeout(this._vg); this._vg = setTimeout(() => v.classList.remove('on'), 60); }
     this.lastHp = mm.hp;
     const stun = mm.stun > 0 && mm.st === 'alive';
@@ -347,6 +351,13 @@ export class Hud {
     const cnt = (mm.inv || []).reduce((n, e) => n + (e && e[0] === mm.cur ? e[1] : 0), 0);
     $('ammo').innerHTML = !it ? '—' : !w ? (it.kind === 'consumable' ? `×${cnt}<small> LPM: użyj</small>` : it.kind === 'key' ? '<small>[U] zamknij / otwórz</small>' : '<small>[E]</small>') : w.melee ? '∞' : `${a[0]}<small> / ${a[1] < 0 || w.infiniteReserve ? '∞' : a[1]}</small>`;
     $('ammo').classList.toggle('low', !!w && !w.melee && a[0] <= Math.max(1, Math.floor(w.mag / 4)));
+    // v14: naboje w magazynku jako „kreski” (do 30 – przy większych magazynkach skalowane)
+    const pipSig = w && !w.melee ? `${w.id}:${a[0]}` : '';
+    if (pipSig !== this.pipSig) {
+      this.pipSig = pipSig;
+      const n = pipSig ? Math.min(30, w.mag) : 0, full = pipSig ? Math.round((a[0] / w.mag) * n) : 0;
+      $('ammoPips').innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < full ? 'on' : ''}"></i>`).join('');
+    }
     const rl = g.reloadingUntil - performance.now() / 1000;
     $('reloadFill').style.width = rl > 0 && w ? `${100 - (rl / w.reload) * 100}%` : '0';
     // pasek szybkiego dostępu 1–5 (z ekwipunku)
@@ -356,7 +367,7 @@ export class Hud {
       this.slotsSig = slotsSig;
       $('slots').innerHTML = Array.from({ length: HOTBAR }, (_, i) => {
         const e = hot[i]; const d = e ? ITEM_BY_ID[e[0]] : null;
-        return `<span class="${d ? 'own' : ''} ${d && e[0] === mm.cur ? 'cur' : ''}" title="${d ? esc(d.name) : 'pusto'}">${i + 1}${d ? `<img src="${itemIcon(d.id)}" alt=""><em>${esc(d.name.split(' ')[0])}</em>${e[1] > 1 ? `<b>×${e[1]}</b>` : ''}` : ''}</span>`;
+        return `<span class="${d ? 'own' : ''} ${d && e[0] === mm.cur ? 'cur' : ''}" title="${d ? esc(d.name) : 'pusto'}"><u class="k">${i + 1}</u>${d ? `<img src="${itemIcon(d.id)}" alt=""><em>${esc(d.name.split(' ')[0])}</em>${e[1] > 1 ? `<b>×${e[1]}</b>` : ''}` : ''}</span>`;
       }).join('');
     }
     // celownik rozszerza się w ruchu i po strzale

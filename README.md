@@ -30,7 +30,7 @@ npm start          # serwer: http://localhost:3000
 npm test
 ```
 
-Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunku, spójna sieć dróg, cele napadów poza ścianami i wodą, 3 kryjówki z sejfem i NPC), dane pojazdów i broni, napady (20 s, alarm po 5 s, cooldown, przerwanie, Fuel Stop i General Store, wytrych), walka (powalenie, eliminacja 30%, wykrwawienie 30% bez podwójnej nagrody, zatrzymanie 60%, kajdanki wymagane, taser), więzienie (odsiadka, wyjście do kryjówki, odbijanie 12 s), kaucja (gotówka i sejf), sejf drużyny (wpłata/wypłata w różnych kryjówkach, brak podwójnych wpłat), NPC (darmowy przydział tylko raz, zakupy u pasera), ekwipunek (pasek, przesuwanie, układ, wyrzucanie, wyścig dwóch graczy o przedmiot, znikanie po 5 min), apteczka, koniec gry (wszyscy w areszcie, limit czasu z progiem łupu, walkower), fotoradary, walidacja ruchu (anty-teleport), sklepy, pensja policji, przelewy, reflektor helikoptera, oraz test integracyjny lobby przez prawdziwy WebSocket (kody, przypisywanie, walidacja startu, reconnect, powrót do lobby).
+Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunku, spójna sieć dróg, cele napadów poza ścianami i wodą, 3 kryjówki z sejfem i NPC), dane pojazdów i broni, napady (20 s, alarm po 5 s, cooldown, przerwanie, Orlen i Rotex, wytrych), walka (powalenie, eliminacja 30%, wykrwawienie 30% bez podwójnej nagrody, zatrzymanie 60%, kajdanki wymagane, taser), więzienie (odsiadka, wyjście do kryjówki, odbijanie 12 s), kaucja (gotówka i sejf), sejf drużyny (wpłata/wypłata w różnych kryjówkach, brak podwójnych wpłat), NPC (darmowy przydział tylko raz, zakupy u pasera), ekwipunek (pasek, przesuwanie, układ, wyrzucanie, wyścig dwóch graczy o przedmiot, znikanie po 5 min), apteczka, koniec gry (wszyscy w areszcie, limit czasu z progiem łupu, walkower), fotoradary, walidacja ruchu (anty-teleport), sklepy, pensja policji, przelewy, reflektor helikoptera, oraz test integracyjny lobby przez prawdziwy WebSocket (kody, przypisywanie, walidacja startu, reconnect, powrót do lobby).
 
 ---
 
@@ -63,8 +63,8 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 | Esc | zamknij sklep / uwolnij kursor |
 
 ### Zasady w skrócie
-* **Mapa:** wyspa z rysunku – Sunrise City, Oakridge City i Eastgate (trzy duże miasta), Maplewood Town (na wzgórzu) i Riverview Town, komenda policji, 3 kryjówki złodziei, Fuel Stop, General Store, Greenfield Farm, Misty Swamp, Pinewood Forest, góry Rocky Ridge, latarnia morska na wysepce, dwie rzeki z mostami i sieć dróg. Głęboka woda zatrzymuje pieszych i pojazdy.
-* **Napad:** złodziej z łomem w ręku staje w żółtym kole przed lombardem / sklepem / Fuel Stop / General Store i wciska E. Musi wytrwać **20 s** w strefie (z **wytrychem** w ekwipunku 14 s). Wyjście ze strefy, schowanie łomu, wejście do pojazdu, powalenie albo zatrzymanie = koniec bez nagrody. Po **5 s** policja dostaje alarm. Cooldown obiektu **3 min**. Lombard $6 000–9 000, sklep $1 500–2 500, Fuel Stop $3 500–5 000, General Store $4 500–6 500.
+* **Mapa:** wyspa z rysunku – Szerzyny, Jasło i Gamrat (trzy duże miasta), Skołyszyn (na wzgórzu) i Święcany, komenda policji, 3 kryjówki złodziei, Orlen, Rotex, Bieździadka, Park Jasło, Kopaniny, góry Tatry, latarnia morska na wysepce, dwie rzeki z mostami i sieć dróg. Głęboka woda zatrzymuje pieszych i pojazdy.
+* **Napad:** złodziej z łomem w ręku staje w żółtym kole przed lombardem / sklepem / Orlen / Rotex i wciska E. Musi wytrwać **20 s** w strefie (z **wytrychem** w ekwipunku 14 s). Wyjście ze strefy, schowanie łomu, wejście do pojazdu, powalenie albo zatrzymanie = koniec bez nagrody. Po **5 s** policja dostaje alarm. Cooldown obiektu **3 min**. Lombard $6 000–9 000, sklep $1 500–2 500, Orlen $3 500–5 000, Rotex $4 500–6 500.
 * **Gotówka przy sobie vs sejf drużyny:** łup trafia do prywatnej gotówki złodzieja i jest **niezabezpieczony**. W każdej z 3 kryjówek stoi **sejf** [E] – wpłata przenosi pieniądze na **jedno wspólne konto drużyny**, gdzie są bezpieczne. Z sejfu można też wypłacić gotówkę (np. na zakupy w sklepach). O wygranej po czasie decyduje stan sejfu.
 * **Eliminacja (30%):** złodziej powalony i **dobity bronią palną** przez policję albo taki, który się wykrwawi (25 s), traci całą gotówkę przy sobie; policjant, który go powalił/dobił, dostaje **30%**. Złodziej odradza się w najbliższej kryjówce.
 * **Zatrzymanie (60%):** policjant z **kajdankami** w ekwipunku skuwa [E] złodzieja powalonego, sparaliżowanego taserem albo osłabionego (HP ≤ 40). Złodziej traci gotówkę przy sobie, policjant dostaje **60%**. Gotówka jest rozliczana dokładnie raz na „życie” złodzieja, więc nie da się dostać podwójnej nagrody.
@@ -163,7 +163,7 @@ tests/                    testy node:test
 - **E = wsiadanie i wysiadanie** (F nadal działa). **G = klakson.**
 - **Drogi:** każda droga to jedna ciągła wstęga z zaokrąglonymi zakrętami, a skrzyżowania mają osobną łatę
   asfaltu, więc nie ma już szczelin ani migotania tekstur na łączeniach.
-- **Nowy most:** droga z Fuel Stop do Oakridge City przez Dopływ Klonowy.
+- **Nowy most:** droga z Orlen do Jasło przez Dopływ Klonowy.
 - **Farma:** pola z roślinami (pszenica, kukurydza, rzepak, młode zboże), skoszone ściernisko z belami siana,
   kombajn, ciągnik z przyczepą i sterta kostek. **Na mapie:** latarnie przy drogach koło miast, linia energetyczna,
   billboardy, skały w górach i na wybrzeżu, łódki przy latarni morskiej, biwak w lesie z ogniskiem.
@@ -173,7 +173,7 @@ tests/                    testy node:test
   pocisku, błysk z lufy. **Dźwięki:** wybuch, zderzenie, pisk opon, potrącenie, drzwi, klakson, silnik z biegami.
 
 ### Poprawki v7
-- **Maplewood Town:** koniec Dopływu Klonowego wcinał się w miasto (12-metrowy rów, w który dało się „wejść w ziemię”).
+- **Skołyszyn:** koniec Dopływu Klonowego wcinał się w miasto (12-metrowy rów, w który dało się „wejść w ziemię”).
   Rzeka kończy się teraz przed miastem, a wokół miast i baz teren tworzy łagodną skarpę zamiast pionowej ściany.
   Wysokość pod nogami liczona jest dokładnie tak, jak rysowana jest siatka terenu, więc na stromych zboczach postać się nie zapada.
 - **Celowanie (PPM):** prawy przycisk myszy przybliża widok zza ramienia, zmniejsza rozrzut o 60% (strzelby 25%)
@@ -198,7 +198,7 @@ tests/                    testy node:test
 ### Poprawki v9
 - **Postać się nie obraca w biegu:** tułów nie skręca się już w rytm kroków ani przy broni. Przy ruchu w bok nogi skręcają w stronę ruchu, a przy cofaniu kroki grają wstecz, tułów zawsze patrzy za celownikiem.
 - **Auta odporniejsze na strzały:** pocisk zadaje pojazdowi 30% obrażeń broni (było 80%), `bulletVehicleDamage` w `shared/config.js`.
-- **Menu główne:** w tle ujęcie miasta Eastgate z gry (`client/img/menu-bg.jpg`, powoli się przybliża), po bokach policjant i złodziej; to samo tło w lobby i na podsumowaniu.
+- **Menu główne:** w tle ujęcie miasta Gamrat z gry (`client/img/menu-bg.jpg`, powoli się przybliża), po bokach policjant i złodziej; to samo tło w lobby i na podsumowaniu.
 - Areszt bez limitu, kaucja 30% progu i wstęp do baz – zob. „Zasady w skrócie”.
 
 ### Poprawki v10
@@ -208,11 +208,11 @@ tests/                    testy node:test
 - **Mosty:** jeden ciągły pomost na całe przejście, prowadzony po tej samej zaokrąglonej linii co asfalt. Ma bariery po obu stronach i filary w wodzie. Na zakręcie mostu nie ma szczeliny, a samochód nie spada z krawędzi. Usunięte zostały dwa „mosty” na płytkich zagłębieniach terenu.
 
 ### Nowości v11 – port rybacki i przemyt
-- **Port rybacki** na plaży na zachód od General Store, ze zjazdem z południowej obwodnicy. Jest tam niskie nabrzeże, drewniana kładka z poprzecznym pomostem (można po niej chodzić), kuter przy kładce, domek rybaka z czerwonym dachem i stary hangar z powybijanymi i krzywymi deskami. Są też skrzynie, beczki, sieć na stojaku i latarnie na słupach.
+- **Port rybacki** na plaży na zachód od Rotex, ze zjazdem z południowej obwodnicy. Jest tam niskie nabrzeże, drewniana kładka z poprzecznym pomostem (można po niej chodzić), kuter przy kładce, domek rybaka z czerwonym dachem i stary hangar z powybijanymi i krzywymi deskami. Są też skrzynie, beczki, sieć na stojaku i latarnie na słupach.
 - **Misja „Przewóz tajnego towaru”** (`server/systems/mission.js`, liczona na serwerze, wspólna dla wszystkich graczy):
   1. Złodziej rozmawia ze starym rybakiem [E] i przyjmuje zlecenie w okienku.
   2. W hangarze pojawia się *Furgon przemytnika* (duża furgonetka, VMAX 90 km/h, wolno przyspiesza). Nie ma go w sklepie ani w garażu.
-  3. Na minimapie i mapie [M] pojawia się trasa po istniejących drogach: na zachód obok Kryjówki #2, północną obwodnicą do latarni morskiej. Postęp rośnie tylko wtedy, gdy bus jedzie wzdłuż trasy (do 35 m od niej), więc skróty nie działają.
+  3. Na minimapie i mapie [M] pojawia się trasa po istniejących drogach: na zachód obok Bazy #2, północną obwodnicą do latarni morskiej. Postęp rośnie tylko wtedy, gdy bus jedzie wzdłuż trasy (do 35 m od niej), więc skróty nie działają.
   4. Po 30% trasy policja dostaje jedno zgłoszenie i od tej chwili widzi trasę oraz bus.
   5. Bus trzeba zatrzymać na zielonym znaczniku przy latarni i oddać [E]. Drużyna dostaje wtedy **$30 000 do sejfu**, raz, a bus znika.
   6. Następne zlecenie można wziąć po 200 s, także po porażce. Porażka to zniszczony bus albo bus porzucony bez kierowcy na 3 min.
@@ -230,19 +230,28 @@ tests/                    testy node:test
 - **Magazynki zamiast „amunicji do pełna”:** u NPC w bazie kupujesz 1 albo 5 magazynków naraz, bez limitu zapasu. Magazynek kosztuje 3% ceny broni (min. $50). Dokupione naboje nie przepadają.
 
 ### Nowości v13 – sklepy w miastach
-- **Sklep z bronią w Sunrise City** (budynek w południowej części miasta, szyld „SKLEP Z BRONIĄ”, 🔫 na minimapie). Za ladą stoi rusznikarz [E]. Każda drużyna widzi tylko swoją broń. Są tu też apteczki, wytrych (złodzieje) i magazynki.
-- **Salon pojazdów w Oakridge City** (centrum miasta, szyld „SALON POJAZDÓW”, 🚗 na minimapie), z autem wystawowym na podeście. Sprzedawca [E] pokazuje tylko modele twojej drużyny: policja kupuje radiowozy i motocykle policyjne, złodzieje swoje auta. Cudzego modelu nie da się kupić.
+- **Sklep z bronią w Szerzynach** (budynek w południowej części miasta, szyld „SKLEP Z BRONIĄ”, 🔫 na minimapie). Za ladą stoi rusznikarz [E]. Każda drużyna widzi tylko swoją broń. Są tu też apteczki, wytrych (złodzieje) i magazynki.
+- **Salon pojazdów w Jaśle** (centrum miasta, szyld „SALON POJAZDÓW”, 🚗 na minimapie), z autem wystawowym na podeście. Sprzedawca [E] pokazuje tylko modele twojej drużyny: policja kupuje radiowozy i motocykle policyjne, złodzieje swoje auta. Cudzego modelu nie da się kupić.
 - **Bazy:** w komendzie i w kryjówkach nie ma już sklepów. Zostały **garaż** i **NPC wydający broń** (kwatermistrz w komendzie, magazynier w kryjówce).
 - **Broń zapisana na rundę:** kupiona broń nie trafia od razu do ręki. Odbierasz ją u NPC w swojej bazie, w dowolnej kryjówce. Jeśli ją zgubisz, wyrzucisz albo zginiesz, możesz ją odebrać ponownie (drugi raz z pełnym magazynkiem, zapas dokupujesz w magazynkach). Broń startowa (Glock, taser, łom) działa tak samo.
 - **Pojazdy** kupione w salonie czekają w garażu bazy do końca rundy, jak wcześniej.
 - Kod: `cityShops` w `shared/map.js` (wybór budynku najbliżej punktu z mapy), `GUN_SHOP_STOCK` w `shared/items.js`, `issueWeapon` w `server/systems/economy.js`.
+
+### Nowości v14 – nowe nazwy, HUD, ekran wczytywania, ustawienia
+- **Nowe nazwy miejsc:** Jasło (dawniej Oakridge City), Szerzyny (Sunrise City), Gamrat (Eastgate), Skołyszyn (Maplewood), Święcany (Riverview), Bieździadka (farma), Kopaniny (las), Tatry (góry), Park Jasło (bagna), Orlen (stacja paliw), Rotex (sklep wielobranżowy), Baza #1–#3 (kryjówki złodziei), Policja (komenda).
+- **Nowy HUD:** font Rajdhani (`client/fonts/`), panele ze ściętymi rogami w kolorze drużyny, segmentowy pasek zdrowia (bije serce przy < 30 HP), naboje w magazynku jako kreski, podświetlony aktywny slot 1–5, ikony w powiadomieniach, LED-owy prędkościomierz.
+- **Nowe przyciski** w całej grze (menu, lobby, sklepy, podsumowanie).
+- **Ekran wczytywania:** rozmyte ujęcie wyspy, migające światła policyjne, pierścień z procentami, etap i zmieniające się porady.
+- **Menu gry [Esc]:** Wróć do gry / Ustawienia / Sterowanie (gra toczy się dalej).
+- **Ustawienia** (menu główne i Esc w grze, zapisywane w przeglądarce): głośność ogólna, muzyka, efekty, otoczenie (wiatr), szybkie wyciszenie; czułość myszy, odwrócona oś Y; jakość grafiki, pole widzenia; lista klawiszy.
+- **Muzyka w tle** generowana na żywo (`client/js/music.js`, bez plików): spokojna w menu, w grze rytm, a w pościgu i podczas napadu mocniejsza perkusja.
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |
 |---|---|---|
 | Mapa z rysunku | Układ (wybrzeże, rzeki, góry, bagno, las, miasta, bazy, drogi) jest przepisany ręcznie z obrazka w `shared/island.js`. Skala: 1 piksel obrazka = 2,05 m, wyspa ma ok. 2,9 × 2,1 km. | Podziałka na rysunku sugeruje większą wyspę; przy pełnej skali przejazdy trwałyby kilka minut, a teren byłby ciężki dla przeglądarki. Rozmieszczenie i proporcje są zachowane. Drobne detale (położenie pojedynczych drzew, budynków w kwartałach) wynikają ze stałej funkcji skrótu – bez ziarna, identycznie u wszystkich. |
-| Trzecia duża strefa miejska | Na rysunku nie miała nazwy – nazwałem ją **Eastgate** (obok komendy). | Nazwę można zmienić w `shared/island.js`. |
+| Trzecia duża strefa miejska | Na rysunku nie miała nazwy – nazwałem ją **Gamrat** (obok komendy). | Nazwę można zmienić w `shared/island.js`. |
 | Ruch postaci i pojazdów | Klient przewiduje ruch, **serwer go waliduje** (limit prędkości wg statystyk pojazdu, granice mapy, blokada ruchu w areszcie i po powaleniu) i odrzuca podejrzane skoki. | Pełna symulacja fizyki na serwerze z rekonsyliacją wejść to duży osobny moduł. Obecne rozwiązanie zatrzymuje teleporty i speedhacki, ale nie wykryje np. jazdy „przez” budynek. Wszystko, co dotyczy pieniędzy i wyniku, liczy serwer. Fizykę można przenieść na serwer później, bo `shared/physics.js` już działa w Node. |
 | Blender | Wtyczka Blendera nie była dostępna jako narzędzie w mojej sesji, więc użyłem Blendera 5.3 jako modułu Pythona (`bpy`, bez okna). Modele powstają ze skryptów w `tools/blender/` i są zapisane jako `client/models/*.glb`. | Możesz je wygenerować ponownie: `blender -b -P tools/blender/human.py` oraz `blender -b -P tools/blender/vehicles.py` (albo `python` z pakietem `bpy`). Modele można też otworzyć i poprawić w Blenderze, a potem wyeksportować jako .glb pod tą samą nazwą. |
 | Modele 3D | Postać ludzka ze szkieletem (≈1 500 trójkątów), 8 nadwozi aut, 6 motocykli i helikopter z .glb. 26 pojazdów gry korzysta z tych nadwozi (kolor lakieru, pasy i koguty zależą od drużyny). Bronie są nadal z brył. | Jeśli pliki .glb się nie wczytają, gra użyje starych modeli z brył (gra dalej działa). |
