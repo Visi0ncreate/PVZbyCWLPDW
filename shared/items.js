@@ -18,14 +18,24 @@ export const ITEMS = [
       desc: 'Kluczyki do twojego pojazdu (dostajesz je przy zakupie auta i przy wyjęciu go z garażu). [U] zamyka i otwiera auto z odległości do 40 m. Do zamkniętego auta nikt nie wsiądzie, ale można z niego wysiąść.' }),
   I({ id: 'lockpick', kind: 'tool', name: 'Wytrych', team: 'thieves', price: 2500, model: 'lockpick',
       desc: 'Gdy masz go w ekwipunku, napad trwa o 30% krócej.' }),
+  // v15: misja „Mamroł do wulkanu” – Mamroł „w ekwipunku” (niesiony na plecach). Nie da się go wyrzucić:
+  // trafia na ziemię dopiero, gdy niosący zostanie powalony, skuty albo się rozłączy.
+  I({ id: 'mamrol', kind: 'cargo', name: 'Mamroł', team: 'thieves', price: 0, droppable: false, model: 'mamrol',
+      desc: 'Niesiesz Mamroła. Podejdź z nim do tyłu wywrotki i naciśnij [E], żeby położyć go na pace.' }),
 ];
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 
-// Darmowe wyposażenie wydawane przez kwatermistrza na komendzie (id -> ile maksymalnie można mieć z przydziału).
-export const POLICE_FREE_GEAR = { glock: 1, taser: 1, cuffs: 1, medkit: 1 };
+// Darmowe wyposażenie (nie broń) wydawane przez kwatermistrza na komendzie (id -> ile maksymalnie z przydziału).
+// v13: Glock i taser są bronią startową policji – wydaje się je jak każdą posiadaną broń.
+export const POLICE_FREE_GEAR = { cuffs: 1, medkit: 1 };
 // Startowy ekwipunek drużyn (w tej kolejności trafia na pasek 1–5).
 export const STARTER_ITEMS = { police: ['glock', 'taser', 'cuffs'], thieves: ['crowbar'] };
-// Co sprzedaje paser złodziei w kryjówkach.
-export const FENCE_STOCK = ['crowbar', 'revolver', 'sawnoff', 'smg', 'rifle', 'medkit', 'lockpick'];
-// Co można kupić w zbrojowni komendy (poza darmowym przydziałem).
-export const ARMORY_STOCK = ['baton', 'shotgun', 'carbine', 'sniper', 'medkit'];
+// v13: broń kupuje się WYŁĄCZNIE w sklepie z bronią w Szerzynach (każda drużyna widzi swój towar).
+// Kupiona broń jest zapisana na rundę – odbiera się ją (także po śmierci lub zgubieniu) u NPC w swojej bazie.
+// Apteczki i wytrych trafiają od razu do ekwipunku.
+export const GUN_SHOP_STOCK = {
+  police: ['baton', 'shotgun', 'carbine', 'sniper', 'medkit'],
+  thieves: ['revolver', 'sawnoff', 'smg', 'rifle', 'medkit', 'lockpick'],
+};
+// Broń, którą każdy ma od początku rundy (do odebrania w bazie).
+export function starterOwned(team) { return WEAPONS.filter((w) => w.team === team && w.price === 0).map((w) => w.id); }

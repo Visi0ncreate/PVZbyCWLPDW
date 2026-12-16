@@ -277,18 +277,33 @@ test('sklepy: zakup tylko u NPC i za własne pieniądze; darmowe auto w garażu'
   game.handle('c0', { t: 'buyWeapon', id: 'shotgun' });
   assert.equal(cop.weapons.shotgun, undefined, 'poza sklepem');
   place('c0', b.npc.x, b.npc.z + 1.5);
-  game.handle('c0', { t: 'buyWeapon', id: 'sniper' });
-  assert.equal(cop.weapons.sniper, undefined, 'za drogo');
-  game.handle('c0', { t: 'buyWeapon', id: 'rifle' });
-  assert.equal(cop.weapons.rifle, undefined, 'broń złodziei');
   game.handle('c0', { t: 'buyWeapon', id: 'shotgun' });
-  assert.ok(cop.weapons.shotgun);
+  assert.ok(!cop.owned.has('shotgun'), 'v13: w bazie nie ma sklepu');
+  const gs = game.map.cityShops.weapons;
+  place('c0', gs.zone.x, gs.zone.z);
+  game.handle('c0', { t: 'buyWeapon', id: 'sniper' });
+  assert.ok(!cop.owned.has('sniper'), 'za drogo');
+  game.handle('c0', { t: 'buyWeapon', id: 'rifle' });
+  assert.ok(!cop.owned.has('rifle'), 'broń złodziei');
+  game.handle('c0', { t: 'buyWeapon', id: 'shotgun' });
+  assert.ok(cop.owned.has('shotgun'));
+  assert.equal(cop.weapons.shotgun, undefined, 'broń odbiera się w bazie');
   assert.equal(cop.money, 1000);
-  // pojazdy
-  place('c0', b.vehicleShop.zone.x, b.vehicleShop.zone.z);
+  // pojazdy: salon w Jaśle, wyjęcie w garażu bazy
+  place('c0', b.garage.zone.x, b.garage.zone.z);
   cop.money = 4000;
   game.handle('c0', { t: 'buyVehicle', id: 'p_scout' });
+  assert.ok(!cop.garage.has('p_scout'), 'v13: w bazie nie ma salonu');
+  const vs = game.map.cityShops.vehicles;
+  place('c0', vs.zone.x, vs.zone.z);
+  game.handle('c0', { t: 'buyVehicle', id: 't_rat' });
+  assert.ok(!cop.garage.has('t_rat'), 'model złodziei');
+  game.handle('c0', { t: 'buyVehicle', id: 'p_scout' });
   assert.ok(cop.garage.has('p_scout'));
+  assert.equal(cop.money, 0);
+  game.handle('c0', { t: 'spawnVehicle', id: 'p_scout' });
+  assert.equal(cop.activeVehicle, null, 'z salonu nie wyjmuje się pojazdu');
+  place('c0', b.garage.zone.x, b.garage.zone.z);
   game.handle('c0', { t: 'spawnVehicle', id: 'p_scout' });
   assert.ok(cop.activeVehicle);
   const v = game.vehicles.get(cop.activeVehicle);
@@ -342,7 +357,7 @@ test('sejf drużyny: wpłata w dowolnej z 3 kryjówek, wspólne konto, wypłata,
   assert.equal(game.teamBank, 2000);
 });
 
-test('NPC: kwatermistrz wydaje darmowy sprzęt, paser sprzedaje za gotówkę w każdej kryjówce', () => {
+test('NPC: kwatermistrz wydaje darmowy sprzęt, sklep z bronią sprzedaje apteczki i wytrychy', () => {
   const { game, place, P } = makeGame();
   const cop = P('c0'), hq = game.map.bases.police;
   game.handle('c0', { t: 'claimGear', id: 'medkit' });
@@ -358,12 +373,13 @@ test('NPC: kwatermistrz wydaje darmowy sprzęt, paser sprzedaje za gotówkę w k
   game.handle('c0', { t: 'claimGear', id: 'lockpick' });
   assert.equal(game._inventory.hasItem(cop, 'lockpick'), false);
   const th = P('t0');
-  for (const b of game.map.thiefBases) {
-    place('t0', b.npc.x, b.npc.z + 1.5);
-    th.money = 2500;
-    game.handle('t0', { t: 'buyItem', id: 'medkit' });
-    assert.equal(th.money, 1900, b.name);
-  }
+  place('t0', game.map.thiefBases[0].npc.x, game.map.thiefBases[0].npc.z + 1.5);
+  th.money = 2500;
+  game.handle('t0', { t: 'buyItem', id: 'medkit' });
+  assert.equal(th.money, 2500, 'v13: magazynier nie sprzedaje');
+  const gs = game.map.cityShops.weapons;
+  place('t0', gs.zone.x, gs.zone.z);
+  for (let k = 0; k < 3; k++) { th.money = 2500; game.handle('t0', { t: 'buyItem', id: 'medkit' }); assert.equal(th.money, 1900); }
   assert.equal(game._inventory.countItem(th, 'medkit'), 3);
   game.handle('t0', { t: 'buyItem', id: 'shotgun' });
   assert.equal(game._inventory.hasItem(th, 'shotgun'), false, 'broń policji');
@@ -434,8 +450,8 @@ function advanceBy(game, sec) { const c = game.clock; const t0 = c(); game.clock
 
 test('apteczka leczy 50 HP i znika z ekwipunku', () => {
   const { game, place, P } = makeGame();
-  const th = P('t0'), b = game.map.thiefBases[0];
-  place('t0', b.npc.x, b.npc.z + 1.5); th.money = 600;
+  const th = P('t0'), gs = game.map.cityShops.weapons;
+  place('t0', gs.zone.x, gs.zone.z); th.money = 600;
   game.handle('t0', { t: 'buyItem', id: 'medkit' });
   const slot = game._inventory.slotOf(th, 'medkit');
   assert.ok(slot >= 0 && slot < 5, 'trafia na pasek');
@@ -446,7 +462,7 @@ test('apteczka leczy 50 HP i znika z ekwipunku', () => {
   assert.equal(game._inventory.hasItem(th, 'medkit'), false);
 });
 
-test('napad na Fuel Stop i General Store daje łup z ich zakresu', () => {
+test('napad na Orlen i Rotex daje łup z ich zakresu', () => {
   const { game, advance, place, P } = makeGame();
   for (const [type, range] of [['fuel', game.cfg.lootFuel], ['store', game.cfg.lootStore]]) {
     const t = game.map.targets.find((x) => x.type === type);

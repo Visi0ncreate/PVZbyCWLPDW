@@ -98,7 +98,7 @@ export function buildWorld(map, myTeam) {
     if (!p.name) continue;
     const s = textSprite(p.name, { size: 48, scale: 2, bg: 'rgba(20,30,20,0.6)' }); s.position.set(p.x, (p.y ?? hAt(p.x, p.z)) + 26, p.z); root.add(s);
   }
-  for (const [name, x, z, y] of [[map.swamp.name, map.swamp.x, map.swamp.z, 22], [map.forest.name, ...center(map.forest.area), 40], [map.mountains.name, map.mountains.peaks[1].x, map.mountains.peaks[1].z + 120, 230]]) {
+  for (const [name, x, z, y] of [[map.swamp.name, map.swamp.x, map.swamp.z, 22], [map.forest.name, ...center(map.forest.area), 40], [map.mountains.name, map.mountains.peaks[1].x, map.mountains.peaks[1].z + 120, 230], ...(map.volcano ? [[map.volcano.name, map.volcano.x, map.volcano.z, 70]] : [])]) {
     const s = textSprite(name, { size: 48, scale: 3.2, bg: 'rgba(20,30,20,0.55)' }); s.position.set(x, hAt(x, z) + y, z); root.add(s);
   }
 
@@ -114,6 +114,18 @@ export function buildWorld(map, myTeam) {
     const ring = new THREE.Mesh(new THREE.RingGeometry((map.heistRadius || 7) - 0.6, map.heistRadius || 7, 40), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.6, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(tg.x, (tg.y ?? 0) + 0.2, tg.z);
     root.add(ring); rings.set(tg.id, ring);
+  }
+
+  // v13: sklepy w miastach – szyld nad wejściem, ikona na dachu, krąg przy ladzie
+  for (const cs of Object.values(map.cityShops || {})) {
+    const b = map.buildings[cs.buildingId];
+    const [fx, fz] = cs.face;
+    const gun = cs.key === 'weapons', bg = gun ? 'rgba(127,29,29,0.92)' : 'rgba(30,64,175,0.92)';
+    const label = textSprite(cs.short, { size: 40, bg, scale: 1.4 });
+    label.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + 4.6, b.z + fz * (b.d / 2 + 0.6)); root.add(label);
+    const icon = textSprite(gun ? '🔫' : '🚗', { size: 44, bg: null, scale: 2.2 }); icon.position.set(b.x, b.y0 + b.h + 4, b.z); root.add(icon);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.7 }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(cs.zone.x, b.y0 + 0.24, cs.zone.z); root.add(ring);
   }
 
   // Fotoradary
@@ -137,7 +149,38 @@ export function buildWorld(map, myTeam) {
   const spinners = [], waters = [];
   root.traverse((o) => { if (o.userData.spin || o.userData.spinZ || o.userData.bob) spinners.push(o); if (o.userData.water) waters.push(o.userData.water); });
   const fires = map.props.filter((p) => p.type === 'campfire');
-  return { root, rings, camLights, sky, sunDir, spinners, waters, enterables, animated, fires };
+  let lava = null; root.traverse((o) => { if (o.userData.lava) lava = o.userData.lava; });
+  return { root, rings, camLights, sky, sunDir, spinners, waters, enterables, animated, fires, lava };
+}
+
+// ------------------------------------------------------------------ v15: lawa w kraterze wulkanu
+// Płaska tafla na poziomie lavaY: jasnopomarańczowe żyły na ciemnoczerwonym tle (tekstura z canvas),
+// powoli przesuwana i pulsująca (aktualizacja w game.js przez userData.lava), do tego żar nad taflą.
+let lavaTex = null;
+function buildLava(p) {
+  if (!lavaTex) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d');
+    x.fillStyle = '#7f1d07'; x.fillRect(0, 0, 256, 256);
+    let sd = 7; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    for (let k = 0; k < 70; k++) { // plamy żaru
+      const cx = rnd() * 256, cy = rnd() * 256, r = 8 + rnd() * 26;
+      const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, 'rgba(255,214,90,0.95)'); g.addColorStop(0.45, 'rgba(255,120,20,0.7)'); g.addColorStop(1, 'rgba(160,30,5,0)');
+      x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+    x.strokeStyle = 'rgba(40,10,5,0.75)'; x.lineWidth = 3; // zastygające pęknięcia
+    for (let k = 0; k < 26; k++) { x.beginPath(); let px = rnd() * 256, py = rnd() * 256; x.moveTo(px, py); for (let q = 0; q < 5; q++) { px += (rnd() - 0.5) * 50; py += (rnd() - 0.5) * 50; x.lineTo(px, py); } x.stroke(); }
+    lavaTex = new THREE.CanvasTexture(cv); lavaTex.wrapS = lavaTex.wrapT = THREE.RepeatWrapping; lavaTex.colorSpace = THREE.SRGBColorSpace; lavaTex.repeat.set(3, 3);
+  }
+  const g = new THREE.Group();
+  const lava = new THREE.Mesh(new THREE.CircleGeometry(p.r * 0.75, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: lavaTex, color: 0xffffff, fog: true }));
+  lava.position.set(p.x, p.lavaY, p.z); g.add(lava);
+  // żar: półprzezroczysta poświata nad lawą
+  const glow = new THREE.Mesh(new THREE.CylinderGeometry(p.r * 0.72, p.r * 0.95, 14, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  glow.position.set(p.x, p.lavaY + 7, p.z); g.add(glow);
+  const light = new THREE.PointLight(0xff7a2a, 350, p.r * 2.6, 1.6); light.position.set(p.x, p.lavaY + 6, p.z); g.add(light);
+  g.userData.lava = { tex: lavaTex, glow, light, mat: lava.material, x: p.x, z: p.z, y: p.lavaY, r: p.r, rimY: p.rimY };
+  return g;
 }
 
 // ------------------------------------------------------------------ teren
@@ -147,6 +190,7 @@ const center = (poly) => [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly
 const PAL = {
   grass: [0.47, 0.71, 0.31], forest: [0.33, 0.56, 0.24], swamp: [0.42, 0.47, 0.25], dry: [0.62, 0.70, 0.36],
   sand: [0.94, 0.85, 0.60], seabed: [0.17, 0.44, 0.56], rock: [0.56, 0.54, 0.53], snow: [0.96, 0.97, 1.0],
+  basalt: [0.29, 0.27, 0.26], ash: [0.42, 0.39, 0.37], scorch: [0.33, 0.17, 0.11], // v15: wulkan
 };
 function mix(c, t, k) { c[0] += (t[0] - c[0]) * k; c[1] += (t[1] - c[1]) * k; c[2] += (t[2] - c[2]) * k; }
 const step = (e0, e1, x) => THREE.MathUtils.smoothstep(x, e0, e1);
@@ -162,6 +206,16 @@ function terrainColor(map, x, z, h, slope, out) {
   mix(c, PAL.rock, rock);
   const snow = step(185, 200, h + map.noise(x / 90, z / 90, 1) * 20) * (1 - step(1.2, 1.5, slope));
   mix(c, PAL.snow, snow);
+  // v15: wulkan – ciemny bazalt i popiół na stożku, przypalona czerwień w kraterze
+  const V = map.volcano;
+  if (V) {
+    const dv = Math.hypot(x - V.x, z - V.z);
+    if (dv < V.r + 190) {
+      mix(c, PAL.ash, (1 - step(V.r + 90, V.r + 190, dv)) * 0.85);
+      mix(c, PAL.basalt, (1 - step(V.r + 20, V.r + 110, dv)) * (0.55 + 0.45 * step(0.5, 0.9, slope)));
+      if (dv < V.r) mix(c, PAL.scorch, 1 - step(V.lavaY + 2, V.lavaY + 22, h));
+    }
+  }
   if (h < 0) mix(c, PAL.seabed, step(0.3, 7, -h)); // głębiej = jednolite dno, jak płaskie dno morza
   // drobna różnica jasności co wierzchołek – płaskie trójkąty mają lekko różne odcienie
   const j = 1 + ((((Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1) + 1) % 1 - 0.5) * 0.07;
@@ -605,7 +659,7 @@ function buildRoads(root, map, hAt) {
       (type === 'industrial' ? paving : lawn).quad([a0, yy, b1], [a1, yy, b1], [a1, yy, b0], [a0, yy, b0], [0, 1, 0], uvq(a0, a1, b0, b1, type === 'industrial' ? 6 : 7), type === 'industrial' ? concrete : grass);
     }
   }
-  // utwardzone place (Fuel Stop, General Store)
+  // utwardzone place (Orlen, Rotex)
   for (const f of map.flats) {
     if (!f.paved) continue;
     const x0 = f.x - f.hw, x1 = f.x + f.hw, z0 = f.z - f.hd, z1 = f.z + f.hd, y = f.y + 0.06;
@@ -831,7 +885,7 @@ function buildEnterable(root, map, b) {
   const ext = new THREE.Color(b.color).lerp(WHITE, style === 'office' ? 0.15 : 0.1), inn = new THREE.Color(E.inner), cap = new THREE.Color(0xd6d3cd);
   const shell = new Geo(), win = new Geo(), up = new Geo(), upWin = new Geo(), bars = new Geo(), glass = new Geo();
   const frameC = new THREE.Color(TRIMS[Math.floor(hb(b.id, 2) * TRIMS.length)]);
-  const shop = ['pawn', 'shop', 'fuelShop', 'store'].includes(b.kind);
+  const shop = ['pawn', 'shop', 'fuelShop', 'store', 'gunShop', 'carDealer'].includes(b.kind);
   // pionowy prostokąt w płaszczyźnie ściany; n = znak normalnej (na zewnątrz płaszczyzny)
   const vrect = (geo, alongX, a0, a1, plane, ya, yb, n, c, opt) => {
     if (a1 - a0 < 1e-3 || yb - ya < 1e-3) return;
@@ -885,7 +939,7 @@ function buildEnterable(root, map, b) {
     }
     hrect(shell, w.alongX, w.a0, w.a1, Math.min(pe, pi), Math.max(pe, pi), yc, true, cap); // wierzch ściany (widoczny po schowaniu dachu)
     for (const gp of w.gaps) {
-      const g0 = gp.c - gp.w / 2, g1 = gp.c + gp.w / 2, yd = y0 + DOOR_H;
+      const DH = gp.h || DOOR_H, g0 = gp.c - gp.w / 2, g1 = gp.c + gp.w / 2, yd = y0 + DH; // v15: brama garażu wyższa niż drzwi
       vrect(shell, w.alongX, g0, g1, pe, yd, yc, s, ext); vrect(shell, w.alongX, g0, g1, pi, yd, yc, -s, inn);
       jamb(shell, w.alongX, g0, Math.min(pe, pi), Math.max(pe, pi), y0, yd, 1, frameC); jamb(shell, w.alongX, g1, Math.min(pe, pi), Math.max(pe, pi), y0, yd, -1, frameC);
       hrect(shell, w.alongX, g0, g1, Math.min(pe, pi), Math.max(pe, pi), yd, false, frameC);
@@ -894,7 +948,7 @@ function buildEnterable(root, map, b) {
       const along = (lw, lt) => (w.alongX ? [lw, lt] : [lt, lw]);
       const [fw, fd] = along(gp.w + 0.5, 0.14);
       cbox(shell, cx, yd, cz, fw, 0.22, fd, frameC);
-      for (const k of [-1, 1]) { const [px, pz] = w.alongX ? [gp.c + k * (gp.w / 2 + 0.12), cz] : [cx, gp.c + k * (gp.w / 2 + 0.12)]; const [bw, bd] = along(0.22, 0.14); cbox(shell, px, y0, pz, bw, DOOR_H, bd, frameC); }
+      for (const k of [-1, 1]) { const [px, pz] = w.alongX ? [gp.c + k * (gp.w / 2 + 0.12), cz] : [cx, gp.c + k * (gp.w / 2 + 0.12)]; const [bw, bd] = along(0.22, 0.14); cbox(shell, px, y0, pz, bw, DH, bd, frameC); }
       const [mw, md] = along(gp.w + 2.4, 1.3);
       const [mx, mz] = w.alongX ? [gp.c, pe + s * 0.65] : [pe + s * 0.65, gp.c];
       cbox(shell, mx, yd + 0.45, mz, mw, 0.18, md, frameC);
@@ -950,6 +1004,18 @@ function addFurniture(g, f, y) {
     case 'case': lo(f.w, 0.8, f.d, f.color); lo(f.w, f.h - 0.8, f.d, 0x9fd8f0, 0, 0.8); for (let i = 0; i < 4; i++) lo(0.18, 0.12, 0.18, 0xfacc15, 0, 0.82, (f.d > f.w ? (i - 1.5) * f.d / 4.5 : 0)); break;
     case 'desk': lo(f.w, 0.08, f.d, f.color, 0, f.h - 0.08); for (const [a, c] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lo(0.08, f.h - 0.08, 0.08, 0x1f2937, a * (f.w / 2 - 0.1), 0, c * (f.d / 2 - 0.1)); lo(0.5, 0.35, 0.05, 0x111827, 0, f.h, 0); break;
     case 'locker': lo(f.w, f.h, f.d, f.color); break;
+    case 'gunrack': { // drewniana ściana z karabinami i pistoletami
+      lo(f.w, f.h, f.d, f.color);
+      const long = f.w > f.d, L = long ? f.w : f.d, sgn = 1;
+      for (let i = 0; i < Math.floor(L / 0.55); i++) {
+        const t = -L / 2 + 0.3 + i * 0.55, tall = i % 3 !== 2;
+        const len = tall ? 1.1 : 0.35, c = i % 4 === 0 ? 0x6b4f2a : 0x1f2937;
+        lo(long ? 0.09 : f.w + 0.08 * sgn, len, long ? f.d + 0.08 : 0.09, c, long ? t : 0, tall ? 0.6 : 1.5, long ? 0 : t);
+      }
+      lo(long ? f.w + 0.02 : f.w + 0.1, 0.06, long ? f.d + 0.1 : f.d + 0.02, 0xb45309, 0, 1.85);
+      break;
+    }
+    case 'podium': lo(f.w, 0.4, f.d, f.color); lo(f.w + 0.2, 0.06, f.d + 0.2, 0xfacc15, 0, 0.34); break; // podest auta wystawowego
     case 'bench': lo(f.w, 0.12, f.d, f.color, 0, 0.4); lo(f.w, 0.4, 0.1, 0x374151, 0, 0, 0); break;
     case 'vault': lo(f.w, f.h, f.d, f.color); add(cyl(0.6, 0.6, 0.12, 0x9ca3af, f.x, y + f.h / 2, f.z + f.d / 2 + 0.06, 12)).rotation.x = Math.PI / 2; add(cyl(0.6, 0.6, 0.12, 0x9ca3af, f.x, y + f.h / 2, f.z - f.d / 2 - 0.06, 12)).rotation.x = Math.PI / 2; break;
     case 'sofa': lo(f.w, 0.45, f.d, f.color); lo(f.w, 0.5, 0.3, f.color, 0, 0.45, -f.d / 2 + 0.15); break;
@@ -1184,6 +1250,14 @@ function buildProps(root0, map) {
       g.add(cyl(0.09, 0.13, 6.6, 0x6b7280, 0, 3.3, 0, 6));
       g.add(box(0.1, 0.1, 1.7, 0x6b7280, 0, 6.55, 0.8)); g.add(box(0.32, 0.16, 0.6, 0xfef3c7, 0, 6.45, 1.6));
       g.rotation.y = p.rot || 0; g.position.set(p.x, p.y, p.z); root.add(g);
+    } else if (p.type === 'rimRock') { // v15: skały na krawędzi krateru (ciemny bazalt)
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), mat(0x3b3734));
+      m.scale.set(p.s * 1.45, p.s * 1.2, p.s * 1.3); m.rotation.set(0.25, p.rot, 0.15); m.position.set(p.x, p.y + p.s * 0.55, p.z); root.add(m);
+    } else if (p.type === 'gravelPile') { // v15: hałda żwiru przy garażu wywrotki
+      const m = new THREE.Mesh(new THREE.ConeGeometry(4.2 * p.s, 2.4 * p.s, 9, 1), mat(0x8a7b66));
+      m.position.set(p.x, p.y + 1.2 * p.s, p.z); m.rotation.y = 0.4; root.add(m);
+    } else if (p.type === 'volcano') { // v15: jezioro lawy w kraterze (świecące, pulsuje – patrz animated)
+      root0.add(buildLava(p));
     } else if (p.type === 'rock') {
       const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), mat(0x8a8f96));
       m.scale.set(p.s * 1.15, p.s * 0.7, p.s); m.rotation.set(0.3, p.rot, 0.2); m.position.set(p.x, p.y + p.s * 0.25, p.z); root.add(m);
@@ -1404,10 +1478,9 @@ function buildBase(root, map, b, myTeam) {
   const M = map.buildings[b.mainId];
   lbl(police ? '🚓 ' + b.name.toUpperCase() : '🎭 ' + b.name.toUpperCase(), M.x, M.h + 4, M.z, accent, 1.6);
   // napisy w środku – widoczne po wejściu (dach się chowa)
-  lbl(police ? '🛡 KWATERMISTRZ' : '🎭 PASER', b.npc.x, 3.1, b.npc.z, accent, 0.5);
-  lbl('🚗 POJAZDY', b.vehicleShop.x, 7.5, b.vehicleShop.z, accent, 1.1);
+  lbl(police ? '🛡 KWATERMISTRZ' : '🎭 MAGAZYNIER', b.npc.x, 3.1, b.npc.z, accent, 0.5);
   lbl('🔧 GARAŻ', b.garage.x, 8.5, b.garage.z, accent, 1.1);
-  const zones = [b.npc, b.vehicleShop.zone, b.garage.zone];
+  const zones = [b.npc, b.garage.zone];
   if (b.safe) { zones.push(b.safe.zone); lbl('💰 SEJF', b.safe.x, 3.4, b.safe.z, 'rgba(120,90,0,0.92)', 0.5); }
   if (b.jailDoor) zones.push(b.jailDoor);
   for (const z of zones) {

@@ -2,7 +2,7 @@
 // i zegar, dzięki czemu cała rozgrywka jest testowalna w node:test.
 import { CONFIG, TEAMS } from '../shared/config.js';
 import { generateMap, inBase, heightAt, baseAt, basesOf } from '../shared/map.js';
-import { STARTER_ITEMS } from '../shared/items.js';
+import { STARTER_ITEMS, starterOwned } from '../shared/items.js';
 import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
 import { dist } from '../shared/geom.js';
@@ -16,6 +16,7 @@ import * as cameras from './systems/cameras.js';
 import * as arrests from './systems/arrests.js';
 import * as inventory from './systems/inventory.js';
 import * as mission from './systems/mission.js';
+import * as volcano from './systems/volcano.js';
 
 export class Game {
   /**
@@ -57,6 +58,7 @@ export class Game {
     // referencje między systemami (unikamy cyklicznych importów)
     this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory;
     mission.initMission(this);
+    volcano.initVolcano(this);
     for (const p of players) this.addPlayer(p);
   }
 
@@ -80,13 +82,14 @@ export class Game {
       money: this.cfg.startMoney[team] || 0,
       stolen: 0, arrests: 0, seized: 0, downs: 0, heistsDone: 0, bailsPaid: 0, deposited: 0, breakouts: 0,
       inv: inventory.emptyInventory(), prefSlots: {}, weapons: {},
+      owned: new Set(starterOwned(team)), issued: new Set(), // v13: broń kupiona w tej rundzie / już wydana z bazy
       cur: null, stunnedUntil: 0, reloadUntil: 0, lastShot: -99,
       garage: new Set([free.id]), activeVehicle: null, vehicleReadyAt: 0,
       lastMoveAt: this.now, tpSeq: 0,
       chaseUntil: 0, spottedUntil: 0, flaggedUntil: 0,
       lastRam: new Map(),
     };
-    for (const it of STARTER_ITEMS[team] || []) inventory.addItem(p, it);
+    for (const it of STARTER_ITEMS[team] || []) { inventory.addItem(p, it); if (WEAPON_BY_ID[it]) p.issued.add(it); }
     p.cur = p.inv[0] ? p.inv[0].id : null;
     this.players.set(id, p);
     return p;
@@ -117,6 +120,7 @@ export class Game {
       case 'deposit': return economy.deposit(this, p, msg.amount);
       case 'withdraw': return economy.withdraw(this, p, msg.amount);
       case 'claimGear': return economy.claimGear(this, p, msg.id);
+      case 'issue': return economy.issueWeapon(this, p, msg.id);
       case 'buyItem': case 'buyWeapon': return economy.buyItem(this, p, msg.id);
       case 'buyAmmo': return economy.buyAmmo(this, p, msg.id, msg.n);
       case 'lock': return vehicles.toggleLock(this, p);
@@ -125,6 +129,8 @@ export class Game {
       case 'bail': return arrests.payBail(this, p, msg.target, msg.source === 'bank' ? 'bank' : 'cash');
       case 'transfer': return economy.transfer(this, p, msg.to, msg.amount);
       case 'mission': return msg.a === 'deliver' ? mission.deliver(this, p) : msg.a === 'start' ? mission.start(this, p) : undefined;
+      case 'tip': return volcano.tip(this, p);
+      case 'volcano': return msg.a === 'accept' ? volcano.accept(this, p) : msg.a === 'take' ? volcano.take(this, p) : msg.a === 'load' ? volcano.load(this, p) : undefined;
       default: return;
     }
   }
@@ -203,6 +209,7 @@ export class Game {
     economy.update(this, now);
     inventory.update(this, now);
     mission.update(this, now);
+    volcano.update(this, now, dt);
     this.stepNpcs(dt, now);
     this.updateChase(now);
     this.updateBaseIntruders(now);
@@ -314,7 +321,7 @@ export class Game {
     }
   }
   baseDeniedText(p) {
-    return p.team === TEAMS.POLICE ? 'Do kryjówki złodziei możesz wejść tylko w pościgu za złodziejem.'
+    return p.team === TEAMS.POLICE ? 'Do bazy złodziei możesz wejść tylko w pościgu za złodziejem.'
       : 'Do komendy możesz wejść tylko w pościgu albo gdy ktoś z twojej drużyny siedzi w areszcie.';
   }
   // Kto został w obcej bazie po końcu pościgu, po chwili ląduje za bramą.
@@ -367,8 +374,10 @@ export class Game {
         id: v.id, d: v.def, x: r2(v.x), y: r2(v.y), z: r2(v.z), yaw: r2(v.yaw), s: r2(v.speed),
         ln: r2(v.lean || 0), pt: r2(v.pitch || 0), rl: r2(v.roll || 0),
         hp: Math.round(v.hp), drv: v.driver, occ: v.occupants.filter(Boolean), sir: v.siren ? 1 : 0, own: v.owner, lk: v.locked ? 1 : 0,
+        tp: v.tip ? r2(v.tip) : undefined,
       })),
       h: [...this.heists.values()].map((h) => ({ tg: h.targetId, by: h.thiefId, d: Math.round(h.dur), pr: r2(Math.min(1, (now - h.startedAt) / h.dur)) })),
+      vm: volcano.snapshotCommon(this),
       cd: Object.fromEntries([...this.targetReadyAt].filter(([, t]) => t > now).map(([k, t]) => [k, Math.ceil(t - now)])),
     };
   }
@@ -382,12 +391,13 @@ export class Game {
       n: this.npcs.snapshot(p.x, p.z),
       me: {
         money: p.money, stolen: p.stolen, hp: p.hp, st: p.state, cur: p.cur, w,
-        rl: Math.max(0, r2(p.reloadUntil - this.now)), garage: [...p.garage], av: p.activeVehicle,
+        rl: Math.max(0, r2(p.reloadUntil - this.now)), garage: [...p.garage], own: [...p.owned], av: p.activeVehicle,
         vr: Math.max(0, Math.ceil(p.vehicleReadyAt - this.now)), ch: p.chaseUntil > this.now ? 1 : 0, stun: Math.max(0, r2(p.stunnedUntil - this.now)),
         dl: p.state === 'downed' ? Math.max(0, Math.ceil(p.downedAt + (p.team === TEAMS.THIEVES ? this.cfg.thiefDownedSec : this.cfg.policeDownedSec) - this.now)) : 0,
         inv: inventory.snapshotInv(p), home: p.homeBase,
         jl: p.state === 'jailed' ? (p.jailUntil ? Math.max(0, Math.ceil(p.jailUntil - this.now)) : -1) : 0,
-        eb: this.enemyBaseAccess(p), ms: mission.snapshot(this, p),
+        eb: this.enemyBaseAccess(p), ms: mission.snapshot(this, p), vm: volcano.snapshot(this, p),
+        disc: p.team === TEAMS.THIEVES && this.thiefDiscount ? this.thiefDiscount : undefined,
         seq: p.tpSeq, salaryIn: p.team === TEAMS.POLICE ? Math.max(0, Math.ceil(this.nextSalaryAt - this.now)) : undefined,
         bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q), left: q.jailUntil ? Math.max(0, Math.ceil(q.jailUntil - this.now)) : -1 })) : undefined,
       },
@@ -407,6 +417,7 @@ export class Game {
       cuffRange: c.cuffRange, taserStunSec: c.taserStunSec, policeSalary: c.policeSalary, policeSalaryIntervalSec: c.policeSalaryIntervalSec, cuffHpThreshold: c.cuffHpThreshold, bailShare: c.bailShare, bailMin: c.bailMin, bailOfThreshold: c.bailOfThreshold, jailUnlimited: c.jailUnlimited,
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,
       missionReward: c.missionReward, missionCooldownSec: c.missionCooldownSec, missionAlertShare: c.missionAlertShare,
+      volcanoReward: c.volcanoReward, volcanoDiscount: c.volcanoDiscount, tipSec: c.tipSec,
       breakoutSec: c.breakoutSec, breakoutRadius: c.breakoutRadius, lockpickFactor: c.lockpickFactor,
       players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team })),
     };

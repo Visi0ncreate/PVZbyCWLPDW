@@ -50,7 +50,7 @@ export function spawnFromGarage(g, p, defId) {
   if (!def || def.team !== p.team || p.state !== 'alive' || p.vehicleId) return;
   if (!p.garage.has(defId)) return g.notifyPlayer(p, { kind: 'error', text: 'Nie masz tego pojazdu w garażu.' });
   const base = baseAt(g.map, p.team, p.x, p.z, 8) || nearestBase(g.map, p.team, p.x, p.z);
-  const nearGarage = dist(p.x, p.z, base.garage.zone.x, base.garage.zone.z) < ZONE_R + 4 || dist(p.x, p.z, base.vehicleShop.zone.x, base.vehicleShop.zone.z) < ZONE_R;
+  const nearGarage = dist(p.x, p.z, base.garage.zone.x, base.garage.zone.z) < ZONE_R + 4;
   if (!nearGarage) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do garażu w bazie.' });
   if (p.vehicleReadyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Pojazd będzie gotowy za ${Math.ceil(p.vehicleReadyAt - g.now)} s.` });
   if (p.activeVehicle) despawn(g, p.activeVehicle);

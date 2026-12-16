@@ -98,13 +98,13 @@ test('zderzenie z autem NPC: auto NPC staje i jest odepchnięte, mocno rozbite w
   assert.ok(msgs('c0', 'fx').some((m) => m.k === 'boom' && m.vd === 'civ'), 'wrak NPC wybucha');
 });
 
-test('most: nowa droga Fuel Stop ↔ Oakridge City przechodzi mostem nad dopływem', () => {
+test('most: nowa droga Orlen ↔ Jasło przechodzi mostem nad dopływem', () => {
   const [ax, az] = px(682, 252), [bx, bz] = px(690, 352);
   const line = map.roadLines.find((l) => Math.hypot(l.pts[0][0] - ax, l.pts[0][1] - az) < 1 && Math.hypot(l.pts.at(-1)[0] - bx, l.pts.at(-1)[1] - bz) < 1);
   assert.ok(line, 'droga istnieje');
   assert.ok(map.bridges.some((b) => line.segs.some((s) => s.id === b.roadId)), 'jest most');
-  const oak = map.towns.find((t) => t.name === 'Oakridge City');
-  assert.ok(bz >= oak.minZ - 6, 'dochodzi do Oakridge');
+  const oak = map.towns.find((t) => t.name === 'Jasło');
+  assert.ok(bz >= oak.minZ - 6, 'dochodzi do Jasło');
   for (let t = 0; t <= 1; t += 0.05) { const x = ax + (bx - ax) * t, z = az + (bz - az) * t; assert.ok(heightAt(map, x, z) > 0, 'nad wodą jest pomost'); assert.ok(isOnRoad(map, x, z)); }
 });
 

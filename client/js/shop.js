@@ -1,7 +1,10 @@
-// Menu NPC i sklepów: kwatermistrz (darmowy sprzęt + zbrojownia) / paser w kryjówce (sklep),
-// pojazdy (podgląd, kup), garaż (wyjmij), sejf drużyny (wpłata / wypłata / kaucja). Kaucja i przelewy [B].
-import { ammoRefillPrice, magPrice, maxReserve, WEAPON_BY_ID } from '/shared/weapons.js';
-import { ITEM_BY_ID, POLICE_FREE_GEAR, FENCE_STOCK, ARMORY_STOCK } from '/shared/items.js';
+// Menu NPC i sklepów (v13):
+//  • 'guns'    – sklep z bronią w Szerzynach (kupno broni na rundę, apteczki, wytrych, magazynki),
+//  • 'vehicle' – salon pojazdów w Jaśle (tylko modele własnej drużyny; pojazd trafia do garażu),
+//  • 'npc'     – kwatermistrz / magazynier w bazie: wydaje kupioną broń (też po śmierci), magazynki, sprzęt policji,
+//  • 'garage'  – garaż w bazie (wyjmij), 'safe' – sejf drużyny. Kaucja i przelewy [B].
+import { magPrice, WEAPON_BY_ID, weaponsForTeam } from '/shared/weapons.js';
+import { ITEM_BY_ID, POLICE_FREE_GEAR, GUN_SHOP_STOCK } from '/shared/items.js';
 import { vehiclesForTeam, VEHICLE_BY_ID } from '/shared/vehicles.js';
 import { vehicleIcon, itemIcon, Preview } from './icons.js';
 import { money, esc } from './hud.js';
@@ -25,8 +28,10 @@ export class Shop {
     $('shop').classList.remove('hidden');
     const team = this.g.team;
     $('shop').classList.toggle('safe-mode', mode === 'safe');
-    $('shopTitle').textContent = mode === 'npc' ? (team === 'police' ? '🛡 Kwatermistrz – zbrojownia komendy' : '🎭 Paser – czarny rynek') : mode === 'vehicle' ? '🚗 Sklep z pojazdami' : mode === 'safe' ? '💰 Sejf drużyny' : '🔧 Garaż';
-    if (mode === 'npc') { const list = this.npcList(); this.sel = list.includes(this.sel) ? this.sel : list[0]; }
+    const CS = this.g.map.cityShops || {};
+    $('shopTitle').textContent = mode === 'npc' ? (team === 'police' ? '🛡 Kwatermistrz – wydawanie broni i sprzętu' : '🎭 Magazynier – wydawanie broni')
+      : mode === 'guns' ? `🔫 Sklep z bronią – ${CS.weapons?.town || ''}` : mode === 'vehicle' ? `🚗 Salon pojazdów – ${CS.vehicles?.town || ''}` : mode === 'safe' ? '💰 Sejf drużyny' : '🔧 Garaż';
+    if (mode === 'npc' || mode === 'guns') { const list = this.npcList(); this.sel = list.includes(this.sel) ? this.sel : list[0]; }
     else if (mode === 'safe') { this.sel = null; }
     else { const first = vehiclesForTeam(team).find((v) => v.kind === this.tab); this.sel = VEHICLE_BY_ID[this.sel]?.team === team && mode !== 'weapon' ? this.sel : first.id; }
     this.render();
@@ -34,24 +39,32 @@ export class Shop {
   close() { this.mode = null; $('shop').classList.add('hidden'); this.preview?.stop(); this.g.requestLock(); }
 
   npcList() {
-    return this.g.team === 'police' ? [...Object.keys(POLICE_FREE_GEAR), ...ARMORY_STOCK.filter((id) => !POLICE_FREE_GEAR[id])] : FENCE_STOCK;
+    const team = this.g.team;
+    if (this.mode === 'guns') return GUN_SHOP_STOCK[team] || [];
+    const ws = weaponsForTeam(team).map((w) => w.id);
+    return team === 'police' ? [...ws, ...Object.keys(POLICE_FREE_GEAR)] : ws;
   }
+  owns(me, id) { return (me.own || []).includes(id); }
+  // v15: zniżka drużyny złodziei po misji z wulkanem (serwer liczy tak samo – economy.priceFor)
+  pr(base) { const d = this.g.snap?.me?.disc || 0; return d ? Math.round(base * (1 - d)) : base; }
   count(me, id) { return (me.inv || []).reduce((n, e) => n + (e && e[0] === id ? e[1] : 0), 0); }
 
   render() {
     if (!this.mode) return;
     const g = this.g, me = g.snap?.me; if (!me) return;
-    $('shopMoney').textContent = 'Gotówka: ' + money(me.money) + (g.team === 'thieves' ? ` · sejf drużyny: ${money(g.snap.loot)}` : '');
+    $('shopMoney').textContent = 'Gotówka: ' + money(me.money) + (g.team === 'thieves' ? ` · sejf drużyny: ${money(g.snap.loot)}` : '') + (me.disc ? ` · zniżka −${Math.round(me.disc * 100)}% 🌋` : '');
     const tabs = $('shopTabs');
     if (this.mode === 'safe') { tabs.innerHTML = ''; this.renderSafe(me); return; }
-    if (this.mode === 'npc') {
+    if (this.mode === 'npc' || this.mode === 'guns') {
       tabs.innerHTML = '';
-      const police = g.team === 'police';
+      const police = g.team === 'police', shop = this.mode === 'guns';
       $('shopList').innerHTML = this.npcList().map((id) => {
-        const it = ITEM_BY_ID[id], n = this.count(me, id), free = police && POLICE_FREE_GEAR[id];
-        return `<div class="card ${id === this.sel ? 'sel' : ''} ${n ? 'owned' : ''}" data-id="${id}">
+        const it = ITEM_BY_ID[id], n = this.count(me, id), free = police && POLICE_FREE_GEAR[id], weapon = it.kind === 'weapon', own = weapon && this.owns(me, id);
+        const pr = shop ? (own ? 'kupiona' : money(this.pr(it.price))) : free ? 'przydział' : weapon ? (own ? (n ? 'przy sobie' : 'do odbioru') : 'nie kupiona') : '';
+        const tag = n ? `✔ masz${n > 1 ? ' ×' + n : ''}` : own ? (shop ? '✔ w bazie' : '📦 odbierz') : '';
+        return `<div class="card ${id === this.sel ? 'sel' : ''} ${n || own ? 'owned' : ''} ${!shop && weapon && !own ? 'locked' : ''}" data-id="${id}">
         <img src="${itemIcon(id)}" alt=""><div class="nm">${esc(it.name)}</div>
-        <div class="pr">${free ? 'przydział' : it.price ? money(it.price) : 'darmowa'}</div>${n ? `<div class="own">✔ masz${n > 1 ? ' ×' + n : ''}</div>` : ''}</div>`;
+        <div class="pr">${pr}</div>${tag ? `<div class="own">${tag}</div>` : ''}</div>`;
       }).join('');
       this.renderItem(ITEM_BY_ID[this.sel], me);
     } else {
@@ -63,37 +76,42 @@ export class Shop {
       if (!list.find((v) => v.id === this.sel)) this.sel = list[0]?.id;
       $('shopList').innerHTML = list.length ? list.map((v) => `<div class="card ${v.id === this.sel ? 'sel' : ''} ${me.garage.includes(v.id) ? 'owned' : ''}" data-id="${v.id}">
         <img src="${vehicleIcon(v)}" alt=""><div class="nm">${esc(v.name)}</div>
-        <div class="pr">${v.price ? money(v.price) : 'darmowy'}</div>${me.garage.includes(v.id) ? '<div class="own">✔ w garażu</div>' : ''}</div>`).join('')
-        : '<p class="muted">Brak pojazdów tego typu w garażu. Kup je w sklepie z pojazdami obok.</p>';
+        <div class="pr">${v.price ? money(this.pr(v.price)) : 'darmowy'}</div>${me.garage.includes(v.id) ? '<div class="own">✔ w garażu</div>' : ''}</div>`).join('')
+        : `<p class="muted">Brak pojazdów tego typu w garażu. Kup je w salonie pojazdów w ${esc(g.map.cityShops?.vehicles?.town || 'mieście')}.</p>`;
       if (this.sel) this.renderVehicle(VEHICLE_BY_ID[this.sel], me); else $('shopInfo').innerHTML = '';
     }
     $('shopList').querySelectorAll('.card').forEach((c) => c.onclick = () => { this.sel = c.dataset.id; this.render(); });
   }
 
   renderItem(it, me) {
-    const police = this.g.team === 'police';
-    const free = police && POLICE_FREE_GEAR[it.id];
+    const police = this.g.team === 'police', shop = this.mode === 'guns';
+    const free = !shop && police && POLICE_FREE_GEAR[it.id];
     const n = this.count(me, it.id);
     const w = WEAPON_BY_ID[it.id];
-    if (w) return this.renderWeapon(w, me, free);
+    if (w) return this.renderWeapon(w, me);
     this.preview.show('weapon', { id: it.id, model: it.model });
     const max = free ? POLICE_FREE_GEAR[it.id] : it.stack;
     $('shopInfo').innerHTML = `<h3>${esc(it.name)}</h3><p class="muted">${esc(it.desc)}</p>
       <p>Masz: <b>${n}</b>${it.stack > 1 ? ` (do ${it.stack} w jednym miejscu)` : ''}</p>
       <div class="row">
         ${free ? `<button class="btn green" id="claimBtn" ${n >= max ? 'disabled' : ''}>${n >= max ? 'Już odebrano' : 'Odbierz za darmo'}</button>` : ''}
-        ${!free || ARMORY_STOCK.includes(it.id) ? `<button class="btn ${free ? '' : 'green'}" id="buyBtn" ${me.money < it.price ? 'disabled' : ''}>Kup za ${money(it.price)}</button>` : ''}
+        ${shop ? `<button class="btn green" id="buyBtn" ${me.money < this.pr(it.price) ? 'disabled' : ''}>Kup za ${money(this.pr(it.price))}</button>` : ''}
       </div>`;
     $('claimBtn') && ($('claimBtn').onclick = () => this.g.net.send({ t: 'claimGear', id: it.id }));
     $('buyBtn') && ($('buyBtn').onclick = () => this.g.net.send({ t: 'buyItem', id: it.id }));
   }
 
-  renderWeapon(w, me, free) {
+  renderWeapon(w, me) {
     this.preview.show('weapon', w);
-    const owned = me.w[w.id];
+    const owned = me.w[w.id]; // przy sobie (w ekwipunku)
+    const bought = this.owns(me, w.id), shop = this.mode === 'guns';
+    const CS = this.g.map.cityShops || {}, home = this.g.team === 'police' ? 'u kwatermistrza w komendzie' : 'u magazyniera w kryjówce';
+    const main = shop
+      ? (bought ? `<button class="btn ghost" disabled>✔ Kupiona – odbierz ją ${home}</button>` : `<button class="btn green" id="buyBtn" ${me.money < this.pr(w.price) ? 'disabled' : ''}>Kup za ${money(this.pr(w.price))}</button>`)
+      : (owned ? `<button class="btn ghost" disabled>Masz ją przy sobie</button>` : bought ? `<button class="btn green" id="issueBtn">Odbierz broń</button>` : `<button class="btn ghost" disabled>Kup ją w sklepie z bronią (${esc(CS.weapons?.town || '')})</button>`);
     const rpm = Math.round(60 / w.fireInterval);
     const stat = (label, val, max, txt) => `<div class="stat"><span>${label}</span><div class="bar"><div style="width:${Math.min(100, (val / max) * 100)}%"></div></div><span>${txt}</span></div>`;
-    const mp = magPrice(w);
+    const mp = this.pr(magPrice(w)), mp5 = this.pr(magPrice(w) * 5);
     $('shopInfo').innerHTML = `<h3>${esc(w.name)}</h3><p class="muted">${esc(w.desc)}</p>
       ${stat('Obrażenia', w.damage * w.pellets, 90, w.pellets > 1 ? `${w.pellets}×${w.damage}` : w.damage)}
       ${stat('Szybkostrzelność', rpm, 860, `${rpm}/min`)}
@@ -101,12 +119,13 @@ export class Shop {
       ${stat('Magazynek', w.mag, 32, w.melee ? '—' : w.mag)}
       ${stat('Przeładowanie', w.reload, 4, w.melee ? '—' : `${w.reload} s`)}
       <div class="row">
-        ${owned ? `<button class="btn ghost" disabled>Posiadasz</button>` : free ? `<button class="btn green" id="claimBtn">Odbierz z przydziału</button>` : `<button class="btn green" id="buyBtn" ${me.money < w.price ? 'disabled' : ''}>Kup za ${money(w.price)}</button>`}
-        ${owned && mp ? `<button class="btn" id="ammoBtn" ${me.money < mp ? 'disabled' : ''}>Magazynek +${w.mag} (${money(mp)})</button><button class="btn" id="ammo5Btn" ${me.money < mp * 5 ? 'disabled' : ''}>5 magazynków (${money(mp * 5)})</button><span class="muted">Zapas: ${owned[1]} naboi · bez limitu</span>` : ''}
+        ${main}
+        ${owned && mp ? `<button class="btn" id="ammoBtn" ${me.money < mp ? 'disabled' : ''}>Magazynek +${w.mag} (${money(mp)})</button><button class="btn" id="ammo5Btn" ${me.money < mp5 ? 'disabled' : ''}>5 magazynków (${money(mp5)})</button><span class="muted">Zapas: ${owned[1]} naboi · bez limitu</span>` : ''}
         ${owned && w.infiniteReserve ? '<span class="muted">Amunicja zapasowa: ∞</span>' : ''}
-      </div>`;
+      </div>
+      <p class="muted">${shop ? `Kupiona broń jest twoja do końca rundy. Odbierasz ją ${home} – także po śmierci albo gdy ją zgubisz.` : bought ? 'Broń kupiona w tej rundzie – możesz ją odebrać ponownie, jeśli ją stracisz (wtedy z pełnym magazynkiem).' : ''}</p>`;
     $('buyBtn') && ($('buyBtn').onclick = () => this.g.net.send({ t: 'buyItem', id: w.id }));
-    $('claimBtn') && ($('claimBtn').onclick = () => this.g.net.send({ t: 'claimGear', id: w.id }));
+    $('issueBtn') && ($('issueBtn').onclick = () => this.g.net.send({ t: 'issue', id: w.id }));
     $('ammoBtn') && ($('ammoBtn').onclick = () => this.g.net.send({ t: 'buyAmmo', id: w.id, n: 1 }));
     $('ammo5Btn') && ($('ammo5Btn').onclick = () => this.g.net.send({ t: 'buyAmmo', id: w.id, n: 5 }));
   }
@@ -124,10 +143,12 @@ export class Shop {
       ${stat('Miejsca', v.seats, 8, v.seats)}
       ${stat('Teren', v.offroad, 1, Math.round(v.offroad * 100) + '%')}
       <div class="row">
-        ${owned ? '' : `<button class="btn green" id="buyBtn" ${this.mode === 'garage' ? 'disabled' : ''}>Kup za ${money(v.price)}</button>`}
-        ${owned ? `<button class="btn" id="spawnBtn" ${canSpawn ? '' : 'disabled'}>Wyjmij z garażu${me.vr ? ` (${me.vr} s)` : ''}</button>` : ''}
+        ${owned ? '' : `<button class="btn green" id="buyBtn" ${this.mode === 'garage' ? 'disabled' : ''}>Kup za ${money(this.pr(v.price))}</button>`}
+        ${owned && this.mode === 'garage' ? `<button class="btn" id="spawnBtn" ${canSpawn ? '' : 'disabled'}>Wyjmij z garażu${me.vr ? ` (${me.vr} s)` : ''}</button>` : ''}
+        ${owned && this.mode === 'vehicle' ? `<button class="btn ghost" disabled>✔ Masz go w garażu ${this.g.team === 'police' ? 'komendy' : 'bazy'}</button>` : ''}
       </div>
-      ${owned && me.av ? '<p class="muted">Wyjęcie nowego pojazdu odstawia poprzedni do garażu.</p>' : ''}`;
+      ${owned && me.av && this.mode === 'garage' ? '<p class="muted">Wyjęcie nowego pojazdu odstawia poprzedni do garażu.</p>' : ''}
+      ${this.mode === 'vehicle' ? `<p class="muted">Model ${this.g.team === 'police' ? 'policyjny – tylko dla policji' : 'złodziejski – tylko dla złodziei'}. Kupiony pojazd trafia do garażu w ${this.g.team === 'police' ? 'komendzie' : 'kryjówce'} i jest twój do końca rundy.</p>` : ''}`;
     $('buyBtn') && ($('buyBtn').onclick = () => this.g.net.send({ t: 'buyVehicle', id: v.id }));
     $('spawnBtn') && ($('spawnBtn').onclick = () => { this.g.net.send({ t: 'spawnVehicle', id: v.id }); this.close(); });
   }
@@ -142,7 +163,7 @@ export class Shop {
       <div class="safe-cash">Przy sobie: <b>${money(me.money)}</b> <span class="warn">– przepada przy zatrzymaniu lub eliminacji</span></div>
       <div class="row"><button class="btn green" id="depAll" ${me.money > 0 ? '' : 'disabled'}>Wpłać wszystko</button>
         <input id="safeAmt" type="number" min="1" step="500" value="1000"><button class="btn" id="depAmt">Wpłać</button><button class="btn ghost" id="wdAmt">Wypłać</button></div>
-      <p class="muted">Za zakupy u pasera płacisz gotówką przy sobie – wypłać ją z sejfu, jeśli potrzebujesz.</p></div>`;
+      <p class="muted">Za zakupy w sklepach płacisz gotówką przy sobie – wypłać ją z sejfu, jeśli potrzebujesz.</p></div>`;
     const list = me.bail || [];
     $('shopInfo').innerHTML = `<h3>⛓ Koledzy w areszcie</h3>` + (list.length ? list.map((b) => `<div class="bail-row"><span>${esc(g.names.get(b.id) || b.name)} · zostało ${b.left} s</span>
       <button class="btn small" data-bail="${b.id}" data-src="bank" ${bank < b.amount ? 'disabled' : ''}>Kaucja z sejfu ${money(b.amount)}</button></div>`).join('')

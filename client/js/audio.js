@@ -1,13 +1,34 @@
 // Syntetyczne dźwięki (WebAudio) – zero plików audio, zero pobierania.
 let ctx = null, master = null, sirenNode = null;
+// v14: osobne szyny głośności – efekty, otoczenie (wiatr) i muzyka; suwaki w Ustawieniach.
+let sfxBus = null, ambBus = null, musicBus = null;
+let vols = { master: 80, sfx: 80, ambient: 60, music: 50 };
 
 export function initAudio() {
-  if (ctx) return;
+  if (ctx) { if (ctx.state === 'suspended') ctx.resume?.(); return; }
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-    master = ctx.createGain(); master.gain.value = 0.35; master.connect(ctx.destination);
+    master = ctx.createGain(); master.connect(ctx.destination);
+    sfxBus = ctx.createGain(); sfxBus.connect(master);
+    ambBus = ctx.createGain(); ambBus.connect(master);
+    musicBus = ctx.createGain(); musicBus.connect(master);
+    applyVolumes(vols);
   } catch { ctx = null; }
 }
+
+// Głośności 0–100 (krzywa kwadratowa – suwak brzmi „liniowo” dla ucha).
+const curve = (v) => Math.max(0, Math.min(1, v / 100)) ** 2;
+export function applyVolumes(v) {
+  vols = { ...vols, ...v };
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  master.gain.setTargetAtTime(0.55 * curve(vols.master), t, 0.03);
+  sfxBus.gain.setTargetAtTime(curve(vols.sfx) * 1.56, t, 0.03);
+  ambBus.gain.setTargetAtTime(curve(vols.ambient) * 2.8, t, 0.03);
+  musicBus.gain.setTargetAtTime(curve(vols.music) * 4, t, 0.03);
+}
+export const audioCtx = () => ctx;
+export const musicOut = () => musicBus;
 
 function noiseBuffer(sec) {
   const b = ctx.createBuffer(1, ctx.sampleRate * sec, ctx.sampleRate);
@@ -24,7 +45,7 @@ export function playShot(weaponId, vol = 1) {
   const src = ctx.createBufferSource(); src.buffer = noiseBuffer(melee ? 0.08 : heavy ? 0.35 : 0.15);
   const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = melee ? 2500 : heavy ? 1200 : 2200;
   const g = ctx.createGain(); g.gain.value = vol * (melee ? 0.3 : heavy ? 1 : 0.6);
-  src.connect(f).connect(g).connect(master); src.start();
+  src.connect(f).connect(g).connect(sfxBus); src.start();
 }
 
 export function playClick() { beep(900, 0.04, 'square', 0.15); }
@@ -39,7 +60,7 @@ function beep(freq, dur, type = 'sine', vol = 0.2) {
   const o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type; o.frequency.value = freq; g.gain.value = vol;
   g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-  o.connect(g).connect(master); o.start(); o.stop(ctx.currentTime + dur + 0.02);
+  o.connect(g).connect(sfxBus); o.start(); o.stop(ctx.currentTime + dur + 0.02);
 }
 
 // Syrena: oscylator modulowany wolnym LFO. vol 0..1 (odległość od najbliższej syreny).
@@ -51,7 +72,7 @@ export function setSiren(vol) {
     const lg = ctx.createGain(); lg.gain.value = 250; lfo.connect(lg).connect(o.frequency);
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800;
     const g = ctx.createGain(); g.gain.value = 0;
-    o.connect(f).connect(g).connect(master); o.start(); lfo.start();
+    o.connect(f).connect(g).connect(sfxBus); o.start(); lfo.start();
     sirenNode = { o, lfo, g };
   }
   if (sirenNode) sirenNode.g.gain.setTargetAtTime(Math.min(0.12, vol * 0.12), ctx.currentTime, 0.1);
@@ -68,7 +89,7 @@ export function setEngine(speed, on, kind = 'car') {
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520; f.Q.value = 2;
     const g = ctx.createGain(); g.gain.value = 0;
     const g2 = ctx.createGain(); g2.gain.value = 0.35;
-    o.connect(f); o2.connect(g2).connect(f); f.connect(g).connect(master); o.start(); o2.start(); engine = { o, o2, f, g };
+    o.connect(f); o2.connect(g2).connect(f); f.connect(g).connect(sfxBus); o.start(); o2.start(); engine = { o, o2, f, g };
   }
   const v = Math.abs(speed), gearW = kind === 'moto' ? 11 : 9;
   const gear = Math.min(5, Math.floor(v / gearW)), inGear = (v - gear * gearW) / gearW;
@@ -89,7 +110,7 @@ export function setSkid(vol) {
     const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1600; f.Q.value = 6;
     const lfo = ctx.createOscillator(); lfo.frequency.value = 9; const lg = ctx.createGain(); lg.gain.value = 180; lfo.connect(lg).connect(f.frequency); lfo.start();
     const g = ctx.createGain(); g.gain.value = 0;
-    src.connect(f).connect(g).connect(master); src.start(); skid = { g };
+    src.connect(f).connect(g).connect(sfxBus); src.start(); skid = { g };
   }
   if (skid) skid.g.gain.setTargetAtTime(Math.min(0.35, vol * 0.35), ctx.currentTime, 0.05);
 }
@@ -108,10 +129,10 @@ export function playExplosion(vol = 1) {
   const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
   f.frequency.setTargetAtTime(160, ctx.currentTime + 0.05, 0.4);
   const g = ctx.createGain(); g.gain.value = 1.4 * vol;
-  src.connect(f).connect(g).connect(master); src.start();
+  src.connect(f).connect(g).connect(sfxBus); src.start();
   const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'sine'; o.frequency.value = 75; o.frequency.exponentialRampToValueAtTime(30, ctx.currentTime + 0.6);
   og.gain.value = 0.9 * vol; og.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
-  o.connect(og).connect(master); o.start(); o.stop(ctx.currentTime + 0.85);
+  o.connect(og).connect(sfxBus); o.start(); o.stop(ctx.currentTime + 0.85);
 }
 
 // Zderzenie: głuche uderzenie + metaliczny brzęk (mocniejszy przy większej sile).
@@ -121,7 +142,7 @@ export function playCrash(strength = 0.5, vol = 1) {
   const src = ctx.createBufferSource(); src.buffer = noiseBuffer(0.25 + s * 0.35);
   const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700 + s * 900;
   const g = ctx.createGain(); g.gain.value = (0.5 + s) * vol;
-  src.connect(f).connect(g).connect(master); src.start();
+  src.connect(f).connect(g).connect(sfxBus); src.start();
   for (const fr of [420, 610, 890]) beep(fr * (0.9 + Math.random() * 0.2), 0.12 + s * 0.2, 'square', 0.05 * s * vol);
 }
 
@@ -130,7 +151,7 @@ export function playThud(vol = 1) {
   if (!ctx || vol < 0.02) return;
   const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = 140; o.frequency.exponentialRampToValueAtTime(55, ctx.currentTime + 0.15);
   g.gain.value = 0.5 * vol; g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
-  o.connect(g).connect(master); o.start(); o.stop(ctx.currentTime + 0.22);
+  o.connect(g).connect(sfxBus); o.start(); o.stop(ctx.currentTime + 0.22);
 }
 
 // Drzwi pojazdu (wsiadanie / wysiadanie).
@@ -145,7 +166,7 @@ export function playHurt() {
   if (!ctx) return;
   const src = ctx.createBufferSource(); src.buffer = noiseBuffer(0.12);
   const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500;
-  const g = ctx.createGain(); g.gain.value = 0.7; src.connect(f).connect(g).connect(master); src.start();
+  const g = ctx.createGain(); g.gain.value = 0.7; src.connect(f).connect(g).connect(sfxBus); src.start();
   beep(110, 0.12, 'sine', 0.35);
 }
 
@@ -154,7 +175,7 @@ export function playStep(hard = true, vol = 1) {
   if (!ctx || vol < 0.02) return;
   const src = ctx.createBufferSource(); src.buffer = noiseBuffer(0.05);
   const f = ctx.createBiquadFilter(); f.type = hard ? 'bandpass' : 'lowpass'; f.frequency.value = hard ? 1500 + Math.random() * 400 : 600; f.Q.value = 1.2;
-  const g = ctx.createGain(); g.gain.value = 0.16 * vol; src.connect(f).connect(g).connect(master); src.start();
+  const g = ctx.createGain(); g.gain.value = 0.16 * vol; src.connect(f).connect(g).connect(sfxBus); src.start();
 }
 
 // Tło: delikatny wiatr (filtrowany szum, którego głośność powoli faluje).
@@ -166,7 +187,7 @@ export function setAmbient(vol) {
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 380;
     const lfo = ctx.createOscillator(); lfo.frequency.value = 0.08; const lg = ctx.createGain(); lg.gain.value = 160; lfo.connect(lg).connect(f.frequency); lfo.start();
     const g = ctx.createGain(); g.gain.value = 0;
-    src.connect(f).connect(g).connect(master); src.start(); wind = { g };
+    src.connect(f).connect(g).connect(ambBus); src.start(); wind = { g };
   }
   if (wind) wind.g.gain.setTargetAtTime(Math.min(0.12, vol * 0.12), ctx.currentTime, 0.8);
 }

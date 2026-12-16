@@ -2,6 +2,9 @@
 // strzelanie (wysyłane na serwer), efekty, HUD. Serwer ma ostatnie słowo we wszystkim.
 import * as THREE from 'three';
 import { PostFX, QUALITY, QUALITY_PL, setQuality } from './postfx.js';
+import { settings } from './settings.js';
+import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
+import { setMusicMood } from './music.js';
 import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf } from '/shared/map.js';
 import { stepFoot, stepVehicle } from '/shared/physics.js';
 import { VEHICLE_BY_ID, vehicleRadius } from '/shared/vehicles.js';
@@ -17,6 +20,7 @@ import { Hud } from './hud.js';
 import { Shop } from './shop.js';
 import { Inventory } from './inventory.js';
 import * as sfx from './audio.js';
+import { VolcanoClient } from './volcano.js';
 
 const SEND_HZ = 20;
 const $ = (id) => document.getElementById(id);
@@ -87,6 +91,7 @@ export class GameClient {
     this.npcs.onPedDown = (p) => { const d = dist(p.x, p.z, this.me.x, this.me.z); if (d < 80) { sfx.playThud(1 - d / 80); this.effects.dust(p.x, p.y, p.z, { n: 4, size: 1, col: 0xb8b0a0 }); } };
     this.shake = 0; this.npcHitT = new Map();
     this.buildBaseNpcs();
+    this.volcano = new VolcanoClient(this);
     this.camFlash = new Map();
     this.tracerMat = new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9 });
     this.fx = new PostFX(r, scene, this.camera, sun);
@@ -95,7 +100,8 @@ export class GameClient {
     window.addEventListener('resize', this.onResize);
   }
 
-  // NPC w bazach: kwatermistrz w komendzie, paser w kominiarce w każdej z 3 kryjówek.
+  // NPC w bazach: kwatermistrz w komendzie, magazynier w kominiarce w każdej z 3 kryjówek (wydają kupioną broń).
+  // v13: sprzedawcy w miastach – rusznikarz (Szerzyny) i sprzedawca aut (Jasło) + auta wystawowe.
   buildBaseNpcs() {
     this.baseNpcs = [];
     for (const b of this.map.allBases) {
@@ -106,11 +112,30 @@ export class GameClient {
       obj.position.set(b.npc.x, heightAt(this.map, b.npc.x, b.npc.z), b.npc.z);
       obj.rotation.y = b.npc.yaw;
       const own = b.team === this.team;
-      const tag = textSprite(police ? '🛡 Kwatermistrz' : '🎭 Paser', { size: 34, color: police ? '#bfdbfe' : '#fecaca', scale: 0.36 });
+      const tag = textSprite(police ? '🛡 Kwatermistrz' : '🎭 Magazynier', { size: 34, color: police ? '#bfdbfe' : '#fecaca', scale: 0.36 });
       tag.position.y = 2.3; obj.add(tag);
       if (own) { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.26 }); t2.position.y = 2.05; obj.add(t2); }
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b });
+    }
+    for (const s of Object.values(this.map.cityShops || {})) {
+      const gun = s.key === 'weapons';
+      const obj = buildCharacter('civ', { seed: gun ? 31337 : 777 });
+      setCharacterWeapon(obj, null);
+      obj.add(blobShadow(1, 1));
+      obj.position.set(s.npc.x, heightAt(this.map, s.npc.x, s.npc.z), s.npc.z); obj.rotation.y = s.npc.yaw;
+      const tag = textSprite(gun ? '🔫 Rusznikarz' : '🚗 Sprzedawca aut', { size: 34, color: '#fde68a', scale: 0.3 }); tag.position.y = 2.3; obj.add(tag);
+      const t2 = textSprite('[E] sklep', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.05; obj.add(t2);
+      this.scene.add(obj);
+      this.baseNpcs.push({ obj, b: { team: 'civ', npc: s.npc } });
+      const B = this.map.buildings[s.buildingId];
+      for (const dsp of s.displays) {
+        const def = VEHICLE_BY_ID[dsp.vid[this.team] || dsp.vid.police];
+        if (!def) continue;
+        const car = buildVehicle(def);
+        car.position.set(dsp.x, B.y0 + 0.4, dsp.z); car.rotation.y = dsp.yaw;
+        this.scene.add(car);
+      }
     }
     // v11: rybak w porcie – zleceniodawca misji „Przewóz tajnego towaru”
     const M = this.map.mission;
@@ -158,12 +183,13 @@ export class GameClient {
 
   // Okno zlecenia u rybaka.
   openMission() {
-    document.exitPointerLock?.(); this.mouseDown = false;
+    document.exitPointerLock?.(); this.mouseDown = false; this.modalKind = 'van';
     this.renderMission();
     $('missionModal').classList.remove('hidden');
   }
   closeMission() { $('missionModal').classList.add('hidden'); this.requestLock(); }
   renderMission() {
+    $('missionModal').querySelector('h2').textContent = '🎣 Przewóz tajnego towaru';
     const ms = this.snap?.me?.ms || {}, S = this.setup, M = this.map.mission;
     const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
     const km = (M.length / 1000).toFixed(1);
@@ -171,7 +197,7 @@ export class GameClient {
     if (ms.st) status = ms.by === this.myId ? 'To zlecenie już prowadzisz – bus czeka w hangarze.' : 'Ktoś z twojej drużyny właśnie wiezie towar.';
     else if (ms.cd > 0) status = `Następny transport będzie gotowy za ${ms.cd} s.`;
     else { status = 'Towar czeka. Bierzesz?'; can = true; }
-    $('missionBody').innerHTML = `<p class="mission-quote">„Mam skrzynki, o które nikt nie powinien pytać. Bus stoi w starym hangarze. Zawieź go do latarni morskiej – drogą na zachód, obok Kryjówki #2, i dalej północną obwodnicą. Tylko nie daj się złapać.”</p>
+    $('missionBody').innerHTML = `<p class="mission-quote">„Mam skrzynki, o które nikt nie powinien pytać. Bus stoi w starym hangarze. Zawieź go do latarni morskiej – drogą na zachód, obok Bazy #2, i dalej północną obwodnicą. Tylko nie daj się złapać.”</p>
       <ul class="mission-list"><li>🚐 Bus dostawczy: maks. 90 km/h, ciężki i wolny</li><li>🗺 Trasa: ok. ${km} km, wyznaczona na mapie [M] i minimapie</li>
       <li>🚨 Po ${Math.round((S.missionAlertShare ?? 0.3) * 100)}% trasy ktoś doniesie policji – zobaczą trasę</li><li>📦 Zaparkuj na zielonym znaczniku przy latarni i oddaj bus [E]</li>
       <li>💰 Nagroda: <b>${fmtM(S.missionReward ?? 30000)}</b> do sejfu drużyny · przerwa między zleceniami ${S.missionCooldownSec ?? 200} s</li></ul>
@@ -234,7 +260,7 @@ export class GameClient {
         v = { id: sv.id, d: sv.d, def, obj: buildVehicle(def), x: sv.x, y: sv.y, z: sv.z, yaw: sv.yaw };
         this.scene.add(v.obj); this.vehicles.set(sv.id, v);
       }
-      Object.assign(v, { tx: sv.x, ty: sv.y, tz: sv.z, tyaw: sv.yaw, s: sv.s, ln: sv.ln, pt: sv.pt, rl: sv.rl, hp: sv.hp, drv: sv.drv, occ: sv.occ, sir: sv.sir, own: sv.own, lk: sv.lk });
+      Object.assign(v, { tx: sv.x, ty: sv.y, tz: sv.z, tyaw: sv.yaw, s: sv.s, ln: sv.ln, pt: sv.pt, rl: sv.rl, hp: sv.hp, drv: sv.drv, occ: sv.occ, sir: sv.sir, own: sv.own, lk: sv.lk, tp: sv.tp });
     }
     for (const [id, v] of this.vehicles) if (!vseen.has(id)) { this.scene.remove(v.obj); this.vehicles.delete(id); }
 
@@ -252,9 +278,12 @@ export class GameClient {
     if (myP && myP.st === 'jailed' && this.local) this.local = null;
     if (myP && !myP.v && this.local) this.local = null;
     // sklep: odśwież tylko gdy zmieniły się pieniądze/ekwipunek
-    const sig = [me.money, s.loot, me.garage.join(), Object.entries(me.w).map(([k, a]) => k + a[1]).join(), JSON.stringify(me.inv), me.vr, me.av, (me.bail || []).map((b) => b.id + b.amount + ':' + b.left).join()].join('|');
+    const sig = [me.money, me.disc, s.loot, me.garage.join(), Object.entries(me.w).map(([k, a]) => k + a[1]).join(), JSON.stringify(me.inv), me.vr, me.av, (me.bail || []).map((b) => b.id + b.amount + ':' + b.left).join()].join('|');
     if (sig !== this.shopSig) { this.shopSig = sig; this.shop.render(); this.shop.renderBail(); }
-    if (!$('missionModal').classList.contains('hidden')) { const ms = me.ms || {}; const ms2 = `${ms.st}|${ms.cd}`; if (ms2 !== this.msSig) { this.msSig = ms2; this.renderMission(); } }
+    if (!$('missionModal').classList.contains('hidden')) {
+      const ms = this.modalKind === 'volcano' ? { st: s.vm?.st, cd: me.vm?.cd } : (me.ms || {}); const ms2 = `${this.modalKind}|${ms.st}|${ms.cd}`;
+      if (ms2 !== this.msSig) { this.msSig = ms2; if (this.modalKind === 'volcano') this.volcano.render(); else this.renderMission(); }
+    }
     this.inv.render();
   }
 
@@ -303,7 +332,7 @@ export class GameClient {
     if (!(this.baseToastAt > now - 3)) {
       this.baseToastAt = now;
       const el = document.createElement('div'); el.className = 'toast';
-      el.textContent = this.team === 'police' ? '🚫 Do kryjówki złodziei tylko w pościgu' : '🚫 Do komendy tylko w pościgu albo gdy kolega siedzi w areszcie';
+      el.textContent = this.team === 'police' ? '🚫 Do bazy złodziei tylko w pościgu' : '🚫 Do komendy tylko w pościgu albo gdy kolega siedzi w areszcie';
       $('toasts')?.appendChild(el); setTimeout(() => el.remove(), 2500);
     }
     return true;
@@ -311,6 +340,7 @@ export class GameClient {
 
   // Efekty wysyłane przez serwer wszystkim: wybuch pojazdu, klakson.
   onFx(m) {
+    if (this.volcano.onFx(m)) return;
     const d = dist(this.me.x, this.me.z, m.x, m.z);
     if (m.k === 'boom') {
       const y = m.y ?? heightAt(this.map, m.x, m.z);
@@ -349,14 +379,20 @@ export class GameClient {
     const canvas = this.renderer.domElement;
     this.requestLock = () => { if (!this.shop.open && !this.inv?.open && document.pointerLockElement !== canvas) canvas.requestPointerLock?.(); };
     $('missionClose').onclick = $('missionCancel').onclick = () => this.closeMission();
+    // v14: menu gry (Esc) – powrót, ustawienia, klawisze
+    $('pmResume').onclick = () => { sfx.initAudio(); this.requestLock(); };
+    $('pmSettings').onclick = () => openSettings('audio');
+    $('pmKeys').onclick = () => openSettings('keys');
+    setQualityHook((q) => this.fx.apply(q));
     $('missionModal').onclick = (e) => { if (e.target.id === 'missionModal') this.closeMission(); };
     this.h = {
       click: () => { sfx.initAudio(); this.requestLock(); },
       mousemove: (e) => {
         if (document.pointerLockElement !== canvas) return;
-        const sens = this.camera.fov / 70; // przy przybliżeniu mysz jest proporcjonalnie wolniejsza
+        const st = settings();
+        const sens = (this.camera.fov / (st.fov || 70)) * (st.sens || 1); // przy przybliżeniu mysz jest proporcjonalnie wolniejsza
         this.camYaw -= e.movementX * 0.0025 * sens;
-        this.camPitch = Math.max(-0.6, Math.min(1.2, this.camPitch + e.movementY * 0.0022 * sens));
+        this.camPitch = Math.max(-0.6, Math.min(1.2, this.camPitch + e.movementY * 0.0022 * sens * (st.invertY ? -1 : 1)));
         this.lastMouseMove = performance.now() / 1000;
       },
       mousedown: (e) => { if (document.pointerLockElement !== canvas) return; if (e.button === 0) this.mouseDown = true; if (e.button === 2) this.aimHeld = true; },
@@ -405,6 +441,7 @@ export class GameClient {
     if (k === 'KeyF') this.toggleVehicle(); // stary klawisz nadal działa
     if (k === 'KeyH') this.net.send({ t: 'siren' });
     if (k === 'KeyG' && this.myVehicle) this.net.send({ t: 'horn' });
+    if (k === 'KeyY') this.volcano.onKeyY(); // v15: wywrotka – podnieś / opuść pakę
     if (k === 'KeyU') this.net.send({ t: 'lock' }); // v12: kluczyki – zamknij / otwórz auto
     // E: akcja; w pojeździe – wysiadanie (w helikopterze w powietrzu E to ruch w bok)
     if (k === 'KeyE' && !(this.driving && this.local && VEHICLE_BY_ID[this.local.defId]?.kind === 'heli' && this.local.y - heightAt(this.map, this.local.x, this.local.z) > 1.5)) this.interact();
@@ -470,26 +507,31 @@ export class GameClient {
       }
       const heli = v && v.def.kind === 'heli';
       const car = v && v.drv === this.myId && !heli;
-      return { text: `[E] Wysiądź${car ? ' · [Spacja] ręczny' : ''}${car && this.team === 'police' ? ' · [H] Syrena' : ''}${heli && v.drv === this.myId ? ' (po wylądowaniu) · Spacja/Shift ↑ · Ctrl/C ↓ · Q/E bok' : ''}`, action: () => this.net.send({ t: 'exit' }) };
+      return { text: `[E] Wysiądź${car ? ' · [Spacja] ręczny' : ''}${car && this.team === 'police' ? ' · [H] Syrena' : ''}${heli && v.drv === this.myId ? ' (po wylądowaniu) · Spacja/Shift ↑ · Ctrl/C ↓ · Q/E bok' : ''}${this.volcano.vehicleHint(v)}`, action: () => this.net.send({ t: 'exit' }) };
     }
     const d = (z) => dist(this.me.x, this.me.z, z.x, z.z);
     // przedmiot na ziemi ma pierwszeństwo (inaczej nie dałoby się podnieść rzeczy wyrzuconej przy NPC)
     const gi = this.nearestGroundItem();
     if (gi) return { text: `[E] Podnieś: ${ITEM_BY_ID[gi.it].name}${gi.q > 1 ? ' ×' + gi.q : ''}`, action: () => this.net.send({ t: 'pickup', id: gi.id }) };
+    // v15: właściciel wywrotki, Mamroł, tylna klapa wywrotki
+    const vctx = this.volcano.context(); if (vctx) return vctx;
     // v11: rybak w porcie – zlecenie przemytu
     const mn = this.map.mission?.npc;
     if (mn && d(mn) < this.setup.npcRadius + 0.5) {
       if (this.team !== 'thieves') return { text: '🎣 Rybak: „Nic nie wiem, panie władzo. Tylko łowię ryby.”' };
       return { text: '[E] Stary rybak – zlecenie: Przewóz tajnego towaru', action: () => this.openMission() };
     }
+    // v13: sklepy w miastach (wspólne dla obu drużyn)
+    const CS = this.map.cityShops || {};
+    if (CS.weapons && d(CS.weapons.npc) < this.setup.npcRadius) return { text: '[E] Rusznikarz – sklep z bronią', action: () => this.openShop('guns') };
+    if (CS.vehicles && d(CS.vehicles.npc) < this.setup.npcRadius) return { text: '[E] Sprzedawca – salon pojazdów', action: () => this.openShop('vehicle') };
     const b = baseAt(this.map, this.team, this.me.x, this.me.z, 5);
     if (b) {
-      if (d(b.npc) < this.setup.npcRadius) return { text: this.team === 'police' ? '[E] Kwatermistrz – odbierz sprzęt / zbrojownia' : '[E] Paser – czarny rynek', action: () => this.openShop('npc') };
+      if (d(b.npc) < this.setup.npcRadius) return { text: this.team === 'police' ? '[E] Kwatermistrz – wydawanie broni i sprzętu' : '[E] Magazynier – wydawanie broni', action: () => this.openShop('npc') };
       if (b.safe && d(b.safe.zone) < this.setup.safeRadius) return { text: `[E] Sejf drużyny (${'$' + Math.round(this.snap.loot).toLocaleString('pl-PL')}) – wpłać / wypłać`, action: () => this.openShop('safe') };
       // stojąc tuż przy własnym pojeździe, E = wsiadanie (garaż jest obok, więc ma niższy priorytet)
       const nv = this.nearestVehicle();
       const atCar = nv && dist(this.me.x, this.me.z, nv.x, nv.z) < vehicleRadius(nv.def) + 2.2;
-      if (!atCar && d(b.vehicleShop.zone) < 8.5) return { text: '[E] Sklep z pojazdami', action: () => this.openShop('vehicle') };
       if (!atCar && d(b.garage.zone) < 13) return { text: '[E] Garaż – wyjmij pojazd', action: () => this.openShop('garage') };
     }
     if (this.team === 'thieves') {
@@ -506,7 +548,7 @@ export class GameClient {
         if (h && h.by === this.myId) return { text: `Napad trwa… zostań w strefie` };
         if (h) return { text: 'Tu już trwa napad' };
         if (this.cooldowns[tg.id]) return { text: `${tg.name}: pusto, wróć za ${this.cooldowns[tg.id]} s` };
-        if (me.cur !== 'crowbar') { const sl = (me.inv || []).findIndex((e) => e && e[0] === 'crowbar'); return { text: sl >= 0 && sl < HOTBAR ? `Weź łom [${sl + 1}], potem [E] Napad: ${tg.name}` : `Potrzebujesz łomu na pasku [TAB] – kup go u pasera` }; }
+        if (me.cur !== 'crowbar') { const sl = (me.inv || []).findIndex((e) => e && e[0] === 'crowbar'); return { text: sl >= 0 && sl < HOTBAR ? `Weź łom [${sl + 1}], potem [E] Napad: ${tg.name}` : `Potrzebujesz łomu na pasku [TAB] – odbierz go u magazyniera w kryjówce` }; }
         return { text: `[E] Napad: ${tg.name}`, action: () => this.net.send({ t: 'interact' }) };
       }
     } else {
@@ -523,7 +565,7 @@ export class GameClient {
     const v = this.nearestVehicle();
     if (v) {
       const mine = v.own === this.myId, enemy = v.def.team !== this.team;
-      if (v.lk) return { text: `🔒 ${v.def.name} – zamknięty${mine ? ' · [U] otwórz kluczykami' : ''}` };
+      if (v.lk) return { text: v.def.tipper ? '🔒 Wywrotka – zamknięta. Pogadaj z właścicielem przed garażem.' : `🔒 ${v.def.name} – zamknięty${mine ? ' · [U] otwórz kluczykami' : ''}` };
       const foe = (v.occ || []).some((id) => this.players.get(id)?.team !== this.team);
       if (foe) return { text: `${v.def.name} – w środku jest przeciwnik` };
       return { text: `[E] ${enemy ? 'Ukradnij' : 'Wsiądź'}: ${v.def.name}${v.drv ? ' (pasażer)' : ''}${!mine && v.own ? ` · auto gracza ${this.names.get(v.own) || ''}` : ''}${mine ? ' · [U] zamknij' : ''}`, action: () => this.net.send({ t: 'enter', id: v.id }) };
@@ -658,6 +700,9 @@ export class GameClient {
         this.local.defId = myVeh.d;
         const px = this.local.x, pz = this.local.z;
         const impact = stepVehicle(this.local, def, inp, dt, this.map);
+        if (def.tipper && (myVeh.tp || 0) > 0.05 && Math.abs(this.local.speed) > 2.5) { // podniesiona paka: tylko powolutku
+          const f = 2.5 / Math.abs(this.local.speed); this.local.speed *= f; if (this.local.vx != null) { this.local.vx *= f; this.local.vz *= f; }
+        }
         if (this.blockedBase(px, pz, this.local.x, this.local.z, now)) { this.local.x = px; this.local.z = pz; this.local.vx = 0; this.local.vz = 0; this.local.speed = 0; }
         this.vehicleCollisions(def, now);
         if (impact > 2.5) this.onCrash(impact, now, this.local.x, this.local.z);
@@ -796,6 +841,7 @@ export class GameClient {
       animateCharacter(n.obj, dt, { speed: 0, recoil: 0, reload: -1, melee: 0, salute: n.salT > 0 }); const dd = d0; const want = dd < 14 ? Math.atan2(this.me.x - n.obj.position.x, this.me.z - n.obj.position.z) : n.b.npc.yaw; n.obj.rotation.y += wrapAngle(want - n.obj.rotation.y) * Math.min(1, dt * 4); }
 
     this.updateMissionMarkers(now);
+    this.volcano.update(dt, now);
     // --- NPC (liczeni na serwerze, tu tylko rysowani) i efekty ---
     this.npcs.update(dt, this.camera.position, now);
     this.updateEffects(dt, now);
@@ -818,7 +864,11 @@ export class GameClient {
     const ctx = this.interactionContext();
     this.hintText = ctx ? ctx.text : '';
     const locked = document.pointerLockElement === this.renderer.domElement;
-    $('clickToPlay').classList.toggle('hidden', locked || this.shop.open || this.inv.open);
+    $('clickToPlay').classList.toggle('hidden', locked || this.shop.open || this.inv.open || settingsOpen() ||
+      !$('missionModal').classList.contains('hidden') || !$('bailModal').classList.contains('hidden') || !$('bigmap').classList.contains('hidden'));
+    // muzyka: akcja w pościgu, przy napadzie i przy odbijaniu z aresztu
+    const mmS = this.snap.me;
+    setMusicMood(mmS.ch || (this.snap.h || []).some((hh) => hh.by === this.myId) ? 2 : 1);
     this.reloadingUntil = this.reloadingUntil > now ? this.reloadingUntil : 0;
     this.hud.update(dt);
     if (this.snap.me.w[this.snap.me.cur]) this.snap.me.w[this.snap.me.cur][0] = this.localMag;
@@ -909,6 +959,26 @@ export class GameClient {
       if (R() < dt * 26) E.fire(f.x, f.y + 0.3, f.z, 0.9);
       if (R() < dt * 5) E.smoke(f.x, f.y + 1.4, f.z, { dark: 0.55, size: 1.2, life: 3, rise: 1.6, spread: 0.4, a: 0.3 });
     }
+    const lv = this.world.lava; // wulkan: pulsująca lawa + słup dymu z krateru
+    if (lv) {
+      const dV = dist(lv.x, lv.z, this.me.x, this.me.z), t = now / 1000;
+      if (dV < 1400) {
+        lv.tex.offset.set((t * 0.011) % 1, (t * 0.007) % 1);
+        const pul = 0.5 + 0.5 * Math.sin(t * 1.3) * Math.sin(t * 0.47 + 1);
+        lv.glow.material.opacity = 0.07 + pul * 0.08;
+        lv.light.intensity = 260 + pul * 180 + R() * 60;
+        if (R() < dt * (dV < 600 ? 14 : 7)) {
+          const k = R() * Math.PI * 2, rr = R() * lv.r * 0.55;
+          const gr = 0.3 + R() * 0.18; // własna cząstka: mały opór, żeby słup wyszedł wysoko ponad krawędź krateru
+          E.part(E.soft, { x: lv.x + Math.cos(k) * rr, y: lv.y + 8 + R() * 8, z: lv.z + Math.sin(k) * rr, vx: 1.2 + R() * 1.5, vy: 7 + R() * 3, vz: (R() - 0.5) * 1.5,
+            life: 12 + R() * 5, drag: 0.08, s0: 10 + R() * 6, s1: 34 + R() * 16, a: 0.5, fadeIn: 0.1, fadeOut: 0.45, c0: [gr, gr, gr], c1: [gr + 0.2, gr + 0.2, gr + 0.2] });
+        }
+        if (dV < 260 && R() < dt * 10) {
+          const k = R() * Math.PI * 2, rr = R() * lv.r * 0.6;
+          E.fire(lv.x + Math.cos(k) * rr, lv.y + 0.4, lv.z + Math.sin(k) * rr, 2.2);
+        }
+      }
+    }
     for (const c of this.npcs.cars.values()) if (c.obj.visible && (c.flags & 2) && R() < dt * 8) E.smoke(c.x + Math.sin(c.yaw) * 1.4, c.y + 1.1, c.z + Math.cos(c.yaw) * 1.4, { dark: 0.4, size: 1.3, life: 2, a: 0.4 });
     // mój pojazd: poślizg = dym spod tylnych kół + czarne ślady
     const L = this.local, def = L && VEHICLE_BY_ID[L.defId];
@@ -954,11 +1024,11 @@ export class GameClient {
     const wcur = WEAPON_BY_ID[this.snap.me.cur], scope = !!wcur && wcur.id === 'sniper'; // !! – toggle(x, undefined) przełączał lunetę co klatkę
     // pole widzenia: przybliżenie przy celowaniu, lekko szersze przy dużej prędkości (wrażenie pędu)
     const spd = this.driving ? Math.abs(this.local.speed || 0) : 0;
-    const fov = 70 + Math.min(14, spd * 0.28) - this.zoom * (scope ? 55 : 24);
+    const fov = (settings().fov || 70) + Math.min(14, spd * 0.28) - this.zoom * (scope ? 55 : 24);
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), fov); }
     $('scope')?.classList.toggle('on', scope && this.zoom > 0.85);
     document.body.classList.toggle('ads', this.zoom > 0.5);
-    if (v) { const k = v.def.kind; distC = k === 'heli' ? 20 : k === 'moto' ? 6.5 : v.def.body === 'van' || v.def.body === 'armored' ? 11 : 9; h = k === 'heli' ? 3 : 2; shoulder = 0; }
+    if (v) { const k = v.def.kind; distC = k === 'heli' ? 20 : k === 'moto' ? 6.5 : v.def.body === 'wywrotka' ? 13 : v.def.body === 'van' || v.def.body === 'armored' ? 11 : 9; h = k === 'heli' ? 3 : v.def.body === 'wywrotka' ? 2.8 : 2; shoulder = 0; }
     const meS = this.snap.me;
     if (meS.st === 'downed') { distC = 9; shoulder = 0; }
     this.crCam = (this.crCam || 0) + ((!v && this.me.crouch ? 1 : 0) - (this.crCam || 0)) * Math.min(1, dt * 10);
@@ -1000,6 +1070,7 @@ export class GameClient {
   alt(v) { return v.y - heightAt(this.map, v.x, v.z); }
 
   dispose() {
+    setQualityHook(null);
     this.alive = false;
     this.npcs?.dispose(); this.effects?.dispose();
     sfx.setSiren(0); sfx.setEngine(0, false); sfx.setSkid(0); sfx.setAmbient(0);

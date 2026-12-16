@@ -18,7 +18,7 @@ const BLOCK = 52; // rozstaw ulic w mieście
 
 // Lokalny układ bazy (brama w stronę +z). Obracany o rot bazy. Baza v4 jest zwartym
 // placem z jednym budynkiem, do którego się wchodzi (NPC, sejf, areszt w środku),
-// oraz garażem i salonem pojazdów na placu. Środek placu leży o `shift` bliżej bramy niż
+// oraz garażem na placu (v13: sklepy są w miastach). Środek placu leży o `shift` bliżej bramy niż
 // środek dawnej (dużej) bazy – brama zostaje w tym samym miejscu przy drodze.
 const BASE_LAYOUT = {
   shift: 36,
@@ -33,7 +33,6 @@ const BASE_LAYOUT = {
   jailWall: [6, -26.6, 6, -18],    // ściana boczna celi
   jailDoor: [13.9, -15.6],
   safe: { b: [9, -21.2, 3, 2.2], zone: [9, -17.4] },
-  vehicleShop: { b: [29, 6, 12, 9], zone: [29, 13.5] },
   garage: { b: [-28, 6, 16, 11], zone: [-28, 14.5] },
   pads: [[-35, 27], [-28, 27], [-21, 27], [-14, 27]],
   helipad: [27, 25],
@@ -123,13 +122,15 @@ function buildMap() {
   map.forest = { name: L.FOREST.name, area: W(L.FOREST.area) };
   map.palms = { area: W(L.PALMS.area) };
   const mBox = bboxOf(map.mountains.area);
+  // v15: wulkan – stożek ze ściętym szczytem (krater wycina buildHeight)
+  { const V = L.VOLCANO, [vx, vz] = L.px(...V.c); map.volcano = { name: V.name, x: vx, z: vz, rimY: V.rim, lavaY: V.lava, r: V.r, R: V.R, slope: V.slope }; }
 
-  // ---------- 1. surowy teren: niziny, góry, wzgórze pod Maplewood, bagna ----------
+  // ---------- 1. surowy teren: niziny, góry, wzgórze pod Skołyszyn, bagna ----------
   const maple = L.TOWNS.find((t) => t.hill);
   const mapleC = (() => { const r = maple.districts.map((d) => d.r); const x = (Math.min(...r.map((q) => q[0])) + Math.max(...r.map((q) => q[2]))) / 2, y = (Math.min(...r.map((q) => q[1])) + Math.max(...r.map((q) => q[3]))) / 2; return L.px(x, y); })();
   map.raw = (x, z) => {
     let h = 7 + noise(x / 520 + 11, z / 520 - 7, 3) * 6 + noise(x / 160, z / 160, 2) * 2.5;
-    // Rocky Ridge Mountains
+    // Tatry
     if (x > mBox.minX - 300 && x < mBox.maxX + 300 && z > mBox.minZ - 300 && z < mBox.maxZ + 300) {
       const sd = signedPolyDist(x, z, map.mountains.area);
       const mask = smoothstep(-160, 60, sd);
@@ -139,10 +140,16 @@ function buildMap() {
         const ridge = 1 - Math.abs(noise(x / 210 + 3, z / 210 + 5, 3));
         h += mask * (12 + m * (0.7 + ridge * 0.45) + ridge * ridge * 34);
       }
+      // v15: wulkan – zbocza stożka zastępują dawny szczyt (płaski wierzch = krawędź krateru)
+      const V = map.volcano, dv = Math.hypot(x - V.x, z - V.z);
+      if (dv < V.R) {
+        const cone = V.rimY - Math.max(0, dv - V.r) * V.slope + noise(x / 45 + 7, z / 45 - 3, 2) * 4 * smoothstep(V.r, V.r + 40, dv);
+        h = lerp(h, cone, 1 - smoothstep(V.R * 0.5, V.R, dv));
+      }
     }
-    // wzgórze pod Maplewood
+    // wzgórze pod Skołyszyn
     { const d2 = (x - mapleC[0]) ** 2 + (z - mapleC[1]) ** 2; h += 30 * Math.exp(-d2 / (2 * 190 * 190)); }
-    // Misty Swamp: niecka z płytkimi rozlewiskami
+    // Park Jasło: niecka z płytkimi rozlewiskami
     { const e = Math.hypot((x - map.swamp.x) / map.swamp.rx, (z - map.swamp.z) / map.swamp.rz);
       if (e < 1.25) h = lerp(0.3 + noise(x / 38 + 2, z / 38 - 4, 2) * 1.6, h, smoothstep(0.7, 1.25, e)); }
     return h;
@@ -183,7 +190,6 @@ function buildMap() {
     const base = {
       team, index, name: def.name, x: cx, z: cz, rot: th,
       spawn: w(...B.spawn),
-      vehicleShop: { ...box(B.vehicleShop.b), zone: w(...B.vehicleShop.zone) },
       garage: { ...box(B.garage.b), zone: w(...B.garage.zone) },
       npc: { ...w(...B.npc[team]), yaw: th },
       main: box(B.main[team]), mainH: B.main[team][4],
@@ -195,7 +201,6 @@ function buildMap() {
       facing: th, // patrząc w stronę bramy
       local: w,
     };
-    base.weaponShop = { ...base.npc }; // (zgodność) stanowisko NPC jest w głównym budynku
     if (team === 'police') { base.jail = box(B.jail); base.jailDoor = w(...B.jailDoor); }
     else base.safe = { ...box(B.safe.b), zone: w(...B.safe.zone) };
     map.areas.push({ kind: 'base', team, name: def.name, minX: cx - base.halfW - 10, maxX: cx + base.halfW + 10, minZ: cz - base.halfD - 10, maxZ: cz + base.halfD + 10 });
@@ -221,14 +226,24 @@ function buildMap() {
   port.y = PORT.y; port.x = PORT.cx; port.z = PORT.cz;
   map.flats.push({ x: PORT.cx, z: PORT.cz, hw: PORT.hw, hd: PORT.hd, y: PORT.y, quay: true });
   map.areas.push({ kind: 'poi', name: 'Port rybacki', minX: PORT.cx - PORT.hw - 20, maxX: PORT.cx + PORT.hw + 10, minZ: PORT.cz - PORT.hd - 10, maxZ: PORT.cz + PORT.hd + 45 });
-  map.areas.push({ kind: 'poi', name: 'Fuel Stop', minX: fuel.x - 40, maxX: fuel.x + 40, minZ: fuel.z - 34, maxZ: fuel.z + 34 });
-  map.areas.push({ kind: 'poi', name: 'General Store', minX: store.x - 36, maxX: store.x + 36, minZ: store.z - 30, maxZ: store.z + 30 });
+  map.areas.push({ kind: 'poi', name: 'Orlen', minX: fuel.x - 40, maxX: fuel.x + 40, minZ: fuel.z - 34, maxZ: fuel.z + 34 });
+  // v15: szopa Mamroła w Bieździadce (punkt 2 misji) – mały płaski placyk przy drodze
+  { const [x, z] = L.px(...L.MAMROL_SHED.c); map.pois.shed = { name: 'Szopa Mamroła', x, z, y: Math.round(map.raw(x, z) * 10) / 10 };
+    map.flats.push({ x, z, hw: 9, hd: 7, y: map.pois.shed.y }); }
+  // v15: parking przy kraterze wulkanu (koniec górskiej drogi)
+  { const P = L.VOLCANO_PARK, [x, z] = L.px(...P.c), V = map.volcano;
+    V.park = { x, z, hw: P.hw, hd: P.hd, y: V.rimY - 2 };
+    map.flats.push({ x, z, hw: P.hw, hd: P.hd, y: V.park.y, paved: true, volcano: true });
+    map.areas.push({ kind: 'poi', name: V.name, minX: V.x - V.r - 40, maxX: V.x + V.r + 40, minZ: V.z - V.r - 40, maxZ: V.z + V.r + 40 }); }
+  map.areas.push({ kind: 'poi', name: 'Rotex', minX: store.x - 36, maxX: store.x + 36, minZ: store.z - 30, maxZ: store.z + 30 });
   map.areas.push({ kind: 'poi', name: 'Latarnia morska', minX: light.x - 60, maxX: light.x + 60, minZ: light.z - 60, maxZ: light.z + 60 });
 
   // ---------- 5. drogi (łamane z układu) ----------
   const nodeId = new Map();
   const nid = (x, z) => { const k = `${Math.round(x)}:${Math.round(z)}`; if (!nodeId.has(k)) nodeId.set(k, 'n' + nodeId.size); return nodeId.get(k); };
   map.roadLines = L.ROADS.map((line, li) => ({ id: li, pts: W(line) }));
+  // v15: droga na wulkan – własny limit nachylenia i wąskie dopasowanie terenu (resztę robi mountainCorridor)
+  map.roadLines.push({ id: map.roadLines.length, pts: W(L.MOUNTAIN_ROAD), mountain: true, maxGrade: 0.145, blendR: 16 });
   for (const rl of map.roadLines) {
     rl.segs = [];
     for (let i = 0; i < rl.pts.length - 1; i++) {
@@ -304,7 +319,7 @@ function buildMap() {
     const sides = [[0, 1, x0, x1, z1 - T / 2], [0, -1, x0, x1, z0 + T / 2], [1, 0, z0, z1, x1 - T / 2], [-1, 0, z0, z1, x0 + T / 2]];
     for (const [fx, fz, a0, a1, fixed] of sides) {
       const centre = fx ? b.z : b.x;
-      const gaps = doors.filter((d) => d.side[0] === fx && d.side[1] === fz).map((d) => ({ c: centre + (d.off || 0), w: d.w || 2.6 }));
+      const gaps = doors.filter((d) => d.side[0] === fx && d.side[1] === fz).map((d) => ({ c: centre + (d.off || 0), w: d.w || 2.6, ...(d.h ? { h: d.h } : {}) }));
       wallLine(b, !fx, a0, a1, fixed, gaps, b.h, 'outer', [fx, fz]);
     }
     for (const p of parts) {
@@ -330,6 +345,8 @@ function buildMap() {
     b.walls.push({ alongX, a0, a1, fixed, gaps: gs, h, kind, out });
   }
   const candidatesT = new Map();
+  const truckGarageAt = L.px(...L.TRUCK_GARAGE.c);
+  let truckBlock = null;
   for (const t of map.towns) {
     const cand = [];
     candidatesT.set(t.id, cand);
@@ -339,6 +356,8 @@ function buildMap() {
         const x0 = bx + m, x1 = bx + BLOCK - m, z0 = bz + m, z1 = bz + BLOCK - m;
         if (hitsHighway(bx + BLOCK / 2, bz + BLOCK / 2, BLOCK / 2 - 8)) continue; // kwartał przecięty drogą krajową
         map.sidewalks.push({ x0: bx + STREET_WIDTH / 2, x1: bx + BLOCK - STREET_WIDTH / 2, z0: bz + STREET_WIDTH / 2, z1: bz + BLOCK - STREET_WIDTH / 2, y: t.plateau, town: t.id });
+        // v15: kwartał z garażem wywrotki (Święcany) zostaje pusty – plac i garaż budujemy niżej
+        if (truckGarageAt[0] >= bx && truckGarageAt[0] < bx + BLOCK && truckGarageAt[1] >= bz && truckGarageAt[1] < bz + BLOCK) { truckBlock = { t, bx, bz, x0, x1, z0, z1 }; continue; }
         const rand = seq(bx, bz, t.id);
         if (d.type === 'downtown') perimeterBlock(t, x0, x1, z0, z1, cand, rand);
         else if (d.type === 'industrial') industrialBlock(t, x0, x1, z0, z1, rand);
@@ -405,7 +424,7 @@ function buildMap() {
     }
   }
 
-  // ---------- 9. cele napadów: lombard + sklepy w miastach, Fuel Stop, General Store ----------
+  // ---------- 9. cele napadów: lombard + sklepy w miastach, Orlen, Rotex ----------
   const SHOP_NAMES = ['Jubiler', 'Elektronika', 'Apteka', 'Kiosk', 'Butik', 'Sklep myśliwski', 'Monopolowy', 'Kantor', 'Sklep spożywczy', 'Zegarmistrz', 'Księgarnia', 'Salon gier'];
   let shopNameIdx = 0;
   for (const t of map.towns) {
@@ -442,25 +461,133 @@ function buildMap() {
     for (const s of [-1, 1]) furn.push(box(s * (side - 0.45), 0, 0.8, Math.max(2, deep - 6), type === 'pawn' ? 1.1 : 1.9, shelf, type === 'pawn' ? 'case' : 'shelf'));
     makeEnterable(b, { doors: [{ side: [fx, fz], off: 0, w: 2.6 }], furn, ceil: 4.2, inner: type === 'pawn' ? 0xf1e4cf : 0xf3f4f6, floor: type === 'pawn' ? 0x9a7652 : 0xd6d3cd });
   }
-  // Fuel Stop: sklepik stacji + wiata z dystrybutorami
+  // Orlen: sklepik stacji + wiata z dystrybutorami
   {
     const [fx, fz] = fuel.face;
     const b = addBuilding(null, fuel.x - fx * 14, fuel.z - fz * 14, 16, 10, 5, 0xf1f1f1, 'fuelShop', { y0: fuel.y, style: 'plaster', facing: [fx, fz] });
     map.props.push({ type: 'fuelCanopy', x: fuel.x + fx * 6, z: fuel.z + fz * 6, y: fuel.y, w: 22, d: 12, rot: fx ? Math.PI / 2 : 0 });
     shopInterior(b, 'shop');
-    const t = { id: map.targets.length, type: 'fuel', name: 'Fuel Stop', shortName: 'FUEL STOP', townId: null, area: 'Fuel Stop', x: b.x + fx * 0.8, z: b.z + fz * 0.8, y: fuel.y, buildingId: b.id, face: [fx, fz], inside: true };
+    const t = { id: map.targets.length, type: 'fuel', name: 'Orlen', shortName: 'ORLEN', townId: null, area: 'Orlen', x: b.x + fx * 0.8, z: b.z + fz * 0.8, y: fuel.y, buildingId: b.id, face: [fx, fz], inside: true };
     map.targets.push(t); fuel.targetId = t.id;
   }
-  // General Store: duży sklep wielobranżowy
+  // Rotex: duży sklep wielobranżowy
   {
     const [fx, fz] = store.face;
     const b = addBuilding(null, store.x - fx * 6, store.z - fz * 6, 24, 14, 7, 0xc8553d, 'store', { y0: store.y, style: 'brick', facing: [fx, fz] });
     shopInterior(b, 'shop');
-    const t = { id: map.targets.length, type: 'store', name: 'General Store', shortName: 'GENERAL STORE', townId: null, area: 'General Store', x: b.x + fx * 1.2, z: b.z + fz * 1.2, y: store.y, buildingId: b.id, face: [fx, fz], inside: true };
+    const t = { id: map.targets.length, type: 'store', name: 'Rotex', shortName: 'ROTEX', townId: null, area: 'Rotex', x: b.x + fx * 1.2, z: b.z + fz * 1.2, y: store.y, buildingId: b.id, face: [fx, fz], inside: true };
     map.targets.push(t); store.targetId = t.id;
   }
 
-  // ---------- 10. bazy: główny budynek z wnętrzem, garaż, salon pojazdów, ogrodzenie ----------
+  // ---------- 9b. sklepy w miastach (v13): sklep z bronią w Szerzynach, salon pojazdów w Jaśle ----------
+  // Wspólne dla obu drużyn (każda widzi tylko swój towar). Kupione rzeczy odbiera się w bazie:
+  // broń u kwatermistrza / magazyniera, pojazdy w garażu. Miejsce = budynek najbliżej punktu z mapy Patryka.
+  map.cityShops = {};
+  function placeCityShop(key, townName, prefPx, minFront, build) {
+    const t = map.towns.find((q) => q.name === townName);
+    const [px0, pz0] = L.px(...prefPx);
+    const free = (b) => b.kind === 'house' && !b.enter && !map.targets.some((o) => dist(o.x, o.z, b.x, b.z) < 24);
+    const front = (b) => (b.facing[0] ? b.d : b.w);
+    const ok = (b) => {
+      const [fx, fz] = b.facing, zx = b.x + fx * (b.w / 2 + 3.2), zz = b.z + fz * (b.d / 2 + 3.2);
+      return !resolveCircleRaw(map.colliders, zx, zz, 0.6) && !hitsHighway(zx, zz, -4);
+    };
+    const cand = candidatesT.get(t.id).filter((b) => free(b) && ok(b));
+    const pick = cand.filter((b) => front(b) >= minFront).sort((a, b) => dist(a.x, a.z, px0, pz0) - dist(b.x, b.z, px0, pz0))[0]
+      || cand.sort((a, b) => front(b) - front(a))[0];
+    if (!pick) throw new Error(`${townName}: brak budynku na sklep ${key}`);
+    pick.h = Math.max(pick.h, 7); pick.roof = 'flat';
+    const [fx, fz] = pick.facing;
+    const along = fx ? pick.d : pick.w, deep = fx ? pick.w : pick.d;
+    const tx = fz, tz = -fx;
+    const at = (u, v) => ({ x: pick.x + tx * u - fx * v, z: pick.z + tz * u - fz * v }); // u wzdłuż frontu, v w głąb
+    const box = (u, v, lu, lv, h, color, kind, extra = {}) => { const p = at(u, v); return { x: p.x, z: p.z, w: Math.abs(tx) * lu + Math.abs(fx) * lv, d: Math.abs(tz) * lu + Math.abs(fz) * lv, h, color, kind, ...extra }; };
+    const back = deep / 2 - WALL_T, side = along / 2 - WALL_T;
+    const shop = build({ b: pick, at, box, back, side, along, deep });
+    const npcPos = at(shop.npc[0], shop.npc[1]);
+    const s = {
+      key, kind: shop.kind, name: shop.name, short: shop.short, town: t.name, townId: t.id, buildingId: pick.id, y: t.plateau,
+      x: pick.x, z: pick.z, face: [fx, fz],
+      npc: { ...npcPos, yaw: Math.atan2(fx, fz) }, // NPC patrzy w stronę drzwi
+      zone: at(shop.npc[0], shop.npc[1] - 2.4), // miejsce klienta przed ladą
+      door: { x: pick.x + fx * (pick.w / 2 + 1.5), z: pick.z + fz * (pick.d / 2 + 1.5) },
+      displays: (shop.displays || []).map(([u, v, vid]) => ({ ...at(u, v), vid, yaw: Math.atan2(fx, fz) + 0.35 })),
+    };
+    pick.kind = shop.kind;
+    makeEnterable(pick, { doors: [{ side: [fx, fz], off: shop.doorOff || 0, w: shop.doorW || 2.8 }], furn: shop.furn, ceil: 4.6, inner: shop.inner, floor: shop.floor });
+    map.cityShops[key] = s;
+    return s;
+  }
+  // Sklep z bronią – Szerzyny (na mapie: południowa część miasta, przy drodze krajowej)
+  placeCityShop('weapons', 'Szerzyny', [560, 150], 10, ({ box, back, side, deep }) => {
+    const furn = [box(0, back - 2.2, Math.min(side * 2 - 3, 7), 0.9, 1.05, 0x3f3f46, 'counter')];
+    for (const s of [-1, 1]) furn.push(box(s * (side - 0.3), -0.5, 0.5, Math.max(2, deep - 7), 2.4, 0x5b4636, 'gunrack'));
+    furn.push(box(0, back - 0.35, Math.min(side * 2 - 2, 8), 0.4, 2.6, 0x5b4636, 'gunrack'));
+    furn.push(box(-side + 1.6, -deep / 2 + 3.2, 1.6, 1.6, 0.9, 0x9fd8f0, 'case'));
+    return { kind: 'gunShop', name: 'Sklep z bronią', short: 'SKLEP Z BRONIĄ', npc: [0, back - 1.2], furn, inner: 0xe7e0d4, floor: 0x7c6a58 };
+  });
+  // Salon pojazdów – Jasło (na mapie: centrum miasta)
+  placeCityShop('vehicles', 'Jasło', [690, 460], 15, ({ box, back, side, deep }) => {
+    const cu = side - 2.4;
+    const furn = [box(cu, back - 2.2, 3.6, 0.9, 1.05, 0x1f2937, 'counter')];
+    const displays = [];
+    const room = side * 2 - 6.5; // miejsce na auta wystawowe (lewa część salonu)
+    const n = Math.max(1, Math.min(2, Math.floor(room / 5.2)));
+    for (let i = 0; i < n; i++) {
+      const u = -side + 3 + i * 5.4, v = Math.min(0.6, back - 5);
+      furn.push(box(u, v, 3.6, 5.2, 1.4, 0xd1d5db, 'podium'));
+      displays.push([u, v, i === 0 ? { police: 'p_gt', thieves: 't_shadow' } : { police: 'p_suv', thieves: 't_muscle' }]); // auto wystawowe – każdy widzi model swojej drużyny
+    }
+    furn.push(box(cu + 0.4, -deep / 2 + 2.2, 1.4, 1.4, 0.5, 0x9ca3af, 'table', { solid: false }));
+    return { kind: 'carDealer', name: 'Salon pojazdów', short: 'SALON POJAZDÓW', npc: [cu, back - 1.2], doorOff: 0, doorW: 3.4, furn, displays, inner: 0xf3f4f6, floor: 0xcbd5e1 };
+  });
+
+  // ---------- 9c. v15: misja „Mamroł do wulkanu” – garaż z wywrotką (Święcany), szopa (Bieździadka) ----------
+  buildVolcanoMission();
+  function buildVolcanoMission() {
+    const B = truckBlock;
+    if (!B) throw new Error('Święcany: brak kwartału na garaż wywrotki');
+    const t = B.t, y = t.plateau;
+    // garaż: brama od północy (od ulicy), w środku wywrotka przodem do bramy
+    const G = { w: 10, d: 15, h: 7 };
+    const gx = B.x0 + 1 + G.w / 2 + 2, gz = B.z0 + G.d / 2 + 0.5;
+    const gb = addBuilding(t, gx, gz, G.w, G.d, G.h, 0x9aa3ad, 'truckGarage', { facing: [0, -1], roof: 'flat', style: 'industrial' });
+    makeEnterable(gb, { doors: [{ side: [0, -1], off: 0, w: 5.8, h: 4.6 }], ceil: 6.4, inner: 0xd9dde2, floor: 0x8b8f94 });
+    gb.garageDoor = { w: 5.8, h: 4.6 };
+    const doorZ = gz - G.d / 2;
+    // plac obok: hałda żwiru i szyld firmy
+    map.props.push({ type: 'gravelPile', x: B.x1 - 7, z: B.z1 - 8, y, s: 1.3 });
+    map.colliders.push({ minX: B.x1 - 11, maxX: B.x1 - 3, minZ: B.z1 - 12, maxZ: B.z1 - 4, y0: y, h: 2.2, id: -8, kind: 'gravel' });
+    map.props.push({ type: 'billboard', x: B.x1 - 4, z: B.z0 + 2, y, rot: 0, text: 'WYWROTKI – usługi transportowe' });
+    // szopa w Bieździadce: drzwiami do drogi (na południe), Mamroł stoi przed nią
+    const sh = map.pois.shed;
+    const sb = addBuilding(null, sh.x, sh.z - 1.5, 8, 6, 3.4, 0x7a5232, 'barn', { y0: sh.y, roof: 'gable', roofAxis: 'x', style: 'wood', facing: [0, 1] });
+    sb.shed = true; sb.roofColor = 0x6b4a33;
+    const route = (pts) => { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1])); return { route: pts, cum, length: cum[cum.length - 1] }; };
+    const roadZ = (x, a, b) => lerp(a[1], b[1], (x - a[0]) / (b[0] - a[0]));
+    const farmRoad = L.ROADS.find((r) => r.some((q) => q[0] === 1000 && q[1] === 280));
+    const fi = farmRoad.findIndex((q) => q[0] === 1000 && q[1] === 280);
+    const shedRoad = L.px(L.MAMROL_SHED.c[0], roadZ(L.MAMROL_SHED.c[0], farmRoad[fi - 1], farmRoad[fi]));
+    const front = { x: sh.x, z: sh.z + 4.5 };
+    // ulica na północnym skraju miasteczka prowadzi na wschód, do wjazdu wschodniej drogi
+    const entry = L.px(...L.VOLCANO_ROUTE_A[L.VOLCANO_ROUTE_A.length - 1]);
+    const ptsA = [[gx, doorZ - 3], [gx, B.bz], [entry[0], B.bz], ...[...L.VOLCANO_ROUTE_A].reverse().map((q) => L.px(...q)), L.px(1000, 280), shedRoad, [front.x, front.z]];
+    const rl = map.roadLines.find((q) => q.mountain), V = map.volcano;
+    const ptsB = [[front.x, front.z], shedRoad, ...L.VOLCANO_ROUTE_B.map((q) => L.px(...q)), ...rl.pts.slice(1)];
+    map.volcanoMission = {
+      name: 'Mamroł do wulkanu',
+      garage: { x: gx, z: gz, w: G.w, d: G.d, y, doorZ, buildingId: gb.id },
+      owner: { x: gx + G.w / 2 + 2.2, z: doorZ - 1.6, yaw: Math.PI, y },
+      truck: { x: gx, z: gz + 1.2, yaw: Math.PI },
+      shed: { x: sh.x, z: sh.z, y: sh.y, buildingId: sb.id },
+      mamrol: { x: front.x + 2.5, z: front.z + 0.5, yaw: 0, y: sh.y },
+      a: route(ptsA), b: route(ptsB),
+      park: { ...V.park },
+      crater: { x: V.x, z: V.z, r: V.r, rimY: V.rimY, lavaY: V.lavaY },
+    };
+  }
+
+  // ---------- 10. bazy: główny budynek z wnętrzem, garaż, ogrodzenie ----------
   for (const b of map.allBases) {
     const pol = b.team === 'police';
     const nb = (x, z, w, d, h, c, kind, style, extra = {}) => addBuilding(null, x, z, w, d, h, c, kind, { y0: b.y, style, team: b.team, ...extra });
@@ -487,7 +614,6 @@ function buildMap() {
     }
     makeEnterable(main, { doors: [{ side: fwd, off: 0, w: 3.2 }], parts, furn, ceil: pol ? 4.6 : 4.2, inner: pol ? 0xe9eef5 : 0x8a7360, floor: pol ? 0xb8c0cc : 0x6b5847 });
     b.mainId = main.id;
-    nb(b.vehicleShop.x, b.vehicleShop.z, b.vehicleShop.w, b.vehicleShop.d, 5, pol ? 0x2f5597 : 0x3d3d3d, 'vehicleShop', 'office', { facing: fwd });
     nb(b.garage.x, b.garage.z, b.garage.w, b.garage.d, 6, pol ? 0x8d99ae : 0x5a4a3a, 'garage', 'industrial', { facing: fwd });
     const [hw, hd] = BASE_LAYOUT.half, T = 0.8, g = BASE_LAYOUT.gateHalf;
     const wall = (lx, lz, w, d) => { const p = L2(lx, lz); nb(p.x, p.z, swap ? d : w, swap ? w : d, 2.4, pol ? 0xced4da : 0x6c584c, 'wall', 'stone'); };
@@ -495,7 +621,7 @@ function buildMap() {
     wall(-(hw + g) / 2, hd, hw - g, T); wall((hw + g) / 2, hd, hw - g, T);
   }
 
-  // ---------- 11. Greenfield Farm ----------
+  // ---------- 11. Bieździadka ----------
   {
     const y = farm.y;
     map.farms.push({ x: farm.x, z: farm.z, y, name: farm.name });
@@ -591,7 +717,7 @@ function buildMap() {
       map.props.push({ type: 'powerline', pts });
     }
     // billboardy przy drogach
-    const boards = [['PVZ – Policja vs Złodzieje', 0, 0.35], ['Witamy w Oakridge City!', 6, 0.5], ['Fuel Stop – tankuj taniej', 10, 0.5], ['Greenfield Farm – świeże mleko', 11, 0.55], ['Riverview – miasto nad rzeką', 1, 0.75]];
+    const boards = [['PVZ – Policja vs Złodzieje', 0, 0.35], ['Witamy w Jaśle!', 6, 0.5], ['Orlen – tankuj taniej', 10, 0.5], ['Bieździadka – świeże mleko', 11, 0.55], ['Święcany – wieś nad rzeką', 1, 0.75]];
     for (const [text, li, t] of boards) {
       const rl = map.roadLines[li]; if (!rl) continue;
       const r = rl.segs[Math.min(rl.segs.length - 1, Math.floor(t * rl.segs.length))];
@@ -611,9 +737,22 @@ function buildMap() {
       const mount = signedPolyDist(x, z, map.mountains.area) > -40, coast = signedPolyDist(x, z, map.coast) < 26;
       if (hash01(i, j, 23) > (mount ? 0.55 : coast ? 0.35 : 0.03)) continue;
       if (forbiddenEarly(x, z) || nearRiverW(x, z, 3)) continue;
+      if (dist(x, z, map.volcano.x, map.volcano.z) < map.volcano.r + 10) continue; // v15: nie w kraterze ani na jego krawędzi
       const sc = 0.6 + hash01(i, j, 24) * (mount ? 2.4 : 1.2);
       map.props.push({ type: 'rock', x, z, y: h, s: sc, rot: hash01(i, j, 25) * 6.28 });
       if (sc > 1.4) map.colliders.push({ minX: x - sc * 0.8, maxX: x + sc * 0.8, minZ: z - sc * 0.8, maxZ: z + sc * 0.8, y0: h, h: sc * 1.2, id: -5, kind: 'rock' });
+    }
+    // v15: wulkan – pierścień skał na krawędzi krateru (nie da się wjechać ani wejść do lawy);
+    // lawę, żar i dym rysuje klient (prop 'volcano')
+    {
+      const V = map.volcano, N = 76, R = V.r + 1.7;
+      for (let k = 0; k < N; k++) {
+        const a = (k / N) * Math.PI * 2, x = V.x + Math.cos(a) * R, z = V.z + Math.sin(a) * R, h = heightAt(map, x, z);
+        const sc = 1.05 + hash01(k, 7, 31) * 0.5;
+        map.props.push({ type: 'rimRock', x, z, y: h, s: sc, rot: hash01(k, 7, 32) * 6.28 });
+        map.colliders.push({ minX: x - 1.35, maxX: x + 1.35, minZ: z - 1.35, maxZ: z + 1.35, y0: h, h: 2.4, id: -9, kind: 'rimRock' });
+      }
+      map.props.push({ type: 'volcano', x: V.x, z: V.z, r: V.r, rimY: V.rimY, lavaY: V.lavaY });
     }
     // łodzie: przy latarni i na rzece
     const boatAt = (x, z, rot) => { if (heightAt(map, x, z) < DEEP_WATER) map.props.push({ type: 'boat', x, z, y: 0.05, rot }); };
@@ -638,6 +777,7 @@ function buildMap() {
     if (inAnyTown(x, z, 22 + m)) return true;
     for (const b of map.allBases) if (Math.abs(x - b.x) < b.halfW + 18 + m && Math.abs(z - b.z) < b.halfD + 18 + m) return true;
     if (flatsHit(x, z, 6 + m)) return true;
+    if (dist(x, z, map.volcano.x, map.volcano.z) < map.volcano.r + 110) return true; // v15: nagi stożek wulkanu
     return hitsHighway(x, z, 4 + m);
   };
   const SP = 13;
@@ -732,6 +872,7 @@ function buildHeight(map) {
       });
     }
   };
+  mountainCorridor(map, data, n, X, idx);
   applyFlats(false);
   const sample = (x, z) => {
     const fx = clamp((x + H) / HCELL, 0, n - 1.001), fz = clamp((z + H) / HCELL, 0, n - 1.001);
@@ -749,29 +890,40 @@ function buildHeight(map) {
     let prof = Array.from({ length: ns }, (_, k) => { const [x, z] = pos(Math.min(total, k * STEP)); return Math.max(1.2, sample(x, z)); });
     // próbki w miastach / bazach / placach są przypięte do ich wysokości
     const pin = prof.map((_, k) => { const [x, z] = pos(Math.min(total, k * STEP)); const f = flats.find((q) => x >= q.minX && x <= q.maxX && z >= q.minZ && z <= q.maxZ); return f ? f.y : null; });
+    // v15: droga górska zaczyna się na obwodnicy – pierwszy punkt na wysokości obwodnicy (bez progu na skrzyżowaniu)
+    if (rl.mountain) {
+      const [jx, jz] = rl.pts[0];
+      for (const o of map.roadLines) {
+        if (o === rl || !o.profileAt) continue;
+        const vi = o.pts.findIndex((q) => Math.abs(q[0] - jx) < 0.5 && Math.abs(q[1] - jz) < 0.5);
+        if (vi >= 0) { pin[0] = o.profileAt(o.cum[vi]); break; }
+      }
+    }
     for (let pass = 0; pass < 4; pass++) prof = prof.map((v, k) => { if (pin[k] != null) return pin[k]; let s = 0, c = 0; for (let q = -4; q <= 4; q++) { const kk = k + q; if (kk >= 0 && kk < ns) { s += prof[kk]; c++; } } return s / c; });
+    const GR = rl.maxGrade || 0.12; // v15: droga górska ma własny limit
     for (let pass = 0; pass < 6; pass++) { // nachylenie max ~12%
-      for (let k = 1; k < ns; k++) if (pin[k] == null) prof[k] = clamp(prof[k], prof[k - 1] - STEP * 0.12, prof[k - 1] + STEP * 0.12);
-      for (let k = ns - 2; k >= 0; k--) if (pin[k] == null) prof[k] = clamp(prof[k], prof[k + 1] - STEP * 0.12, prof[k + 1] + STEP * 0.12);
+      for (let k = 1; k < ns; k++) if (pin[k] == null) prof[k] = clamp(prof[k], prof[k - 1] - STEP * GR, prof[k - 1] + STEP * GR);
+      for (let k = ns - 2; k >= 0; k--) if (pin[k] == null) prof[k] = clamp(prof[k], prof[k + 1] - STEP * GR, prof[k + 1] + STEP * GR);
     }
     rl.cum = cum; rl.total = total;
     rl.profileAt = (s) => { const f = clamp(s / STEP, 0, ns - 1.001); const k = Math.floor(f); return lerp(prof[k], prof[k + 1], f - k); };
   }
   // 4. rasteryzacja dróg: najbliższa droga dla każdej komórki
-  const dBest = new Float32Array(n * n).fill(1e9), hBest = new Float32Array(n * n);
+  const dBest = new Float32Array(n * n).fill(1e9), hBest = new Float32Array(n * n), rBest = new Float32Array(n * n);
   const R = 40;
   for (const rl of map.roadLines) {
+    const rr = rl.blendR || R; // v15: droga górska – teren wokół już dopasowany (mountainCorridor), tu tylko jezdnia
     rl.segs.forEach((r, si) => {
       const s0 = rl.cum[si], vx = r.bx - r.ax, vz = r.bz - r.az, len2 = vx * vx + vz * vz, len = Math.sqrt(len2);
       forRect(Math.min(r.ax, r.bx) - R, Math.max(r.ax, r.bx) + R, Math.min(r.az, r.bz) - R, Math.max(r.az, r.bz) + R, (i, j, x, z) => {
         const t = clamp(((x - r.ax) * vx + (z - r.az) * vz) / len2, 0, 1);
         const d = Math.hypot(x - (r.ax + vx * t), z - (r.az + vz * t));
         const k = j * n + i;
-        if (d < dBest[k]) { dBest[k] = d; hBest[k] = rl.profileAt(s0 + t * len); }
+        if (d < dBest[k]) { dBest[k] = d; hBest[k] = rl.profileAt(s0 + t * len); rBest[k] = rr; }
       });
     });
   }
-  for (let k = 0; k < n * n; k++) if (dBest[k] < R) data[k] = lerp(hBest[k], data[k], smoothstep(ROAD_WIDTH / 2 + 2, R, dBest[k]));
+  for (let k = 0; k < n * n; k++) if (dBest[k] < rBest[k]) data[k] = lerp(hBest[k], data[k], smoothstep(ROAD_WIDTH / 2 + 2, rBest[k], dBest[k]));
   applyFlats(true);
   // 5. koryta rzek
   for (const rv of map.rivers) {
@@ -787,8 +939,18 @@ function buildHeight(map) {
       });
     }
   }
+  // 5a. v15: krater wulkanu – lej o stromych ścianach z jeziorem lawy na dnie
+  const V = map.volcano;
+  if (V) forRect(V.x - V.r, V.x + V.r, V.z - V.r, V.z + V.r, (i, j, x, z) => {
+    const d = Math.hypot(x - V.x, z - V.z);
+    if (d >= V.r) return;
+    const f = smoothstep(V.r * 0.42, V.r, d);
+    const bowl = V.lavaY - 5 + (V.rimY + 0.5 - (V.lavaY - 5)) * Math.pow(f, 0.75);
+    const k = j * n + i;
+    if (bowl < data[k]) data[k] = bowl;
+  });
   // 5b. skarpy wokół miast i baz: teren przy krawędzi płaskiego placu nie może tworzyć pionowej ściany
-  // (np. koryto rzeki tuż przy Maplewood) – najwyżej ok. 30° spadku od krawędzi
+  // (np. koryto rzeki tuż przy Skołyszyn) – najwyżej ok. 30° spadku od krawędzi
   for (const f of flats.slice(0, map.towns.length + map.allBases.length)) {
     const M = 70, SL = 0.58;
     forRect(f.minX - M, f.maxX + M, f.minZ - M, f.maxZ + M, (i, j, x, z) => {
@@ -846,6 +1008,63 @@ function buildHeight(map) {
     b.minX = Math.min(b.ax, b.bx) - b.w; b.maxX = Math.max(b.ax, b.bx) + b.w;
     b.minZ = Math.min(b.az, b.bz) - b.w; b.maxZ = Math.max(b.az, b.bz) + b.w;
     b.len = dist(b.ax, b.az, b.bx, b.bz);
+  }
+}
+
+// ------------------------------------------------------------------ droga na wulkan (v15)
+// Góry są strome (30–60%), więc sama droga z wygładzonym profilem przecinałaby zbocza głębokimi
+// rowami albo wisiała nad nimi (mosty w powietrzu). Dlatego najpierw projektujemy profil drogi
+// (wygładzony teren, nachylenie do maxGrade, koniec przypięty do parkingu przy kraterze), a potem
+// dopasowujemy teren w korytarzu wokół drogi: tuż przy jezdni = profil, dalej łagodne przejście
+// w naturalne zbocze. Wysokość docelowa to średnia ważona (gaussowsko) z pobliskich punktów drogi,
+// więc między dwiema nitkami serpentyny teren przechodzi płynnie – bez uskoku na „granicy” nitek.
+const CORRIDOR_STEP = 4;
+function mountainCorridor(map, data, n, X, idx) {
+  const rl = map.roadLines.find((q) => q.mountain);
+  if (!rl || !map.volcano) return;
+  const H = map.half;
+  const at = (x, z) => {
+    const fx = clamp((x + H) / HCELL, 0, n - 1.001), fz = clamp((z + H) / HCELL, 0, n - 1.001);
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    return lerp(lerp(data[j * n + i], data[j * n + i + 1], u), lerp(data[(j + 1) * n + i], data[(j + 1) * n + i + 1], u), v);
+  };
+  // gęste próbki osi drogi
+  const S = [];
+  let s = 0;
+  for (let i = 0; i < rl.pts.length - 1; i++) {
+    const [ax, az] = rl.pts[i], [bx, bz] = rl.pts[i + 1], l = dist(ax, az, bx, bz);
+    const m = Math.max(1, Math.round(l / CORRIDOR_STEP));
+    for (let k = 0; k < m; k++) S.push({ x: lerp(ax, bx, k / m), z: lerp(az, bz, k / m), s: s + (l * k) / m });
+    s += l;
+  }
+  S.push({ x: rl.pts[rl.pts.length - 1][0], z: rl.pts[rl.pts.length - 1][1], s });
+  const N = S.length, step = s / (N - 1), G = rl.maxGrade - 0.01;
+  // profil projektowy
+  const raw = S.map((p) => at(p.x, p.z));
+  let prof = raw.slice();
+  for (let pass = 0; pass < 6; pass++) prof = prof.map((_, k) => { let a = 0, c = 0; for (let q = -8; q <= 8; q++) { const kk = k + q; if (kk >= 0 && kk < N) { a += prof[kk]; c++; } } return a / c; });
+  prof[0] = raw[0]; prof[N - 1] = map.volcano.park.y;
+  for (let pass = 0; pass < 8; pass++) {
+    for (let k = 1; k < N - 1; k++) prof[k] = clamp(prof[k], prof[k - 1] - step * G, prof[k - 1] + step * G);
+    for (let k = N - 2; k > 0; k--) prof[k] = clamp(prof[k], prof[k + 1] - step * G, prof[k + 1] + step * G);
+  }
+  S.forEach((p, k) => { p.y = prof[k]; });
+  rl.design = S;
+  // dopasowanie terenu w korytarzu (do 110 m od osi)
+  const M = 110, SIG2 = 14 * 14;
+  const minX = Math.min(...S.map((p) => p.x)) - M, maxX = Math.max(...S.map((p) => p.x)) + M;
+  const minZ = Math.min(...S.map((p) => p.z)) - M, maxZ = Math.max(...S.map((p) => p.z)) + M;
+  const d2 = new Float64Array(N);
+  for (let j = idx(minZ); j <= idx(maxZ); j++) for (let i = idx(minX); i <= idx(maxX); i++) {
+    const x = X(i), z = X(j);
+    let dmin2 = Infinity;
+    for (let k = 0; k < N; k++) { const dx = x - S[k].x, dz = z - S[k].z; d2[k] = dx * dx + dz * dz; if (d2[k] < dmin2) dmin2 = d2[k]; }
+    if (dmin2 > M * M) continue;
+    let sw = 0, sy = 0;
+    for (let k = 0; k < N; k++) { const e = d2[k] - dmin2; if (e > 9 * SIG2) continue; const w = Math.exp(-e / SIG2); sw += w; sy += w * S[k].y; }
+    const T = sy / sw, dmin = Math.sqrt(dmin2), kk = j * n + i;
+    const B = clamp(Math.abs(T - data[kk]) * 1.6, 24, 90);
+    data[kk] = lerp(T, data[kk], smoothstep(ROAD_WIDTH / 2 + 4, ROAD_WIDTH / 2 + 4 + B, dmin));
   }
 }
 

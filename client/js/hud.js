@@ -150,6 +150,11 @@ export class Hud {
       const [x, y] = P(gi.x, gi.z); if (!inView(x, y)) continue;
       upright(x, y, () => { ctx.rotate(Math.PI / 4); square(ctx, 0, 0, 3.5 * k, '#38bdf8'); });
     }
+    // v13: sklepy w miastach (broń – Szerzyny, pojazdy – Jasło)
+    for (const cs of Object.values(m.cityShops || {})) {
+      const [x, y] = P(cs.x, cs.z); if (!inView(x, y)) continue;
+      upright(x, y, () => { ctx.font = `${(full ? 18 : 13) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(cs.key === 'weapons' ? '🔫' : '🚗', 0, 0); ctx.textBaseline = 'alphabetic'; });
+    }
     // ikony baz (zawsze prosto)
     for (const b of m.allBases) {
       const [x, y] = P(b.x, b.z); if (!full && Math.hypot(x, y) > R + 20 * k) continue;
@@ -193,6 +198,25 @@ export class Hud {
         if (inView(nx, ny)) upright(nx, ny, () => { ctx.font = `${(full ? 18 : 13) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = ms && !ms.st && !ms.cd ? 1 : 0.55; ctx.fillText('🎣', 0, 0); ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic'; });
       }
     }
+    // v15: misja „Mamroł do wulkanu” – trasa GPS (1: garaż → szopa, 2: szopa → wulkan), wulkan, właściciel, Mamroł
+    const VM = m.volcanoMission, vm = g.snap?.me.vm, vc = g.snap?.vm;
+    if (VM) {
+      const emo = (x, z, t, size = 15, alpha = 1) => { const [ex, ey] = P(x, z); if (inView(ex, ey)) upright(ex, ey, () => { ctx.font = `${(full ? size + 4 : size) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = alpha; ctx.fillText(t, 0, 0); ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic'; }); return [ex, ey]; };
+      const ph = vm?.ph, R0 = ph === 1 ? VM.a : ph === 2 ? VM.b : null;
+      if (R0) {
+        const pol = team === 'police';
+        const line = () => { ctx.beginPath(); R0.route.forEach(([x, z], i) => { const q = P(x, z); if (i) ctx.lineTo(...q); else ctx.moveTo(...q); }); ctx.stroke(); };
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 7 * k; line();
+        ctx.strokeStyle = pol ? '#ef4444' : '#c084fc'; ctx.lineWidth = 4 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; line(); ctx.setLineDash([]);
+        const end = R0.route[R0.route.length - 1], [ex, ey] = P(end[0], end[1]);
+        if (!inView(ex, ey) && !full) { const ang = Math.atan2(ey, ex), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(ang) * rr, Math.sin(ang) * rr); ctx.rotate(ang); ctx.fillStyle = pol ? '#ef4444' : '#c084fc'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+        if (ph === 1) emo(VM.shed.x, VM.shed.z, '🏚', 15);
+      }
+      emo(m.volcano.x, m.volcano.z, '🌋', 16, ph === 2 ? 1 : 0.8);
+      if (team === 'thieves' && vc && vc.st !== 2) emo(VM.owner.x, VM.owner.z, '🚚', 13, vc.st === 0 && !vm?.cd ? 1 : 0.55);
+      if (vc && vc.st === 1 && ph) { const [mx, my] = P(vc.x, vc.z); if (inView(mx, my)) { ctx.strokeStyle = team === 'police' ? '#ef4444' : '#c084fc'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(mx, my, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
+    }
     this.markers = this.markers.filter((mk) => mk.until > now);
     for (const mk of this.markers) {
       const [x, y] = P(mk.x, mk.z);
@@ -228,8 +252,8 @@ export class Hud {
     };
     for (const t of m.towns) label(t.name, t.x, full ? t.minZ - 18 : t.z, '#fff');
     if (full) {
-      label('KOMENDA POLICJI', m.bases.police.x, m.bases.police.z - m.bases.police.halfD - 22, '#93c5fd');
-      for (const b of m.thiefBases) label(`KRYJÓWKA #${b.index + 1}`, b.x, b.index === 0 ? b.z - b.halfD - 22 : b.z + b.halfD + 34, '#fca5a5');
+      label('POLICJA', m.bases.police.x, m.bases.police.z - m.bases.police.halfD - 22, '#93c5fd');
+      for (const b of m.thiefBases) label(`BAZA #${b.index + 1}`, b.x, b.index === 0 ? b.z - b.halfD - 22 : b.z + b.halfD + 34, '#fca5a5');
       for (const p of Object.values(m.pois)) if (p.name) label(p.name, p.x - (p.key === 'lighthouse' ? 70 : 0), p.z + 40, '#fde68a');
       label(m.swamp.name, m.swamp.x, m.swamp.z, '#d9f99d');
       const fa = m.forest.area; label(m.forest.name, fa.reduce((a, p) => a + p[0], 0) / fa.length, fa.reduce((a, p) => a + p[1], 0) / fa.length, '#bbf7d0');
@@ -275,8 +299,11 @@ export class Hud {
     ctx.lineCap = 'round';
     ctx.strokeStyle = 'rgba(255,255,255,.1)'; ctx.lineWidth = 14; ctx.beginPath(); ctx.arc(c, c, r, a0, a1); ctx.stroke();
     const grd = ctx.createLinearGradient(0, S, S, 0); grd.addColorStop(0, '#22c55e'); grd.addColorStop(0.6, '#facc15'); grd.addColorStop(1, '#ef4444');
+    // v14: segmentowa (LED) skala prędkości z poświatą
+    ctx.lineCap = 'butt'; ctx.setLineDash([7, 4]); ctx.shadowColor = 'rgba(250,204,21,.55)'; ctx.shadowBlur = 10;
     ctx.strokeStyle = grd; ctx.beginPath(); ctx.arc(c, c, r, a0, ang(Math.abs(kmh))); ctx.stroke();
-    ctx.fillStyle = '#cbd5e1'; ctx.font = '600 17px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.setLineDash([]); ctx.shadowBlur = 0; ctx.lineCap = 'round';
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '700 19px Rajdhani, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let v = 0; v <= top; v += 20) {
       const a = ang(v), big = v % 40 === 0;
       ctx.strokeStyle = big ? '#e2e8f0' : 'rgba(226,232,240,.5)'; ctx.lineWidth = big ? 4 : 2;
@@ -287,8 +314,8 @@ export class Hud {
     ctx.strokeStyle = '#f87171'; ctx.lineWidth = 5; ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 12;
     ctx.beginPath(); ctx.moveTo(c - Math.cos(a) * 14, c - Math.sin(a) * 14); ctx.lineTo(c + Math.cos(a) * (r - 24), c + Math.sin(a) * (r - 24)); ctx.stroke();
     ctx.shadowBlur = 0; ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#f87171'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c, c, 12, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#f8fafc'; ctx.font = '900 46px system-ui'; ctx.fillText(Math.round(Math.abs(kmh)), c, c + 62);
-    ctx.fillStyle = '#94a3b8'; ctx.font = '700 16px system-ui'; ctx.fillText(kind === 'heli' ? `km/h · ${Math.round(alt)} m` : 'km/h', c, c + 98);
+    ctx.fillStyle = '#f8fafc'; ctx.font = '700 54px Rajdhani, system-ui'; ctx.fillText(Math.round(Math.abs(kmh)), c, c + 62);
+    ctx.fillStyle = '#94a3b8'; ctx.font = '700 17px Rajdhani, system-ui'; ctx.fillText(kind === 'heli' ? `km/h · ${Math.round(alt)} m` : 'km/h', c, c + 98);
   }
 
   update(dt) {
@@ -313,6 +340,7 @@ export class Hud {
     // HP
     $('hpFill').style.width = Math.max(0, mm.hp) + '%';
     $('hpText').textContent = `${Math.round(mm.hp)}`;
+    $('hpBox').classList.toggle('low', mm.hp > 0 && mm.hp < 30);
     if (mm.hp < this.lastHp - 0.5) { const v = $('vignette'); v.classList.add('on'); clearTimeout(this._vg); this._vg = setTimeout(() => v.classList.remove('on'), 60); }
     this.lastHp = mm.hp;
     const stun = mm.stun > 0 && mm.st === 'alive';
@@ -342,6 +370,13 @@ export class Hud {
     const cnt = (mm.inv || []).reduce((n, e) => n + (e && e[0] === mm.cur ? e[1] : 0), 0);
     $('ammo').innerHTML = !it ? '—' : !w ? (it.kind === 'consumable' ? `×${cnt}<small> LPM: użyj</small>` : it.kind === 'key' ? '<small>[U] zamknij / otwórz</small>' : '<small>[E]</small>') : w.melee ? '∞' : `${a[0]}<small> / ${a[1] < 0 || w.infiniteReserve ? '∞' : a[1]}</small>`;
     $('ammo').classList.toggle('low', !!w && !w.melee && a[0] <= Math.max(1, Math.floor(w.mag / 4)));
+    // v14: naboje w magazynku jako „kreski” (do 30 – przy większych magazynkach skalowane)
+    const pipSig = w && !w.melee ? `${w.id}:${a[0]}` : '';
+    if (pipSig !== this.pipSig) {
+      this.pipSig = pipSig;
+      const n = pipSig ? Math.min(30, w.mag) : 0, full = pipSig ? Math.round((a[0] / w.mag) * n) : 0;
+      $('ammoPips').innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < full ? 'on' : ''}"></i>`).join('');
+    }
     const rl = g.reloadingUntil - performance.now() / 1000;
     $('reloadFill').style.width = rl > 0 && w ? `${100 - (rl / w.reload) * 100}%` : '0';
     // pasek szybkiego dostępu 1–5 (z ekwipunku)
@@ -351,7 +386,7 @@ export class Hud {
       this.slotsSig = slotsSig;
       $('slots').innerHTML = Array.from({ length: HOTBAR }, (_, i) => {
         const e = hot[i]; const d = e ? ITEM_BY_ID[e[0]] : null;
-        return `<span class="${d ? 'own' : ''} ${d && e[0] === mm.cur ? 'cur' : ''}" title="${d ? esc(d.name) : 'pusto'}">${i + 1}${d ? `<img src="${itemIcon(d.id)}" alt=""><em>${esc(d.name.split(' ')[0])}</em>${e[1] > 1 ? `<b>×${e[1]}</b>` : ''}` : ''}</span>`;
+        return `<span class="${d ? 'own' : ''} ${d && e[0] === mm.cur ? 'cur' : ''}" title="${d ? esc(d.name) : 'pusto'}"><u class="k">${i + 1}</u>${d ? `<img src="${itemIcon(d.id)}" alt=""><em>${esc(d.name.split(' ')[0])}</em>${e[1] > 1 ? `<b>×${e[1]}</b>` : ''}` : ''}</span>`;
       }).join('');
     }
     // celownik rozszerza się w ruchu i po strzale
@@ -379,11 +414,27 @@ export class Hud {
     if (showM) {
       const pct = Math.round(ms.pr * 100), alertAt = Math.round((g.setup.missionAlertShare ?? 0.3) * 100);
       $('missionTitle').textContent = g.team === 'police' ? '🚨 PRZEMYT: BUS Z TAJNYM TOWAREM' : '🚐 PRZEWÓZ TAJNEGO TOWARU';
-      $('missionFill').style.width = pct + '%'; $('missionMark').style.left = alertAt + '%';
+      $('missionFill').style.width = pct + '%'; $('missionMark').style.left = alertAt + '%'; $('missionMark').style.display = '';
       const inVan = g.myVehicle && g.myVehicle.id === ms.vid;
       $('missionText').innerHTML = g.team === 'police'
         ? `Bus jedzie z portu do latarni morskiej – trasa ${pct}% (czerwona linia na mapie [M]). Zatrzymaj go lub zniszcz!`
         : `Trasa: ${pct}% · ${ms.al ? '<b style="color:#fca5a5">policja zna trasę!</b>' : `zgłoszenie do policji przy ${alertAt}%`}${ms.off ? '<br><b style="color:#fca5a5">Zjechałeś z trasy – wróć na pomarańczową linię.</b>' : ''}${!inVan && pct < 1 ? '<br>Bus czeka w hangarze w porcie.' : ''}${pct >= 90 ? '<br>Zaparkuj na zielonym znaczniku przy latarni i oddaj bus [E].' : ''}`;
+    }
+    // v15: panel misji „Mamroł do wulkanu” (gdy nie trwa przemyt busem)
+    const vm = mm.vm, vc = g.snap.vm;
+    if (!showM && vm && vm.ph && vc) {
+      mbox.classList.remove('hidden'); mbox.classList.toggle('police', g.team === 'police');
+      const pol = g.team === 'police', at = vc.at;
+      $('missionTitle').textContent = pol ? '🚨 PORWANIE MAMROŁA' : '🌋 MAMROŁ DO WULKANU';
+      const stage = vm.ph === 1 ? 0.15 : at === 'carried' ? 0.4 : at === 'bed' ? 0.7 : 0.4;
+      $('missionFill').style.width = Math.round(stage * 100) + '%'; $('missionMark').style.display = 'none';
+      const carrier = vc.pid ? g.names.get(vc.pid) : null;
+      $('missionText').innerHTML = pol
+        ? `Złodzieje wiozą Mamroła w Tatry, do wulkanu (czerwona linia na mapie [M]). ${at === 'ground' ? '<b>Mamroł leży na ziemi – podejdź i [E] odprowadź go do domu!</b>' : at === 'bed' ? 'Leży na pace żółtej wywrotki – zatrzymaj ją!' : carrier ? `Niesie go ${esc(carrier)}.` : ''}`
+        : vm.ph === 1 ? 'Weź wywrotkę z garażu właściciela i jedź do szopy w Bieździadce (fioletowa linia). [E] przy Mamrole – bierzesz go do ekwipunku.'
+          : at === 'carried' ? (vc.pid === g.myId ? 'Niesiesz Mamroła. Podejdź do tylnej klapy wywrotki i [E] – na pakę.' : `Mamroła niesie ${esc(carrier || '?')} – trzeba go położyć na pace wywrotki.`)
+            : at === 'bed' ? 'Mamroł leży na pace. Jedź na parking przy kraterze, stań TYŁEM do wulkanu i [Y] – wywrot paki. <b style="color:#fca5a5">Policja zna trasę!</b>'
+              : at === 'ground' ? '<b style="color:#fca5a5">Mamroł leży na ziemi!</b> Podnieś go [E], zanim zrobi to policja.' : '';
     }
     $('chase').classList.toggle('hidden', !(g.team === 'thieves' && mm.ch && mm.st === 'alive'));
     // nakładki stanu

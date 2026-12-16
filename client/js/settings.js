@@ -1,0 +1,28 @@
+// v14: ustawienia gracza (zapisywane w przeglądarce): głośności, sterowanie, obraz.
+const KEY = 'pvz_settings';
+export const DEFAULTS = {
+  master: 80,   // głośność ogólna 0–100
+  music: 50,    // muzyka
+  sfx: 80,      // efekty (strzały, silniki, syreny…)
+  ambient: 60,  // otoczenie (wiatr)
+  sens: 1,      // czułość myszy ×
+  invertY: false,
+  fov: 70,      // pole widzenia (stopnie)
+};
+
+let cur = { ...DEFAULTS };
+try { Object.assign(cur, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* uszkodzony zapis – domyślne */ }
+const subs = new Set();
+
+export const settings = () => cur;
+export function setSetting(key, value) {
+  cur = { ...cur, [key]: value };
+  try { localStorage.setItem(KEY, JSON.stringify(cur)); } catch { /* tryb prywatny */ }
+  for (const f of subs) f(cur, key);
+}
+export function resetSettings() {
+  cur = { ...DEFAULTS };
+  try { localStorage.setItem(KEY, JSON.stringify(cur)); } catch { /* */ }
+  for (const f of subs) f(cur, null);
+}
+export function onSettings(f) { subs.add(f); return () => subs.delete(f); }
