@@ -53,7 +53,7 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 | Tab | ekwipunek: 20 miejsc, przeciąganie/zamiana, wyrzucanie na ziemię |
 | F8 | jakość grafiki: wysoka / średnia / niska |
 | R | przeładowanie |
-| E | wsiądź / wysiądź z pojazdu · akcja: napad, kajdanki, rozmowa z NPC (kwatermistrz / paser), sejf drużyny, podnieś przedmiot, odbij kolegów z aresztu, sklep z pojazdami, garaż |
+| E | wsiądź / wysiądź z pojazdu · akcja: napad, kajdanki, rozmowa z NPC (kwatermistrz / magazynier, rusznikarz, sprzedawca aut), sejf drużyny, podnieś przedmiot, odbij kolegów z aresztu, garaż |
 | F | wsiądź / wysiądź (stary klawisz, nadal działa) |
 | H | syrena (policja) |
 | G | klakson |
@@ -65,12 +65,12 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 ### Zasady w skrócie
 * **Mapa:** wyspa z rysunku – Sunrise City, Oakridge City i Eastgate (trzy duże miasta), Maplewood Town (na wzgórzu) i Riverview Town, komenda policji, 3 kryjówki złodziei, Fuel Stop, General Store, Greenfield Farm, Misty Swamp, Pinewood Forest, góry Rocky Ridge, latarnia morska na wysepce, dwie rzeki z mostami i sieć dróg. Głęboka woda zatrzymuje pieszych i pojazdy.
 * **Napad:** złodziej z łomem w ręku staje w żółtym kole przed lombardem / sklepem / Fuel Stop / General Store i wciska E. Musi wytrwać **20 s** w strefie (z **wytrychem** w ekwipunku 14 s). Wyjście ze strefy, schowanie łomu, wejście do pojazdu, powalenie albo zatrzymanie = koniec bez nagrody. Po **5 s** policja dostaje alarm. Cooldown obiektu **3 min**. Lombard $6 000–9 000, sklep $1 500–2 500, Fuel Stop $3 500–5 000, General Store $4 500–6 500.
-* **Gotówka przy sobie vs sejf drużyny:** łup trafia do prywatnej gotówki złodzieja i jest **niezabezpieczony**. W każdej z 3 kryjówek stoi **sejf** [E] – wpłata przenosi pieniądze na **jedno wspólne konto drużyny**, gdzie są bezpieczne. Z sejfu można też wypłacić gotówkę (np. na zakupy u pasera). O wygranej po czasie decyduje stan sejfu.
+* **Gotówka przy sobie vs sejf drużyny:** łup trafia do prywatnej gotówki złodzieja i jest **niezabezpieczony**. W każdej z 3 kryjówek stoi **sejf** [E] – wpłata przenosi pieniądze na **jedno wspólne konto drużyny**, gdzie są bezpieczne. Z sejfu można też wypłacić gotówkę (np. na zakupy w sklepach). O wygranej po czasie decyduje stan sejfu.
 * **Eliminacja (30%):** złodziej powalony i **dobity bronią palną** przez policję albo taki, który się wykrwawi (25 s), traci całą gotówkę przy sobie; policjant, który go powalił/dobił, dostaje **30%**. Złodziej odradza się w najbliższej kryjówce.
 * **Zatrzymanie (60%):** policjant z **kajdankami** w ekwipunku skuwa [E] złodzieja powalonego, sparaliżowanego taserem albo osłabionego (HP ≤ 40). Złodziej traci gotówkę przy sobie, policjant dostaje **60%**. Gotówka jest rozliczana dokładnie raz na „życie” złodzieja, więc nie da się dostać podwójnej nagrody.
 * **Więzienie (v9):** zatrzymany trafia do celi w komendzie i siedzi **bez limitu czasu**. Wychodzi tylko przez **kaucję** (**30% progu łupu**, przy domyślnym progu $30 000) płaconą gotówką albo z sejfu – przez niego samego lub kolegę [B], albo przez **odbicie**: kolega stoi **12 s** przy drzwiach aresztu [E] (policja dostaje alarm); jeśli wytrwa, wszyscy więźniowie wychodzą przed drzwi i są w pościgu. (Stary tryb z odsiadką 2–5 min i kaucją 50% łupu można włączyć w `shared/config.js`: `jailUnlimited: false`, `bailOfThreshold: 0`.)
 * **Wstęp do baz przeciwnika (v9):** policja może wejść do kryjówki złodziei tylko w **pościgu** (ścigany złodziej jest w tej kryjówce albo w promieniu 120 m). Złodziej może wejść do komendy tylko, gdy sam jest w pościgu albo ktoś z jego drużyny siedzi w areszcie. Granica zamkniętej bazy działa jak ściana; kto zostanie w środku po końcu pościgu, po 6 s ląduje za bramą.
-* **NPC w bazach:** **Kwatermistrz** w komendzie wydaje darmowy przydział (Glock, taser, kajdanki, apteczka – utracone można odebrać ponownie) i sprzedaje broń zbrojowni. **Paser** w kominiarce w każdej kryjówce sprzedaje broń złodziei, apteczki i wytrychy za gotówkę przy sobie.
+* **NPC w bazach (v13):** **Kwatermistrz** w komendzie wydaje broń kupioną w sklepie z bronią (oraz Glock, taser, kajdanki, apteczkę z przydziału). **Magazynier** w kominiarce w każdej kryjówce wydaje broń złodziei. Broń i pojazdy kupuje się w miastach – zob. „Nowości v13”.
 * **Ekwipunek [TAB]:** 20 miejsc, pierwszy rząd to pasek 1–5. Przeciąganie przenosi i zamienia przedmioty, układ jest zapamiętywany w przeglądarce (osobno dla każdej drużyny) i odtwarzany w kolejnej rundzie. Przedmiot upuszczony na pole „Wyrzuć” leży na ziemi (niebieski znacznik na mapie, 5 min), podnosi się go [E]; gdy kilku graczy sięga naraz, dostaje go pierwszy, reszta widzi komunikat. Pieniędzy nie da się wyrzucić.
 * **Taser (policja, darmowy):** zasięg 12 m, 1 strzał i 2,5 s ładowania. Trafiony złodziej jest **sparaliżowany przez 3,5 s**. Taser nie zabija.
 * **Fotoradary (5):** złodziej-kierowca szybciej niż 80 km/h przy radarze → policja od razu dostaje komunikat: numer radaru, pojazd, prędkość, kierunek (np. „północny wschód → Portowo”). Każdy radar ma 15 s cooldownu, pojazdy policji są ignorowane.
@@ -228,6 +228,14 @@ tests/                    testy node:test
   - Nie da się wsiąść do auta, w którym siedzi przeciwnik.
   - Do aut NPC i do busa z misji wsiąść się nie da (bus jest tylko dla złodziei).
 - **Magazynki zamiast „amunicji do pełna”:** u NPC w bazie kupujesz 1 albo 5 magazynków naraz, bez limitu zapasu. Magazynek kosztuje 3% ceny broni (min. $50). Dokupione naboje nie przepadają.
+
+### Nowości v13 – sklepy w miastach
+- **Sklep z bronią w Sunrise City** (budynek w południowej części miasta, szyld „SKLEP Z BRONIĄ”, 🔫 na minimapie). Za ladą stoi rusznikarz [E]. Każda drużyna widzi tylko swoją broń. Są tu też apteczki, wytrych (złodzieje) i magazynki.
+- **Salon pojazdów w Oakridge City** (centrum miasta, szyld „SALON POJAZDÓW”, 🚗 na minimapie), z autem wystawowym na podeście. Sprzedawca [E] pokazuje tylko modele twojej drużyny: policja kupuje radiowozy i motocykle policyjne, złodzieje swoje auta. Cudzego modelu nie da się kupić.
+- **Bazy:** w komendzie i w kryjówkach nie ma już sklepów. Zostały **garaż** i **NPC wydający broń** (kwatermistrz w komendzie, magazynier w kryjówce).
+- **Broń zapisana na rundę:** kupiona broń nie trafia od razu do ręki. Odbierasz ją u NPC w swojej bazie, w dowolnej kryjówce. Jeśli ją zgubisz, wyrzucisz albo zginiesz, możesz ją odebrać ponownie (drugi raz z pełnym magazynkiem, zapas dokupujesz w magazynkach). Broń startowa (Glock, taser, łom) działa tak samo.
+- **Pojazdy** kupione w salonie czekają w garażu bazy do końca rundy, jak wcześniej.
+- Kod: `cityShops` w `shared/map.js` (wybór budynku najbliżej punktu z mapy), `GUN_SHOP_STOCK` w `shared/items.js`, `issueWeapon` w `server/systems/economy.js`.
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 

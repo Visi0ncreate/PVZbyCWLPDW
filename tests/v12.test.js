@@ -20,7 +20,7 @@ test('kluczyki: przy zakupie auta i przy wyjęciu z garażu; nie da się ich wyr
   const { game, place, P } = ctx;
   const cop = P('c0'), b = game.map.bases.police;
   assert.ok(!hasKey(cop));
-  place('c0', b.vehicleShop.zone.x, b.vehicleShop.zone.z); cop.money = 5000;
+  place('c0', game.map.cityShops.vehicles.zone.x, game.map.cityShops.vehicles.zone.z); cop.money = 5000;
   game.handle('c0', { t: 'buyVehicle', id: 'p_scout' });
   assert.ok(hasKey(cop), 'kluczyki po zakupie');
   const th = P('t0');
@@ -91,8 +91,10 @@ test('magazynki: kupowane bez limitu, każdy dodaje pełny magazynek; zapas nie 
   const ctx = makeGame({ thieves: 1, police: 1 });
   const { game, place, P } = ctx;
   const th = P('t0'), b = game.map.thiefBases[th.homeBase];
-  place('t0', b.npc.x, b.npc.z); th.money = 100000;
+  place('t0', game.map.cityShops.weapons.zone.x, game.map.cityShops.weapons.zone.z); th.money = 100000;
   game.handle('t0', { t: 'buyItem', id: 'smg' });
+  place('t0', b.npc.x, b.npc.z);
+  game.handle('t0', { t: 'issue', id: 'smg' });
   const w = WEAPON_BY_ID.smg, a = th.weapons.smg;
   assert.equal(a.reserve, maxReserve(w));
   const m0 = th.money;

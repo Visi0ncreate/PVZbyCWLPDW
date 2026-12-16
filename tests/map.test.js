@@ -61,7 +61,7 @@ test('mapa: komenda policji i 3 kryjówki złodziei z kompletnym wyposażeniem',
   assert.equal(M.thiefBases.length, 3);
   assert.equal(M.bases.thieves, M.thiefBases[0]);
   for (const b of M.allBases) {
-    for (const k of ['spawn', 'garage', 'vehicleShop', 'helipad', 'npc', 'pads']) assert.ok(b[k], `${b.name}.${k}`);
+    for (const k of ['spawn', 'garage', 'helipad', 'npc', 'pads']) assert.ok(b[k], `${b.name}.${k}`);
     assert.equal(baseAt(M, b.team, b.spawn.x, b.spawn.z), b);
     assert.equal(resolveCircle(M, b.npc.x, b.npc.z, 0.4).hit, false, `${b.name}: NPC w ścianie`);
     assert.equal(isDeepWater(M, b.x, b.z), false);
@@ -142,7 +142,7 @@ test('bazy: z budynku da się wyjść do bramy, areszt jest w komendzie', () => 
     assert.ok(main.enter, `${b.name}: budynek bez wnętrza`);
     assert.ok(Math.abs(b.npc.x - main.x) < main.w / 2 && Math.abs(b.npc.z - main.z) < main.d / 2, `${b.name}: NPC poza budynkiem`);
     assert.ok(reachable(M, b.spawn, b.gateOut), `${b.name}: brak wyjścia`);
-    assert.ok(reachable(M, b.spawn, b.garage.zone) && reachable(M, b.spawn, b.vehicleShop.zone), `${b.name}: garaż/salon`);
+    assert.ok(reachable(M, b.spawn, b.garage.zone), `${b.name}: garaż`);
     if (b.safe) assert.ok(reachable(M, b.spawn, b.safe.zone), `${b.name}: sejf`);
   }
   const P = M.bases.police, hq = M.buildings[P.mainId];

@@ -18,7 +18,7 @@ const BLOCK = 52; // rozstaw ulic w mieście
 
 // Lokalny układ bazy (brama w stronę +z). Obracany o rot bazy. Baza v4 jest zwartym
 // placem z jednym budynkiem, do którego się wchodzi (NPC, sejf, areszt w środku),
-// oraz garażem i salonem pojazdów na placu. Środek placu leży o `shift` bliżej bramy niż
+// oraz garażem na placu (v13: sklepy są w miastach). Środek placu leży o `shift` bliżej bramy niż
 // środek dawnej (dużej) bazy – brama zostaje w tym samym miejscu przy drodze.
 const BASE_LAYOUT = {
   shift: 36,
@@ -33,7 +33,6 @@ const BASE_LAYOUT = {
   jailWall: [6, -26.6, 6, -18],    // ściana boczna celi
   jailDoor: [13.9, -15.6],
   safe: { b: [9, -21.2, 3, 2.2], zone: [9, -17.4] },
-  vehicleShop: { b: [29, 6, 12, 9], zone: [29, 13.5] },
   garage: { b: [-28, 6, 16, 11], zone: [-28, 14.5] },
   pads: [[-35, 27], [-28, 27], [-21, 27], [-14, 27]],
   helipad: [27, 25],
@@ -183,7 +182,6 @@ function buildMap() {
     const base = {
       team, index, name: def.name, x: cx, z: cz, rot: th,
       spawn: w(...B.spawn),
-      vehicleShop: { ...box(B.vehicleShop.b), zone: w(...B.vehicleShop.zone) },
       garage: { ...box(B.garage.b), zone: w(...B.garage.zone) },
       npc: { ...w(...B.npc[team]), yaw: th },
       main: box(B.main[team]), mainH: B.main[team][4],
@@ -195,7 +193,6 @@ function buildMap() {
       facing: th, // patrząc w stronę bramy
       local: w,
     };
-    base.weaponShop = { ...base.npc }; // (zgodność) stanowisko NPC jest w głównym budynku
     if (team === 'police') { base.jail = box(B.jail); base.jailDoor = w(...B.jailDoor); }
     else base.safe = { ...box(B.safe.b), zone: w(...B.safe.zone) };
     map.areas.push({ kind: 'base', team, name: def.name, minX: cx - base.halfW - 10, maxX: cx + base.halfW + 10, minZ: cz - base.halfD - 10, maxZ: cz + base.halfD + 10 });
@@ -460,7 +457,70 @@ function buildMap() {
     map.targets.push(t); store.targetId = t.id;
   }
 
-  // ---------- 10. bazy: główny budynek z wnętrzem, garaż, salon pojazdów, ogrodzenie ----------
+  // ---------- 9b. sklepy w miastach (v13): sklep z bronią w Sunrise City, salon pojazdów w Oakridge City ----------
+  // Wspólne dla obu drużyn (każda widzi tylko swój towar). Kupione rzeczy odbiera się w bazie:
+  // broń u kwatermistrza / magazyniera, pojazdy w garażu. Miejsce = budynek najbliżej punktu z mapy Patryka.
+  map.cityShops = {};
+  function placeCityShop(key, townName, prefPx, minFront, build) {
+    const t = map.towns.find((q) => q.name === townName);
+    const [px0, pz0] = L.px(...prefPx);
+    const free = (b) => b.kind === 'house' && !b.enter && !map.targets.some((o) => dist(o.x, o.z, b.x, b.z) < 24);
+    const front = (b) => (b.facing[0] ? b.d : b.w);
+    const ok = (b) => {
+      const [fx, fz] = b.facing, zx = b.x + fx * (b.w / 2 + 3.2), zz = b.z + fz * (b.d / 2 + 3.2);
+      return !resolveCircleRaw(map.colliders, zx, zz, 0.6) && !hitsHighway(zx, zz, -4);
+    };
+    const cand = candidatesT.get(t.id).filter((b) => free(b) && ok(b));
+    const pick = cand.filter((b) => front(b) >= minFront).sort((a, b) => dist(a.x, a.z, px0, pz0) - dist(b.x, b.z, px0, pz0))[0]
+      || cand.sort((a, b) => front(b) - front(a))[0];
+    if (!pick) throw new Error(`${townName}: brak budynku na sklep ${key}`);
+    pick.h = Math.max(pick.h, 7); pick.roof = 'flat';
+    const [fx, fz] = pick.facing;
+    const along = fx ? pick.d : pick.w, deep = fx ? pick.w : pick.d;
+    const tx = fz, tz = -fx;
+    const at = (u, v) => ({ x: pick.x + tx * u - fx * v, z: pick.z + tz * u - fz * v }); // u wzdłuż frontu, v w głąb
+    const box = (u, v, lu, lv, h, color, kind, extra = {}) => { const p = at(u, v); return { x: p.x, z: p.z, w: Math.abs(tx) * lu + Math.abs(fx) * lv, d: Math.abs(tz) * lu + Math.abs(fz) * lv, h, color, kind, ...extra }; };
+    const back = deep / 2 - WALL_T, side = along / 2 - WALL_T;
+    const shop = build({ b: pick, at, box, back, side, along, deep });
+    const npcPos = at(shop.npc[0], shop.npc[1]);
+    const s = {
+      key, kind: shop.kind, name: shop.name, short: shop.short, town: t.name, townId: t.id, buildingId: pick.id, y: t.plateau,
+      x: pick.x, z: pick.z, face: [fx, fz],
+      npc: { ...npcPos, yaw: Math.atan2(fx, fz) }, // NPC patrzy w stronę drzwi
+      zone: at(shop.npc[0], shop.npc[1] - 2.4), // miejsce klienta przed ladą
+      door: { x: pick.x + fx * (pick.w / 2 + 1.5), z: pick.z + fz * (pick.d / 2 + 1.5) },
+      displays: (shop.displays || []).map(([u, v, vid]) => ({ ...at(u, v), vid, yaw: Math.atan2(fx, fz) + 0.35 })),
+    };
+    pick.kind = shop.kind;
+    makeEnterable(pick, { doors: [{ side: [fx, fz], off: shop.doorOff || 0, w: shop.doorW || 2.8 }], furn: shop.furn, ceil: 4.6, inner: shop.inner, floor: shop.floor });
+    map.cityShops[key] = s;
+    return s;
+  }
+  // Sklep z bronią – Sunrise City (na mapie: południowa część miasta, przy drodze krajowej)
+  placeCityShop('weapons', 'Sunrise City', [560, 150], 10, ({ box, back, side, deep }) => {
+    const furn = [box(0, back - 2.2, Math.min(side * 2 - 3, 7), 0.9, 1.05, 0x3f3f46, 'counter')];
+    for (const s of [-1, 1]) furn.push(box(s * (side - 0.3), -0.5, 0.5, Math.max(2, deep - 7), 2.4, 0x5b4636, 'gunrack'));
+    furn.push(box(0, back - 0.35, Math.min(side * 2 - 2, 8), 0.4, 2.6, 0x5b4636, 'gunrack'));
+    furn.push(box(-side + 1.6, -deep / 2 + 3.2, 1.6, 1.6, 0.9, 0x9fd8f0, 'case'));
+    return { kind: 'gunShop', name: 'Sklep z bronią', short: 'SKLEP Z BRONIĄ', npc: [0, back - 1.2], furn, inner: 0xe7e0d4, floor: 0x7c6a58 };
+  });
+  // Salon pojazdów – Oakridge City (na mapie: centrum miasta)
+  placeCityShop('vehicles', 'Oakridge City', [690, 460], 15, ({ box, back, side, deep }) => {
+    const cu = side - 2.4;
+    const furn = [box(cu, back - 2.2, 3.6, 0.9, 1.05, 0x1f2937, 'counter')];
+    const displays = [];
+    const room = side * 2 - 6.5; // miejsce na auta wystawowe (lewa część salonu)
+    const n = Math.max(1, Math.min(2, Math.floor(room / 5.2)));
+    for (let i = 0; i < n; i++) {
+      const u = -side + 3 + i * 5.4, v = Math.min(0.6, back - 5);
+      furn.push(box(u, v, 3.6, 5.2, 1.4, 0xd1d5db, 'podium'));
+      displays.push([u, v, i === 0 ? { police: 'p_gt', thieves: 't_shadow' } : { police: 'p_suv', thieves: 't_muscle' }]); // auto wystawowe – każdy widzi model swojej drużyny
+    }
+    furn.push(box(cu + 0.4, -deep / 2 + 2.2, 1.4, 1.4, 0.5, 0x9ca3af, 'table', { solid: false }));
+    return { kind: 'carDealer', name: 'Salon pojazdów', short: 'SALON POJAZDÓW', npc: [cu, back - 1.2], doorOff: 0, doorW: 3.4, furn, displays, inner: 0xf3f4f6, floor: 0xcbd5e1 };
+  });
+
+  // ---------- 10. bazy: główny budynek z wnętrzem, garaż, ogrodzenie ----------
   for (const b of map.allBases) {
     const pol = b.team === 'police';
     const nb = (x, z, w, d, h, c, kind, style, extra = {}) => addBuilding(null, x, z, w, d, h, c, kind, { y0: b.y, style, team: b.team, ...extra });
@@ -487,7 +547,6 @@ function buildMap() {
     }
     makeEnterable(main, { doors: [{ side: fwd, off: 0, w: 3.2 }], parts, furn, ceil: pol ? 4.6 : 4.2, inner: pol ? 0xe9eef5 : 0x8a7360, floor: pol ? 0xb8c0cc : 0x6b5847 });
     b.mainId = main.id;
-    nb(b.vehicleShop.x, b.vehicleShop.z, b.vehicleShop.w, b.vehicleShop.d, 5, pol ? 0x2f5597 : 0x3d3d3d, 'vehicleShop', 'office', { facing: fwd });
     nb(b.garage.x, b.garage.z, b.garage.w, b.garage.d, 6, pol ? 0x8d99ae : 0x5a4a3a, 'garage', 'industrial', { facing: fwd });
     const [hw, hd] = BASE_LAYOUT.half, T = 0.8, g = BASE_LAYOUT.gateHalf;
     const wall = (lx, lz, w, d) => { const p = L2(lx, lz); nb(p.x, p.z, swap ? d : w, swap ? w : d, 2.4, pol ? 0xced4da : 0x6c584c, 'wall', 'stone'); };

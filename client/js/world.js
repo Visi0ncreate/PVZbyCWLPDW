@@ -116,6 +116,18 @@ export function buildWorld(map, myTeam) {
     root.add(ring); rings.set(tg.id, ring);
   }
 
+  // v13: sklepy w miastach – szyld nad wejściem, ikona na dachu, krąg przy ladzie
+  for (const cs of Object.values(map.cityShops || {})) {
+    const b = map.buildings[cs.buildingId];
+    const [fx, fz] = cs.face;
+    const gun = cs.key === 'weapons', bg = gun ? 'rgba(127,29,29,0.92)' : 'rgba(30,64,175,0.92)';
+    const label = textSprite(cs.short, { size: 40, bg, scale: 1.4 });
+    label.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + 4.6, b.z + fz * (b.d / 2 + 0.6)); root.add(label);
+    const icon = textSprite(gun ? '🔫' : '🚗', { size: 44, bg: null, scale: 2.2 }); icon.position.set(b.x, b.y0 + b.h + 4, b.z); root.add(icon);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.7 }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(cs.zone.x, b.y0 + 0.24, cs.zone.z); root.add(ring);
+  }
+
   // Fotoradary
   const camLights = new Map();
   for (const c of map.cameras) {
@@ -831,7 +843,7 @@ function buildEnterable(root, map, b) {
   const ext = new THREE.Color(b.color).lerp(WHITE, style === 'office' ? 0.15 : 0.1), inn = new THREE.Color(E.inner), cap = new THREE.Color(0xd6d3cd);
   const shell = new Geo(), win = new Geo(), up = new Geo(), upWin = new Geo(), bars = new Geo(), glass = new Geo();
   const frameC = new THREE.Color(TRIMS[Math.floor(hb(b.id, 2) * TRIMS.length)]);
-  const shop = ['pawn', 'shop', 'fuelShop', 'store'].includes(b.kind);
+  const shop = ['pawn', 'shop', 'fuelShop', 'store', 'gunShop', 'carDealer'].includes(b.kind);
   // pionowy prostokąt w płaszczyźnie ściany; n = znak normalnej (na zewnątrz płaszczyzny)
   const vrect = (geo, alongX, a0, a1, plane, ya, yb, n, c, opt) => {
     if (a1 - a0 < 1e-3 || yb - ya < 1e-3) return;
@@ -950,6 +962,18 @@ function addFurniture(g, f, y) {
     case 'case': lo(f.w, 0.8, f.d, f.color); lo(f.w, f.h - 0.8, f.d, 0x9fd8f0, 0, 0.8); for (let i = 0; i < 4; i++) lo(0.18, 0.12, 0.18, 0xfacc15, 0, 0.82, (f.d > f.w ? (i - 1.5) * f.d / 4.5 : 0)); break;
     case 'desk': lo(f.w, 0.08, f.d, f.color, 0, f.h - 0.08); for (const [a, c] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lo(0.08, f.h - 0.08, 0.08, 0x1f2937, a * (f.w / 2 - 0.1), 0, c * (f.d / 2 - 0.1)); lo(0.5, 0.35, 0.05, 0x111827, 0, f.h, 0); break;
     case 'locker': lo(f.w, f.h, f.d, f.color); break;
+    case 'gunrack': { // drewniana ściana z karabinami i pistoletami
+      lo(f.w, f.h, f.d, f.color);
+      const long = f.w > f.d, L = long ? f.w : f.d, sgn = 1;
+      for (let i = 0; i < Math.floor(L / 0.55); i++) {
+        const t = -L / 2 + 0.3 + i * 0.55, tall = i % 3 !== 2;
+        const len = tall ? 1.1 : 0.35, c = i % 4 === 0 ? 0x6b4f2a : 0x1f2937;
+        lo(long ? 0.09 : f.w + 0.08 * sgn, len, long ? f.d + 0.08 : 0.09, c, long ? t : 0, tall ? 0.6 : 1.5, long ? 0 : t);
+      }
+      lo(long ? f.w + 0.02 : f.w + 0.1, 0.06, long ? f.d + 0.1 : f.d + 0.02, 0xb45309, 0, 1.85);
+      break;
+    }
+    case 'podium': lo(f.w, 0.4, f.d, f.color); lo(f.w + 0.2, 0.06, f.d + 0.2, 0xfacc15, 0, 0.34); break; // podest auta wystawowego
     case 'bench': lo(f.w, 0.12, f.d, f.color, 0, 0.4); lo(f.w, 0.4, 0.1, 0x374151, 0, 0, 0); break;
     case 'vault': lo(f.w, f.h, f.d, f.color); add(cyl(0.6, 0.6, 0.12, 0x9ca3af, f.x, y + f.h / 2, f.z + f.d / 2 + 0.06, 12)).rotation.x = Math.PI / 2; add(cyl(0.6, 0.6, 0.12, 0x9ca3af, f.x, y + f.h / 2, f.z - f.d / 2 - 0.06, 12)).rotation.x = Math.PI / 2; break;
     case 'sofa': lo(f.w, 0.45, f.d, f.color); lo(f.w, 0.5, 0.3, f.color, 0, 0.45, -f.d / 2 + 0.15); break;
@@ -1404,10 +1428,9 @@ function buildBase(root, map, b, myTeam) {
   const M = map.buildings[b.mainId];
   lbl(police ? '🚓 ' + b.name.toUpperCase() : '🎭 ' + b.name.toUpperCase(), M.x, M.h + 4, M.z, accent, 1.6);
   // napisy w środku – widoczne po wejściu (dach się chowa)
-  lbl(police ? '🛡 KWATERMISTRZ' : '🎭 PASER', b.npc.x, 3.1, b.npc.z, accent, 0.5);
-  lbl('🚗 POJAZDY', b.vehicleShop.x, 7.5, b.vehicleShop.z, accent, 1.1);
+  lbl(police ? '🛡 KWATERMISTRZ' : '🎭 MAGAZYNIER', b.npc.x, 3.1, b.npc.z, accent, 0.5);
   lbl('🔧 GARAŻ', b.garage.x, 8.5, b.garage.z, accent, 1.1);
-  const zones = [b.npc, b.vehicleShop.zone, b.garage.zone];
+  const zones = [b.npc, b.garage.zone];
   if (b.safe) { zones.push(b.safe.zone); lbl('💰 SEJF', b.safe.x, 3.4, b.safe.z, 'rgba(120,90,0,0.92)', 0.5); }
   if (b.jailDoor) zones.push(b.jailDoor);
   for (const z of zones) {

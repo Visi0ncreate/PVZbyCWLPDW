@@ -2,22 +2,25 @@
 //  • każdy gracz ma PRYWATNĄ gotówkę (p.money) – u złodzieja to pieniądze "przy sobie", niezabezpieczone;
 //  • złodzieje mają JEDNO wspólne konto drużyny (g.teamBank) – sejf dostępny w każdej z 3 kryjówek;
 //  • wpłata do sejfu zabezpiecza pieniądze (nie przepadają przy zatrzymaniu ani śmierci);
-//  • zakupy u NPC (paser, kwatermistrz) i pojazdy płaci się z prywatnej gotówki.
+//  • v13: broń kupuje się w sklepie z bronią (Sunrise City), pojazdy w salonie (Oakridge City) – oba
+//    wspólne dla obu drużyn, każda widzi tylko swój towar. Kupiona broń jest zapisana na rundę (p.owned)
+//    i odbiera się ją u NPC w swojej bazie (kwatermistrz / magazynier) – także po śmierci lub zgubieniu.
+//    Kupiony pojazd trafia do garażu w bazie. Wszystko płaci się prywatną gotówką.
 // Wszystkie operacje są sprawdzane tutaj (serwer), a klient tylko prosi.
-import { WEAPON_BY_ID, maxReserve, ammoRefillPrice, magPrice } from '../../shared/weapons.js';
+import { WEAPON_BY_ID, magPrice } from '../../shared/weapons.js';
 import { VEHICLE_BY_ID } from '../../shared/vehicles.js';
-import { ITEM_BY_ID, POLICE_FREE_GEAR, FENCE_STOCK, ARMORY_STOCK } from '../../shared/items.js';
+import { ITEM_BY_ID, POLICE_FREE_GEAR, GUN_SHOP_STOCK } from '../../shared/items.js';
 import { baseAt } from '../../shared/map.js';
 import { dist } from '../../shared/geom.js';
 import { TEAMS } from '../../shared/config.js';
 import * as inv from './inventory.js';
 
-const VEH_SHOP_R = 9;
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
+const HOME_NPC = (p) => (p.team === TEAMS.POLICE ? 'u kwatermistrza w komendzie' : 'u magazyniera w kryjówce');
 
 function ownBase(g, p) { return baseAt(g.map, p.team, p.x, p.z, 5); }
 
-// Stoi przy NPC własnej drużyny (kwatermistrz / paser)?
+// Stoi przy NPC własnej drużyny w bazie (kwatermistrz / magazynier)?
 export function nearNpc(g, p) {
   const b = ownBase(g, p);
   return !!b && p.state === 'alive' && !p.vehicleId && dist(p.x, p.z, b.npc.x, b.npc.z) <= g.cfg.npcRadius + 1;
@@ -27,33 +30,55 @@ export function nearSafe(g, p) {
   const b = ownBase(g, p);
   return !!b && p.state === 'alive' && !p.vehicleId && dist(p.x, p.z, b.safe.zone.x, b.safe.zone.z) <= g.cfg.safeRadius + 1;
 }
+// Stoi przy sprzedawcy w mieście? kind: 'weapon' (Sunrise City) | 'vehicle' (Oakridge City)
 export function nearShop(g, p, kind) {
-  if (kind === 'weapon') return nearNpc(g, p);
-  const b = ownBase(g, p);
-  return !!b && p.state === 'alive' && !p.vehicleId && dist(p.x, p.z, b.vehicleShop.zone.x, b.vehicleShop.zone.z) <= VEH_SHOP_R;
+  const s = g.map.cityShops?.[kind === 'weapon' ? 'weapons' : 'vehicles'];
+  return !!s && p.state === 'alive' && !p.vehicleId && dist(p.x, p.z, s.npc.x, s.npc.z) <= g.cfg.npcRadius + 1;
 }
 
-export function stockFor(team) { return team === TEAMS.POLICE ? ARMORY_STOCK : FENCE_STOCK; }
+export function stockFor(team) { return GUN_SHOP_STOCK[team] || []; }
 
-// Kupno przedmiotu u NPC (paser w kryjówce / zbrojownia w komendzie).
+// Kupno w sklepie z bronią. Broń → zapisana na rundę (odbiór w bazie); apteczka / wytrych → od razu do ekwipunku.
 export function buyItem(g, p, id) {
   const def = ITEM_BY_ID[id];
   if (!def || !stockFor(p.team).includes(id)) return g.notifyPlayer(p, { kind: 'error', text: 'Tego tu nie sprzedają.' });
-  if (!nearNpc(g, p)) return g.notifyPlayer(p, { kind: 'error', text: p.team === TEAMS.POLICE ? 'Podejdź do kwatermistrza w komendzie.' : 'Podejdź do pasera w kryjówce.' });
-  if (def.kind === 'weapon' && inv.hasItem(p, id)) return g.notifyPlayer(p, { kind: 'error', text: 'Masz już tę broń.' });
+  if (!nearShop(g, p, 'weapon')) return g.notifyPlayer(p, { kind: 'error', text: `Broń kupisz w sklepie z bronią w ${g.map.cityShops.weapons.town}.` });
+  if (def.kind === 'weapon') {
+    if (p.owned.has(id)) return g.notifyPlayer(p, { kind: 'error', text: `Masz już tę broń – odbierzesz ją ${HOME_NPC(p)}.` });
+    if (!g.spend(p, def.price)) return g.notifyPlayer(p, { kind: 'error', text: `Za mało gotówki (${fmt(def.price)}).${p.team === TEAMS.THIEVES ? ' Wypłać pieniądze z sejfu drużyny.' : ''}` });
+    p.owned.add(id);
+    g.notifyPlayer(p, { kind: 'buy', text: `Kupiono: ${def.name} (−${fmt(def.price)}). Odbierz ją ${HOME_NPC(p)} – jest twoja do końca rundy.` });
+    return true;
+  }
   if (!inv.canAdd(p, id)) return g.notifyPlayer(p, { kind: 'error', text: 'Ekwipunek jest pełny – wyrzuć coś [TAB].' });
   if (!g.spend(p, def.price)) return g.notifyPlayer(p, { kind: 'error', text: `Za mało gotówki (${fmt(def.price)}).${p.team === TEAMS.THIEVES ? ' Wypłać pieniądze z sejfu drużyny.' : ''}` });
   inv.addItem(p, id);
-  if (def.kind === 'weapon') p.cur = id;
   g.notifyPlayer(p, { kind: 'buy', text: `Kupiono: ${def.name}${def.price ? ` (−${fmt(def.price)})` : ''}` });
   return true;
 }
 // zgodność wsteczna: stara wiadomość 'buyWeapon'
 export const buyWeapon = buyItem;
 
-// Darmowe wyposażenie od kwatermistrza (policja).
+// Wydanie posiadanej broni u NPC w bazie. Pierwsze wydanie: pełny magazynek + standardowy zapas;
+// kolejne (po zgubieniu / oddaniu) – tylko pełny magazynek (zapas kupuje się w magazynkach).
+export function issueWeapon(g, p, id) {
+  const w = WEAPON_BY_ID[id];
+  if (!w || !p.owned.has(id)) return g.notifyPlayer(p, { kind: 'error', text: 'Nie masz tej broni – kup ją w sklepie z bronią.' });
+  if (!nearNpc(g, p)) return g.notifyPlayer(p, { kind: 'error', text: `Broń odbierzesz ${HOME_NPC(p)}.` });
+  if (inv.hasItem(p, id)) return g.notifyPlayer(p, { kind: 'error', text: `Masz już: ${w.name}.` });
+  if (!inv.canAdd(p, id)) return g.notifyPlayer(p, { kind: 'error', text: 'Ekwipunek jest pełny – wyrzuć coś [TAB].' });
+  const again = p.issued.has(id);
+  inv.addItem(p, id, 1, again ? { mag: w.mag, reserve: 0 } : null);
+  p.issued.add(id);
+  if (!p.cur) p.cur = id;
+  g.notifyPlayer(p, { kind: 'buy', text: `Wydano: ${w.name}${again && !w.melee && !w.infiniteReserve ? ' (pełny magazynek)' : ''}.` });
+  return true;
+}
+
+// Darmowe wyposażenie od kwatermistrza (policja): kajdanki, apteczka.
 export function claimGear(g, p, id) {
   if (p.team !== TEAMS.POLICE) return;
+  if (WEAPON_BY_ID[id]) return issueWeapon(g, p, id); // zgodność: Glock / taser
   const max = POLICE_FREE_GEAR[id];
   if (!max) return;
   if (!nearNpc(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do kwatermistrza w komendzie.' });
@@ -63,26 +88,28 @@ export function claimGear(g, p, id) {
   return true;
 }
 
-// v12: zamiast „amunicji do pełna” – magazynki, kupowane pojedynczo lub po 5, bez limitu zapasu.
+// v12: magazynki, kupowane pojedynczo lub po 5, bez limitu zapasu – w sklepie z bronią i u NPC w bazie.
 export function buyAmmo(g, p, id, count = 1) {
   const w = WEAPON_BY_ID[id], a = p.weapons[id];
   if (!w || !a || w.melee || w.infiniteReserve) return;
-  if (!nearNpc(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Magazynki kupisz u NPC w swojej bazie.' });
+  if (!nearNpc(g, p) && !nearShop(g, p, 'weapon')) return g.notifyPlayer(p, { kind: 'error', text: 'Magazynki kupisz w sklepie z bronią albo u NPC w swojej bazie.' });
   const n = Math.max(1, Math.min(10, count | 0 || 1)), price = magPrice(w) * n;
   if (!g.spend(p, price)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });
   a.reserve += w.mag * n;
   g.notifyPlayer(p, { kind: 'buy', text: `Kupiono ${n === 1 ? 'magazynek' : n + ' magazynki'}: ${w.name} (+${w.mag * n} naboi, −${fmt(price)})` });
 }
 
+// Salon pojazdów (Oakridge City): każda drużyna kupuje tylko swoje modele; pojazd trafia do garażu w bazie.
 export function buyVehicle(g, p, id) {
   const v = VEHICLE_BY_ID[id];
-  if (!v || v.team !== p.team || v.mission) return; // bus z misji nie jest na sprzedaż
-  if (!nearShop(g, p, 'vehicle')) return g.notifyPlayer(p, { kind: 'error', text: 'Musisz stać przy sklepie z pojazdami.' });
+  if (!v || v.mission) return; // bus z misji nie jest na sprzedaż
+  if (v.team !== p.team) return g.notifyPlayer(p, { kind: 'error', text: p.team === TEAMS.POLICE ? 'Ten model jest tylko dla złodziei.' : 'Ten model jest tylko dla policji.' });
+  if (!nearShop(g, p, 'vehicle')) return g.notifyPlayer(p, { kind: 'error', text: `Pojazdy kupisz w salonie w ${g.map.cityShops.vehicles.town}.` });
   if (p.garage.has(id)) return g.notifyPlayer(p, { kind: 'error', text: 'Ten pojazd jest już w twoim garażu.' });
   if (!g.spend(p, v.price)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });
   p.garage.add(id);
   const key = g._vehicles.giveKey(g, p);
-  g.notifyPlayer(p, { kind: 'buy', text: `${v.name} trafia do garażu (−${fmt(v.price)}).${key ? ' Kluczyki są w ekwipunku [U].' : ''}` });
+  g.notifyPlayer(p, { kind: 'buy', text: `${v.name} czeka w garażu ${p.team === TEAMS.POLICE ? 'komendy' : 'kryjówki'} (−${fmt(v.price)}). Wyjmiesz go tam w każdej chwili tej rundy.${key ? ' Kluczyki są w ekwipunku [U].' : ''}` });
 }
 
 // ---------------------------------------------------------------- sejf drużyny złodziei

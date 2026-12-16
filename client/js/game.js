@@ -95,7 +95,8 @@ export class GameClient {
     window.addEventListener('resize', this.onResize);
   }
 
-  // NPC w bazach: kwatermistrz w komendzie, paser w kominiarce w każdej z 3 kryjówek.
+  // NPC w bazach: kwatermistrz w komendzie, magazynier w kominiarce w każdej z 3 kryjówek (wydają kupioną broń).
+  // v13: sprzedawcy w miastach – rusznikarz (Sunrise City) i sprzedawca aut (Oakridge City) + auta wystawowe.
   buildBaseNpcs() {
     this.baseNpcs = [];
     for (const b of this.map.allBases) {
@@ -106,11 +107,30 @@ export class GameClient {
       obj.position.set(b.npc.x, heightAt(this.map, b.npc.x, b.npc.z), b.npc.z);
       obj.rotation.y = b.npc.yaw;
       const own = b.team === this.team;
-      const tag = textSprite(police ? '🛡 Kwatermistrz' : '🎭 Paser', { size: 34, color: police ? '#bfdbfe' : '#fecaca', scale: 0.36 });
+      const tag = textSprite(police ? '🛡 Kwatermistrz' : '🎭 Magazynier', { size: 34, color: police ? '#bfdbfe' : '#fecaca', scale: 0.36 });
       tag.position.y = 2.3; obj.add(tag);
       if (own) { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.26 }); t2.position.y = 2.05; obj.add(t2); }
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b });
+    }
+    for (const s of Object.values(this.map.cityShops || {})) {
+      const gun = s.key === 'weapons';
+      const obj = buildCharacter('civ', { seed: gun ? 31337 : 777 });
+      setCharacterWeapon(obj, null);
+      obj.add(blobShadow(1, 1));
+      obj.position.set(s.npc.x, heightAt(this.map, s.npc.x, s.npc.z), s.npc.z); obj.rotation.y = s.npc.yaw;
+      const tag = textSprite(gun ? '🔫 Rusznikarz' : '🚗 Sprzedawca aut', { size: 34, color: '#fde68a', scale: 0.3 }); tag.position.y = 2.3; obj.add(tag);
+      const t2 = textSprite('[E] sklep', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.05; obj.add(t2);
+      this.scene.add(obj);
+      this.baseNpcs.push({ obj, b: { team: 'civ', npc: s.npc } });
+      const B = this.map.buildings[s.buildingId];
+      for (const dsp of s.displays) {
+        const def = VEHICLE_BY_ID[dsp.vid[this.team] || dsp.vid.police];
+        if (!def) continue;
+        const car = buildVehicle(def);
+        car.position.set(dsp.x, B.y0 + 0.4, dsp.z); car.rotation.y = dsp.yaw;
+        this.scene.add(car);
+      }
     }
     // v11: rybak w porcie – zleceniodawca misji „Przewóz tajnego towaru”
     const M = this.map.mission;
@@ -482,14 +502,17 @@ export class GameClient {
       if (this.team !== 'thieves') return { text: '🎣 Rybak: „Nic nie wiem, panie władzo. Tylko łowię ryby.”' };
       return { text: '[E] Stary rybak – zlecenie: Przewóz tajnego towaru', action: () => this.openMission() };
     }
+    // v13: sklepy w miastach (wspólne dla obu drużyn)
+    const CS = this.map.cityShops || {};
+    if (CS.weapons && d(CS.weapons.npc) < this.setup.npcRadius) return { text: '[E] Rusznikarz – sklep z bronią', action: () => this.openShop('guns') };
+    if (CS.vehicles && d(CS.vehicles.npc) < this.setup.npcRadius) return { text: '[E] Sprzedawca – salon pojazdów', action: () => this.openShop('vehicle') };
     const b = baseAt(this.map, this.team, this.me.x, this.me.z, 5);
     if (b) {
-      if (d(b.npc) < this.setup.npcRadius) return { text: this.team === 'police' ? '[E] Kwatermistrz – odbierz sprzęt / zbrojownia' : '[E] Paser – czarny rynek', action: () => this.openShop('npc') };
+      if (d(b.npc) < this.setup.npcRadius) return { text: this.team === 'police' ? '[E] Kwatermistrz – wydawanie broni i sprzętu' : '[E] Magazynier – wydawanie broni', action: () => this.openShop('npc') };
       if (b.safe && d(b.safe.zone) < this.setup.safeRadius) return { text: `[E] Sejf drużyny (${'$' + Math.round(this.snap.loot).toLocaleString('pl-PL')}) – wpłać / wypłać`, action: () => this.openShop('safe') };
       // stojąc tuż przy własnym pojeździe, E = wsiadanie (garaż jest obok, więc ma niższy priorytet)
       const nv = this.nearestVehicle();
       const atCar = nv && dist(this.me.x, this.me.z, nv.x, nv.z) < vehicleRadius(nv.def) + 2.2;
-      if (!atCar && d(b.vehicleShop.zone) < 8.5) return { text: '[E] Sklep z pojazdami', action: () => this.openShop('vehicle') };
       if (!atCar && d(b.garage.zone) < 13) return { text: '[E] Garaż – wyjmij pojazd', action: () => this.openShop('garage') };
     }
     if (this.team === 'thieves') {
@@ -506,7 +529,7 @@ export class GameClient {
         if (h && h.by === this.myId) return { text: `Napad trwa… zostań w strefie` };
         if (h) return { text: 'Tu już trwa napad' };
         if (this.cooldowns[tg.id]) return { text: `${tg.name}: pusto, wróć za ${this.cooldowns[tg.id]} s` };
-        if (me.cur !== 'crowbar') { const sl = (me.inv || []).findIndex((e) => e && e[0] === 'crowbar'); return { text: sl >= 0 && sl < HOTBAR ? `Weź łom [${sl + 1}], potem [E] Napad: ${tg.name}` : `Potrzebujesz łomu na pasku [TAB] – kup go u pasera` }; }
+        if (me.cur !== 'crowbar') { const sl = (me.inv || []).findIndex((e) => e && e[0] === 'crowbar'); return { text: sl >= 0 && sl < HOTBAR ? `Weź łom [${sl + 1}], potem [E] Napad: ${tg.name}` : `Potrzebujesz łomu na pasku [TAB] – odbierz go u magazyniera w kryjówce` }; }
         return { text: `[E] Napad: ${tg.name}`, action: () => this.net.send({ t: 'interact' }) };
       }
     } else {

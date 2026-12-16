@@ -2,7 +2,7 @@
 // i zegar, dzięki czemu cała rozgrywka jest testowalna w node:test.
 import { CONFIG, TEAMS } from '../shared/config.js';
 import { generateMap, inBase, heightAt, baseAt, basesOf } from '../shared/map.js';
-import { STARTER_ITEMS } from '../shared/items.js';
+import { STARTER_ITEMS, starterOwned } from '../shared/items.js';
 import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
 import { dist } from '../shared/geom.js';
@@ -80,13 +80,14 @@ export class Game {
       money: this.cfg.startMoney[team] || 0,
       stolen: 0, arrests: 0, seized: 0, downs: 0, heistsDone: 0, bailsPaid: 0, deposited: 0, breakouts: 0,
       inv: inventory.emptyInventory(), prefSlots: {}, weapons: {},
+      owned: new Set(starterOwned(team)), issued: new Set(), // v13: broń kupiona w tej rundzie / już wydana z bazy
       cur: null, stunnedUntil: 0, reloadUntil: 0, lastShot: -99,
       garage: new Set([free.id]), activeVehicle: null, vehicleReadyAt: 0,
       lastMoveAt: this.now, tpSeq: 0,
       chaseUntil: 0, spottedUntil: 0, flaggedUntil: 0,
       lastRam: new Map(),
     };
-    for (const it of STARTER_ITEMS[team] || []) inventory.addItem(p, it);
+    for (const it of STARTER_ITEMS[team] || []) { inventory.addItem(p, it); if (WEAPON_BY_ID[it]) p.issued.add(it); }
     p.cur = p.inv[0] ? p.inv[0].id : null;
     this.players.set(id, p);
     return p;
@@ -117,6 +118,7 @@ export class Game {
       case 'deposit': return economy.deposit(this, p, msg.amount);
       case 'withdraw': return economy.withdraw(this, p, msg.amount);
       case 'claimGear': return economy.claimGear(this, p, msg.id);
+      case 'issue': return economy.issueWeapon(this, p, msg.id);
       case 'buyItem': case 'buyWeapon': return economy.buyItem(this, p, msg.id);
       case 'buyAmmo': return economy.buyAmmo(this, p, msg.id, msg.n);
       case 'lock': return vehicles.toggleLock(this, p);
@@ -382,7 +384,7 @@ export class Game {
       n: this.npcs.snapshot(p.x, p.z),
       me: {
         money: p.money, stolen: p.stolen, hp: p.hp, st: p.state, cur: p.cur, w,
-        rl: Math.max(0, r2(p.reloadUntil - this.now)), garage: [...p.garage], av: p.activeVehicle,
+        rl: Math.max(0, r2(p.reloadUntil - this.now)), garage: [...p.garage], own: [...p.owned], av: p.activeVehicle,
         vr: Math.max(0, Math.ceil(p.vehicleReadyAt - this.now)), ch: p.chaseUntil > this.now ? 1 : 0, stun: Math.max(0, r2(p.stunnedUntil - this.now)),
         dl: p.state === 'downed' ? Math.max(0, Math.ceil(p.downedAt + (p.team === TEAMS.THIEVES ? this.cfg.thiefDownedSec : this.cfg.policeDownedSec) - this.now)) : 0,
         inv: inventory.snapshotInv(p), home: p.homeBase,
