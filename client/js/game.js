@@ -1,7 +1,9 @@
 // Klient rundy: render Three.js, sterowanie, przewidywanie ruchu, interpolacja innych graczy,
 // strzelanie (wysyłane na serwer), efekty, HUD. Serwer ma ostatnie słowo we wszystkim.
 import * as THREE from 'three';
-import { PostFX, QUALITY, QUALITY_PL, setQuality } from './postfx.js';
+import { PostFX } from './postfx.js';
+import { QUALITY, QUALITY_PL, getQuality, getQualityMode, setQualityMode, setAutoLevel, presetFor, gfxFlags, PerfMeter } from './perf.js';
+import { ServerClock, Track, INTERP_DELAY } from './interp.js';
 import { settings } from './settings.js';
 import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
 import { setMusicMood } from './music.js';
@@ -24,6 +26,13 @@ import { VolcanoClient } from './volcano.js';
 
 const SEND_HZ = 20;
 const $ = (id) => document.getElementById(id);
+// wektory pomocnicze (bez tworzenia nowych obiektów w każdej klatce)
+const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _s = { x: 0, y: 0, z: 0, yaw: 0 };
+const TRACERS = 24;
+const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm'], DELTA_ME = ['garage', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc']; // jak w server/game.js
+// Animacja postaci i pojazdów rzadziej z daleka: [odległość, odstęp między aktualizacjami w s]
+const ANIM_LOD = [[30, 0], [70, 1 / 30], [120, 1 / 15], [Infinity, 1 / 8]];
+const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; return 1 / 8; };
 
 export class GameClient {
   constructor(net, setup, myId) {
@@ -48,6 +57,7 @@ export class GameClient {
     this.lastMouseMove = 0; this.lastCrash = 0; this.ramTimes = new Map();
     this.shopSig = '';
     this.alive = true;
+    this.clock = new ServerClock();
     this.initRender();
     this.hud = new Hud(this);
     this.shop = new Shop(this);
@@ -65,7 +75,8 @@ export class GameClient {
   // ---------------------------------------------------------------- render
   initRender() {
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: window.devicePixelRatio <= 1, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    r.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // maks. 1,5 (dokładnie wg presetu w PostFX.apply)
+    r.info.autoReset = false; // licznik draw calli liczy całą klatkę (cienie + efekty + scena)
     r.setSize(window.innerWidth, window.innerHeight);
     // neutralne mapowanie tonów – płaskie kolory low-poly zostają nasycone (ACES je szarzył)
     r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.0;
@@ -94,10 +105,35 @@ export class GameClient {
     this.volcano = new VolcanoClient(this);
     this.camFlash = new Map();
     this.tracerMat = new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9 });
+    // pula smug pocisków (jedna geometria na smugę, pozycje nadpisywane)
+    this.tracerPool = Array.from({ length: TRACERS }, () => {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3).setUsage(THREE.DynamicDrawUsage));
+      const l = new THREE.Line(g, this.tracerMat); l.visible = false; l.frustumCulled = false; scene.add(l); return { line: l, until: 0 };
+    });
+    this.tracerK = 0;
+    this.beaconGeo = new THREE.CylinderGeometry(2.5, 2.5, 160, 8, 1, true);
     this.fx = new PostFX(r, scene, this.camera, sun);
+    this.perf = new PerfMeter(r);
+    this.applyQuality(getQuality());
     this.onResize = () => { this.fx.resize(); this.camera.aspect = window.innerWidth / window.innerHeight; this.camera.updateProjectionMatrix(); this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov); };
-    this.effects.resize(window.innerHeight * r.getPixelRatio(), this.camera.fov);
     window.addEventListener('resize', this.onResize);
+  }
+
+  // Preset grafiki: rozdzielczość, cienie, efekty obrazu, zasięg widzenia (mgła), gęstość cząsteczek, zasięg NPC.
+  applyQuality(q) {
+    const P = presetFor(q), F = gfxFlags();
+    this.quality = q;
+    this.fx.apply(q);
+    this.scene.fog.near = P.fogNear; this.scene.fog.far = P.fogFar;
+    this.world.culler.setPreset(P);
+    this.npcs.setRange(P.pedDist, P.carDist);
+    this.effects.density = F.particles ? P.particles : 0;
+    this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov);
+  }
+  // Ustawienia → Obraz: zmiana poziomu albo przełącznika (efekty, cząsteczki, FPS)
+  onGfxChange(q) {
+    if (q === 'fps') { this.perf.toggle(gfxFlags().fps); return; }
+    this.applyQuality(q && q !== 'auto' ? q : getQuality());
   }
 
   // NPC w bazach: kwatermistrz w komendzie, magazynier w kominiarce w każdej z 3 kryjówek (wydają kupioną broń).
@@ -222,7 +258,7 @@ export class GameClient {
       g.userData = { spinner: m, ring, gi };
       this.scene.add(g); this.groundObjs.set(gi.id, g);
     }
-    for (const [id, g] of this.groundObjs) if (!seen.has(id)) { this.scene.remove(g); this.groundObjs.delete(id); }
+    for (const [id, g] of this.groundObjs) if (!seen.has(id)) { this.scene.remove(g); disposeObj(g); this.groundObjs.delete(id); }
   }
 
   nearestGroundItem(range = 2.8) {
@@ -233,6 +269,15 @@ export class GameClient {
 
   // ---------------------------------------------------------------- sieć
   onSnapshot(s) {
+    // części wysyłane tylko po zmianie: brak klucza = bez zmian (bierzemy z poprzedniego snapshotu)
+    const prev = this.snap;
+    if (prev) {
+      for (const k of DELTA_TOP) if (!(k in s)) s[k] = prev[k];
+      for (const k of DELTA_ME) if (!(k in s.me)) s.me[k] = prev.me[k];
+    }
+    const nowMs = performance.now();
+    if (s.ts != null) this.clock.sample(s.ts, nowMs);
+    const ts = s.ts != null ? s.ts / 1000 : nowMs / 1000;
     this.snap = s;
     const seen = new Set();
     for (const sp of s.p) {
@@ -245,11 +290,13 @@ export class GameClient {
         p.shadow = blobShadow(1, 1); p.obj.add(p.shadow);
         const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.6, 20), new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.8 }));
         ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15; ring.visible = false; p.obj.add(ring); p.spotRing = ring;
+        p.track = new Track(); p.animAcc = 0;
         this.scene.add(p.obj); this.players.set(sp.id, p);
       }
       Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch, stn: sp.stn, cr: sp.cr });
+      p.track.push(ts, sp.x, sp.y, sp.z, sp.yaw);
     }
-    for (const [id, p] of this.players) if (!seen.has(id)) { this.scene.remove(p.obj); this.players.delete(id); }
+    for (const [id, p] of this.players) if (!seen.has(id)) { this.scene.remove(p.obj); p.tag.material.map.dispose(); p.tag.material.dispose(); this.players.delete(id); }
 
     const vseen = new Set();
     for (const sv of s.v) {
@@ -257,12 +304,13 @@ export class GameClient {
       let v = this.vehicles.get(sv.id);
       if (!v) {
         const def = VEHICLE_BY_ID[sv.d];
-        v = { id: sv.id, d: sv.d, def, obj: buildVehicle(def), x: sv.x, y: sv.y, z: sv.z, yaw: sv.yaw };
+        v = { id: sv.id, d: sv.d, def, obj: buildVehicle(def), x: sv.x, y: sv.y, z: sv.z, yaw: sv.yaw, track: new Track(), animAcc: 0 };
         this.scene.add(v.obj); this.vehicles.set(sv.id, v);
       }
       Object.assign(v, { tx: sv.x, ty: sv.y, tz: sv.z, tyaw: sv.yaw, s: sv.s, ln: sv.ln, pt: sv.pt, rl: sv.rl, hp: sv.hp, drv: sv.drv, occ: sv.occ, sir: sv.sir, own: sv.own, lk: sv.lk, tp: sv.tp });
+      v.track.push(ts, sv.x, sv.y, sv.z, sv.yaw);
     }
-    for (const [id, v] of this.vehicles) if (!vseen.has(id)) { this.scene.remove(v.obj); this.vehicles.delete(id); }
+    for (const [id, v] of this.vehicles) if (!vseen.has(id)) { this.scene.remove(v.obj); disposeMaterials(v.obj); this.vehicles.delete(id); }
 
     this.npcs.apply(s.n, performance.now() / 1000);
     this.heistByTarget = new Map(s.h.map((h) => [h.tg, h]));
@@ -383,7 +431,7 @@ export class GameClient {
     $('pmResume').onclick = () => { sfx.initAudio(); this.requestLock(); };
     $('pmSettings').onclick = () => openSettings('audio');
     $('pmKeys').onclick = () => openSettings('keys');
-    setQualityHook((q) => this.fx.apply(q));
+    setQualityHook((q) => this.onGfxChange(q));
     $('missionModal').onclick = (e) => { if (e.target.id === 'missionModal') this.closeMission(); };
     this.h = {
       click: () => { sfx.initAudio(); this.requestLock(); },
@@ -419,10 +467,11 @@ export class GameClient {
     if (k === 'KeyP') { this.hud.scoreboard(down); }
     if (down) this.keys.add(k); else { this.keys.delete(k); return; }
     if (e.repeat) return;
+    if (k === 'F3') { e.preventDefault(); this.perf.toggle(); return; } // licznik FPS / czasu klatki / draw calli
     if (k === 'F8') { // przełącz jakość grafiki: niska → średnia → wysoka
       e.preventDefault();
-      const q = QUALITY[(QUALITY.indexOf(this.fx.q) + 1) % QUALITY.length];
-      setQuality(q); this.fx.apply(q);
+      const q = QUALITY[(QUALITY.indexOf(this.quality) + 1) % QUALITY.length];
+      setQualityMode(q); this.applyQuality(q);
       const el = document.createElement('div'); el.className = 'toast'; el.textContent = `Jakość grafiki: ${QUALITY_PL[q]} (F8 – zmień)`;
       $('toasts')?.appendChild(el); setTimeout(() => el.remove(), 2500);
       return;
@@ -513,7 +562,7 @@ export class GameClient {
     // przedmiot na ziemi ma pierwszeństwo (inaczej nie dałoby się podnieść rzeczy wyrzuconej przy NPC)
     const gi = this.nearestGroundItem();
     if (gi) return { text: `[E] Podnieś: ${ITEM_BY_ID[gi.it].name}${gi.q > 1 ? ' ×' + gi.q : ''}`, action: () => this.net.send({ t: 'pickup', id: gi.id }) };
-    // v15: właściciel wywrotki, Mamroł, tylna klapa wywrotki
+    // v15: właściciel wywrotki, Artur, tylna klapa wywrotki
     const vctx = this.volcano.context(); if (vctx) return vctx;
     // v11: rybak w porcie – zlecenie przemytu
     const mn = this.map.mission?.npc;
@@ -599,11 +648,11 @@ export class GameClient {
     this.lastShotT = now;
     if (!w.melee) this.localMag--;
     const camPos = this.camera.position;
-    const dir = new THREE.Vector3(); this.camera.getWorldDirection(dir);
-    const skip = camPos.distanceTo(new THREE.Vector3(this.me.x, this.me.y + 1.5, this.me.z));
+    const dir = this.camera.getWorldDirection(_d);
+    const skip = camPos.distanceTo(_o.set(this.me.x, this.me.y + 1.5, this.me.z));
     const aim = this.aimPoint(camPos, dir, skip, w.melee ? 4 : w.range + 40);
-    const o = new THREE.Vector3(this.me.x, this.me.y + (this.me.crouch && !myP.v ? 0.95 : 1.4), this.me.z);
-    const d = aim.clone().sub(o).normalize();
+    const o = _o.set(this.me.x, this.me.y + (this.me.crouch && !myP.v ? 0.95 : 1.4), this.me.z);
+    const d = _p.copy(aim).sub(o).normalize();
     if (w.melee) { d.set(Math.sin(this.camYaw), -0.1, Math.cos(this.camYaw)).normalize(); }
     this.net.send({ t: 'shoot', ox: o.x, oy: o.y, oz: o.z, dx: d.x, dy: d.y, dz: d.z, ads: this.zoom > 0.6 ? 1 : 0 });
     if (!w.melee) { // odrzut: kamera lekko podskakuje (mniej przy celowaniu)
@@ -638,23 +687,22 @@ export class GameClient {
     for (let t = start; t < best; t += 2) { // teren
       if (o.y + d.y * t < heightAt(this.map, o.x + d.x * t, o.z + d.z * t)) { best = Math.max(start, t - 1); break; }
     }
-    return o.clone().addScaledVector(d, best);
+    return _a.copy(o).addScaledVector(d, best);
   }
 
   // Pionowa kolumna światła nad miejscem zdarzenia (widoczna z daleka).
   addBeacon(ev) {
     const color = ev.kind === 'camera' ? 0xfacc15 : ev.kind === 'spot' ? 0xfde68a : 0xef4444;
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 160, 8, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    const m = new THREE.Mesh(this.beaconGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     m.position.set(ev.x, heightAt(this.map, ev.x, ev.z) + 80, ev.z);
     this.scene.add(m);
     this.beacons.push({ m, until: performance.now() / 1000 + Math.min(ev.ttl || 12, 30) });
   }
 
   addTracer(a, b) {
-    const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]);
-    const line = new THREE.Line(g, this.tracerMat);
-    this.scene.add(line);
-    this.tracers.push({ line, until: performance.now() / 1000 + 0.07 });
+    const t = this.tracerPool[this.tracerK++ % TRACERS], pa = t.line.geometry.attributes.position;
+    pa.setXYZ(0, a[0], a[1], a[2]); pa.setXYZ(1, b[0], b[1], b[2]); pa.needsUpdate = true;
+    t.line.visible = true; t.until = performance.now() / 1000 + 0.07;
   }
 
   // ---------------------------------------------------------------- pętla
@@ -667,7 +715,30 @@ export class GameClient {
     if (this.snap) this.step(dt, now);
     for (const m of this.world.animated) if (m.userData.sh) m.userData.sh.uniforms.time.value = now;
     SWAY_TIME.value = now;
+    const t1 = performance.now();
+    this.renderer.info.reset();
     this.fx.render();
+    const t2 = performance.now();
+    this.perf.frame(t1 - nowMs, t2 - t1);
+    this.autoQuality(now);
+  }
+
+  // Tryb automatyczny: po starcie mierzymy FPS i w razie potrzeby obniżamy (albo podnosimy) jakość.
+  autoQuality(now) {
+    if (getQualityMode() !== 'auto' || !this.snap) return;
+    if (!this.autoT) { this.autoT = now; this.autoChecks = 0; return; }
+    if (now - this.autoT < 8 || this.autoChecks >= 3 || document.hidden) return;
+    const fps = this.perf.avgFps(5);
+    this.autoT = now; this.autoChecks++;
+    const i = QUALITY.indexOf(this.quality);
+    let q = this.quality;
+    if (fps > 0 && fps < 32 && i > 0) q = QUALITY[i - 1];
+    else if (fps > 58 && i < QUALITY.length - 1 && this.autoChecks === 1) q = QUALITY[i + 1];
+    if (q === this.quality) { this.autoChecks = 3; return; }
+    setAutoLevel(q); this.applyQuality(q);
+    const el = document.createElement('div'); el.className = 'toast';
+    el.textContent = `Grafika automatycznie: ${QUALITY_PL[q]} (${Math.round(fps)} FPS). Zmienisz w Ustawieniach lub klawiszem F8.`;
+    $('toasts')?.appendChild(el); setTimeout(() => el.remove(), 4500);
   }
 
   input() {
@@ -730,26 +801,38 @@ export class GameClient {
 
     // --- wysyłka stanu ---
     if (now - this.lastSend >= 1 / SEND_HZ) {
-      this.lastSend = now;
       const L = this.driving ? this.local : this.me;
-      this.net.send({ t: 'st', seq: this.seq, x: +L.x.toFixed(2), y: +(L.y || 0).toFixed(2), z: +L.z.toFixed(2), yaw: +L.yaw.toFixed(3), speed: +(L.speed || 0).toFixed(2), lean: +(L.lean || 0).toFixed(2), pitch: +(L.pitch || 0).toFixed(2), roll: +(L.roll || 0).toFixed(2),
-        jh: this.driving ? 0 : +(this.me.jh || 0).toFixed(2), cr: !this.driving && this.me.crouch ? 1 : 0 });
+      const m = { t: 'st', seq: this.seq, x: +L.x.toFixed(2), y: +(L.y || 0).toFixed(2), z: +L.z.toFixed(2), yaw: +L.yaw.toFixed(3), speed: +(L.speed || 0).toFixed(2), lean: +(L.lean || 0).toFixed(2), pitch: +(L.pitch || 0).toFixed(2), roll: +(L.roll || 0).toFixed(2),
+        jh: this.driving ? 0 : +(this.me.jh || 0).toFixed(2), cr: !this.driving && this.me.crouch ? 1 : 0 };
+      // stojąc w miejscu nie wysyłamy tego samego co 50 ms – wystarczy raz na pół sekundy
+      const sig = `${m.seq}|${m.x}|${m.y}|${m.z}|${m.yaw}|${m.speed}|${m.jh}|${m.cr}|${m.lean}|${m.pitch}|${m.roll}`;
+      if (sig !== this.lastSt || now - this.lastSend >= 0.5) { this.lastSend = now; this.lastSt = sig; this.net.send(m); }
     }
 
     if (this.mouseDown) this.tryShoot(now);
 
     // --- interpolacja innych ---
+    // interpolacja: rysujemy stan sprzed INTERP_DELAY (między dwoma snapshotami serwera)
+    const srvNow = this.clock.now(performance.now()), rt = srvNow == null ? null : srvNow - INTERP_DELAY;
     const a = 1 - Math.exp(-dt * 14);
+    const cam = this.camera.position;
     for (const v of this.vehicles.values()) {
       const mine = this.driving && v.id === this.local.vid;
       if (mine) { Object.assign(v, { x: this.local.x, y: this.local.y, z: this.local.z, yaw: this.local.yaw, ln: this.local.lean || 0, pt: this.local.pitch || 0, rl: this.local.roll || 0, s: this.local.speed }); }
+      else if (rt != null && v.track.sample(rt, _s)) { v.x = _s.x; v.y = _s.y; v.z = _s.z; v.yaw = _s.yaw; }
       else { v.x += (v.tx - v.x) * a; v.y += (v.ty - v.y) * a; v.z += (v.tz - v.z) * a; v.yaw += wrapAngle(v.tyaw - v.yaw) * a; }
       v.obj.position.set(v.x, v.y, v.z); v.obj.rotation.y = v.yaw;
-      animateVehicle(v.obj, v.def, dt, now, { speed: v.s, siren: v.sir, alt: this.alt(v), lean: v.ln, pitch: v.pt, roll: v.rl, driven: !!v.drv, steer: mine ? (inp.steer || 0) * 0.45 : 0 });
+      // koła, syreny, wirniki: z bliska co klatkę, z daleka rzadziej
+      v.animAcc += dt;
+      if (mine || v.animAcc >= animStep(Math.hypot(v.x - cam.x, v.z - cam.z))) {
+        animateVehicle(v.obj, v.def, v.animAcc, now, { speed: v.s, siren: v.sir, alt: this.alt(v), lean: v.ln, pitch: v.pt, roll: v.rl, driven: !!v.drv, steer: mine ? (inp.steer || 0) * 0.45 : 0 });
+        v.animAcc = 0;
+      }
     }
     for (const p of this.players.values()) {
       const isMe = p.id === this.myId;
       if (isMe && (meS.st === 'alive' || meS.st === 'jailed')) { p.x = this.me.x; p.y = this.me.y; p.z = this.me.z; p.yaw = this.me.yaw; }
+      else if (rt != null && p.track.sample(rt, _s)) { p.x = _s.x; p.y = _s.y; p.z = _s.z; p.yaw = _s.yaw; }
       else { p.x += (p.tx - p.x) * a; p.y += (p.ty - p.y) * a; p.z += (p.tz - p.z) * a; p.yaw += wrapAngle(p.tyaw - p.yaw) * a; }
       const veh = p.v ? this.vehicles.get(p.v) : null;
       const vdef = veh?.def;
@@ -785,8 +868,12 @@ export class GameClient {
       const stn = isMe ? meS.stun > 0 : !!p.stn;
       const air = !veh && (isMe ? (this.me.jh || 0) > 0.05 : (p.ty - heightAt(this.map, p.tx, p.tz)) > 0.12);
       const crouch = !veh && (isMe ? !!this.me.crouch : !!p.cr);
-      animateCharacter(p.obj, dt, { speed: veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh, noAim: stn,
-        driver: !!veh && veh.drv === p.id, crouch, air, turn, jailed: p.st === 'jailed', pitch: isMe && this.aiming ? this.camPitch : 0 });
+      p.animAcc += dt;
+      if (isMe || (p.obj.visible && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
+        animateCharacter(p.obj, p.animAcc, { speed: veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh, noAim: stn,
+          driver: !!veh && veh.drv === p.id, crouch, air, turn, jailed: p.st === 'jailed', pitch: isMe && this.aiming ? this.camPitch : 0 });
+        p.animAcc = 0;
+      }
       if (stn && !veh) { p.obj.rotation.z = Math.sin(now * 40) * 0.05; p.obj.rotation.x = 0.25; }
       if (p.shadow) p.shadow.visible = !veh;
       p.spotRing.visible = this.team === 'police' && !!p.sp && p.team === 'thieves';
@@ -802,9 +889,14 @@ export class GameClient {
     for (const [id, light] of this.world.camLights) light.material.color.setHex((this.camFlash.get(id) || 0) > now && Math.floor(now * 12) % 2 ? 0xffffff : 0x550000);
 
     // --- smugi pocisków ---
-    this.tracers = this.tracers.filter((t) => { if (t.until > now) return true; this.scene.remove(t.line); t.line.geometry.dispose(); return false; });
+    for (const t of this.tracerPool) if (t.line.visible && t.until <= now) t.line.visible = false;
 
-    this.beacons = this.beacons.filter((b) => { if (b.until > now) { b.m.material.opacity = 0.2 + 0.2 * Math.abs(Math.sin(now * 3)); return true; } this.scene.remove(b.m); b.m.geometry.dispose(); return false; });
+    for (let i = this.beacons.length - 1; i >= 0; i--) {
+      const b = this.beacons[i];
+      if (b.until > now) { b.m.material.opacity = 0.2 + 0.2 * Math.abs(Math.sin(now * 3)); continue; }
+      this.scene.remove(b.m); b.m.material.map?.dispose(); b.m.material.dispose(); if (b.m.geometry !== this.beaconGeo) b.m.geometry.dispose();
+      this.beacons.splice(i, 1);
+    }
 
     // --- kamera ---
     this.updateCamera(dt);
@@ -815,6 +907,7 @@ export class GameClient {
       const low = this.snap.me.st === 'alive' && hp < 30 ? (0.35 + 0.25 * Math.sin(now * 5)) * (1 - hp / 30) : 0;
       const el = $('hurt'); if (el) el.style.opacity = Math.min(1, Math.max(this.hurt, low)).toFixed(3); }
     this.world.sky.position.copy(this.camera.position);
+    this.world.culler.update(this.camera.position); // ukrywanie kawałków mapy poza zasięgiem widzenia
     // we wnętrzu chowamy piętra i dach tego budynku – kamera z tyłu widzi pomieszczenie
     for (const e of this.world.enterables) {
       const inside = this.me.x > e.minX && this.me.x < e.maxX && this.me.z > e.minZ && this.me.z < e.maxZ;
@@ -823,7 +916,8 @@ export class GameClient {
     { // słońce (i obszar cieni) podąża za kamerą; pozycja zaokrąglona, żeby cienie nie migotały
       const cp = this.camera.position, d = this.world.sunDir;
       this.camera.getWorldDirection(this._fwd || (this._fwd = new THREE.Vector3()));
-      const fx = Math.round(cp.x + this._fwd.x * 45), fz = Math.round(cp.z + this._fwd.z * 45), fy = Math.round(cp.y - 10);
+      const ahead = this.sun.shadow.camera.right * 0.5; // środek obszaru cieni przed kamerą
+      const fx = Math.round(cp.x + this._fwd.x * ahead), fz = Math.round(cp.z + this._fwd.z * ahead), fy = Math.round(cp.y - 10);
       this.sun.target.position.set(fx, fy, fz);
       this.sun.position.set(fx + d.x * 500, fy + d.y * 500, fz + d.z * 500);
     }
@@ -838,7 +932,12 @@ export class GameClient {
       // kwatermistrz salutuje, gdy podchodzimy (raz na podejście)
       if (n.b.team === 'police' && d0 < 6 && !n.near) n.salT = 2.3;
       n.near = d0 < 8 && (n.near || d0 < 6); n.salT = Math.max(0, (n.salT || 0) - dt);
-      animateCharacter(n.obj, dt, { speed: 0, recoil: 0, reload: -1, melee: 0, salute: n.salT > 0 }); const dd = d0; const want = dd < 14 ? Math.atan2(this.me.x - n.obj.position.x, this.me.z - n.obj.position.z) : n.b.npc.yaw; n.obj.rotation.y += wrapAngle(want - n.obj.rotation.y) * Math.min(1, dt * 4); }
+      // z daleka animacja rzadziej, bardzo daleko (poza zasięgiem przechodniów) wcale
+      const dc = Math.hypot(n.obj.position.x - cam.x, n.obj.position.z - cam.z);
+      n.obj.visible = dc < this.npcs.pedVis;
+      n.acc = (n.acc || 0) + dt;
+      if (n.obj.visible && n.acc >= animStep(dc)) { animateCharacter(n.obj, n.acc, { speed: 0, recoil: 0, reload: -1, melee: 0, salute: n.salT > 0 }); n.acc = 0; }
+      const want = d0 < 14 ? Math.atan2(this.me.x - n.obj.position.x, this.me.z - n.obj.position.z) : n.b.npc.yaw; n.obj.rotation.y += wrapAngle(want - n.obj.rotation.y) * Math.min(1, dt * 4); }
 
     this.updateMissionMarkers(now);
     this.volcano.update(dt, now);
@@ -970,8 +1069,9 @@ export class GameClient {
         if (R() < dt * (dV < 600 ? 14 : 7)) {
           const k = R() * Math.PI * 2, rr = R() * lv.r * 0.55;
           const gr = 0.3 + R() * 0.18; // własna cząstka: mały opór, żeby słup wyszedł wysoko ponad krawędź krateru
-          E.part(E.soft, { x: lv.x + Math.cos(k) * rr, y: lv.y + 8 + R() * 8, z: lv.z + Math.sin(k) * rr, vx: 1.2 + R() * 1.5, vy: 7 + R() * 3, vz: (R() - 0.5) * 1.5,
-            life: 12 + R() * 5, drag: 0.08, s0: 10 + R() * 6, s1: 34 + R() * 16, a: 0.5, fadeIn: 0.1, fadeOut: 0.45, c0: [gr, gr, gr], c1: [gr + 0.2, gr + 0.2, gr + 0.2] });
+          const c0 = this._lc0 || (this._lc0 = [0, 0, 0]), c1 = this._lc1 || (this._lc1 = [0, 0, 0]); c0.fill(gr); c1.fill(gr + 0.2);
+          E.part(E.soft, E.o(lv.x + Math.cos(k) * rr, lv.y + 8 + R() * 8, lv.z + Math.sin(k) * rr, 1.2 + R() * 1.5, 7 + R() * 3, (R() - 0.5) * 1.5,
+            12 + R() * 5, 0.08, 0, 10 + R() * 6, 34 + R() * 16, 0.5, 0.1, 0.45, c0, c1));
         }
         if (dV < 260 && R() < dt * 10) {
           const k = R() * Math.PI * 2, rr = R() * lv.r * 0.6;
@@ -1035,17 +1135,17 @@ export class GameClient {
     h -= 0.5 * this.crCam;
     if (!v) { distC += (2.3 - distC) * this.zoom; shoulder += (0.85 - shoulder) * this.zoom; h -= 0.08 * this.zoom; }
     const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
-    const f = new THREE.Vector3(Math.sin(this.camYaw) * cp, -sp, Math.cos(this.camYaw) * cp);
-    const right = new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
-    const target = new THREE.Vector3(this.me.x, this.me.y + h, this.me.z).addScaledVector(right, shoulder);
+    const f = _f.set(Math.sin(this.camYaw) * cp, -sp, Math.cos(this.camYaw) * cp);
+    const right = _r.set(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
+    const target = _t.set(this.me.x, this.me.y + h, this.me.z).addScaledVector(right, shoulder);
     // kamera nie wchodzi w ściany: skracamy ramię do pierwszej przeszkody (ściany budynków)
     if (!v || v.def.kind !== 'heli') distC = this.cameraArm(target, f, distC);
-    const pos = target.clone().addScaledVector(f, -distC);
+    const pos = _p.copy(target).addScaledVector(f, -distC);
     const gy = heightAt(this.map, pos.x, pos.z) + 0.5;
     if (pos.y < gy) pos.y = gy;
     if (this.shake > 0.01) { const k = this.shake * 0.35; pos.x += (Math.random() - 0.5) * k; pos.y += (Math.random() - 0.5) * k; pos.z += (Math.random() - 0.5) * k; }
     this.camera.position.copy(pos);
-    this.camera.lookAt(pos.clone().add(f));
+    this.camera.lookAt(pos.add(f));
   }
 
   cameraArm(t, f, len) {
@@ -1087,7 +1187,27 @@ export class GameClient {
     document.exitPointerLock?.();
     this.shop.preview?.stop();
     $('shop').classList.add('hidden'); $('invPanel').classList.add('hidden'); $('bailModal').classList.add('hidden'); $('missionModal').classList.add('hidden'); $('bigmap').classList.add('hidden'); $('scoreboard').classList.add('hidden');
-    this.fx.dispose(); this.renderer.dispose();
+    this.fx.dispose();
+    // zwolnienie pamięci GPU: geometrie, materiały i tekstury całej sceny
+    disposeObj(this.scene);
+    this.renderer.dispose();
     canvas.remove();
   }
 }
+
+// Zwalnia geometrie, materiały i tekstury obiektu (współdzielone zasoby modeli GLB zostają – patrz keep).
+function disposeObj(root) {
+  const geos = new Set(), mats = new Set();
+  root.traverse((o) => {
+    if (o.geometry && !o.geometry.userData?.shared) geos.add(o.geometry);
+    if (o.material) for (const m of [].concat(o.material)) mats.add(m);
+  });
+  for (const g of geos) g.dispose();
+  for (const m of mats) disposeMaterial(m);
+}
+function disposeMaterial(m) {
+  for (const k of ['map', 'alphaMap', 'emissiveMap', 'normalMap']) if (m[k] && m[k].isCanvasTexture) m[k].dispose();
+  m.dispose();
+}
+// pojazd usunięty ze sceny: geometria jest wspólna z modelem GLB, zwalniamy tylko własne materiały i napisy
+function disposeMaterials(root) { root.traverse((o) => { if (o.isSprite) disposeMaterial(o.material); }); }

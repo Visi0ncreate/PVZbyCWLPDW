@@ -1,16 +1,16 @@
-// v15: klient misji „Mamroł do wulkanu”: właściciel wywrotki, Mamroł (model od Patryka, 2× większy od gracza),
-// znaczniki (szopa, parking przy kraterze), okno zlecenia, podpowiedzi [E]/[Y], paka wywrotki i lot Mamroła do lawy.
+// v15: klient misji „Artur do wulkanu”: właściciel wywrotki, Artur (model od Patryka, 2× większy od gracza),
+// znaczniki (szopa, parking przy kraterze), okno zlecenia, podpowiedzi [E]/[Y], paka wywrotki i lot Artura do lawy.
 import * as THREE from 'three';
 import { heightAt } from '/shared/map.js';
 import { dist } from '/shared/geom.js';
 import { VEHICLE_BY_ID } from '/shared/vehicles.js';
 import { textSprite } from './world.js';
-import { buildCharacter, setCharacterWeapon, blobShadow, buildMamrol, setTipperPose } from './models.js';
+import { buildCharacter, setCharacterWeapon, blobShadow, buildArtur, setTipperPose } from './models.js';
 import * as sfx from './audio.js';
 
 const $ = (id) => document.getElementById(id);
-const OWNER_R = 3.2, MAMROL_R = 3.6, REAR_R = 3.6, REAR_OFF = 4.6; // jak w server/systems/volcano.js
-const H = 3.6; // Mamroł: 2× wzrost gracza
+const OWNER_R = 3.2, ARTUR_R = 3.6, REAR_R = 3.6, REAR_OFF = 4.6; // jak w server/systems/volcano.js
+const H = 3.6; // Artur: 2× wzrost gracza
 const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
 
 export class VolcanoClient {
@@ -24,11 +24,11 @@ export class VolcanoClient {
     const t1 = textSprite('🚚 Właściciel wywrotki', { size: 34, color: '#fde68a', scale: 0.3 }); t1.position.y = 2.3; o.add(t1);
     if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.05; o.add(t2); }
     scene.add(o); g.baseNpcs.push({ obj: o, b: { team: 'civ', npc: VM.owner } });
-    // Mamroł: root (pozycja i obrót) → pose (stoi / leży / niesiony) → model
+    // Artur: root (pozycja i obrót) → pose (stoi / leży / niesiony) → model
     this.root = new THREE.Group(); this.pose = new THREE.Group(); this.root.add(this.pose);
-    this.model = buildMamrol(H); this.pose.add(this.model);
+    this.model = buildArtur(H); this.pose.add(this.model);
     this.shadow = blobShadow(2.2, 1.4); this.root.add(this.shadow);
-    this.tag = textSprite('Mamroł', { size: 34, color: '#e9d5ff', scale: 0.36 }); this.tag.position.y = H + 0.5; this.root.add(this.tag);
+    this.tag = textSprite('Artur', { size: 34, color: '#e9d5ff', scale: 0.36 }); this.tag.position.y = H + 0.5; this.root.add(this.tag);
     scene.add(this.root);
     this.attached = null; // węzeł paki, do którego jest przyczepiony
     // znaczniki: parking przy kraterze (fioletowy krąg + słup) i słup nad szopą
@@ -66,7 +66,7 @@ export class VolcanoClient {
       v.tpVis = Math.abs(want - v.tpVis) <= step ? want : v.tpVis + Math.sign(want - v.tpVis) * step;
       setTipperPose(v.obj, v.tpVis);
     }
-    this.placeMamrol(vc, now);
+    this.placeArtur(vc, now);
     // znaczniki
     const vm = this.vm, ph = vm?.ph;
     this.parkMark.visible = ph === 2 && g.team === 'thieves';
@@ -77,12 +77,12 @@ export class VolcanoClient {
     if (ph && vc && (vc.at === 'ground' || (vc.at === 'carried' && vc.pid !== g.myId) || (vc.at === 'bed' && (!myV || !tr || myV.id !== tr.id)))) bx = vc;
     this.beacon.visible = !!bx;
     if (bx) { this.beacon.position.set(bx.x, (bx.y ?? heightAt(g.map, bx.x, bx.z)) + 46, bx.z); this.beacon.material.color.setHex(g.team === 'police' ? 0xef4444 : 0xc084fc); }
-    // lot Mamroła do krateru
+    // lot Artura do krateru
     for (const f of this.falls) this.stepFall(f, dt);
     this.falls = this.falls.filter((f) => !f.done);
   }
 
-  placeMamrol(vc, now) {
+  placeArtur(vc, now) {
     const g = this.g, r = this.root, p = this.pose;
     const at = vc ? vc.at : 'shed';
     const detach = () => { if (this.attached) { this.attached.remove(r); this.g.scene.add(r); this.attached = null; r.scale.setScalar(1); } };
@@ -91,7 +91,7 @@ export class VolcanoClient {
     this.shadow.visible = at === 'shed' || at === 'ground';
     if (!vc || at === 'shed') {
       detach();
-      const s = vc || this.VM.mamrol;
+      const s = vc || this.VM.artur;
       r.position.set(s.x, s.y ?? heightAt(g.map, s.x, s.z), s.z); r.rotation.set(0, s.yaw || 0, 0);
       p.rotation.set(0, 0, 0); p.position.set(0, 0, 0);
       this.model.rotation.z = Math.sin(now * 1.3) * 0.015; // lekko się kołysze
@@ -125,11 +125,11 @@ export class VolcanoClient {
     }
   }
 
-  // efekt z serwera: Mamroł zsuwa się z paki i leci łukiem do lawy
+  // efekt z serwera: Artur zsuwa się z paki i leci łukiem do lawy
   onFx(m) {
     if (m.k === 'tip') { const d = dist(this.g.me.x, this.g.me.z, m.x, m.z); sfx.playDoor?.(); void d; return true; }
-    if (m.k !== 'mamrol') return false;
-    const obj = buildMamrol(H), wrap = new THREE.Group(); wrap.add(obj); obj.position.y = -H / 2;
+    if (m.k !== 'artur') return false;
+    const obj = buildArtur(H), wrap = new THREE.Group(); wrap.add(obj); obj.position.y = -H / 2;
     wrap.position.set(m.x0, m.y0, m.z0); wrap.rotation.set(-Math.PI / 2, m.yaw || 0, 0, 'YXZ'); this.g.scene.add(wrap); // zsuwa się na plecach, głową naprzód
     const d = Math.hypot(m.x1 - m.x0, m.z1 - m.z0), T = Math.max(1.6, Math.min(3.2, d / 9));
     const rim = this.VM.crater.rimY;
@@ -164,19 +164,19 @@ export class VolcanoClient {
     const thief = g.team === 'thieves';
     if (d(VM.owner) < OWNER_R) {
       if (!thief) return { text: '🚚 Właściciel wywrotki: „Panie władzo, ja tu tylko żwir wożę”.' };
-      return { text: '[E] Właściciel wywrotki – zlecenie: Mamroł do wulkanu', action: () => this.open() };
+      return { text: '[E] Właściciel wywrotki – zlecenie: Artur do wulkanu', action: () => this.open() };
     }
     const tr = this.truck();
     const atRear = tr && d(this.rear(tr)) < REAR_R && Math.abs(tr.s || 0) < 1.5;
     if (vc.at === 'carried' && vc.pid === g.myId) {
-      if (atRear) return (tr.tp || 0) > 0.08 ? { text: 'Opuść najpierw pakę [Y] (kierowca)' } : { text: '[E] Połóż Mamroła na pace', action: () => g.net.send({ t: 'volcano', a: 'load' }) };
+      if (atRear) return (tr.tp || 0) > 0.08 ? { text: 'Opuść najpierw pakę [Y] (kierowca)' } : { text: '[E] Połóż Artura na pace', action: () => g.net.send({ t: 'volcano', a: 'load' }) };
       return null;
     }
-    if (vc.at === 'bed' && atRear && vc.st === 1) return thief ? { text: '[E] Zdejmij Mamroła z paki', action: () => g.net.send({ t: 'volcano', a: 'take' }) } : { text: '[E] Uwolnij Mamroła z paki', action: () => g.net.send({ t: 'volcano', a: 'take' }) };
-    if ((vc.at === 'shed' || vc.at === 'ground') && d(vc) < MAMROL_R) {
-      if (!thief) return vc.at === 'ground' && vc.st === 1 ? { text: '[E] Pomóż Mamrołowi – odprowadź go do domu', action: () => g.net.send({ t: 'volcano', a: 'take' }) } : { text: 'Mamroł: „Dzień dobry panie władzo!”' };
-      if (vc.st !== 1) return { text: vc.st === 2 ? 'Tu już nikogo nie ma…' : 'Mamroł: „Czego? Najpierw pogadaj z właścicielem wywrotki w Święcanach”.' };
-      return { text: '[E] Zagadaj do Mamroła – weź go do ekwipunku', action: () => g.net.send({ t: 'volcano', a: 'take' }) };
+    if (vc.at === 'bed' && atRear && vc.st === 1) return thief ? { text: '[E] Zdejmij Artura z paki', action: () => g.net.send({ t: 'volcano', a: 'take' }) } : { text: '[E] Uwolnij Artura z paki', action: () => g.net.send({ t: 'volcano', a: 'take' }) };
+    if ((vc.at === 'shed' || vc.at === 'ground') && d(vc) < ARTUR_R) {
+      if (!thief) return vc.at === 'ground' && vc.st === 1 ? { text: '[E] Pomóż Arturowi – odprowadź go do domu', action: () => g.net.send({ t: 'volcano', a: 'take' }) } : { text: 'Artur: „Dzień dobry panie władzo!”' };
+      if (vc.st !== 1) return { text: vc.st === 2 ? 'Tu już nikogo nie ma…' : 'Artur: „Czego? Najpierw pogadaj z właścicielem wywrotki w Święcanach”.' };
+      return { text: '[E] Zagadaj do Artura – weź go do ekwipunku', action: () => g.net.send({ t: 'volcano', a: 'take' }) };
     }
     return null;
   }
@@ -196,18 +196,18 @@ export class VolcanoClient {
   }
   render() {
     const g = this.g, vc = this.vc || {}, vm = this.vm || {}, S = g.setup, VM = this.VM;
-    $('missionModal').querySelector('h2').textContent = '🌋 Mamroł do wulkanu';
+    $('missionModal').querySelector('h2').textContent = '🌋 Artur do wulkanu';
     let status, can = false;
-    if (vc.st === 2) status = 'Mamroł już nie wróci. Zniżka −20% działa do końca rundy!';
+    if (vc.st === 2) status = 'Artur już nie wróci. Zniżka −20% działa do końca rundy!';
     else if (vc.st === 1) status = vm.by === g.myId ? 'Wywrotka jest twoja – stoi w garażu za właścicielem.' : 'Ktoś z twojej drużyny już prowadzi to zlecenie.';
     else if (vm.cd > 0) status = `Właściciel szuka kluczyków – wróć za ${vm.cd} s.`;
     else { status = 'Wywrotka czeka. Bierzesz?'; can = true; }
     const km = ((VM.a.length + VM.b.length) / 1000).toFixed(1);
-    $('missionBody').innerHTML = `<p class="mission-quote">„Mamroł z Bieździadki znowu mi zalazł za skórę. Weź moją wywrotkę, zgarnij go spod szopy, połóż na pace i zawieź w Tatry, nad sam krater. Stań tyłem do wulkanu i podnieś pakę – resztę załatwi grawitacja.”</p>
+    $('missionBody').innerHTML = `<p class="mission-quote">„Artur z Bieździadki znowu mi zalazł za skórę. Weź moją wywrotkę, zgarnij go spod szopy, połóż na pace i zawieź w Tatry, nad sam krater. Stań tyłem do wulkanu i podnieś pakę – resztę załatwi grawitacja.”</p>
       <ul class="mission-list"><li>🚚 Wywrotka: maks. 85 km/h, ciężka · <b>[Y]</b> podnosi i opuszcza pakę (tylko na postoju)</li>
       <li>🗺 Trasa: Święcany → szopa w Bieździadce → droga w Tatry (ok. ${km} km, fioletowa linia na mapie [M])</li>
-      <li>🧍 Mamroł jest 2× większy od ciebie – [E] przy nim bierze go do ekwipunku, [E] przy tylnej klapie kładzie na pakę</li>
-      <li>🚨 Gdy tylko zabierzesz Mamroła, sąsiad dzwoni na policję – zobaczą trasę do wulkanu</li>
+      <li>🧍 Artur jest 2× większy od ciebie – [E] przy nim bierze go do ekwipunku, [E] przy tylnej klapie kładzie na pakę</li>
+      <li>🚨 Gdy tylko zabierzesz Artura, sąsiad dzwoni na policję – zobaczą trasę do wulkanu</li>
       <li>💰 Nagroda: <b>${fmtM(S.volcanoReward ?? 25000)}</b> do sejfu i <b>−${Math.round((S.volcanoDiscount ?? 0.2) * 100)}%</b> na wszystkie zakupy drużyny do końca rundy</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
     const btn = $('missionAccept'); btn.disabled = !can;

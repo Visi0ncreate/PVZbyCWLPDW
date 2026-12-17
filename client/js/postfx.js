@@ -1,7 +1,8 @@
-// Efekty obrazu (postprocessing) i ustawienie jakości grafiki.
-//   wysoka  – cienie 2048, cieniowanie otoczenia (GTAO: ciemniejsze kąty i styki brył), korekcja kolorów + winieta
-//   średnia – cienie 1024, korekcja kolorów + winieta
-//   niska   – bez cieni i efektów, rozdzielczość 1:1 (dla słabszych komputerów)
+// Efekty obrazu (postprocessing) i ustawienie jakości grafiki (presety w perf.js).
+//   wysoka  – cienie 2048 (±90 m), cieniowanie otoczenia (GTAO), korekcja kolorów + winieta, rozdzielczość do 1,5×
+//   średnia – cienie 1024 (±65 m), korekcja kolorów + winieta, rozdzielczość do 1,25×
+//   niska   – bez cieni i efektów, rozdzielczość 0,85× (dla słabszych komputerów)
+// Efekty obrazu można też wyłączyć osobno (Ustawienia → Obraz) – wtedy obraz idzie prosto na ekran.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -9,10 +10,8 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-export const QUALITY = ['low', 'medium', 'high'];
-export const QUALITY_PL = { low: 'Niska', medium: 'Średnia', high: 'Wysoka' };
-export function getQuality() { const q = localStorage.getItem('pvz_gfx'); return QUALITY.includes(q) ? q : 'high'; }
-export function setQuality(q) { localStorage.setItem('pvz_gfx', q); }
+export { QUALITY, QUALITY_PL, getQuality, getQualityMode, setQualityMode } from './perf.js';
+import { presetFor, gfxFlags } from './perf.js';
 
 // Lekka korekcja kolorów w stylu low-poly: trochę więcej nasycenia i kontrastu + delikatna winieta.
 const GradeShader = {
@@ -35,7 +34,7 @@ class SoftAOPass extends GTAOPass {
     const cache = this._visibilityCache;
     this.scene.traverse((o) => {
       if (!o.visible) return;
-      if (o.isPoints || o.isLine || o.isLine2 || o.isSprite || (o.isMesh && !Array.isArray(o.material) && o.material.transparent)) { o.visible = false; cache.push(o); }
+      if (o.isPoints || o.isLine || o.isLine2 || o.isSprite || o.userData.noAO || (o.isMesh && !Array.isArray(o.material) && o.material.transparent)) { o.visible = false; cache.push(o); }
     });
   }
 }
@@ -43,31 +42,36 @@ class SoftAOPass extends GTAOPass {
 export class PostFX {
   constructor(renderer, scene, camera, sun) {
     this.r = renderer; this.scene = scene; this.camera = camera; this.sun = sun;
-    this.apply(getQuality());
   }
+  // q – poziom (low/medium/high); efekty i cienie wg presetu i przełączników gracza
   apply(q) {
     this.q = q;
+    const P = presetFor(q), F = gfxFlags();
     const r = this.r, w = window.innerWidth, h = window.innerHeight;
-    r.setPixelRatio(q === 'low' ? 1 : Math.min(window.devicePixelRatio, 1.5));
+    r.setPixelRatio(Math.min(window.devicePixelRatio, P.pixelRatio)); // nigdy powyżej 1,5
     r.setSize(w, h);
-    r.shadowMap.enabled = q !== 'low';
-    this.sun.castShadow = q !== 'low';
-    const ms = q === 'high' ? 2048 : 1024;
-    if (this.sun.shadow.mapSize.x !== ms) { this.sun.shadow.mapSize.set(ms, ms); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
-    this.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
-    this.composer?.dispose(); this.composer = null;
-    if (q === 'low') return;
+    const shadowsBefore = r.shadowMap.enabled;
+    r.shadowMap.enabled = P.shadows;
+    this.sun.castShadow = P.shadows;
+    const sc = this.sun.shadow.camera, R = P.shadowRange;
+    if (sc.right !== R) { Object.assign(sc, { left: -R, right: R, top: R, bottom: -R }); sc.updateProjectionMatrix(); }
+    if (this.sun.shadow.mapSize.x !== P.shadowSize) { this.sun.shadow.mapSize.set(P.shadowSize, P.shadowSize); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+    // przebudowa shaderów tylko gdy zmienia się włączenie cieni (kosztowne przycięcie)
+    if (shadowsBefore !== P.shadows || !this.applied) this.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
+    this.applied = true;
+    this.composer?.dispose(); this.composer = null; this.ao = null;
+    if (!F.postfx || (!P.ao && !P.grade)) return;
     // wyjście kompozytora robi mapowanie tonów, więc renderer rysuje do bufora bez niego
     const c = this.composer = new EffectComposer(r);
     c.addPass(new RenderPass(this.scene, this.camera));
-    if (q === 'high') {
+    if (P.ao) {
       const ao = this.ao = new SoftAOPass(this.scene, this.camera, w, h);
       ao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.5, thickness: 1.5, scale: 1.1, samples: 12 });
       ao.blendIntensity = 0.85;
       c.addPass(ao);
     }
     c.addPass(new OutputPass());
-    c.addPass(new ShaderPass(GradeShader));
+    if (P.grade) c.addPass(new ShaderPass(GradeShader));
   }
   resize() { const w = window.innerWidth, h = window.innerHeight; this.r.setSize(w, h); this.composer?.setSize(w, h); }
   render() { if (this.composer) this.composer.render(); else this.r.render(this.scene, this.camera); }

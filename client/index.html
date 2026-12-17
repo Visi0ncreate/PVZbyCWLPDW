@@ -17,7 +17,7 @@
       <h1><span class="pol">POLICJA</span> <small>vs</small> <span class="thf">ZŁODZIEJE</span></h1>
       <p class="sub">PVZ · multiplayer low-poly</p>
       <label>Twój pseudonim <input id="nameInput" maxlength="16" placeholder="np. Kowal"></label>
-      <label>Jakość grafiki <select id="gfxSelect"><option value="high">Wysoka (cienie + cieniowanie otoczenia)</option><option value="medium">Średnia (cienie)</option><option value="low">Niska (słabszy komputer)</option></select></label>
+      <label>Jakość grafiki <select id="gfxSelect"><option value="auto">Automatyczna (wg FPS)</option><option value="high">Wysoka (cienie + cieniowanie otoczenia)</option><option value="medium">Średnia (cienie)</option><option value="low">Niska (słabszy komputer)</option></select></label>
       <button id="createBtn" class="btn big">🎮 Utwórz lobby</button>
       <div class="row">
         <input id="codeInput" maxlength="6" placeholder="KOD" class="code-input">
@@ -85,7 +85,7 @@
       <div id="scope"><div class="ring"></div></div>
       <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
       <div id="hint"></div>
-      <div id="heistBox" class="glass hidden"><div class="heist-title">💰 NAPAD W TOKU</div><div class="bar"><div id="heistFill"></div></div><div id="heistText"></div></div>
+      <div id="heistBox" class="glass hidden"><div class="heist-title" id="heistTitle">💰 NAPAD W TOKU</div><div class="bar"><div id="heistFill"></div></div><div id="heistText"></div></div>
       <div id="missionBox" class="glass hidden"><div class="ms-title" id="missionTitle"></div><div class="bar"><div id="missionFill"></div><i id="missionMark"></i></div><div id="missionText"></div></div>
       <div id="chase" class="hidden">🚨 POŚCIG</div>
       <div id="stunChip" class="hidden">⚡ SPARALIŻOWANY <span id="stunLeft"></span></div>
@@ -208,6 +208,7 @@
         <table>
           <tr><td>WASD</td><td>ruch / jazda</td></tr>
           <tr><td>F8</td><td>zmiana jakości grafiki w trakcie gry</td></tr>
+          <tr><td>F3</td><td>licznik FPS, czasu klatki i draw calli</td></tr>
           <tr><td>Mysz</td><td>rozglądanie, LPM – strzał / cios, PPM – celowanie z przybliżeniem</td></tr>
           <tr><td>Shift</td><td>sprint · w helikopterze: wznoszenie (też Spacja)</td></tr>
           <tr><td>Spacja</td><td>skok (pieszo) · hamulec ręczny (drift) · heli: w górę</td></tr>

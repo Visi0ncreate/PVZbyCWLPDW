@@ -246,17 +246,39 @@ tests/                    testy node:test
 - **Ustawienia** (menu główne i Esc w grze, zapisywane w przeglądarce): głośność ogólna, muzyka, efekty, otoczenie (wiatr), szybkie wyciszenie; czułość myszy, odwrócona oś Y; jakość grafiki, pole widzenia; lista klawiszy.
 - **Muzyka w tle** generowana na żywo (`client/js/music.js`, bez plików): spokojna w menu, w grze rytm, a w pościgu i podczas napadu mocniejsza perkusja.
 
-### Nowości v15 – droga w Tatry, wulkan i misja „Mamroł do wulkanu”
+### Nowości v15 – droga w Tatry, wulkan i misja „Artur do wulkanu”
 - **Droga w Tatry** odchodzi od północnej obwodnicy i serpentynami wjeżdża na szczyt (ok. 1 km). Nachylenie najwyżej ok. 14,5%, bez mostów i schodków: teren wzdłuż drogi jest wyrównywany do jej profilu (`mountainCorridor` w `shared/map.js`, trasa `MOUNTAIN_ROAD` w `shared/island.js`).
 - **Wulkan** na szczycie: krater z lawą (pulsuje i świeci), krąg skał na krawędzi, słup dymu widoczny z daleka, popiół i bazalt na zboczach. Na końcu drogi jest płaski parking przy kraterze.
-- **Misja „Mamroł do wulkanu”** (`server/systems/volcano.js`, raz na rundę, tylko złodzieje):
+- **Misja „Artur do wulkanu”** (`server/systems/volcano.js`, raz na rundę, tylko złodzieje):
   1. W Święcanach przed garażem stoi **Właściciel wywrotki**. Rozmowa [E] i „Przyjmij zlecenie” otwiera wywrotkę w garażu (wcześniej jest zamknięta).
-  2. Fioletowa linia GPS prowadzi do szopy w Bieździadce. Stoi tam **Mamroł** (model od Patryka, 2× większy od gracza). [E] bierze go do ekwipunku (nie da się go wyrzucić). W tej chwili **policja dostaje zgłoszenie** i widzi trasę do wulkanu.
-  3. [E] przy tylnej klapie wywrotki kładzie Mamroła na pace. Potem jazda drogą w Tatry na parking przy kraterze.
-  4. Wywrotka **tyłem do krateru** + **[Y]** (podnosi pakę, tylko na postoju) – Mamroł zsuwa się i wpada do lawy. Nagroda: **$25 000 do sejfu** i **−20% na wszystkie zakupy złodziei** (broń, magazynki, pojazdy) do końca rundy.
-  - Wywrot w złym miejscu albo przodem do krateru zrzuca Mamroła na ziemię za wywrotką. Gdy niosący zostanie powalony, skuty albo się rozłączy, Mamroł też spada na ziemię.
-  - Policjant [E] przy leżącym Mamrole (albo przy tylnej klapie stojącej wywrotki) odprowadza go do domu = misja nieudana. Porażka to też zniszczona albo porzucona (4 min) wywrotka. Po porażce właściciel da nową wywrotkę po 150 s.
-  - Parametry: `volcano*` i `tipSec` w `shared/config.js`. Model wywrotki: `tools/wywrotka/truck.mjs` (eksport: `node tools/wywrotka/export.mjs` → `client/models/wywrotka.glb`). Model Mamroła: `client/models/mamrol.glb`.
+  2. Fioletowa linia GPS prowadzi do szopy w Bieździadce. Stoi tam **Artur** (model od Patryka, 2× większy od gracza). [E] bierze go do ekwipunku (nie da się go wyrzucić). W tej chwili **policja dostaje zgłoszenie** i widzi trasę do wulkanu.
+  3. [E] przy tylnej klapie wywrotki kładzie Artura na pace. Potem jazda drogą w Tatry na parking przy kraterze.
+  4. Wywrotka **tyłem do krateru** + **[Y]** (podnosi pakę, tylko na postoju) – Artur zsuwa się i wpada do lawy. Nagroda: **$25 000 do sejfu** i **−20% na wszystkie zakupy złodziei** (broń, magazynki, pojazdy) do końca rundy.
+  - Wywrot w złym miejscu albo przodem do krateru zrzuca Artura na ziemię za wywrotką. Gdy niosący zostanie powalony, skuty albo się rozłączy, Artur też spada na ziemię.
+  - Policjant [E] przy leżącym Arturze (albo przy tylnej klapie stojącej wywrotki) odprowadza go do domu = misja nieudana. Porażka to też zniszczona albo porzucona (4 min) wywrotka. Po porażce właściciel da nową wywrotkę po 150 s.
+  - Parametry: `volcano*` i `tipSec` w `shared/config.js`. Model wywrotki: `tools/wywrotka/truck.mjs` (eksport: `node tools/wywrotka/export.mjs` → `client/models/wywrotka.glb`). Model Artura: `client/models/artur.glb`.
+
+### Nowości v16 – wydajność i Artur
+- **Licznik wydajności [F3]** (`client/js/perf.js`, `PerfMeter`): FPS, czas klatki (średni i najgorszy), czas logiki i renderu, wywołania rysowania (draw calls), trójkąty, liczba geometrii i tekstur. Można go też włączyć w Ustawienia → Grafika.
+- **Presety grafiki** Niska / Średnia / Wysoka + **Automatyczna** (domyślna): po starcie gra mierzy FPS przez kilka sekund i sama obniża jakość, gdy jest poniżej ~32 FPS (albo podnosi, gdy jest wyraźnie powyżej 58). Preset ustawia cienie (zasięg, rozdzielczość), zasięg widzenia i mgłę, odległość LOD drzew i pól, zasięg NPC, ilość cząsteczek i rozdzielczość (pixelRatio maks. 1,5). Osobne przełączniki: postprocessing (AO + korekcja kolorów), cząsteczki, licznik FPS. Wysoka wygląda tak samo jak przed v16.
+- **Mapa**: duże scalone siatki i InstancedMesh (drzewa, pola) dzielone na kawałki mapy; miasta i bazy zostają w jednym kawałku. Kawałki poza zasięgiem są ukrywane, poza kamerą odcina je frustum culling (także przy renderze cieni). Drzewa: z bliska pełne korony (korona + pień w jednym wywołaniu), z daleka uproszczona siatka – granica liczona w shaderze dla każdego drzewa. Obiekty statyczne nie przeliczają macierzy co klatkę.
+- **Efekty**: cząsteczki z puli (bez tworzenia obiektów w każdej klatce), smugi pocisków z puli, mniej cząsteczek na niższych presetach.
+- **NPC i auta**: animacje dalekich postaci i aut aktualizowane rzadziej (co 2–8 klatek), bardzo dalekie ukryte i nieanimowane.
+- **HUD**: DOM zmieniany tylko przy zmianie wartości, minimapa 20×/s, duża mapa 10×/s.
+- **Sieć**: snapshoty 15×/s (`snapshotRate` w `shared/config.js`), pola, które się nie zmieniły, nie są wysyłane ponownie (delta per gracz), auta dalej niż 700 m pomijane (poza własnymi i misyjnymi), dalekie auta NPC co drugi pakiet. Klient interpoluje ruch innych graczy i aut z buforem ~110 ms wg czasu serwera (`client/js/interp.js`).
+- **Pomiar**: `node tools/perf/bench.cjs high|medium|low [wynik.json]` (Playwright, 5 stałych miejsc na mapie; `SHOTS=katalog` zapisuje zrzuty). W kontenerze bez GPU (SwiftShader) liczy się porównanie wywołań rysowania i trójkątów, a nie sam FPS.
+- **Artur**: nowe imię postaci z misji wulkanu wszędzie, model `client/models/artur.glb` bez napisu na koszulce. Szopa w Bieździadce nie ma już podpisu – na mapie widać tam tylko „Bieździadka”.
+
+**Pomiar przed → po** (te same 5 miejsc, 1280×720, Chromium z programowym GPU SwiftShader, więc FPS jest dużo niższy niż na prawdziwej karcie – liczy się różnica):
+
+| Miejsce | Wysoka: FPS | Wysoka: draw calle | Wysoka: trójkąty | Średnia: FPS | Średnia: draw calle | Niska: FPS | Niska: draw calle |
+|---|---|---|---|---|---|---|---|
+| Komenda (start policji) | 1,5 → 1,5 | 1088 → 942 | 3,15 mln → 2,15 mln | 3,7 → 4,8 | 598 → 384 | 4 → 7,8 | 555 → 257 |
+| Jasło – centrum | 1,6 → 1,7 | 650 → 631 | 2,15 mln → 1,47 mln | 4,4 → 4,9 | 351 → 294 | 5,4 → 7,1 | 268 → 172 |
+| Gamrat – centrum | 1,6 → 1,8 | 225 → 205 | 1,84 mln → 0,82 mln | 4,3 → 5 | 115 → 101 | 5,5 → 7,5 | 76 → 65 |
+| Bieździadka | 1,8 → 1,9 | 323 → 269 | 2,29 mln → 1,08 mln | 5,3 → 6,7 | 167 → 148 | 6,8 → 9,4 | 135 → 112 |
+| Widok na wulkan | 1,8 → 2 | 199 → 148 | 1,78 mln → 0,68 mln | 6,2 → 7,6 | 102 → 77 | 8,1 → 10,8 | 68 → 54 |
+
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 

@@ -1,6 +1,6 @@
 // Aplikacja: przełączanie ekranów (menu → lobby → gra → podsumowanie) i obsługa lobby.
 import { Net } from './net.js';
-import { getQuality, setQuality } from './postfx.js';
+import { getQualityMode, setQualityMode } from './perf.js';
 import { GameClient } from './game.js';
 import { esc, money } from './hud.js';
 import { loadAssets } from './assets.js';
@@ -68,8 +68,8 @@ function toast(text, ms = 3500) {
 
 // ---------------- menu
 $('nameInput').value = localStorage.getItem('pvz_name') || '';
-$('gfxSelect').value = getQuality();
-$('gfxSelect').onchange = () => setQuality($('gfxSelect').value);
+$('gfxSelect').value = getQualityMode();
+$('gfxSelect').onchange = () => setQualityMode($('gfxSelect').value);
 $('menuSettings').onclick = () => openSettings('audio');
 $('menuKeys').onclick = () => openSettings('keys');
 const name = () => { const n = $('nameInput').value.trim(); localStorage.setItem('pvz_name', n); return n; };

@@ -494,3 +494,11 @@ kbd { font-family: var(--disp); font-size: 15px; border-radius: 4px; }
 #joinBtn { white-space: nowrap; flex: none; }
 #ldStage.done::after { display: none; }
 .shop-tabs:empty { display: none; }
+
+/* licznik wydajności (F3) */
+#perfHud { position: fixed; left: 10px; top: 50%; transform: translateY(-50%); z-index: 40; pointer-events: none;
+  font: 600 12px/1.45 ui-monospace, Consolas, monospace; color: #e2e8f0; background: rgba(10, 14, 22, .72);
+  border: 1px solid rgba(148, 163, 184, .3); border-radius: 6px; padding: 6px 9px; min-width: 200px; }
+#perfHud b { font-size: 16px; color: #86efac; }
+#perfHud span { color: #94a3b8; }
+#perfHud.hidden { display: none; }

@@ -24,7 +24,17 @@ export class Hud {
     $('hud').classList.toggle('thieves', !police);
     $('teamBadge').textContent = police ? '★' : '$';
     $('teamName').textContent = police ? 'Policja' : 'Złodzieje';
+    // pamięć podręczna DOM: elementy i ostatnio wpisane wartości (zapis tylko przy zmianie)
+    this.els = new Map(); this.vals = new Map();
+    this.mapAcc = 1; this.bigAcc = 1; this.zoneAcc = 1;
   }
+
+  el(id) { let e = this.els.get(id); if (!e) { e = $(id); this.els.set(id, e); } return e; }
+  // zmiana DOM tylko, gdy wartość jest inna niż ostatnio (przeglądarka nie przelicza wtedy układu strony)
+  text(id, v) { const k = 't' + id; if (this.vals.get(k) === v) return; this.vals.set(k, v); this.el(id).textContent = v; }
+  html(id, v) { const k = 'h' + id; if (this.vals.get(k) === v) return; this.vals.set(k, v); this.el(id).innerHTML = v; }
+  css(id, prop, v) { const k = 's' + id + prop; if (this.vals.get(k) === v) return; this.vals.set(k, v); this.el(id).style[prop] = v; }
+  cls(id, c, on) { const k = 'c' + id + c; on = !!on; if (this.vals.get(k) === on) return; this.vals.set(k, on); this.el(id).classList.toggle(c, on); }
 
   // Warstwa statyczna mapy rysowana raz: rzeźba terenu z cieniowaniem, morze, rzeki, bagno, las,
   // pola, drogi, mosty, budynki, bazy. Dokładnie ta sama geometria co świat 3D (shared/map.js).
@@ -198,7 +208,7 @@ export class Hud {
         if (inView(nx, ny)) upright(nx, ny, () => { ctx.font = `${(full ? 18 : 13) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = ms && !ms.st && !ms.cd ? 1 : 0.55; ctx.fillText('🎣', 0, 0); ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic'; });
       }
     }
-    // v15: misja „Mamroł do wulkanu” – trasa GPS (1: garaż → szopa, 2: szopa → wulkan), wulkan, właściciel, Mamroł
+    // v15: misja „Artur do wulkanu” – trasa GPS (1: garaż → szopa, 2: szopa → wulkan), wulkan, właściciel, Artur
     const VM = m.volcanoMission, vm = g.snap?.me.vm, vc = g.snap?.vm;
     if (VM) {
       const emo = (x, z, t, size = 15, alpha = 1) => { const [ex, ey] = P(x, z); if (inView(ex, ey)) upright(ex, ey, () => { ctx.font = `${(full ? size + 4 : size) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = alpha; ctx.fillText(t, 0, 0); ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic'; }); return [ex, ey]; };
@@ -323,137 +333,144 @@ export class Hud {
     if (!s) return;
     // zegar
     const tl = Math.max(0, s.tl);
-    $('timer').textContent = `${String(Math.floor(tl / 60)).padStart(2, '0')}:${String(Math.floor(tl % 60)).padStart(2, '0')}`;
-    $('timer').classList.toggle('low', tl < 120);
+    this.text('timer', `${String(Math.floor(tl / 60)).padStart(2, '0')}:${String(Math.floor(tl % 60)).padStart(2, '0')}`);
+    this.cls('timer', 'low', tl < 120);
     const th = g.setup.lootThreshold;
-    $('lootFill').style.width = Math.min(100, (s.loot / th) * 100) + '%';
-    $('lootText').textContent = `Sejf złodziei: ${fmt(s.loot)} / ${fmt(th)}`;
+    this.css('lootFill', 'width', Math.min(100, (s.loot / th) * 100) + '%');
+    this.text('lootText', `Sejf złodziei: ${fmt(s.loot)} / ${fmt(th)}`);
     // pieniądze
     const mm = s.me;
-    $('hudMoney').innerHTML = g.team === 'thieves'
+    this.html('hudMoney', g.team === 'thieves'
       ? `${fmt(mm.money)}<span class="sm">${mm.money > 0 ? '⚠ niezabezpieczone – zanieś do sejfu' : 'gotówka przy sobie'} · sejf drużyny ${fmt(s.loot)}</span>`
-      : `${fmt(mm.money)}<span class="sm">wypłata +$${g.setup.policeSalary || ''} za ${mm.salaryIn ?? '-'} s</span>`;
+      : `${fmt(mm.money)}<span class="sm">wypłata +$${g.setup.policeSalary || ''} za ${mm.salaryIn ?? '-'} s</span>`);
     // drużyna (z licznikiem odsiadki)
     const left = new Map((mm.bail || []).map((b) => [b.id, b.left]));
-    $('hudTeam').innerHTML = [...g.players.values()].filter((p) => p.team === g.team).map((p) =>
-      `<div class="${p.st === 'jailed' ? 'jail' : p.st === 'downed' ? 'down' : p.stn ? 'stun' : ''}">${esc(g.names.get(p.id) || '?')}${p.id === g.myId ? ' (ty)' : ''}${p.st === 'jailed' ? ` – ARESZT ${left.has(p.id) ? left.get(p.id) + ' s' : ''}` : p.st === 'downed' ? ' – powalony' : p.stn ? ' – taser' : ''}</div>`).join('');
+    this.html('hudTeam', [...g.players.values()].filter((p) => p.team === g.team).map((p) =>
+      `<div class="${p.st === 'jailed' ? 'jail' : p.st === 'downed' ? 'down' : p.stn ? 'stun' : ''}">${esc(g.names.get(p.id) || '?')}${p.id === g.myId ? ' (ty)' : ''}${p.st === 'jailed' ? ` – ARESZT ${left.has(p.id) ? left.get(p.id) + ' s' : ''}` : p.st === 'downed' ? ' – powalony' : p.stn ? ' – taser' : ''}</div>`).join(''));
     // HP
-    $('hpFill').style.width = Math.max(0, mm.hp) + '%';
-    $('hpText').textContent = `${Math.round(mm.hp)}`;
-    $('hpBox').classList.toggle('low', mm.hp > 0 && mm.hp < 30);
+    this.css('hpFill', 'width', Math.max(0, mm.hp) + '%');
+    this.text('hpText', `${Math.round(mm.hp)}`);
+    this.cls('hpBox', 'low', mm.hp > 0 && mm.hp < 30);
     if (mm.hp < this.lastHp - 0.5) { const v = $('vignette'); v.classList.add('on'); clearTimeout(this._vg); this._vg = setTimeout(() => v.classList.remove('on'), 60); }
     this.lastHp = mm.hp;
     const stun = mm.stun > 0 && mm.st === 'alive';
-    $('stunFx').classList.toggle('hidden', !stun); $('stunChip').classList.toggle('hidden', !stun);
-    if (stun) $('stunLeft').textContent = mm.stun.toFixed(1) + ' s';
-    // strefa (nazwa miejsca pod minimapą)
-    const area = areaAt(g.map, me.x, me.z);
-    $('zoneName').textContent = `${area || 'Teren otwarty'} · ${Math.max(0, Math.round(heightAt(g.map, me.x, me.z)))} m n.p.m.`;
+    this.cls('stunFx', 'hidden', !stun); this.cls('stunChip', 'hidden', !stun);
+    if (stun) this.text('stunLeft', mm.stun.toFixed(1) + ' s');
+    // strefa (nazwa miejsca pod minimapą) – 4 razy na sekundę wystarczy
+    this.zoneAcc += dt;
+    if (this.zoneAcc >= 0.25) {
+      this.zoneAcc = 0;
+      const area = areaAt(g.map, me.x, me.z);
+      this.text('zoneName', `${area || 'Teren otwarty'} · ${Math.max(0, Math.round(heightAt(g.map, me.x, me.z)))} m n.p.m.`);
+    }
     // pojazd
     const v = g.myVehicle;
-    $('vehBox').classList.toggle('hidden', !v);
+    this.cls('vehBox', 'hidden', !v);
     if (v) {
       const def = VEHICLE_BY_ID[v.d];
       const spd = g.driving ? g.local.speed : v.s;
       const vy = g.driving ? g.local.y : v.y, vx = g.driving ? g.local.x : v.x, vz = g.driving ? g.local.z : v.z;
       const alt = vy - heightAt(g.map, vx, vz);
-      this.drawSpeedo((spd || 0) / KMH, def.maxSpeed, def.kind, alt);
-      $('vehName').textContent = def.name + (v.lk ? ' 🔒' : '');
-      $('vehAlt').textContent = def.kind === 'heli' ? `wysokość ${Math.round(alt)} m` : (g.driving && g.local.drift > 0.3 ? 'POŚLIZG!' : '');
-      $('vhpFill').style.width = Math.max(0, (v.hp / def.hp) * 100) + '%';
+      const sk = `${Math.round(Math.abs(spd || 0) / KMH)}|${def.id}|${def.kind === 'heli' ? Math.round(alt) : 0}`;
+      if (sk !== this.speedoSig) { this.speedoSig = sk; this.drawSpeedo((spd || 0) / KMH, def.maxSpeed, def.kind, alt); } // tylko gdy wskazanie się zmienia
+      this.text('vehName', def.name + (v.lk ? ' 🔒' : ''));
+      this.text('vehAlt', def.kind === 'heli' ? `wysokość ${Math.round(alt)} m` : (g.driving && g.local.drift > 0.3 ? 'POŚLIZG!' : ''));
+      this.css('vhpFill', 'width', Math.max(0, (v.hp / def.hp) * 100) + '%');
     }
     // broń
     const w = WEAPON_BY_ID[mm.cur], it = ITEM_BY_ID[mm.cur];
-    $('weaponName').textContent = it ? it.name : 'Puste ręce';
-    if (this.iconFor !== (mm.cur || '')) { this.iconFor = mm.cur || ''; try { $('weaponIcon').src = it ? (w ? weaponIcon(w) : itemIcon(it.id)) : ''; } catch { /* brak WebGL */ } $('weaponIcon').style.visibility = it ? 'visible' : 'hidden'; }
+    this.text('weaponName', it ? it.name : 'Puste ręce');
+    if (this.iconFor !== (mm.cur || '')) { this.iconFor = mm.cur || ''; try { $('weaponIcon').src = it ? (w ? weaponIcon(w) : itemIcon(it.id)) : ''; } catch { /* brak WebGL */ } this.css('weaponIcon', 'visibility', it ? 'visible' : 'hidden'); }
     const a = mm.w[mm.cur] || [0, 0];
     const cnt = (mm.inv || []).reduce((n, e) => n + (e && e[0] === mm.cur ? e[1] : 0), 0);
-    $('ammo').innerHTML = !it ? '—' : !w ? (it.kind === 'consumable' ? `×${cnt}<small> LPM: użyj</small>` : it.kind === 'key' ? '<small>[U] zamknij / otwórz</small>' : '<small>[E]</small>') : w.melee ? '∞' : `${a[0]}<small> / ${a[1] < 0 || w.infiniteReserve ? '∞' : a[1]}</small>`;
-    $('ammo').classList.toggle('low', !!w && !w.melee && a[0] <= Math.max(1, Math.floor(w.mag / 4)));
+    this.html('ammo', !it ? '—' : !w ? (it.kind === 'consumable' ? `×${cnt}<small> LPM: użyj</small>` : it.kind === 'key' ? '<small>[U] zamknij / otwórz</small>' : '<small>[E]</small>') : w.melee ? '∞' : `${a[0]}<small> / ${a[1] < 0 || w.infiniteReserve ? '∞' : a[1]}</small>`);
+    this.cls('ammo', 'low', !!w && !w.melee && a[0] <= Math.max(1, Math.floor(w.mag / 4)));
     // v14: naboje w magazynku jako „kreski” (do 30 – przy większych magazynkach skalowane)
     const pipSig = w && !w.melee ? `${w.id}:${a[0]}` : '';
     if (pipSig !== this.pipSig) {
       this.pipSig = pipSig;
       const n = pipSig ? Math.min(30, w.mag) : 0, full = pipSig ? Math.round((a[0] / w.mag) * n) : 0;
-      $('ammoPips').innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < full ? 'on' : ''}"></i>`).join('');
+      this.html('ammoPips', Array.from({ length: n }, (_, i) => `<i class="${i < full ? 'on' : ''}"></i>`).join(''));
     }
     const rl = g.reloadingUntil - performance.now() / 1000;
-    $('reloadFill').style.width = rl > 0 && w ? `${100 - (rl / w.reload) * 100}%` : '0';
+    this.css('reloadFill', 'width', rl > 0 && w ? `${100 - (rl / w.reload) * 100}%` : '0');
     // pasek szybkiego dostępu 1–5 (z ekwipunku)
     const hot = (mm.inv || []).slice(0, HOTBAR);
     const slotsSig = JSON.stringify(hot) + mm.cur;
     if (slotsSig !== this.slotsSig) {
       this.slotsSig = slotsSig;
-      $('slots').innerHTML = Array.from({ length: HOTBAR }, (_, i) => {
+      this.html('slots', Array.from({ length: HOTBAR }, (_, i) => {
         const e = hot[i]; const d = e ? ITEM_BY_ID[e[0]] : null;
         return `<span class="${d ? 'own' : ''} ${d && e[0] === mm.cur ? 'cur' : ''}" title="${d ? esc(d.name) : 'pusto'}"><u class="k">${i + 1}</u>${d ? `<img src="${itemIcon(d.id)}" alt=""><em>${esc(d.name.split(' ')[0])}</em>${e[1] > 1 ? `<b>×${e[1]}</b>` : ''}` : ''}</span>`;
-      }).join('');
+      }).join(''));
     }
     // celownik rozszerza się w ruchu i po strzale
     const spread = (6 + Math.min(14, (g.me.speed || 0) * 1.2) + Math.max(0, 0.25 - (performance.now() / 1000 - g.lastShotT)) * 40) * (1 - 0.6 * (g.zoom || 0));
-    $('crosshair').style.setProperty('--gap', spread.toFixed(1) + 'px');
+    const gap = spread.toFixed(1) + 'px';
+    if (gap !== this.gap) { this.gap = gap; this.el('crosshair').style.setProperty('--gap', gap); }
     // napad
     const myHeist = s.h.find((h) => h.by === g.myId);
     const myBreak = s.bo && (s.bo.by === g.myId || g.team === 'thieves') ? s.bo : null;
-    $('heistBox').classList.toggle('hidden', !myHeist && !myBreak);
+    this.cls('heistBox', 'hidden', !myHeist && !myBreak);
     if (myHeist) {
       const dur = myHeist.d || g.setup.heistDurationSec;
-      $('heistBox').querySelector('.heist-title').textContent = '💰 NAPAD W TOKU';
-      $('heistFill').style.width = myHeist.pr * 100 + '%';
-      $('heistText').textContent = `${g.map.targets[myHeist.tg].name} – ${Math.floor(myHeist.pr * dur)} / ${dur} s · nie ruszaj się ze strefy!`;
+      this.text('heistTitle', '💰 NAPAD W TOKU');
+      this.css('heistFill', 'width', myHeist.pr * 100 + '%');
+      this.text('heistText', `${g.map.targets[myHeist.tg].name} – ${Math.floor(myHeist.pr * dur)} / ${dur} s · nie ruszaj się ze strefy!`);
     } else if (myBreak) {
       const dur = g.setup.breakoutSec;
-      $('heistBox').querySelector('.heist-title').textContent = '🔓 ODBIJANIE Z ARESZTU';
-      $('heistFill').style.width = myBreak.pr * 100 + '%';
-      $('heistText').textContent = `${esc(g.names.get(myBreak.by) || '?')} wyważa drzwi – ${Math.floor(myBreak.pr * dur)} / ${dur} s`;
+      this.text('heistTitle', '🔓 ODBIJANIE Z ARESZTU');
+      this.css('heistFill', 'width', myBreak.pr * 100 + '%');
+      this.text('heistText', `${esc(g.names.get(myBreak.by) || '?')} wyważa drzwi – ${Math.floor(myBreak.pr * dur)} / ${dur} s`);
     }
     // v11: panel misji przemytu
-    const ms = mm.ms, mbox = $('missionBox');
+    const ms = mm.ms;
     const showM = !!(ms && ms.st && ms.pr != null);
-    mbox.classList.toggle('hidden', !showM); mbox.classList.toggle('police', g.team === 'police');
+    let boxOn = showM; this.cls('missionBox', 'police', g.team === 'police');
     if (showM) {
       const pct = Math.round(ms.pr * 100), alertAt = Math.round((g.setup.missionAlertShare ?? 0.3) * 100);
-      $('missionTitle').textContent = g.team === 'police' ? '🚨 PRZEMYT: BUS Z TAJNYM TOWAREM' : '🚐 PRZEWÓZ TAJNEGO TOWARU';
-      $('missionFill').style.width = pct + '%'; $('missionMark').style.left = alertAt + '%'; $('missionMark').style.display = '';
+      this.text('missionTitle', g.team === 'police' ? '🚨 PRZEMYT: BUS Z TAJNYM TOWAREM' : '🚐 PRZEWÓZ TAJNEGO TOWARU');
+      this.css('missionFill', 'width', pct + '%'); this.css('missionMark', 'left', alertAt + '%'); this.css('missionMark', 'display', '');
       const inVan = g.myVehicle && g.myVehicle.id === ms.vid;
-      $('missionText').innerHTML = g.team === 'police'
+      this.html('missionText', g.team === 'police'
         ? `Bus jedzie z portu do latarni morskiej – trasa ${pct}% (czerwona linia na mapie [M]). Zatrzymaj go lub zniszcz!`
-        : `Trasa: ${pct}% · ${ms.al ? '<b style="color:#fca5a5">policja zna trasę!</b>' : `zgłoszenie do policji przy ${alertAt}%`}${ms.off ? '<br><b style="color:#fca5a5">Zjechałeś z trasy – wróć na pomarańczową linię.</b>' : ''}${!inVan && pct < 1 ? '<br>Bus czeka w hangarze w porcie.' : ''}${pct >= 90 ? '<br>Zaparkuj na zielonym znaczniku przy latarni i oddaj bus [E].' : ''}`;
+        : `Trasa: ${pct}% · ${ms.al ? '<b style="color:#fca5a5">policja zna trasę!</b>' : `zgłoszenie do policji przy ${alertAt}%`}${ms.off ? '<br><b style="color:#fca5a5">Zjechałeś z trasy – wróć na pomarańczową linię.</b>' : ''}${!inVan && pct < 1 ? '<br>Bus czeka w hangarze w porcie.' : ''}${pct >= 90 ? '<br>Zaparkuj na zielonym znaczniku przy latarni i oddaj bus [E].' : ''}`);
     }
-    // v15: panel misji „Mamroł do wulkanu” (gdy nie trwa przemyt busem)
+    // v15: panel misji „Artur do wulkanu” (gdy nie trwa przemyt busem)
     const vm = mm.vm, vc = g.snap.vm;
     if (!showM && vm && vm.ph && vc) {
-      mbox.classList.remove('hidden'); mbox.classList.toggle('police', g.team === 'police');
+      boxOn = true;
       const pol = g.team === 'police', at = vc.at;
-      $('missionTitle').textContent = pol ? '🚨 PORWANIE MAMROŁA' : '🌋 MAMROŁ DO WULKANU';
+      this.text('missionTitle', pol ? '🚨 PORWANIE ARTURA' : '🌋 ARTUR DO WULKANU');
       const stage = vm.ph === 1 ? 0.15 : at === 'carried' ? 0.4 : at === 'bed' ? 0.7 : 0.4;
-      $('missionFill').style.width = Math.round(stage * 100) + '%'; $('missionMark').style.display = 'none';
+      this.css('missionFill', 'width', Math.round(stage * 100) + '%'); this.css('missionMark', 'display', 'none');
       const carrier = vc.pid ? g.names.get(vc.pid) : null;
-      $('missionText').innerHTML = pol
-        ? `Złodzieje wiozą Mamroła w Tatry, do wulkanu (czerwona linia na mapie [M]). ${at === 'ground' ? '<b>Mamroł leży na ziemi – podejdź i [E] odprowadź go do domu!</b>' : at === 'bed' ? 'Leży na pace żółtej wywrotki – zatrzymaj ją!' : carrier ? `Niesie go ${esc(carrier)}.` : ''}`
-        : vm.ph === 1 ? 'Weź wywrotkę z garażu właściciela i jedź do szopy w Bieździadce (fioletowa linia). [E] przy Mamrole – bierzesz go do ekwipunku.'
-          : at === 'carried' ? (vc.pid === g.myId ? 'Niesiesz Mamroła. Podejdź do tylnej klapy wywrotki i [E] – na pakę.' : `Mamroła niesie ${esc(carrier || '?')} – trzeba go położyć na pace wywrotki.`)
-            : at === 'bed' ? 'Mamroł leży na pace. Jedź na parking przy kraterze, stań TYŁEM do wulkanu i [Y] – wywrot paki. <b style="color:#fca5a5">Policja zna trasę!</b>'
-              : at === 'ground' ? '<b style="color:#fca5a5">Mamroł leży na ziemi!</b> Podnieś go [E], zanim zrobi to policja.' : '';
+      this.html('missionText', pol
+        ? `Złodzieje wiozą Artura w Tatry, do wulkanu (czerwona linia na mapie [M]). ${at === 'ground' ? '<b>Artur leży na ziemi – podejdź i [E] odprowadź go do domu!</b>' : at === 'bed' ? 'Leży na pace żółtej wywrotki – zatrzymaj ją!' : carrier ? `Niesie go ${esc(carrier)}.` : ''}`
+        : vm.ph === 1 ? 'Weź wywrotkę z garażu właściciela i jedź do szopy w Bieździadce (fioletowa linia). [E] przy Arturze – bierzesz go do ekwipunku.'
+          : at === 'carried' ? (vc.pid === g.myId ? 'Niesiesz Artura. Podejdź do tylnej klapy wywrotki i [E] – na pakę.' : `Artura niesie ${esc(carrier || '?')} – trzeba go położyć na pace wywrotki.`)
+            : at === 'bed' ? 'Artur leży na pace. Jedź na parking przy kraterze, stań TYŁEM do wulkanu i [Y] – wywrot paki. <b style="color:#fca5a5">Policja zna trasę!</b>'
+              : at === 'ground' ? '<b style="color:#fca5a5">Artur leży na ziemi!</b> Podnieś go [E], zanim zrobi to policja.' : '');
     }
-    $('chase').classList.toggle('hidden', !(g.team === 'thieves' && mm.ch && mm.st === 'alive'));
+    this.cls('missionBox', 'hidden', !boxOn);
+    this.cls('chase', 'hidden', !(g.team === 'thieves' && mm.ch && mm.st === 'alive'));
     // nakładki stanu
-    const ov = $('overlay');
-    if (mm.st === 'downed') { ov.classList.remove('hidden'); ov.innerHTML = `POWALONY<div class="sm">${g.team === 'thieves' ? `Policja może cię skuć (−60% gotówki) lub dobić (−30%). Wykrwawienie` : 'Powrót do komendy'} za ${mm.dl} s</div>`; }
+    if (mm.st === 'downed') { this.cls('overlay', 'hidden', false); this.html('overlay', `POWALONY<div class="sm">${g.team === 'thieves' ? `Policja może cię skuć (−60% gotówki) lub dobić (−30%). Wykrwawienie` : 'Powrót do komendy'} za ${mm.dl} s</div>`); }
     else if (mm.st === 'jailed') {
       const my = (mm.bail || []).find((b) => b.id === g.myId);
       const mmss = `${Math.floor(mm.jl / 60)}:${String(mm.jl % 60).padStart(2, '0')}`;
-      ov.classList.remove('hidden');
-      ov.innerHTML = mm.jl < 0 ? `⛓ WIĘZIEŃ<div class="sm">Siedzisz bez limitu czasu · kaucja ${my ? fmt(my.amount) : '-'} [B] (gotówką lub z sejfu drużyny)<br>Koledzy mogą cię odbić przy drzwiach aresztu${s.bo ? ` – <b>odbijanie trwa ${Math.round(s.bo.pr * 100)}%</b>` : ''}.</div>`
-        : `⛓ WIĘZIEŃ · ${mmss}<div class="sm">Do końca odsiadki: ${mmss} · kaucja ${my ? fmt(my.amount) : '-'} [B] (gotówką lub z sejfu drużyny)<br>Koledzy mogą cię odbić przy drzwiach aresztu${s.bo ? ` – <b>odbijanie trwa ${Math.round(s.bo.pr * 100)}%</b>` : ''}.</div>`;
-    } else ov.classList.add('hidden');
+      this.cls('overlay', 'hidden', false);
+      this.html('overlay', mm.jl < 0 ? `⛓ WIĘZIEŃ<div class="sm">Siedzisz bez limitu czasu · kaucja ${my ? fmt(my.amount) : '-'} [B] (gotówką lub z sejfu drużyny)<br>Koledzy mogą cię odbić przy drzwiach aresztu${s.bo ? ` – <b>odbijanie trwa ${Math.round(s.bo.pr * 100)}%</b>` : ''}.</div>`
+        : `⛓ WIĘZIEŃ · ${mmss}<div class="sm">Do końca odsiadki: ${mmss} · kaucja ${my ? fmt(my.amount) : '-'} [B] (gotówką lub z sejfu drużyny)<br>Koledzy mogą cię odbić przy drzwiach aresztu${s.bo ? ` – <b>odbijanie trwa ${Math.round(s.bo.pr * 100)}%</b>` : ''}.</div>`);
+    } else this.cls('overlay', 'hidden', true);
     // podpowiedź
-    const hint = $('hint');
-    hint.style.display = g.hintText ? 'block' : 'none';
+    const hint = this.el('hint');
+    this.css('hint', 'display', g.hintText ? 'block' : 'none');
     if (hint.dataset.t !== g.hintText) { hint.dataset.t = g.hintText || ''; hint.innerHTML = esc(g.hintText || '').replace(/\[([^\]]+)\]/g, '<kbd>$1</kbd>'); }
-    // mapy
-    this.drawMap(this.mini, 440, false);
-    if (!this.big.classList.contains('hidden')) this.drawMap(this.bigCtx, 900, true);
+    // mapy: minimapa 20 razy na sekundę, duża mapa 10 razy (zamiast co klatkę)
+    this.mapAcc += dt; this.bigAcc += dt;
+    if (this.mapAcc >= 0.05) { this.mapAcc = 0; this.drawMap(this.mini, 440, false); }
+    if (!this.big.classList.contains('hidden') && this.bigAcc >= 0.1) { this.bigAcc = 0; this.drawMap(this.bigCtx, 900, true); }
   }
 
   scoreboard(show) {

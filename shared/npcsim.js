@@ -6,8 +6,9 @@
 //    (światła awaryjne), a mocno rozbite wybuchają i po chwili pojawiają się gdzie indziej.
 import { wrapAngle } from './geom.js';
 
-export const NPC_PED_RANGE = 210;   // przechodnie wysyłani graczowi w tym promieniu (m)
-export const NPC_CAR_RANGE = 520;   // auta NPC w tym promieniu
+export const NPC_PED_RANGE = 190;   // przechodnie wysyłani graczowi w tym promieniu (m)
+export const NPC_CAR_RANGE = 500;   // auta NPC w tym promieniu
+export const NPC_NEAR = 250;        // dalsze auta NPC idą co drugi snapshot (mniej danych, różnicy nie widać)
 export const CIV_CAR_RADIUS = 2.2;
 export const CIV_CAR_MASS = 1.1;
 export const PED = { STAND: 0, WALK: 1, RUN: 2, DOWN: 3, WAVE: 4 };
@@ -175,7 +176,7 @@ export class NpcSim {
 
   // Zwięzły stan NPC w pobliżu gracza (liczby całkowite):
   //  p: [i, x*10, y*10, z*10, yaw*100, stan], c: [i, x*10, z*10, yaw*100, prędkość*10, flagi (1 awaryjne, 2 dym)]
-  snapshot(px, pz) {
+  snapshot(px, pz, withFar = true) {
     const p = [], c = [];
     for (const q of this.peds) {
       if (Math.abs(q.x - px) > NPC_PED_RANGE || Math.abs(q.z - pz) > NPC_PED_RANGE) continue;
@@ -184,7 +185,8 @@ export class NpcSim {
     const now = this._now ?? 0;
     for (const q of this.cars) {
       if (q.wreckUntil > now) continue;
-      if (Math.abs(q.x - px) > NPC_CAR_RANGE || Math.abs(q.z - pz) > NPC_CAR_RANGE) continue;
+      const ax = Math.abs(q.x - px), az = Math.abs(q.z - pz);
+      if (ax > NPC_CAR_RANGE || az > NPC_CAR_RANGE || (!withFar && (ax > NPC_NEAR || az > NPC_NEAR))) continue;
       c.push(q.i, Math.round(q.x * 10), Math.round(q.z * 10), Math.round(wrapAngle(q.yaw) * 100), Math.round(q.speed * 10), (q.hitUntil > now ? 1 : 0) | (q.hp < 50 ? 2 : 0));
     }
     return { p, c };

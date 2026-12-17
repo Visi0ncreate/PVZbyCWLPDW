@@ -1,4 +1,4 @@
-// v15: droga w Tatry, wulkan, misja „Mamroł do wulkanu” (wywrotka, [Y]), zniżka −20% dla złodziei.
+// v15: droga w Tatry, wulkan, misja „Artur do wulkanu” (wywrotka, [Y]), zniżka −20% dla złodziei.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeGame } from './helpers.js';
@@ -47,7 +47,7 @@ function setup() {
 }
 function driveTo(game, v, x, z, yaw) { v.x = x; v.z = z; v.y = heightAt(game.map, x, z); v.yaw = yaw; v.speed = 0; }
 
-test('misja: właściciel otwiera wywrotkę, Mamroł → paka → wulkan = $25 000 i −20%', () => {
+test('misja: właściciel otwiera wywrotkę, Artur → paka → wulkan = $25 000 i −20%', () => {
   const { game, P, evs, advance, VM, truck, atOwner, atMam, place } = setup();
   assert.ok(truck && truck.locked, 'wywrotka stoi zamknięta w garażu');
   game.handle('t0', { t: 'enter', id: truck.id });
@@ -60,20 +60,20 @@ test('misja: właściciel otwiera wywrotkę, Mamroł → paka → wulkan = $25 0
   // GPS: złodzieje widzą trasę do szopy, policja nic
   const snapT = game.snapshotFor(P('t0'), game.snapshotCommon()), snapC = game.snapshotFor(P('c0'), game.snapshotCommon());
   assert.equal(snapT.me.vm.ph, 1); assert.equal(snapC.me.vm.ph, undefined);
-  // Mamroł → ekwipunek, policja dostaje zgłoszenie od razu
+  // Artur → ekwipunek, policja dostaje zgłoszenie od razu
   atMam('t1'); game.handle('t1', { t: 'volcano', a: 'take' });
   assert.equal(game.volcano.mam.at, 'carried');
-  assert.ok(game._inventory.hasItem(P('t1'), 'mamrol'));
+  assert.ok(game._inventory.hasItem(P('t1'), 'artur'));
   assert.equal(evs('c0', 'missionAlert').length, 1);
   assert.equal(game.snapshotFor(P('c1'), game.snapshotCommon()).me.vm.ph, 2, 'policja widzi trasę do wulkanu');
-  game.handle('t1', { t: 'drop', slot: game._inventory.slotOf(P('t1'), 'mamrol') });
-  assert.ok(game._inventory.hasItem(P('t1'), 'mamrol'), 'Mamroła nie da się wyrzucić');
+  game.handle('t1', { t: 'drop', slot: game._inventory.slotOf(P('t1'), 'artur') });
+  assert.ok(game._inventory.hasItem(P('t1'), 'artur'), 'Artura nie da się wyrzucić');
   // na pakę
   driveTo(game, truck, VM.shed.x + 8, VM.shed.z + 12, 0);
   const r = rearPoint(truck); place('t1', r.x, r.z);
   game.handle('t1', { t: 'volcano', a: 'load' });
   assert.equal(game.volcano.mam.at, 'bed');
-  assert.ok(!game._inventory.hasItem(P('t1'), 'mamrol'));
+  assert.ok(!game._inventory.hasItem(P('t1'), 'artur'));
   // kierowca jedzie na parking przy wulkanie, ustawia się tyłem do krateru i podnosi pakę
   place('t0', truck.x + 3, truck.z); game.handle('t0', { t: 'enter', id: truck.id });
   assert.equal(P('t0').vehicleId, truck.id);
@@ -96,7 +96,7 @@ test('misja: właściciel otwiera wywrotkę, Mamroł → paka → wulkan = $25 0
   assert.equal(game.volcano.state, 'done');
 });
 
-test('wywrot przodem do krateru albo poza parkingiem: Mamroł spada na ziemię, można go podnieść', () => {
+test('wywrot przodem do krateru albo poza parkingiem: Artur spada na ziemię, można go podnieść', () => {
   const { game, P, advance, VM, truck, atOwner, atMam, place } = setup();
   atOwner('t0'); game.handle('t0', { t: 'volcano', a: 'accept' });
   atMam('t0'); game.handle('t0', { t: 'volcano', a: 'take' });
@@ -111,7 +111,7 @@ test('wywrot przodem do krateru albo poza parkingiem: Mamroł spada na ziemię, 
   assert.equal(game.volcano.mam.at, 'carried');
 });
 
-test('niosący powalony → Mamroł na ziemi; policjant go odbija = porażka, wywrotka wraca po przerwie', () => {
+test('niosący powalony → Artur na ziemi; policjant go odbija = porażka, wywrotka wraca po przerwie', () => {
   const { game, P, advance, atOwner, atMam } = setup();
   atOwner('t0'); game.handle('t0', { t: 'volcano', a: 'accept' });
   atMam('t0'); game.handle('t0', { t: 'volcano', a: 'take' });
