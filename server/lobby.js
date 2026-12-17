@@ -200,12 +200,15 @@ export class LobbyManager {
     lobby.state = 'game';
     for (const p of lobby.players.values()) p.conn?.send({ t: 'gameStart', setup: lobby.game.publicSetup(), you: p.id });
     if (this.autoTick) {
-      const ms = 1000 / this.tickRate;
+      const ms = 1000 / this.tickRate, every = 1 / (CONFIG.snapshotRate || this.tickRate);
+      let acc = 0;
       lobby.loop = setInterval(() => {
         const g = lobby.game;
         if (!g) return;
         g.tick();
-        if (!g.ended) g.broadcastSnapshots();
+        // snapshoty rzadziej niż ticki logiki (domyślnie 15/s, klient interpoluje ruch)
+        acc += 1 / this.tickRate;
+        if (!g.ended && acc >= every - 1e-6) { acc = Math.min(acc - every, every); g.broadcastSnapshots(); }
       }, ms);
     }
     this.broadcastLobby(lobby);

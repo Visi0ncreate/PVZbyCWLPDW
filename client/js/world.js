@@ -7,6 +7,7 @@ import { heightAt, terrainAt, signedPolyDist, WALL_T, DOOR_H } from '/shared/map
 import { box, cyl, mat, bake } from './models.js';
 import * as TX from './textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { optimizeWorld } from './perf.js';
 
 export function textSprite(text, { size = 48, color = '#fff', bg = 'rgba(0,0,0,0.55)', scale = 1 } = {}) {
   const c = document.createElement('canvas');
@@ -78,7 +79,7 @@ export function buildWorld(map, myTeam) {
   // Niebo
   const skyGeo = new THREE.SphereGeometry(1500, 24, 16);
   const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ map: TX.skyTexture(), side: THREE.BackSide, fog: false, depthWrite: false }));
-  sky.renderOrder = -10;
+  sky.renderOrder = -10; sky.userData.dynamic = true; sky.userData.noCull = true;
   root.add(sky);
   // Słońce: jasna tarcza z poświatą na niebie, w kierunku światła kierunkowego (ok. 45° nad horyzontem)
   const sunDir = new THREE.Vector3(0.55, 0.72, 0.42).normalize();
@@ -147,10 +148,17 @@ export function buildWorld(map, myTeam) {
   for (const b of map.allBases) buildBase(root, map, b, myTeam);
   void H;
   const spinners = [], waters = [];
-  root.traverse((o) => { if (o.userData.spin || o.userData.spinZ || o.userData.bob) spinners.push(o); if (o.userData.water) waters.push(o.userData.water); });
+  root.traverse((o) => { if (o.userData.spin || o.userData.spinZ || o.userData.bob) { spinners.push(o); o.traverse((q) => { q.userData.dynamic = true; }); } if (o.userData.water) waters.push(o.userData.water); });
   const fires = map.props.filter((p) => p.type === 'campfire');
   let lava = null; root.traverse((o) => { if (o.userData.lava) lava = o.userData.lava; });
-  return { root, rings, camLights, sky, sunDir, spinners, waters, enterables, animated, fires, lava };
+  // wydajność: podział scalonych siatek i instancji na kawałki (ukrywanie poza kamerą / zasięgiem), LOD drzew
+  const skip = new Set(); root.traverse((o) => { if (o.userData.noCull || o.userData.dynamic) skip.add(o); });
+  const zones = [...map.towns.map((t) => ({ minX: t.minX - 60, maxX: t.maxX + 60, minZ: t.minZ - 60, maxZ: t.maxZ + 60 })),
+    ...map.allBases.map((b) => ({ minX: b.x - b.halfW - 40, maxX: b.x + b.halfW + 40, minZ: b.z - b.halfD - 40, maxZ: b.z + b.halfD + 40 }))];
+  const culler = optimizeWorld(root, { skip, zones });
+  culler.onPreset = (P) => { TREE_LOD.value = P.treeLod; };
+  culler.onCamera = (cam) => { CAM_POS.value.copy(cam); };
+  return { root, rings, camLights, sky, sunDir, spinners, waters, enterables, animated, fires, lava, culler };
 }
 
 // ------------------------------------------------------------------ v15: lawa w kraterze wulkanu
@@ -228,7 +236,7 @@ function buildTerrain(root, map) {
   const xs = map.forest.area.map((p) => p[0]), zs = map.forest.area.map((p) => p[1]);
   map._fb = { minX: Math.min(...xs) - 40, maxX: Math.max(...xs) + 40, minZ: Math.min(...zs) - 40, maxZ: Math.max(...zs) + 40 };
   const mtl = lam({ map: TX.groundDetailTexture() });
-  const CH = 50; // komórek na kawałek
+  const CH = 100; // komórek na kawałek (większe kawałki = mniej wywołań rysowania)
   const col = new THREE.Color();
   const at = (i, j) => data[Math.min(n - 1, j) * n + Math.min(n - 1, i)];
   for (let cj = 0; cj < n - 1; cj += CH) for (let ci = 0; ci < n - 1; ci += CH) {
@@ -263,7 +271,7 @@ function buildTerrain(root, map) {
   }
   // płaskie dno morza pod całą wodą
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x2b6f8f }));
-  floor.position.y = -14.2; root.add(floor);
+  floor.position.y = -14.2; floor.userData.noCull = true; root.add(floor);
 }
 
 // ------------------------------------------------------------------ woda (morze i rzeki na poziomie 0)
@@ -272,7 +280,7 @@ function buildWater(root, map) {
   const mat = new THREE.MeshPhongMaterial({ color: 0x3fa9dc, transparent: true, opacity: 0.8, shininess: 90, specular: 0xd8f1ff, depthWrite: false });
   waterShader(mat);
   const water = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), mat);
-  water.position.y = 0.02; water.renderOrder = 1; water.receiveShadow = true;
+  water.position.y = 0.02; water.renderOrder = 1; water.receiveShadow = true; water.userData.noCull = true;
   root.add(water);
   // mgiełka nad bagnem: kilka płaskich, półprzezroczystych warstw
   const fogTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'); const gr = x.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(230,240,230,0.55)'); gr.addColorStop(1, 'rgba(230,240,230,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(cv); return t; })();
@@ -291,7 +299,7 @@ function buildWater(root, map) {
 // Kołysanie na wietrze (korony drzew, zboże): przesunięcie wierzchołków rośnie z wysokością,
 // faza zależy od pozycji instancji – każda roślina buja się trochę inaczej. Jeden wspólny zegar.
 export const SWAY_TIME = { value: 0 };
-function swayShader(mat, amp) {
+function swayShader(mat, amp, lod = null) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uSway = SWAY_TIME;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uSway;')
@@ -305,8 +313,9 @@ function swayShader(mat, amp) {
   float hh = max(0.0, transformed.y);
   transformed.x += sw * ${amp.toFixed(4)} * hh;
   transformed.z += sw * ${(amp * 0.6).toFixed(4)} * hh;`);
+    injectLod(sh, lod);
   };
-  mat.customProgramCacheKey = () => 'sway' + amp;
+  mat.customProgramCacheKey = () => 'sway' + amp + (lod || '');
   return mat;
 }
 
@@ -1070,29 +1079,58 @@ function crownGeo(type) {
 }
 
 const TRUNK_COLOR = { birch: 0xf1f0ea, pine: 0x6b4a32, palm: 0x9c7a52, dead: 0x6f6253 };
+// LOD drzew: z bliska pełne korony (w kawałkach mapy – ukrywane poza kamerą i obszarem cieni), z daleka
+// jedna uproszczona siatka na gatunek. Granica liczona w shaderze dla każdego drzewa osobno (bez „przeskoków” kawałków).
+export const TREE_LOD = { value: 650 }, CAM_POS = { value: new THREE.Vector3() };
 function buildTrees(root, map) {
   const byType = { oak: [], birch: [], pine: [], palm: [], dead: [] };
   for (const t of map.trees) (byType[t.type] || byType.oak).push(t);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
   for (const [type, list] of Object.entries(byType)) {
     if (!list.length) continue;
-    const leaves = swayShader(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: type === 'palm' ? THREE.DoubleSide : THREE.FrontSide }), type === 'dead' ? 0.004 : 0.011);
-    const crown = new THREE.InstancedMesh(crownGeo(type), leaves, list.length);
+    const amp = type === 'dead' ? 0.004 : 0.011, side = type === 'palm' ? THREE.DoubleSide : THREE.FrontSide;
+    const leaves = swayShader(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side }), amp, 'near');
     const th = { birch: 6.5, pine: 2.2, palm: 7.6, dead: 4.6 }[type] ?? 4.2, tr = { birch: 0.17, pine: 0.28, palm: 0.2, dead: 0.2 }[type] ?? 0.3;
-    const tg = new THREE.CylinderGeometry(tr * 0.6, tr, th, 6, 1, true).translate(0, th / 2 - 0.3, 0);
-    const trunk = new THREE.InstancedMesh(tg, new THREE.MeshLambertMaterial({ color: TRUNK_COLOR[type] ?? 0x7a5236, flatShading: true }), list.length);
+    // korona i pień w jednej geometrii (pień w kolorze wierzchołków) – jedno wywołanie rysowania zamiast dwóch
+    const crown = new THREE.InstancedMesh(mergeGeometries([crownGeo(type), part(new THREE.CylinderGeometry(tr * 0.6, tr, th, 6, 1, true), TRUNK_COLOR[type] ?? 0x7a5236, { y: th / 2 - 0.3 })], false), leaves, list.length);
+    // daleko: uproszczona korona + pień w jednej geometrii (kolory w wierzchołkach)
+    const farGeo = mergeGeometries([crownLodGeo(type), part(new THREE.CylinderGeometry(tr * 0.6, tr, th, 4, 1, true), TRUNK_COLOR[type] ?? 0x7a5236, { y: th / 2 - 0.3 })], false);
+    const far = new THREE.InstancedMesh(farGeo, swayShader(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side }), amp, 'far'), list.length);
     list.forEach((t, i) => {
       const h = (t.x * 12.9898 + t.z * 78.233) % 1;
       q.setFromAxisAngle(up, Math.abs(h) * 6.28);
       s.setScalar(t.s); p.set(t.x, t.y ?? 0, t.z);
-      m4.compose(p, q, s); crown.setMatrixAt(i, m4); trunk.setMatrixAt(i, m4);
+      m4.compose(p, q, s); crown.setMatrixAt(i, m4); far.setMatrixAt(i, m4);
       const k = 0.9 + Math.abs((t.x * 3.1 + t.z * 1.7) % 0.18);
-      crown.setColorAt(i, c.setRGB(k, k, k));
+      crown.setColorAt(i, c.setRGB(k, k, k)); far.setColorAt(i, c);
     });
-    crown.computeBoundingSphere(); trunk.computeBoundingSphere();
-    crown.castShadow = trunk.castShadow = true;
-    root.add(crown, trunk);
+    crown.computeBoundingSphere(); far.computeBoundingSphere();
+    crown.castShadow = true;
+    crown.userData.cull = 'tree';
+    far.userData.noCull = true; far.userData.noAO = true; // jedna siatka na całą wyspę – 1 wywołanie rysowania
+    root.add(crown, far);
   }
+}
+
+// Ukrywanie instancji wg odległości od kamery (near – tylko bliżej niż TREE_LOD, far – tylko dalej).
+function injectLod(sh, mode) {
+  if (!mode) return;
+  sh.uniforms.uLod = TREE_LOD; sh.uniforms.uCamPos = CAM_POS;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uLod; uniform vec3 uCamPos;')
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  float lodD = distance(vec2(instanceMatrix[3][0], instanceMatrix[3][2]), uCamPos.xz);
+  if (lodD ${mode === 'near' ? '>' : '<='} uLod) transformed = vec3(0.0);
+#endif`);
+}
+
+// LOD: uproszczona korona dla dalekich drzew (te same kolory i obrys, kilka razy mniej trójkątów).
+function crownLodGeo(type) {
+  if (type === 'pine') return part(new THREE.ConeGeometry(2.5, 6.2, 5), 0x358a52, { y: 4.1 });
+  if (type === 'oak') return part(new THREE.IcosahedronGeometry(2.9, 0), 0x5daa3c, { y: 5.3, sy: 0.9 });
+  if (type === 'birch') return part(new THREE.IcosahedronGeometry(1.9, 0), 0x8cc84b, { y: 6.3, sy: 1.6 });
+  if (type === 'palm') return part(new THREE.ConeGeometry(4, 1.6, 6), 0x43a047, { y: 6.6 });
+  return crownGeo(type);
 }
 
 // ------------------------------------------------------------------ pola, płoty
@@ -1138,7 +1176,7 @@ function buildFarmland(root, map, hAt) {
       m4.compose(v.set(x, hAt(x, z) + 0.05, z), q, sc); im.setMatrixAt(k, m4);
       im.setColorAt(k, c.copy(base).multiplyScalar(0.85 + r2 * 0.25));
     }
-    im.computeBoundingSphere(); im.receiveShadow = true;
+    im.computeBoundingSphere(); im.receiveShadow = true; im.userData.cull = 'crop';
     root.add(im);
   }
 

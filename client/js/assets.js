@@ -5,8 +5,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const ASSETS = { human: null, chars: {}, vehicles: {}, vehiclesFlat: {}, props: {}, ready: false };
-// v15: modele pojedynczych postaci/obiektów (bez szkieletu) – Mamroł od Patryka (chlopak_gruby.glb).
-const PROP_FILES = { mamrol: 'mamrol' };
+// v15: modele pojedynczych postaci/obiektów (bez szkieletu) – Artur od Patryka (chlopak_gruby.glb).
+const PROP_FILES = { artur: 'artur' };
 // Postacie graczy (modele od Patryka, tools/characters → client/models/police.glb, thief.glb).
 const CHAR_FILES = { police: 'police', thieves: 'thief' };
 const VEHICLE_FILES = {

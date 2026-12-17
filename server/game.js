@@ -350,6 +350,7 @@ export class Game {
       arrests.cancelBreakoutFor(this, p, 'rozłączenie');
       if (p.vehicleId) vehicles.exit(this, p, true);
     } else {
+      p._sent = null; // po powrocie klient dostaje pełny snapshot
       this.send(pid, { t: 'tp', x: p.x, y: p.y, z: p.z, yaw: p.yaw, seq: p.tpSeq });
     }
   }
@@ -358,6 +359,7 @@ export class Game {
   snapshotCommon() {
     const now = this.now;
     return {
+      ts: Math.round(now * 1000), // czas serwera (ms) – klient interpoluje ruch po tej osi czasu
       tl: Math.round(this.timeLeft * 10) / 10,
       loot: this.teamBank, stolen: this.stats.totalLoot,
       bo: this.breakout ? { by: this.breakout.by, pr: r2(arrests.breakoutProgress(this)) } : null,
@@ -386,9 +388,13 @@ export class Game {
     const w = {};
     for (const [id, a] of Object.entries(p.weapons)) w[id] = [a.mag, WEAPON_BY_ID[id].infiniteReserve ? -1 : a.reserve];
     const team = [...this.players.values()].filter((q) => q.team === p.team);
+    // pojazdy: tylko w pobliżu gracza (oraz własnej drużyny / własne / z misji – potrzebne na minimapie i w HUD)
+    const R2 = VEHICLE_SEND_RANGE * VEHICLE_SEND_RANGE, ms = this.mission, tid = this.volcano?.truckId;
+    const v = common.v.filter((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < R2 || q.own === p.id || q.id === p.vehicleId ||
+      VEHICLE_BY_ID[q.d]?.team === p.team || q.id === ms?.vanId || q.id === tid);
     return {
-      t: 's', ...common,
-      n: this.npcs.snapshot(p.x, p.z),
+      t: 's', ...common, v,
+      n: this.npcs.snapshot(p.x, p.z, ((p._snapN = (p._snapN || 0) + 1) & 1) === 0),
       me: {
         money: p.money, stolen: p.stolen, hp: p.hp, st: p.state, cur: p.cur, w,
         rl: Math.max(0, r2(p.reloadUntil - this.now)), garage: [...p.garage], own: [...p.owned], av: p.activeVehicle,
@@ -404,9 +410,18 @@ export class Game {
     };
   }
 
+  // Wysyłka snapshotów: rzadko zmieniające się części (przedmioty na ziemi, przerwy napadów, ekwipunek, garaż…)
+  // idą tylko wtedy, gdy się zmieniły – klient trzyma poprzednią wartość. Po ponownym połączeniu – pełny stan.
   broadcastSnapshots() {
     const common = this.snapshotCommon();
-    for (const p of this.players.values()) if (p.connected) this.send(p.id, this.snapshotFor(p, common));
+    for (const p of this.players.values()) {
+      if (!p.connected) continue;
+      const s = this.snapshotFor(p, common);
+      const sent = p._sent || (p._sent = { top: {}, me: {} });
+      for (const k of DELTA_TOP) omitSame(s, k, sent.top);
+      for (const k of DELTA_ME) omitSame(s.me, k, sent.me);
+      this.send(p.id, s);
+    }
   }
 
   publicSetup() {
@@ -425,6 +440,17 @@ export class Game {
 }
 
 function r2(v) { return Math.round(v * 100) / 100; }
+
+// Zasięg wysyłania pojazdów innym graczom (dalej i tak giną we mgle) i pola wysyłane tylko po zmianie.
+export const VEHICLE_SEND_RANGE = 700;
+const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm'];
+const DELTA_ME = ['garage', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc'];
+function omitSame(obj, k, last) {
+  const j = JSON.stringify(obj[k]) ?? 'u';
+  if (last[k] === j) { delete obj[k]; return; }
+  last[k] = j;
+  if (obj[k] === undefined) obj[k] = null; // zmiana na „brak” – null, żeby klient nie trzymał starej wartości
+}
 
 export function score(p) {
   return p.team === TEAMS.THIEVES

@@ -141,10 +141,10 @@ export const MOUNTAIN_ROAD = [
 // parking przy kraterze (koniec drogi): tu wywrotka cofa tyłem do krateru
 export const VOLCANO_PARK = { c: [191.5, 124], hw: 11, hd: 11 }; // hw/hd w metrach
 
-// v15: misja „Mamroł do wulkanu”: garaż z wywrotką w Święcanach (punkt 1), szopa w Bieździadce (punkt 2),
+// v15: misja „Artur do wulkanu”: garaż z wywrotką w Święcanach (punkt 1), szopa w Bieździadce (punkt 2),
 // parking przy kraterze (punkt 3). Trasy GPS biegną po istniejących drogach (wierzchołki jak w ROADS).
 export const TRUCK_GARAGE = { c: [897, 622] };
-export const MAMROL_SHED = { c: [982, 271] };
+export const ARTUR_SHED = { c: [982, 271] };
 export const VOLCANO_ROUTE_A = [[1060, 300], [1030, 350], [1010, 410], [1000, 500], [965, 532], [930, 562], [940, 606]]; // odwrócona: od Święcan w górę
 export const VOLCANO_ROUTE_B = [[1000, 280], [1060, 300], [1055, 196], [900, 196], [780, 200], [700, 196], [590, 194], [460, 194], [400, 203]];
 

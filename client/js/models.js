@@ -78,8 +78,8 @@ export function buildWeapon(model) {
     case 'lockpick':
       add(box(0.012, 0.012, 0.2, STEEL, 0, 0, 0.08)); add(box(0.012, 0.012, 0.2, STEEL, 0.02, 0.005, 0.08)); add(box(0.03, 0.05, 0.06, 0x7c2d12, 0.01, 0, -0.03));
       add(box(0.012, 0.03, 0.012, STEEL, 0, 0.015, 0.18)); break;
-    case 'mamrol': { // ikona: mały Mamroł (w ręce się go nie trzyma – patrz setCharacterWeapon)
-      const m = buildMamrol(0.06); m.rotation.y = Math.PI / 2; add(m); break;
+    case 'artur': { // ikona: mały Artur (w ręce się go nie trzyma – patrz setCharacterWeapon)
+      const m = buildArtur(0.06); m.rotation.y = Math.PI / 2; add(m); break;
     }
     default: add(box(0.05, 0.05, 0.2, GUN));
   }
@@ -267,7 +267,7 @@ export function buildCharacter(team, opts = {}) {
 }
 
 export function setCharacterWeapon(ch, model, buildFn = buildWeapon) {
-  if (model === 'mamrol') model = null; // Mamroła niesie się na plecach (game.js), nie w ręce
+  if (model === 'artur') model = null; // Artura niesie się na plecach (game.js), nie w ręce
   const u = ch.userData;
   if (u.rig) return setRigWeapon(ch, model, buildFn);
   if (!u.glb) return setBoxWeapon(ch, model, buildFn);
@@ -380,7 +380,7 @@ export function buildVehicle(def) {
     }
   });
   for (const o of hide) o.visible = false;
-  if (u.tipper?.Load) u.tipper.Load.visible = false; // zamiast żwiru na pace leży Mamroł
+  if (u.tipper?.Load) u.tipper.Load.visible = false; // zamiast żwiru na pace leży Artur
   if (def.spotlight) {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
     cone.visible = false; g.add(cone); u.spot = cone;
@@ -438,10 +438,11 @@ export function setTipperPose(obj, k) {
 }
 export const TIPPER_BED = { hinge: RIG.hinge, maxTilt: RIG.maxTilt };
 
-// v15: Mamroł – model od Patryka (chlopak_gruby.glb, 5,67 m wysokości w pliku). h = docelowa wysokość w metrach
+// v15: Artur – model od Patryka (chlopak_gruby.glb, 5,67 m wysokości w pliku). h = docelowa wysokość w metrach.
+// v16: imię zmienione z „Mamroł” na „Artur”, napis z koszulki usunięty z pliku (client/models/artur.glb).
 // (w grze 3,6 m – 2× gracz). Bez szkieletu: stoi, a niesiony / leżący jest obracany w całości.
-export function buildMamrol(h = 3.6) {
-  const src = ASSETS.props.mamrol;
+export function buildArtur(h = 3.6) {
+  const src = ASSETS.props.artur;
   const g = new THREE.Group();
   if (src) {
     const m = src.clone(true);

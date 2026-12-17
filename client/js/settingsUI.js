@@ -1,7 +1,7 @@
 // v14: okno Ustawień (menu główne i w grze): dźwięk, sterowanie, obraz, lista klawiszy.
 import { settings, setSetting, resetSettings, onSettings } from './settings.js';
 import { applyVolumes, initAudio } from './audio.js';
-import { getQuality, setQuality, QUALITY_PL } from './postfx.js';
+import { getQuality, getQualityMode, setQualityMode, QUALITY_PL, gfxFlags, setGfxFlag, PRESETS } from './perf.js';
 
 const $ = (id) => document.getElementById(id);
 let tab = 'audio';
@@ -44,11 +44,17 @@ function render() {
     html = SLIDERS.controls.map(slider).join('') +
       `<label class="set-row set-check"><span class="set-label">↕ Odwróć oś Y myszy</span><input type="checkbox" data-key="invertY" ${s.invertY ? 'checked' : ''}><span class="switch"></span></label>`;
   } else if (tab === 'video') {
-    const q = getQuality();
-    html = `<div class="set-row"><span class="set-label">🖥 Jakość grafiki</span><div class="set-seg">${['low', 'medium', 'high'].map((k) =>
+    const q = getQualityMode(), F = gfxFlags(), P = PRESETS[getQuality()];
+    const chk = (key, label, on) => `<label class="set-row set-check"><span class="set-label">${label}</span><input type="checkbox" data-gfx="${key}" ${on ? 'checked' : ''}><span class="switch"></span></label>`;
+    html = `<div class="set-row"><span class="set-label">🖥 Jakość grafiki</span><div class="set-seg">${['auto', 'low', 'medium', 'high'].map((k) =>
       `<button class="${q === k ? 'active' : ''}" data-q="${k}">${QUALITY_PL[k]}</button>`).join('')}</div></div>` +
+      `<p class="muted set-note">${q === 'auto' ? `Automatyczna: teraz <b>${QUALITY_PL[getQuality()]}</b> – dobierana po starcie gry na podstawie FPS. ` : ''}` +
+      `Cienie: ${P.shadows ? `tak (${P.shadowSize}px, ±${P.shadowRange} m)` : 'nie'} · zasięg widzenia ${P.viewDist} m · rozdzielczość ×${P.pixelRatio}</p>` +
+      chk('postfx', '✨ Efekty obrazu (cieniowanie otoczenia, kolory, winieta)', F.postfx) +
+      chk('particles', '💨 Cząsteczki (dym, kurz, ogień)', F.particles) +
+      chk('fps', '📈 Licznik FPS, czasu klatki i draw calli [F3]', F.fps) +
       SLIDERS.video.map(slider).join('') +
-      '<p class="muted set-note">Jakość grafiki zmienisz też w grze klawiszem <kbd>F8</kbd>. Niska = bez cieni (dla słabszych komputerów).</p>';
+      '<p class="muted set-note">Jakość grafiki zmienisz też w grze klawiszem <kbd>F8</kbd>. Niska = bez cieni i efektów, krótszy zasięg widzenia (dla słabszych komputerów).</p>';
   } else {
     html = `<div class="keys-list">${$('controlsTpl').innerHTML}</div>`;
   }
@@ -62,8 +68,9 @@ function render() {
       setSetting(def[0], v);
     };
   }
-  for (const c of $('setBody').querySelectorAll('input[type=checkbox]')) c.onchange = () => setSetting(c.dataset.key, c.checked);
-  for (const b of $('setBody').querySelectorAll('[data-q]')) b.onclick = () => { setQuality(b.dataset.q); onQuality?.(b.dataset.q); const sel = $('gfxSelect'); if (sel) sel.value = b.dataset.q; render(); };
+  for (const c of $('setBody').querySelectorAll('input[type=checkbox][data-key]')) c.onchange = () => setSetting(c.dataset.key, c.checked);
+  for (const b of $('setBody').querySelectorAll('[data-q]')) b.onclick = () => { setQualityMode(b.dataset.q); onQuality?.(b.dataset.q); const sel = $('gfxSelect'); if (sel) sel.value = b.dataset.q; render(); };
+  for (const c of $('setBody').querySelectorAll('[data-gfx]')) c.onchange = () => { setGfxFlag(c.dataset.gfx, c.checked); onQuality?.(c.dataset.gfx === 'fps' ? 'fps' : getQualityMode()); };
   for (const b of $('setBody').querySelectorAll('[data-quick]')) b.onclick = () => {
     if (b.dataset.quick === 'mute-music') setSetting('music', 0);
     else setSetting('master', settings().master == 0 ? 80 : 0);

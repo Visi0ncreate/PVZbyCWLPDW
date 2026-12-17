@@ -1,6 +1,8 @@
 // Efekty wizualne: cząsteczki (dym, ogień, iskry, kurz, odłamki), wybuchy z błyskiem i falą,
 // ślady opon, dymiące wraki. Wszystko w dwóch obiektach THREE.Points (zwykłe + świecące)
 // i jednym InstancedMesh na ślady – kilka wywołań rysowania niezależnie od liczby cząstek.
+// Cząstki są w stałej puli (obiekty używane ponownie – bez tworzenia nowych w każdej klatce);
+// gęstość efektów zależy od presetu grafiki (density), a 0 wyłącza efekty otoczenia (dym, kurz, ogień).
 import * as THREE from 'three';
 import { heightAt } from '/shared/map.js';
 
@@ -30,7 +32,8 @@ class Pool {
   constructor(scene, additive) {
     this.n = 0;
     this.pos = new Float32Array(MAX * 3); this.rgba = new Float32Array(MAX * 4); this.size = new Float32Array(MAX);
-    this.p = []; // dane cząstek
+    this.p = []; // aktywne cząstki
+    this.free = Array.from({ length: MAX }, () => ({})); // pula obiektów do ponownego użycia
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('rgba', new THREE.BufferAttribute(this.rgba, 4).setUsage(THREE.DynamicDrawUsage));
@@ -43,12 +46,16 @@ class Pool {
     this.obj = new THREE.Points(g, this.mat); this.obj.frustumCulled = false; this.obj.renderOrder = additive ? 11 : 10;
     scene.add(this.obj); this.g = g;
   }
-  add(o) { if (this.p.length >= MAX) this.p.shift(); this.p.push(o); }
+  // zwraca obiekt cząstki z puli (przy pełnej puli nadpisuje najstarszą)
+  alloc() {
+    if (this.free.length) { const q = this.free.pop(); this.p.push(q); return q; }
+    const q = this.p[this.oldest = ((this.oldest || 0) + 1) % this.p.length]; return q;
+  }
   update(dt) {
     const P = this.p; let w = 0;
     for (let k = 0; k < P.length; k++) {
       const q = P[k]; q.t += dt;
-      if (q.t >= q.life) continue;
+      if (q.t >= q.life) { this.free.push(q); continue; }
       const f = Math.exp(-q.drag * dt);
       q.vx *= f; q.vy = q.vy * f - q.grav * dt; q.vz *= f;
       q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
@@ -68,12 +75,19 @@ class Pool {
 
 const C = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const R = Math.random;
+// stałe kolory (bez tworzenia tablic przy każdej cząstce)
+const FIRE0 = C(0xffd166), FIRE1 = C(0xd9381e), SPARK0 = C(0xfff1a8), SPARK1 = C(0xff7a1a), MUZ0 = C(0xfff3b0), MUZ1 = C(0xff9f1c);
+const BOOM0 = C(0xfff0a0), BOOM1 = C(0xc2410c), DEBRIS = [0.08, 0.08, 0.08];
+const TIRE0 = [0.92, 0.92, 0.92], TIRE1 = [0.85, 0.85, 0.85];
+const COLS = new Map();
+const colorOf = (hex) => { let c = COLS.get(hex); if (!c) COLS.set(hex, (c = C(hex))); return c; };
 
 export class Effects {
   constructor(scene, map) {
     this.scene = scene; this.map = map;
     this.soft = new Pool(scene, false);
     this.glow = new Pool(scene, true);
+    this.density = 1; // 0..1 – gęstość efektów (preset grafiki); 0 = efekty otoczenia wyłączone
     this.flashes = []; this.rings = []; this.wrecks = [];
     // ślady opon: pula prostokątów na ziemi (najstarsze są nadpisywane)
     const SK = this.SK = 700;
@@ -90,36 +104,47 @@ export class Effects {
 
   resize(h, fov) { const s = h / (2 * Math.tan((fov * Math.PI) / 360)); this.soft.mat.uniforms.scale.value = s; this.glow.mat.uniforms.scale.value = s; }
 
-  part(pool, o) {
-    pool.add({ t: 0, x: o.x, y: o.y, z: o.z, vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0, life: o.life || 1, drag: o.drag ?? 1, grav: o.grav ?? 0,
-      s0: o.s0 ?? 1, s1: o.s1 ?? o.s0 ?? 1, a: o.a ?? 1, fadeIn: o.fadeIn ?? 0.05, fadeOut: o.fadeOut ?? 0.4, floor: o.floor,
-      r0: o.c0[0], g0: o.c0[1], b0: o.c0[2], r1: (o.c1 || o.c0)[0], g1: (o.c1 || o.c0)[1], b1: (o.c1 || o.c0)[2] });
+  // o – parametry cząstki (kopiowane do obiektu z puli); essential – zawsze (błysk wystrzału), niezależnie od gęstości
+  part(pool, o, essential = false) {
+    if (!essential && this.density < 1 && R() >= this.density) return;
+    const q = pool.alloc();
+    q.t = 0; q.x = o.x; q.y = o.y; q.z = o.z; q.vx = o.vx || 0; q.vy = o.vy || 0; q.vz = o.vz || 0; q.life = o.life || 1; q.drag = o.drag ?? 1; q.grav = o.grav ?? 0;
+    q.s0 = o.s0 ?? 1; q.s1 = o.s1 ?? o.s0 ?? 1; q.a = o.a ?? 1; q.fadeIn = o.fadeIn ?? 0.05; q.fadeOut = o.fadeOut ?? 0.4; q.floor = o.floor;
+    const c1 = o.c1 || o.c0; q.r0 = o.c0[0]; q.g0 = o.c0[1]; q.b0 = o.c0[2]; q.r1 = c1[0]; q.g1 = c1[1]; q.b1 = c1[2];
+  }
+  // wspólny obiekt parametrów dla pomocników poniżej (zamiast nowego literału przy każdej cząstce)
+  o(x, y, z, vx, vy, vz, life, drag, grav, s0, s1, a, fadeIn, fadeOut, c0, c1, floor) {
+    const o = this._o || (this._o = {});
+    o.x = x; o.y = y; o.z = z; o.vx = vx; o.vy = vy; o.vz = vz; o.life = life; o.drag = drag; o.grav = grav; o.s0 = s0; o.s1 = s1; o.a = a;
+    o.fadeIn = fadeIn; o.fadeOut = fadeOut; o.c0 = c0; o.c1 = c1; o.floor = floor; return o;
   }
 
   smoke(x, y, z, { dark = 0.3, size = 2.2, life = 2.2, rise = 1.6, spread = 0.6, a = 0.5 } = {}) {
-    const g = dark + R() * 0.12;
-    this.part(this.soft, { x: x + (R() - 0.5) * spread, y, z: z + (R() - 0.5) * spread, vx: (R() - 0.5) * 0.8, vy: rise + R() * 0.8, vz: (R() - 0.5) * 0.8,
-      life: life * (0.8 + R() * 0.4), drag: 0.6, s0: size * 0.5, s1: size * 2, a, fadeIn: 0.12, fadeOut: 0.3, c0: [g, g, g], c1: [g + 0.15, g + 0.15, g + 0.15] });
+    const g = dark + R() * 0.12, c0 = this._c0 || (this._c0 = [0, 0, 0]), c1 = this._c1 || (this._c1 = [0, 0, 0]);
+    c0[0] = c0[1] = c0[2] = g; c1[0] = c1[1] = c1[2] = g + 0.15;
+    this.part(this.soft, this.o(x + (R() - 0.5) * spread, y, z + (R() - 0.5) * spread, (R() - 0.5) * 0.8, rise + R() * 0.8, (R() - 0.5) * 0.8,
+      life * (0.8 + R() * 0.4), 0.6, 0, size * 0.5, size * 2, a, 0.12, 0.3, c0, c1));
   }
   fire(x, y, z, size = 1.2) {
-    this.part(this.glow, { x: x + (R() - 0.5) * 0.6, y, z: z + (R() - 0.5) * 0.6, vx: (R() - 0.5) * 0.6, vy: 2 + R() * 1.5, vz: (R() - 0.5) * 0.6,
-      life: 0.45 + R() * 0.3, drag: 1, s0: size, s1: size * 0.3, a: 0.9, c0: C(0xffd166), c1: C(0xd9381e) });
+    this.part(this.glow, this.o(x + (R() - 0.5) * 0.6, y, z + (R() - 0.5) * 0.6, (R() - 0.5) * 0.6, 2 + R() * 1.5, (R() - 0.5) * 0.6,
+      0.45 + R() * 0.3, 1, 0, size, size * 0.3, 0.9, 0.05, 0.4, FIRE0, FIRE1));
   }
   sparks(x, y, z, n = 12, speed = 8, dir = null) {
+    const floor = heightAt(this.map, x, z) + 0.05;
     for (let k = 0; k < n; k++) {
       let vx = (R() - 0.5) * 2, vy = R() * 1.2, vz = (R() - 0.5) * 2;
       if (dir) { vx += dir[0] * 1.2; vz += dir[1] * 1.2; }
       const l = Math.hypot(vx, vy, vz) || 1, s = speed * (0.5 + R() * 0.7);
-      this.part(this.glow, { x, y, z, vx: (vx / l) * s, vy: (vy / l) * s, vz: (vz / l) * s, life: 0.25 + R() * 0.35, drag: 1.5, grav: 14, s0: 0.22, s1: 0.06, a: 1, fadeOut: 0.6, c0: C(0xfff1a8), c1: C(0xff7a1a), floor: heightAt(this.map, x, z) + 0.05 });
+      this.part(this.glow, this.o(x, y, z, (vx / l) * s, (vy / l) * s, (vz / l) * s, 0.25 + R() * 0.35, 1.5, 14, 0.22, 0.06, 1, 0.05, 0.6, SPARK0, SPARK1, floor));
     }
   }
   dust(x, y, z, { n = 1, size = 1.4, col = 0x9c8a6a, a = 0.35, spread = 0.8 } = {}) {
-    const c = C(col);
-    for (let k = 0; k < n; k++) this.part(this.soft, { x: x + (R() - 0.5) * spread, y: y + 0.2, z: z + (R() - 0.5) * spread, vx: (R() - 0.5) * 1.5, vy: 0.5 + R() * 0.8, vz: (R() - 0.5) * 1.5,
-      life: 1 + R() * 0.6, drag: 1.2, s0: size * 0.6, s1: size * 2, a, fadeIn: 0.1, fadeOut: 0.3, c0: c, c1: c });
+    const c = colorOf(col);
+    for (let k = 0; k < n; k++) this.part(this.soft, this.o(x + (R() - 0.5) * spread, y + 0.2, z + (R() - 0.5) * spread, (R() - 0.5) * 1.5, 0.5 + R() * 0.8, (R() - 0.5) * 1.5,
+      1 + R() * 0.6, 1.2, 0, size * 0.6, size * 2, a, 0.1, 0.3, c, c));
   }
-  tireSmoke(x, y, z) { this.part(this.soft, { x, y: y + 0.3, z, vx: (R() - 0.5), vy: 0.6 + R() * 0.5, vz: (R() - 0.5), life: 1.4 + R() * 0.6, drag: 1, s0: 1, s1: 3.6, a: 0.32, fadeIn: 0.1, fadeOut: 0.35, c0: [0.92, 0.92, 0.92], c1: [0.85, 0.85, 0.85] }); }
-  muzzle(x, y, z) { this.part(this.glow, { x, y, z, life: 0.06, s0: 0.9, s1: 0.4, a: 1, drag: 0, c0: C(0xfff3b0), c1: C(0xff9f1c) }); }
+  tireSmoke(x, y, z) { this.part(this.soft, this.o(x, y + 0.3, z, (R() - 0.5), 0.6 + R() * 0.5, (R() - 0.5), 1.4 + R() * 0.6, 1, 0, 1, 3.6, 0.32, 0.1, 0.35, TIRE0, TIRE1)); }
+  muzzle(x, y, z) { this.part(this.glow, this.o(x, y, z, 0, 0, 0, 0.06, 0, 0, 0.9, 0.4, 1, 0.05, 0.4, MUZ0, MUZ1), true); }
   impact(x, y, z) {
     this.dust(x, y, z, { n: 3, size: 0.7, col: 0xb8b0a0, a: 0.5, spread: 0.2 });
     this.sparks(x, y, z, 4, 5);
@@ -130,15 +155,16 @@ export class Effects {
     const light = this.lights[this.lightK++ % this.lights.length];
     light.position.set(x, y + 2.5, z); light.intensity = 60 * big;
     this.flashes = this.flashes.filter((f) => f.light !== light); this.flashes.push({ light, t: 0, life: 0.5, i0: light.intensity });
-    for (let k = 0; k < 28 * big; k++) {
+    const nBall = Math.round(28 * big * Math.max(0.35, this.density)); // kula ognia zawsze (ważna w rozgrywce), przy niskiej gęstości mniejsza
+    for (let k = 0; k < nBall; k++) {
       const a = R() * Math.PI * 2, e = R() * 1.2, s = 3 + R() * 7;
-      this.part(this.glow, { x, y: y + 1, z, vx: Math.cos(a) * s, vy: 2 + e * 6, vz: Math.sin(a) * s, life: 0.5 + R() * 0.5, drag: 3, s0: 3.2 * big, s1: 1, a: 0.95, c0: C(0xfff0a0), c1: C(0xc2410c) });
+      this.part(this.glow, this.o(x, y + 1, z, Math.cos(a) * s, 2 + e * 6, Math.sin(a) * s, 0.5 + R() * 0.5, 3, 0, 3.2 * big, 1, 0.95, 0.05, 0.4, BOOM0, BOOM1), true);
     }
     for (let k = 0; k < 22 * big; k++) this.smoke(x, y + 1 + R() * 2, z, { dark: 0.12, size: 4.5 * big, life: 4.5, rise: 3, spread: 4, a: 0.6 });
     this.sparks(x, y + 1, z, 30 * big, 16);
     for (let k = 0; k < 16 * big; k++) { // odłamki
       const a = R() * Math.PI * 2, s = 6 + R() * 10;
-      this.part(this.soft, { x, y: y + 1, z, vx: Math.cos(a) * s, vy: 6 + R() * 8, vz: Math.sin(a) * s, life: 1.6 + R(), drag: 0.3, grav: 16, s0: 0.35, s1: 0.3, a: 1, fadeOut: 0.8, c0: [0.08, 0.08, 0.08], floor: heightAt(this.map, x, z) + 0.1 });
+      this.part(this.soft, this.o(x, y + 1, z, Math.cos(a) * s, 6 + R() * 8, Math.sin(a) * s, 1.6 + R(), 0.3, 16, 0.35, 0.3, 1, 0.05, 0.8, DEBRIS, DEBRIS, heightAt(this.map, x, z) + 0.1));
     }
     const ring = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color: 0xfff1d6, transparent: true, opacity: 0.7, depthWrite: false }));
     ring.position.set(x, heightAt(this.map, x, z) + 0.3, z); this.scene.add(ring); this.rings.push({ ring, t: 0 });

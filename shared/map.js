@@ -227,8 +227,9 @@ function buildMap() {
   map.flats.push({ x: PORT.cx, z: PORT.cz, hw: PORT.hw, hd: PORT.hd, y: PORT.y, quay: true });
   map.areas.push({ kind: 'poi', name: 'Port rybacki', minX: PORT.cx - PORT.hw - 20, maxX: PORT.cx + PORT.hw + 10, minZ: PORT.cz - PORT.hd - 10, maxZ: PORT.cz + PORT.hd + 45 });
   map.areas.push({ kind: 'poi', name: 'Orlen', minX: fuel.x - 40, maxX: fuel.x + 40, minZ: fuel.z - 34, maxZ: fuel.z + 34 });
-  // v15: szopa Mamroła w Bieździadce (punkt 2 misji) – mały płaski placyk przy drodze
-  { const [x, z] = L.px(...L.MAMROL_SHED.c); map.pois.shed = { name: 'Szopa Mamroła', x, z, y: Math.round(map.raw(x, z) * 10) / 10 };
+  // v15: szopa Artura w Bieździadce (punkt 2 misji) – mały płaski placyk przy drodze.
+  // v16: bez nazwy – na mapie i nad szopą nie ma napisu (w tym miejscu widać tylko „Bieździadka”)
+  { const [x, z] = L.px(...L.ARTUR_SHED.c); map.pois.shed = { x, z, y: Math.round(map.raw(x, z) * 10) / 10 };
     map.flats.push({ x, z, hw: 9, hd: 7, y: map.pois.shed.y }); }
   // v15: parking przy kraterze wulkanu (koniec górskiej drogi)
   { const P = L.VOLCANO_PARK, [x, z] = L.px(...P.c), V = map.volcano;
@@ -542,7 +543,7 @@ function buildMap() {
     return { kind: 'carDealer', name: 'Salon pojazdów', short: 'SALON POJAZDÓW', npc: [cu, back - 1.2], doorOff: 0, doorW: 3.4, furn, displays, inner: 0xf3f4f6, floor: 0xcbd5e1 };
   });
 
-  // ---------- 9c. v15: misja „Mamroł do wulkanu” – garaż z wywrotką (Święcany), szopa (Bieździadka) ----------
+  // ---------- 9c. v15: misja „Artur do wulkanu” – garaż z wywrotką (Święcany), szopa (Bieździadka) ----------
   buildVolcanoMission();
   function buildVolcanoMission() {
     const B = truckBlock;
@@ -559,7 +560,7 @@ function buildMap() {
     map.props.push({ type: 'gravelPile', x: B.x1 - 7, z: B.z1 - 8, y, s: 1.3 });
     map.colliders.push({ minX: B.x1 - 11, maxX: B.x1 - 3, minZ: B.z1 - 12, maxZ: B.z1 - 4, y0: y, h: 2.2, id: -8, kind: 'gravel' });
     map.props.push({ type: 'billboard', x: B.x1 - 4, z: B.z0 + 2, y, rot: 0, text: 'WYWROTKI – usługi transportowe' });
-    // szopa w Bieździadce: drzwiami do drogi (na południe), Mamroł stoi przed nią
+    // szopa w Bieździadce: drzwiami do drogi (na południe), Artur stoi przed nią
     const sh = map.pois.shed;
     const sb = addBuilding(null, sh.x, sh.z - 1.5, 8, 6, 3.4, 0x7a5232, 'barn', { y0: sh.y, roof: 'gable', roofAxis: 'x', style: 'wood', facing: [0, 1] });
     sb.shed = true; sb.roofColor = 0x6b4a33;
@@ -567,7 +568,7 @@ function buildMap() {
     const roadZ = (x, a, b) => lerp(a[1], b[1], (x - a[0]) / (b[0] - a[0]));
     const farmRoad = L.ROADS.find((r) => r.some((q) => q[0] === 1000 && q[1] === 280));
     const fi = farmRoad.findIndex((q) => q[0] === 1000 && q[1] === 280);
-    const shedRoad = L.px(L.MAMROL_SHED.c[0], roadZ(L.MAMROL_SHED.c[0], farmRoad[fi - 1], farmRoad[fi]));
+    const shedRoad = L.px(L.ARTUR_SHED.c[0], roadZ(L.ARTUR_SHED.c[0], farmRoad[fi - 1], farmRoad[fi]));
     const front = { x: sh.x, z: sh.z + 4.5 };
     // ulica na północnym skraju miasteczka prowadzi na wschód, do wjazdu wschodniej drogi
     const entry = L.px(...L.VOLCANO_ROUTE_A[L.VOLCANO_ROUTE_A.length - 1]);
@@ -575,12 +576,12 @@ function buildMap() {
     const rl = map.roadLines.find((q) => q.mountain), V = map.volcano;
     const ptsB = [[front.x, front.z], shedRoad, ...L.VOLCANO_ROUTE_B.map((q) => L.px(...q)), ...rl.pts.slice(1)];
     map.volcanoMission = {
-      name: 'Mamroł do wulkanu',
+      name: 'Artur do wulkanu',
       garage: { x: gx, z: gz, w: G.w, d: G.d, y, doorZ, buildingId: gb.id },
       owner: { x: gx + G.w / 2 + 2.2, z: doorZ - 1.6, yaw: Math.PI, y },
       truck: { x: gx, z: gz + 1.2, yaw: Math.PI },
       shed: { x: sh.x, z: sh.z, y: sh.y, buildingId: sb.id },
-      mamrol: { x: front.x + 2.5, z: front.z + 0.5, yaw: 0, y: sh.y },
+      artur: { x: front.x + 2.5, z: front.z + 0.5, yaw: 0, y: sh.y },
       a: route(ptsA), b: route(ptsB),
       park: { ...V.park },
       crater: { x: V.x, z: V.z, r: V.r, rimY: V.rimY, lavaY: V.lavaY },
