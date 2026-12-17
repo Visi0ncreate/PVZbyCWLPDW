@@ -154,3 +154,18 @@ export const MISSION_ROUTE = [
   [337, 711], [318, 680], [300, 616], [175, 602], [160, 560], [195, 470], [205, 396], [212, 330], [245, 262], [330, 214],
   [460, 194], [590, 194], [700, 196], [780, 200], [900, 196], [1055, 196], [1130, 192], [1190, 190], [1268, 184],
 ];
+
+// v17: misja „Na kopaninach”. Willa Łysego stoi w środku lasu Kopaniny (zarośniętego tak, że z obwodnicy
+// jej nie widać), dojazd błotnistą, krętą drogą od północnej obwodnicy. Podwórko jest skierowane na południe.
+export const LYSY_VILLA = { c: [950, 104] };
+export const LYSY_MUD_ROAD = [[938, 195], [936, 186], [929, 175], [928, 163], [937, 152], [946, 143], [948, 134]]; // + brama podwórka (map.js)
+// Billboardy na plakaty – po jednym w każdym z 5 miast. block = środek kwartału [px], który zamiast domów
+// dostaje mały plac z billboardem (kwartały wybrane tak, żeby nie było w nich celów napadów ani sklepów).
+// face = strona, w którą patrzy plakat (domyślnie na południe).
+export const LYSY_BOARDS = [
+  { town: 'Jasło', block: [669, 442] },
+  { town: 'Święcany', block: [847, 645], face: [0, -1] },
+  { town: 'Gamrat', block: [1075, 493], face: [-1, 0] },
+  { town: 'Skołyszyn', block: [466, 315] },
+  { town: 'Szerzyny', block: [593, 163] },
+];

@@ -67,6 +67,10 @@ export const CONFIG = {
   volcanoAbandonSec: 240,       // wywrotka bez kierowcy (a Artur nie w drodze) dłużej niż tyle = porażka
   volcanoGroundSec: 150,        // Artur leżący na ziemi tyle sekund wraca do szopy
   tipSec: 3,                    // pełne podniesienie paki
+  // v17: misja „Na kopaninach” (willa Łysego → plakaty w 5 miastach → powrót do Łysego)
+  lysyReward: 25000,            // do sejfu złodziei
+  lysyHangSec: 10,              // wieszanie jednego plakatu
+  lysyTearSec: 4,               // policjant zrywa plakat
   randomThiefBase: true,        // v11: złodzieje startują w losowej kryjówce
 
   // --- Fotoradary ---

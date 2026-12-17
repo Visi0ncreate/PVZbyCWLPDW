@@ -53,7 +53,13 @@ export const MISSION_VAN = V({ id: 'm_van', team: 'thieves', kind: 'car', name: 
 export const MISSION_TRUCK = V({ id: 'm_truck', team: 'thieves', kind: 'car', name: 'Wywrotka', price: null, mission: true, tipper: true, paint: 0xf2b705,
   maxSpeed: 85, accel: 3.0, handling: 0.4, hp: 450, seats: 2, mass: 3.2, offroad: 0.65, body: 'wywrotka', desc: 'Wywrotka z garażu w Święcanach. [Y] – wywrot paki.' });
 
-export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, MISSION_VAN, MISSION_TRUCK].map((v) => [v.id, v]));
+// v17: nagroda z misji „Na kopaninach” – limitowany traktor Ursus C-330 (Łysy obiecywał „furę marzeń”…).
+// Nie ma go w salonie: dostaje go do garażu złodziej, który odbierze nagrodę u Łysego. Podrasowany: 150 km/h.
+export const LIMITED_TRACTOR = V({ id: 'l_ursus', team: 'thieves', kind: 'car', name: 'Ursus C-330 (limitowany)', price: null, limited: true, paint: 0xc62828,
+  maxSpeed: 150, accel: 7.5, handling: 0.66, hp: 260, seats: 1, mass: 1.9, offroad: 0.95, body: 'ursus', open: true, desc: 'Prezent od Łysego. Legenda polskich pól, podrasowana do 150 km/h. Terenowy, ciężki, nie do zdobycia w salonie.' });
+export const LIMITED_VEHICLES = [LIMITED_TRACTOR];
+
+export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, MISSION_VAN, MISSION_TRUCK, ...LIMITED_VEHICLES].map((v) => [v.id, v]));
 
 export function vehiclesForTeam(team) {
   return VEHICLES.filter((v) => v.team === team);
