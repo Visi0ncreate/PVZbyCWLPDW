@@ -108,7 +108,7 @@ export function buyAmmo(g, p, id, count = 1) {
 // Salon pojazdów (Jasło): każda drużyna kupuje tylko swoje modele; pojazd trafia do garażu w bazie.
 export function buyVehicle(g, p, id) {
   const v = VEHICLE_BY_ID[id];
-  if (!v || v.mission) return; // bus z misji nie jest na sprzedaż
+  if (!v || v.mission || v.limited) return; // pojazdy z misji i limitowane nie są na sprzedaż
   if (v.team !== p.team) return g.notifyPlayer(p, { kind: 'error', text: p.team === TEAMS.POLICE ? 'Ten model jest tylko dla złodziei.' : 'Ten model jest tylko dla policji.' });
   if (!nearShop(g, p, 'vehicle')) return g.notifyPlayer(p, { kind: 'error', text: `Pojazdy kupisz w salonie w ${g.map.cityShops.vehicles.town}.` });
   if (p.garage.has(id)) return g.notifyPlayer(p, { kind: 'error', text: 'Ten pojazd jest już w twoim garażu.' });

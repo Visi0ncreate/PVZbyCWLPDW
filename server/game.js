@@ -17,6 +17,7 @@ import * as arrests from './systems/arrests.js';
 import * as inventory from './systems/inventory.js';
 import * as mission from './systems/mission.js';
 import * as volcano from './systems/volcano.js';
+import * as lysy from './systems/lysy.js';
 
 export class Game {
   /**
@@ -59,6 +60,7 @@ export class Game {
     this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory;
     mission.initMission(this);
     volcano.initVolcano(this);
+    lysy.initLysy(this);
     for (const p of players) this.addPlayer(p);
   }
 
@@ -130,6 +132,7 @@ export class Game {
       case 'transfer': return economy.transfer(this, p, msg.to, msg.amount);
       case 'mission': return msg.a === 'deliver' ? mission.deliver(this, p) : msg.a === 'start' ? mission.start(this, p) : undefined;
       case 'tip': return volcano.tip(this, p);
+      case 'lysy': return msg.a === 'accept' ? lysy.accept(this, p) : msg.a === 'climb' ? lysy.climb(this, p) : msg.a === 'hang' ? lysy.hang(this, p) : undefined;
       case 'volcano': return msg.a === 'accept' ? volcano.accept(this, p) : msg.a === 'take' ? volcano.take(this, p) : msg.a === 'load' ? volcano.load(this, p) : undefined;
       default: return;
     }
@@ -158,6 +161,7 @@ export class Game {
       if (dist(p.x, p.z, m.x, m.z) > 1.5) this.teleport(p, p.x, p.y, p.z, p.yaw);
       return;
     }
+    if (!veh && lysy.onMove(this, p, m)) return; // v17: drabina / pomost billboardu
     const def = veh ? VEHICLE_BY_ID[veh.def] : null;
     const dt = Math.max(0.05, now - p.lastMoveAt);
     const maxD = vehicles.plausibleSpeed(def) * dt + 2.5;
@@ -210,6 +214,7 @@ export class Game {
     inventory.update(this, now);
     mission.update(this, now);
     volcano.update(this, now, dt);
+    lysy.update(this, now);
     this.stepNpcs(dt, now);
     this.updateChase(now);
     this.updateBaseIntruders(now);
@@ -380,6 +385,7 @@ export class Game {
       })),
       h: [...this.heists.values()].map((h) => ({ tg: h.targetId, by: h.thiefId, d: Math.round(h.dur), pr: r2(Math.min(1, (now - h.startedAt) / h.dur)) })),
       vm: volcano.snapshotCommon(this),
+      ly: lysy.snapshotCommon(this),
       cd: Object.fromEntries([...this.targetReadyAt].filter(([, t]) => t > now).map(([k, t]) => [k, Math.ceil(t - now)])),
     };
   }
@@ -402,7 +408,7 @@ export class Game {
         dl: p.state === 'downed' ? Math.max(0, Math.ceil(p.downedAt + (p.team === TEAMS.THIEVES ? this.cfg.thiefDownedSec : this.cfg.policeDownedSec) - this.now)) : 0,
         inv: inventory.snapshotInv(p), home: p.homeBase,
         jl: p.state === 'jailed' ? (p.jailUntil ? Math.max(0, Math.ceil(p.jailUntil - this.now)) : -1) : 0,
-        eb: this.enemyBaseAccess(p), ms: mission.snapshot(this, p), vm: volcano.snapshot(this, p),
+        eb: this.enemyBaseAccess(p), ms: mission.snapshot(this, p), vm: volcano.snapshot(this, p), ly: lysy.snapshot(this, p),
         disc: p.team === TEAMS.THIEVES && this.thiefDiscount ? this.thiefDiscount : undefined,
         seq: p.tpSeq, salaryIn: p.team === TEAMS.POLICE ? Math.max(0, Math.ceil(this.nextSalaryAt - this.now)) : undefined,
         bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q), left: q.jailUntil ? Math.max(0, Math.ceil(q.jailUntil - this.now)) : -1 })) : undefined,
@@ -433,6 +439,7 @@ export class Game {
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,
       missionReward: c.missionReward, missionCooldownSec: c.missionCooldownSec, missionAlertShare: c.missionAlertShare,
       volcanoReward: c.volcanoReward, volcanoDiscount: c.volcanoDiscount, tipSec: c.tipSec,
+      lysyReward: c.lysyReward, lysyHangSec: c.lysyHangSec, lysyTearSec: c.lysyTearSec,
       breakoutSec: c.breakoutSec, breakoutRadius: c.breakoutRadius, lockpickFactor: c.lockpickFactor,
       players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team })),
     };

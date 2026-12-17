@@ -23,6 +23,7 @@ import { Shop } from './shop.js';
 import { Inventory } from './inventory.js';
 import * as sfx from './audio.js';
 import { VolcanoClient } from './volcano.js';
+import { LysyClient } from './lysy.js';
 
 const SEND_HZ = 20;
 const $ = (id) => document.getElementById(id);
@@ -103,6 +104,7 @@ export class GameClient {
     this.shake = 0; this.npcHitT = new Map();
     this.buildBaseNpcs();
     this.volcano = new VolcanoClient(this);
+    this.lysy = new LysyClient(this);
     this.camFlash = new Map();
     this.tracerMat = new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9 });
     // pula smug pocisków (jedna geometria na smugę, pozycje nadpisywane)
@@ -329,8 +331,8 @@ export class GameClient {
     const sig = [me.money, me.disc, s.loot, me.garage.join(), Object.entries(me.w).map(([k, a]) => k + a[1]).join(), JSON.stringify(me.inv), me.vr, me.av, (me.bail || []).map((b) => b.id + b.amount + ':' + b.left).join()].join('|');
     if (sig !== this.shopSig) { this.shopSig = sig; this.shop.render(); this.shop.renderBail(); }
     if (!$('missionModal').classList.contains('hidden')) {
-      const ms = this.modalKind === 'volcano' ? { st: s.vm?.st, cd: me.vm?.cd } : (me.ms || {}); const ms2 = `${this.modalKind}|${ms.st}|${ms.cd}`;
-      if (ms2 !== this.msSig) { this.msSig = ms2; if (this.modalKind === 'volcano') this.volcano.render(); else this.renderMission(); }
+      const ms = this.modalKind === 'volcano' ? { st: s.vm?.st, cd: me.vm?.cd } : this.modalKind === 'lysy' ? { st: s.ly?.st } : (me.ms || {}); const ms2 = `${this.modalKind}|${ms.st}|${ms.cd}`;
+      if (ms2 !== this.msSig) { this.msSig = ms2; if (this.modalKind === 'volcano') this.volcano.render(); else if (this.modalKind === 'lysy') this.lysy.render(); else this.renderMission(); }
     }
     this.inv.render();
   }
@@ -389,6 +391,7 @@ export class GameClient {
   // Efekty wysyłane przez serwer wszystkim: wybuch pojazdu, klakson.
   onFx(m) {
     if (this.volcano.onFx(m)) return;
+    if (this.lysy.onFx(m)) return;
     const d = dist(this.me.x, this.me.z, m.x, m.z);
     if (m.k === 'boom') {
       const y = m.y ?? heightAt(this.map, m.x, m.z);
@@ -562,6 +565,8 @@ export class GameClient {
     // przedmiot na ziemi ma pierwszeństwo (inaczej nie dałoby się podnieść rzeczy wyrzuconej przy NPC)
     const gi = this.nearestGroundItem();
     if (gi) return { text: `[E] Podnieś: ${ITEM_BY_ID[gi.it].name}${gi.q > 1 ? ' ×' + gi.q : ''}`, action: () => this.net.send({ t: 'pickup', id: gi.id }) };
+    // v17: Łysy, drabina i pomost billboardu
+    const lctx = this.lysy.context(); if (lctx) return lctx;
     // v15: właściciel wywrotki, Artur, tylna klapa wywrotki
     const vctx = this.volcano.context(); if (vctx) return vctx;
     // v11: rybak w porcie – zlecenie przemytu
@@ -782,16 +787,20 @@ export class GameClient {
         if (now - this.lastMouseMove > 1.2 && Math.abs(this.local.speed) > 2) this.camYaw += wrapAngle(this.local.yaw - this.camYaw) * Math.min(1, dt * 2.5);
       } else if (myVeh) {
         Object.assign(this.me, { x: myVeh.x, y: myVeh.y, z: myVeh.z });
+      } else if (this.lysy.localMove(now)) { // v17: wspinaczka po drabinie billboardu
       } else {
         const px = this.me.x, pz = this.me.z;
         stepFoot(this.me, inp, dt, this.map);
-        this.pushOutOfVehicles();
-        if (this.blockedBase(px, pz, this.me.x, this.me.z, now)) { this.me.x = px; this.me.z = pz; this.me.vx = 0; this.me.vz = 0; }
+        if (!this.me.perch) {
+          this.pushOutOfVehicles();
+          if (this.blockedBase(px, pz, this.me.x, this.me.z, now)) { this.me.x = px; this.me.z = pz; this.me.vx = 0; this.me.vz = 0; }
+        }
         this.me.yaw = this.camYaw;
         if (this.me.jumped) { this.me.jumped = false; sfx.playStep(true, 0.7); }
         if (this.me.landed) { sfx.playStep(true, 1.6); sfx.playThud(0.25); this.shake = Math.max(this.shake, 0.06); }
       }
     } else if (myP && meS.st === 'jailed') {
+      this.me.perch = null;
       stepFoot(this.me, inp, dt, this.map);
       const j = this.map.bases.police.jail;
       this.me.x = Math.max(j.x - j.w / 2 + 1, Math.min(j.x + j.w / 2 - 1, this.me.x));
@@ -836,9 +845,9 @@ export class GameClient {
       else { p.x += (p.tx - p.x) * a; p.y += (p.ty - p.y) * a; p.z += (p.tz - p.z) * a; p.yaw += wrapAngle(p.tyaw - p.yaw) * a; }
       const veh = p.v ? this.vehicles.get(p.v) : null;
       const vdef = veh?.def;
-      const hidden = veh && vdef.kind !== 'moto';
+      const hidden = veh && vdef.kind !== 'moto' && !vdef.open;
       p.obj.visible = !hidden;
-      if (veh && vdef.kind === 'moto') {
+      if (veh && (vdef.kind === 'moto' || vdef.open)) { // motocykl / traktor bez kabiny: kierowca widoczny
         const seat = (veh.occ || []).indexOf(p.id);
         const sz = veh.obj.userData.seatZ ?? -0.3; // punkt siodła z modelu (z tyłu za bakiem)
         const back = seat > 0 ? sz - 0.32 : sz + 0.02;
@@ -866,7 +875,7 @@ export class GameClient {
       }
       p.lx = p.x; p.lz = p.z;
       const stn = isMe ? meS.stun > 0 : !!p.stn;
-      const air = !veh && (isMe ? (this.me.jh || 0) > 0.05 : (p.ty - heightAt(this.map, p.tx, p.tz)) > 0.12);
+      const air = !veh && (isMe ? (this.me.jh || 0) > 0.05 : (p.ty - heightAt(this.map, p.tx, p.tz)) > 0.12 && !this.lysy.elevated(p.tx, p.tz, p.ty));
       const crouch = !veh && (isMe ? !!this.me.crouch : !!p.cr);
       p.animAcc += dt;
       if (isMe || (p.obj.visible && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
@@ -941,6 +950,7 @@ export class GameClient {
 
     this.updateMissionMarkers(now);
     this.volcano.update(dt, now);
+    this.lysy.update(dt, now);
     // --- NPC (liczeni na serwerze, tu tylko rysowani) i efekty ---
     this.npcs.update(dt, this.camera.position, now);
     this.updateEffects(dt, now);

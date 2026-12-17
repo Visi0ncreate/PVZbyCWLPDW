@@ -227,6 +227,7 @@ export class Hud {
       if (team === 'thieves' && vc && vc.st !== 2) emo(VM.owner.x, VM.owner.z, '🚚', 13, vc.st === 0 && !vm?.cd ? 1 : 0.55);
       if (vc && vc.st === 1 && ph) { const [mx, my] = P(vc.x, vc.z); if (inView(mx, my)) { ctx.strokeStyle = team === 'police' ? '#ef4444' : '#c084fc'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(mx, my, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
+    g.lysy?.drawMap(ctx, P, inView, upright, k, full); // v17: billboardy, willa Łysego, błotnista droga
     this.markers = this.markers.filter((mk) => mk.until > now);
     for (const mk of this.markers) {
       const [x, y] = P(mk.x, mk.z);
@@ -411,7 +412,9 @@ export class Hud {
     // napad
     const myHeist = s.h.find((h) => h.by === g.myId);
     const myBreak = s.bo && (s.bo.by === g.myId || g.team === 'thieves') ? s.bo : null;
-    this.cls('heistBox', 'hidden', !myHeist && !myBreak);
+    const lyBar = !myHeist && !myBreak ? g.lysy?.bar() : null; // v17: wieszanie / zrywanie plakatu
+    this.cls('heistBox', 'hidden', !myHeist && !myBreak && !lyBar);
+    if (lyBar) { this.text('heistTitle', lyBar.title); this.css('heistFill', 'width', lyBar.pr * 100 + '%'); this.text('heistText', lyBar.text); }
     if (myHeist) {
       const dur = myHeist.d || g.setup.heistDurationSec;
       this.text('heistTitle', '💰 NAPAD W TOKU');
@@ -451,6 +454,13 @@ export class Hud {
           : at === 'carried' ? (vc.pid === g.myId ? 'Niesiesz Artura. Podejdź do tylnej klapy wywrotki i [E] – na pakę.' : `Artura niesie ${esc(carrier || '?')} – trzeba go położyć na pace wywrotki.`)
             : at === 'bed' ? 'Artur leży na pace. Jedź na parking przy kraterze, stań TYŁEM do wulkanu i [Y] – wywrot paki. <b style="color:#fca5a5">Policja zna trasę!</b>'
               : at === 'ground' ? '<b style="color:#fca5a5">Artur leży na ziemi!</b> Podnieś go [E], zanim zrobi to policja.' : '');
+    }
+    // v17: panel misji „Na kopaninach” (gdy nie trwa inna misja)
+    const lp = !boxOn ? g.lysy?.panel() : null;
+    if (lp) {
+      boxOn = true;
+      this.text('missionTitle', lp.title); this.css('missionFill', 'width', Math.round(lp.pct * 100) + '%'); this.css('missionMark', 'display', 'none');
+      this.html('missionText', lp.html);
     }
     this.cls('missionBox', 'hidden', !boxOn);
     this.cls('chase', 'hidden', !(g.team === 'thieves' && mm.ch && mm.st === 'alive'));

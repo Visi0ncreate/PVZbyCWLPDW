@@ -152,7 +152,7 @@ export function buildCharacter(team, opts = {}) {
   root.add(model);
   let seed = opts.seed ?? Math.floor(Math.random() * 1e6);
   const pick = (arr) => arr[(seed = (seed * 16807) % 2147483647) % arr.length];
-  const look = TEAM_LOOK[team] || { Shirt: pick(SHIRTS), Pants: pick(PANTS), Shoes: pick([0x1b1b1b, 0x5b3a22, 0xe5e7eb]) };
+  const look = opts.look || TEAM_LOOK[team] || { Shirt: pick(SHIRTS), Pants: pick(PANTS), Shoes: pick([0x1b1b1b, 0x5b3a22, 0xe5e7eb]) };
   const colors = { Skin: pick(SKINS), Hair: pick(HAIRS), ...look };
   model.traverse((o) => {
     if (!o.isMesh) return;
@@ -235,6 +235,19 @@ export function buildCharacter(team, opts = {}) {
     pack.add(box(0.28, 0.34, 0.14, 0x2f3a24, 0, 0, 0)); pack.add(box(0.24, 0.11, 0.03, 0x26301d, 0, -0.08, 0.08));
     pack.add(box(0.08, 0.06, 0.02, 0xd4a017, 0, 0.12, 0.08)); // $
     rigidAttach(chest, pack, new THREE.Vector3(0, 1.28, -0.19));
+  }
+  // v17: Łysy – łysa głowa (włosy w kolorze skóry + błyszcząca kopuła), ruda kozia bródka bez wąsów
+  if (opts.bald && head) {
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), new THREE.MeshLambertMaterial({ color: colors.Skin, emissive: 0x1a0f08 }));
+    dome.scale.set(1, 0.78, 1.06);
+    rigidAttach(head, dome, new THREE.Vector3(0, headTopY - 0.115, -0.004));
+    const shine = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff1e0, transparent: true, opacity: 0.55 }));
+    shine.scale.set(1.4, 0.35, 1); rigidAttach(head, shine, new THREE.Vector3(0.03, headTopY - 0.035, 0.03));
+    const beard = new THREE.Group(), RED = 0xc2410c;
+    beard.add(box(0.062, 0.05, 0.035, RED, 0, 0, 0));                    // bródka na brodzie
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.075, 6), mat(RED)); tip.rotation.x = Math.PI; tip.position.set(0, -0.055, 0.004); beard.add(tip); // kozi szpic
+    beard.add(box(0.024, 0.03, 0.02, 0xb45309, 0, 0.036, 0.008));         // paseczek pod dolną wargą (bez wąsów)
+    rigidAttach(head, beard, new THREE.Vector3(0, headTopY - 0.225, 0.088));
   }
   // mocowanie broni: orientacja liczona w pozie "aim", żeby lufa patrzyła przed siebie
   const mixer = new THREE.AnimationMixer(model);
@@ -351,6 +364,7 @@ function paintFor(def, base) {
 }
 
 export function buildVehicle(def) {
+  if (def.body === 'ursus') return buildUrsus(def); // v17: traktor z misji Łysego – model z brył
   const src = (def.team === 'civ' && ASSETS.vehiclesFlat[def.body]) || ASSETS.vehicles[def.body];
   if (!src) return buildVehicleBox(def);
   const g = new THREE.Group();
@@ -396,7 +410,7 @@ export function animateVehicle(obj, def, dt, t, st) {
   const u = obj.userData;
   if (!u.glb) return animateVehicleBox(obj, def, dt, t, st);
   const spin = (st.speed || 0) * dt / (def.kind === 'moto' ? 0.33 : 0.36);
-  for (const w of u.wheels) w.rotation.x += spin;
+  for (const w of u.wheels) w.rotation.x += spin * (w.userData.rk || 1);
   for (const w of u.frontWheels) w.rotation.y = THREE.MathUtils.clamp(st.steer || 0, -0.5, 0.5);
   if (u.lights.length) {
     const phase = st.siren ? Math.floor(t * 7) % 2 : -1;
@@ -674,4 +688,69 @@ function animateVehicleBox(obj, def, dt, t, st) {
   }
   u.body.rotation.z = st.lean || st.roll || 0;
   u.body.rotation.x = st.pitch || 0;
+}
+
+// ------------------------------------------------------------------ v17: traktor Ursus C-330 (nagroda od Łysego)
+// Klasyczny ciągnik bez kabiny: czerwona maska i błotniki, kremowe felgi, duże tylne koła, pionowy wydech,
+// otwarte siedzisko (kierowca jest widoczny – def.open). Przód w +Z.
+export function buildUrsus(def) {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const RED = def.paint || 0xc62828, DARK = 0x2b2b2b, CREAM = 0xe9dfc4, STEEL = 0x9ca3af, T = TIRE;
+  const u = { glb: true, body, wheels: [], frontWheels: [], lights: [], rotor: null, tail: null, spot: null, seatY: 1.72, seatZ: -0.95 };
+  // podwozie: blok silnika + skrzynia biegów
+  body.add(box(0.62, 0.55, 2.3, DARK, 0, 0.95, 0.35));
+  body.add(box(0.95, 0.65, 0.9, DARK, 0, 1.0, -0.85));
+  // maska (czerwona, zwężająca się do przodu) i atrapa chłodnicy
+  body.add(box(0.74, 0.62, 1.75, RED, 0, 1.48, 0.6));
+  body.add(box(0.7, 0.07, 1.7, RED, 0, 1.82, 0.6));
+  body.add(box(0.72, 0.9, 0.14, RED, 0, 1.35, 1.5));
+  for (let i = 0; i < 6; i++) body.add(box(0.56, 0.05, 0.02, 0x3f3f46, 0, 1.08 + i * 0.12, 1.58)); // kratka
+  body.add(box(0.2, 0.08, 0.02, CREAM, 0, 1.73, 1.58));                // znaczek
+  for (const sx of [-1, 1]) {
+    const lamp = cyl(0.1, 0.1, 0.12, CREAM, sx * 0.43, 1.55, 1.38, 10); lamp.rotation.x = Math.PI / 2; body.add(lamp);
+    body.add(box(0.15, 0.15, 0.02, 0xfff7cc, sx * 0.43, 1.55, 1.45, mat(0xfff7cc, { emissive: 0x777744 })));
+    body.add(box(0.02, 0.18, 1.2, CREAM, sx * 0.375, 1.5, 0.55));          // kremowy pasek na boku maski
+  }
+  // wydech (pionowy, przed szybą) i filtr powietrza
+  body.add(cyl(0.055, 0.055, 1.0, 0x1f2937, 0.22, 2.25, 1.05, 8));
+  body.add(cyl(0.07, 0.055, 0.12, 0x111827, 0.22, 2.78, 1.05, 8));
+  body.add(cyl(0.09, 0.09, 0.4, STEEL, -0.22, 2.0, 1.12, 8));
+  // kierownica, deska, siedzisko na sprężynie, błotniki tylnych kół
+  body.add(box(0.5, 0.35, 0.12, RED, 0, 1.95, -0.25));
+  const col = cyl(0.03, 0.03, 0.75, DARK, 0, 2.1, -0.45, 6); col.rotation.x = -0.75; body.add(col);
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.025, 6, 14), mat(0x111111)); wheel.position.set(0, 2.36, -0.66); wheel.rotation.x = -0.8; body.add(wheel);
+  body.add(box(0.1, 0.5, 0.1, DARK, 0, 1.45, -1.05));
+  body.add(box(0.5, 0.1, 0.45, 0x111111, 0, 1.68, -1.05));
+  body.add(box(0.5, 0.42, 0.08, 0x111111, 0, 1.9, -1.3));
+  for (const sx of [-1, 1]) {
+    body.add(box(0.5, 0.06, 1.25, RED, sx * 0.78, 2.02, -0.95));
+    body.add(box(0.06, 0.5, 1.25, RED, sx * 0.55, 1.78, -0.95));
+    body.add(box(0.5, 0.06, 0.4, RED, sx * 0.78, 1.82, -0.25)); // przód błotnika (stopień)
+  }
+  // zaczep i TUZ z tyłu
+  body.add(box(0.7, 0.12, 0.25, DARK, 0, 0.85, -1.45));
+  for (const sx of [-1, 1]) { const a = box(0.06, 0.06, 0.55, DARK, sx * 0.3, 0.7, -1.55); a.rotation.x = 0.3; body.add(a); }
+  body.add(box(0.36, 0.1, 0.05, 0xdc2626, 0, 1.25, -1.33));            // światło tylne
+  // napis URSUS na masce
+  { const c = document.createElement('canvas'); c.width = 256; c.height = 48; const x = c.getContext('2d');
+    x.fillStyle = '#c62828'; x.fillRect(0, 0, 256, 48); x.fillStyle = '#f5efdc'; x.font = 'bold 40px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('URSUS C-330', 128, 26);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    for (const sx of [-1, 1]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.19), new THREE.MeshLambertMaterial({ map: tex })); pl.position.set(sx * 0.372, 1.66, 0.75); pl.rotation.y = sx * Math.PI / 2; body.add(pl); } }
+  // koła: duże tylne (1,4 m), małe przednie (0,7 m), kremowe felgi
+  const addWheel = (x, y, z, r, w, front) => {
+    const p = new THREE.Group(); p.position.set(x, y, z);
+    const spin = new THREE.Group(); p.add(spin);
+    const tire = cyl(r, r, w, T, 0, 0, 0, 16); tire.rotation.z = Math.PI / 2; spin.add(tire);
+    const rim = cyl(r * 0.55, r * 0.55, w + 0.02, CREAM, 0, 0, 0, 12); rim.rotation.z = Math.PI / 2; spin.add(rim);
+    const hub = cyl(r * 0.18, r * 0.18, w + 0.06, RED, 0, 0, 0, 8); hub.rotation.z = Math.PI / 2; spin.add(hub);
+    for (let k = 0; k < 8; k++) { const lug = box(w + 0.04, 0.07, r * 0.25, 0x1a1a1a, 0, 0, 0); const a = (k / 8) * Math.PI * 2; lug.position.set(0, Math.cos(a) * r * 0.98, Math.sin(a) * r * 0.98); lug.rotation.x = a; spin.add(lug); } // bieżnik
+    body.add(p);
+    if (front) { u.frontWheels.push(p); u.wheels.push(spin); } else { p.userData.rk = 0.36 / r; u.wheels.push(p); }
+  };
+  for (const sx of [-1, 1]) { addWheel(sx * 0.78, 0.7, -0.95, 0.7, 0.4, false); addWheel(sx * 0.6, 0.36, 1.2, 0.36, 0.2, true); }
+  body.add(box(1.25, 0.1, 0.1, DARK, 0, 0.36, 1.2)); // przednia oś
+  u.shadow = blobShadow(2.6, 3.8); g.add(u.shadow);
+  g.userData = u;
+  castShadows(g);
+  return g;
 }

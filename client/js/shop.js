@@ -5,7 +5,7 @@
 //  • 'garage'  – garaż w bazie (wyjmij), 'safe' – sejf drużyny. Kaucja i przelewy [B].
 import { magPrice, WEAPON_BY_ID, weaponsForTeam } from '/shared/weapons.js';
 import { ITEM_BY_ID, POLICE_FREE_GEAR, GUN_SHOP_STOCK } from '/shared/items.js';
-import { vehiclesForTeam, VEHICLE_BY_ID } from '/shared/vehicles.js';
+import { vehiclesForTeam, VEHICLE_BY_ID, LIMITED_VEHICLES } from '/shared/vehicles.js';
 import { vehicleIcon, itemIcon, Preview } from './icons.js';
 import { money, esc } from './hud.js';
 
@@ -72,11 +72,11 @@ export class Shop {
       tabs.innerHTML = ['moto', 'car', 'heli'].map((k) => `<button class="btn small ${k === this.tab ? 'active' : 'ghost'}" data-tab="${k}">${KIND_PL[k]}</button>`).join('');
       tabs.querySelectorAll('button').forEach((b) => b.onclick = () => { this.tab = b.dataset.tab; this.sel = vehiclesForTeam(team).find((v) => v.kind === this.tab).id; this.render(); });
       let list = vehiclesForTeam(team).filter((v) => v.kind === this.tab);
-      if (this.mode === 'garage') list = list.filter((v) => me.garage.includes(v.id));
+      if (this.mode === 'garage') list = [...list, ...LIMITED_VEHICLES.filter((v) => v.team === team && v.kind === this.tab)].filter((v) => me.garage.includes(v.id)); // v17: + traktor od Łysego
       if (!list.find((v) => v.id === this.sel)) this.sel = list[0]?.id;
       $('shopList').innerHTML = list.length ? list.map((v) => `<div class="card ${v.id === this.sel ? 'sel' : ''} ${me.garage.includes(v.id) ? 'owned' : ''}" data-id="${v.id}">
         <img src="${vehicleIcon(v)}" alt=""><div class="nm">${esc(v.name)}</div>
-        <div class="pr">${v.price ? money(this.pr(v.price)) : 'darmowy'}</div>${me.garage.includes(v.id) ? '<div class="own">✔ w garażu</div>' : ''}</div>`).join('')
+        <div class="pr">${v.limited ? 'limitowany' : v.price ? money(this.pr(v.price)) : 'darmowy'}</div>${me.garage.includes(v.id) ? '<div class="own">✔ w garażu</div>' : ''}</div>`).join('')
         : `<p class="muted">Brak pojazdów tego typu w garażu. Kup je w salonie pojazdów w ${esc(g.map.cityShops?.vehicles?.town || 'mieście')}.</p>`;
       if (this.sel) this.renderVehicle(VEHICLE_BY_ID[this.sel], me); else $('shopInfo').innerHTML = '';
     }

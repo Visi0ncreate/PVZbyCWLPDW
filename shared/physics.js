@@ -5,6 +5,7 @@
 import { clamp } from './geom.js';
 import { resolveCircle, isOnRoad, heightAt, slopeAt, DEEP_WATER } from './map.js';
 import { KMH, vehicleRadius } from './vehicles.js';
+import { clampPerch, platY } from './lysy.js';
 
 export const FOOT_SPEED = 5.2;
 export const SPRINT_SPEED = 8.3;
@@ -22,7 +23,7 @@ const G = 9.81;
 export function stepFoot(s, input, dt, map) {
   const air = (s.jh || 0) > 0 || (s.vy || 0) > 0;
   s.crouch = !!input.crouch && !air;
-  if (input.jump && !air && !s.crouch) { s.vy = JUMP_SPEED; s.jh = 0.001; s.jumped = true; }
+  if (input.jump && !air && !s.crouch && !s.perch) { s.vy = JUMP_SPEED; s.jh = 0.001; s.jumped = true; }
   let spd = s.crouch ? CROUCH_SPEED : input.sprint ? SPRINT_SPEED : FOOT_SPEED;
   let f = input.f || 0, r = input.r || 0;
   const len = Math.hypot(f, r);
@@ -38,6 +39,15 @@ export function stepFoot(s, input, dt, map) {
   const acc = air ? 2.5 : 12;
   s.vx = (s.vx || 0) + (vx - (s.vx || 0)) * Math.min(1, dt * acc);
   s.vz = (s.vz || 0) + (vz - (s.vz || 0)) * Math.min(1, dt * acc);
+  // v17: na pomoście billboardu – ruch tylko po pomoście (s.perch = billboard z map.lysy.boards)
+  if (s.perch) {
+    const c = clampPerch(s.perch, s.x + s.vx * dt, s.z + s.vz * dt);
+    s.vx = (c.x - s.x) / Math.max(dt, 1e-3); s.vz = (c.z - s.z) / Math.max(dt, 1e-3);
+    s.x = c.x; s.z = c.z; s.jh = 0; s.vy = 0; s.landed = false; s.y = platY(s.perch);
+    s.speed = Math.hypot(s.vx, s.vz);
+    if (s.speed > 0.3) s.moveYaw = Math.atan2(s.vx, s.vz);
+    return s;
+  }
   // w skoku można przeskoczyć niskie przeszkody (płotki, ławki, żywopłoty)
   const res = resolveCircle(map, s.x + s.vx * dt, s.z + s.vz * dt, PLAYER_RADIUS, heightAt(map, s.x, s.z) + 0.5 + (s.jh || 0));
   // głęboka woda (morze, rzeka): nie wchodzimy – chyba że już w niej stoimy (wtedy można wyjść)

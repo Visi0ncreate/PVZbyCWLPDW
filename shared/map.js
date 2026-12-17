@@ -8,6 +8,7 @@
 
 import { clamp, lerp, dist, pointSegDist } from './geom.js';
 import * as L from './island.js';
+import { PLINTH } from './lysy.js';
 
 export const ROAD_WIDTH = 12;
 export const STREET_WIDTH = 11;
@@ -231,6 +232,9 @@ function buildMap() {
   // v16: bez nazwy – na mapie i nad szopą nie ma napisu (w tym miejscu widać tylko „Bieździadka”)
   { const [x, z] = L.px(...L.ARTUR_SHED.c); map.pois.shed = { x, z, y: Math.round(map.raw(x, z) * 10) / 10 };
     map.flats.push({ x, z, hw: 9, hd: 7, y: map.pois.shed.y }); }
+  // v17: willa Łysego w środku lasu Kopaniny – płaskie podwórko (bruk i ogrodzenie rysuje klient)
+  { const [x, z] = L.px(...L.LYSY_VILLA.c); map.pois.villa = { x, z, y: Math.round(map.raw(x, z) * 10) / 10, hw: 40, hd: 38 };
+    map.flats.push({ x, z, hw: 40, hd: 38, y: map.pois.villa.y, road: true, villa: true }); }
   // v15: parking przy kraterze wulkanu (koniec górskiej drogi)
   { const P = L.VOLCANO_PARK, [x, z] = L.px(...P.c), V = map.volcano;
     V.park = { x, z, hw: P.hw, hd: P.hd, y: V.rimY - 2 };
@@ -348,6 +352,7 @@ function buildMap() {
   const candidatesT = new Map();
   const truckGarageAt = L.px(...L.TRUCK_GARAGE.c);
   let truckBlock = null;
+  const lysyBoardAt = L.LYSY_BOARDS.map((d) => L.px(...d.block)), lysyBlocks = [];
   for (const t of map.towns) {
     const cand = [];
     candidatesT.set(t.id, cand);
@@ -359,6 +364,9 @@ function buildMap() {
         map.sidewalks.push({ x0: bx + STREET_WIDTH / 2, x1: bx + BLOCK - STREET_WIDTH / 2, z0: bz + STREET_WIDTH / 2, z1: bz + BLOCK - STREET_WIDTH / 2, y: t.plateau, town: t.id });
         // v15: kwartał z garażem wywrotki (Święcany) zostaje pusty – plac i garaż budujemy niżej
         if (truckGarageAt[0] >= bx && truckGarageAt[0] < bx + BLOCK && truckGarageAt[1] >= bz && truckGarageAt[1] < bz + BLOCK) { truckBlock = { t, bx, bz, x0, x1, z0, z1 }; continue; }
+        // v17: kwartał z billboardem na plakaty Łysego – mały plac zamiast domów
+        const lb = lysyBoardAt.findIndex(([px, pz]) => px >= bx && px < bx + BLOCK && pz >= bz && pz < bz + BLOCK);
+        if (lb >= 0 && L.LYSY_BOARDS[lb].town === t.name) { lysyBlocks[lb] = { t, bx, bz, x0, x1, z0, z1 }; continue; }
         const rand = seq(bx, bz, t.id);
         if (d.type === 'downtown') perimeterBlock(t, x0, x1, z0, z1, cand, rand);
         else if (d.type === 'industrial') industrialBlock(t, x0, x1, z0, z1, rand);
@@ -588,6 +596,73 @@ function buildMap() {
     };
   }
 
+  // ---------- 9d. v17: misja „Na kopaninach” – willa Łysego (Kopaniny) i billboardy w 5 miastach ----------
+  buildLysy();
+  function buildLysy() {
+    const V = map.pois.villa, y = V.y;
+    const at = (lx, lz) => ({ x: V.x + lx, z: V.z + lz });
+    const solid = (lx, lz, w, d, h, kind) => { const p = at(lx, lz); map.colliders.push({ minX: p.x - w / 2, maxX: p.x + w / 2, minZ: p.z - d / 2, maxZ: p.z + d / 2, y0: y, h, id: -10, kind }); return { ...p, w, d, h }; };
+    // ogrodzenie (kamienny mur) z bramą od południa, na wprost błotnistej drogi
+    const WX = 37, WZ = 35, T = 0.6, GATE = 12, WH = 1.9;
+    const walls = [
+      solid(0, -WZ, WX * 2, T, WH, 'villaWall'), solid(-WX, 0, T, WZ * 2, WH, 'villaWall'), solid(WX, 0, T, WZ * 2, WH, 'villaWall'),
+      solid(-(WX + GATE / 2) / 2, WZ, WX - GATE / 2, T, WH, 'villaWall'), solid((WX + GATE / 2) / 2, WZ, WX - GATE / 2, T, WH, 'villaWall'),
+    ];
+    const villa = solid(0, -18, 26, 14, 8.6, 'villa');               // dwupiętrowa willa, front na południe (z = −11)
+    const garage = solid(-27, 4, 10, 22, 4.4, 'villaGarage');         // 3 garaże, bramy na wschód (do podjazdu)
+    const fountain = solid(6, 14, 4.6, 4.6, 1.1, 'fountain');
+    // auta sportowe przed garażami (przodem do bram) i jedno przed wejściem
+    const cars = [
+      { body: 'super', paint: 0xdc2626, lx: -15.5, lz: -3.5, yaw: -Math.PI / 2 },
+      { body: 'coupe', paint: 0xfacc15, lx: -15.5, lz: 3.5, yaw: -Math.PI / 2 },
+      { body: 'muscle', paint: 0x111827, lx: -15.5, lz: 10.5, yaw: -Math.PI / 2 },
+      { body: 'super', paint: 0xf8fafc, lx: 9, lz: -5, yaw: Math.PI / 2 + 0.25 },
+    ].map((c) => { const p = at(c.lx, c.lz); const along = Math.abs(Math.sin(c.yaw)) > 0.7; solid(c.lx, c.lz, along ? 4.6 : 2.2, along ? 2.2 : 4.6, 1.4, 'car'); return { ...c, x: p.x, z: p.z, y }; });
+    const gate = at(0, WZ);
+    // błotnista droga: od północnej obwodnicy, kręto przez las, do bramy
+    const mud = [...L.LYSY_MUD_ROAD.map((q) => L.px(...q)), [gate.x, gate.z + 6], [gate.x, gate.z - 4]];
+    const mudLen = mud.reduce((a, q, i) => a + (i ? dist(mud[i - 1][0], mud[i - 1][1], q[0], q[1]) : 0), 0);
+    // tabliczki „Głosuj na Łysego” wbite przy drodze (co ok. 24 m, na przemian po obu stronach)
+    const SIGNS = ['GŁOSUJ NA ŁYSEGO!', 'ŁYSY – TWÓJ KANDYDAT', 'ŁYSY NA WÓJTA', 'ŁYSY = KONKRET', 'NIE MA WŁOSÓW, SĄ POMYSŁY', 'GŁOSUJ NA ŁYSEGO!', 'ŁYSY ZAŁATWI', 'TYLKO ŁYSY!'];
+    const signs = [];
+    { let acc = 0, side = 1, next = 14, k = 0;
+      for (let i = 0; i < mud.length - 2; i++) {
+        const [ax, az] = mud[i], [bx, bz] = mud[i + 1], len = dist(ax, az, bx, bz), dx = (bx - ax) / len, dz = (bz - az) / len;
+        while (next < acc + len) {
+          const s0 = next - acc, cx = ax + dx * s0, cz = az + dz * s0;
+          const x = cx - dz * 5.2 * side, z = cz + dx * 5.2 * side;
+          signs.push({ x, z, y: heightAt(map, x, z), rot: Math.atan2(dz * side, -dx * side) + Math.PI, text: SIGNS[k++ % SIGNS.length] });
+          side = -side; next += 24;
+        }
+        acc += len;
+      }
+    }
+    map.lysy = {
+      name: 'Na kopaninach',
+      villa: { x: V.x, z: V.z, y, hw: V.hw, hd: V.hd, wx: WX, wz: WZ, wallT: T, wallH: WH, gateW: GATE, body: villa, garage, fountain, pool: { ...at(0, -30.5), w: 13, d: 5.5 } },
+      walls, cars, gate, mud, mudLen, signs, treePosters: [],
+      npc: { ...at(-6, 1), yaw: 0, y },                                   // Łysy przed willą, twarzą do bramy
+      tractor: { ...at(11, 19), yaw: Math.PI / 2 },                        // tu staje nagroda – Ursus C-330
+      boards: [],
+    };
+    // billboardy w miastach (place w zarezerwowanych kwartałach)
+    L.LYSY_BOARDS.forEach((def, i) => {
+      const B = lysyBlocks[i];
+      if (!B) throw new Error(`${def.town}: brak kwartału na billboard Łysego`);
+      const t = B.t, yy = t.plateau;
+      const [fx, fz] = def.face || [0, 1], tx = fz, tz = -fx;
+      const cx = (B.x0 + B.x1) / 2, cz = (B.z0 + B.z1) / 2;
+      const b = { i, town: t.name, townId: t.id, x: cx - fx * 4, z: cz - fz * 4, y: yy, fx, fz, tx, tz, plaza: { x0: B.x0, x1: B.x1, z0: B.z0, z1: B.z1 } };
+      // cokół pod nogami billboardu i pomostem (nie da się wejść pod pomost)
+      const c0 = { x: b.x, z: b.z }, U = PLINTH.u, pts = [[-U, PLINTH.v0], [U, PLINTH.v0], [-U, PLINTH.v1], [U, PLINTH.v1]].map(([u, v]) => [c0.x + tx * u + fx * v, c0.z + tz * u + fz * v]);
+      map.colliders.push({ minX: Math.min(...pts.map((q) => q[0])), maxX: Math.max(...pts.map((q) => q[0])), minZ: Math.min(...pts.map((q) => q[1])), maxZ: Math.max(...pts.map((q) => q[1])), y0: yy, h: PLINTH.h, id: -11, kind: 'plinth' });
+      // drzewa w narożnikach placu i dwie latarnie
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) addTree(cx + sx * 13.5, cz + sz * 13.5, 'oak', 0.8);
+      for (const s of [-1, 1]) { const lx = cx + tx * s * 9 + fx * 6, lz = cz + tz * s * 9 + fz * 6; map.props.push({ type: 'lamp', x: lx, z: lz, y: yy, rot: Math.atan2(-fx, -fz) }); }
+      map.lysy.boards.push(b);
+    });
+  }
+
   // ---------- 10. bazy: główny budynek z wnętrzem, garaż, ogrodzenie ----------
   for (const b of map.allBases) {
     const pol = b.team === 'police';
@@ -779,8 +854,15 @@ function buildMap() {
     for (const b of map.allBases) if (Math.abs(x - b.x) < b.halfW + 18 + m && Math.abs(z - b.z) < b.halfD + 18 + m) return true;
     if (flatsHit(x, z, 6 + m)) return true;
     if (dist(x, z, map.volcano.x, map.volcano.z) < map.volcano.r + 110) return true; // v15: nagi stożek wulkanu
+    if (nearMud(x, z, 6 + m)) return true; // v17: błotnista droga do willi Łysego
     return hitsHighway(x, z, 4 + m);
   };
+  const LY = map.lysy, mudSegs = LY.mud.slice(1).map((q, i) => [LY.mud[i][0], LY.mud[i][1], q[0], q[1]]);
+  function nearMud(x, z, m) { if (Math.abs(z - LY.villa.z) > 260 || Math.abs(x - LY.villa.x) > 200) return false; return mudSegs.some(([ax, az, bx, bz]) => pointSegDist(x, z, ax, az, bx, bz) < m); }
+  // v17: las wokół willi Łysego jest gęstszy (gąszcz), żeby z obwodnicy nie było jej widać
+  // (także pas łąki między lasem a obwodnicą – od drogi widać tylko ścianę lasu)
+  const ringZ = LY.mud[0][1];
+  const thicket = (x, z) => dist(x, z, LY.villa.x, LY.villa.z) < 230 && z < ringZ - 14 && (pointInPoly(x, z, map.forest.area) || Math.abs(x - LY.villa.x) < 200);
   const SP = 13;
   const isl = bboxOf(map.coast);
   for (let gx = isl.minX; gx < isl.maxX; gx += SP) for (let gz = isl.minZ; gz < isl.maxZ; gz += SP) {
@@ -792,7 +874,8 @@ function buildMap() {
     let dens, type;
     const inMount = signedPolyDist(x, z, map.mountains.area) > -60;
     const e = Math.hypot((x - map.swamp.x) / map.swamp.rx, (z - map.swamp.z) / map.swamp.rz);
-    if (pointInPoly(x, z, map.forest.area)) { dens = 0.8; type = r < 0.85 * dens ? (hash01(i, j, 4) < 0.85 ? 'pine' : 'birch') : null; }
+    if (thicket(x, z)) { dens = 1; type = hash01(i, j, 4) < 0.8 ? 'pine' : 'birch'; }
+    else if (pointInPoly(x, z, map.forest.area)) { dens = 0.8; type = r < 0.85 * dens ? (hash01(i, j, 4) < 0.85 ? 'pine' : 'birch') : null; }
     else if (e < 1) { dens = 0.22; type = hash01(i, j, 4) < 0.55 ? 'dead' : 'oak'; }
     else if (inMount) { dens = h > 175 ? 0 : h > 120 ? 0.12 : 0.4; type = 'pine'; }
     else if (pointInPoly(x, z, map.palms.area)) { dens = 0.2; type = hash01(i, j, 4) < 0.7 ? 'palm' : 'oak'; }
@@ -807,6 +890,32 @@ function buildMap() {
     if (map.pois.camp && dist(x, z, map.pois.camp.x, map.pois.camp.z) < 16) continue;
     if (signedPolyDist(x, z, map.coast) < 18 && type !== 'palm') continue;
     addTree(x, z, type, 0.8 + hash01(i, j, 5) * 0.7);
+  }
+  // v17: podszyt w gąszczu przy willi – drugie, przesunięte o pół oczka sito młodych świerków
+  for (const [ox, oz, kk] of [[0.5, 0.5, 0], [0.5, 0, 1], [0, 0.5, 2], [0.25, 0.75, 3], [0.75, 0.25, 4]]) for (let gx = LY.villa.x - 230; gx < LY.villa.x + 230; gx += SP) for (let gz = LY.villa.z - 230; gz < LY.villa.z + 230; gz += SP) {
+    const i = Math.round(gx), j = Math.round(gz);
+    const x = gx + SP * ox + (hash01(i, j, 41 + kk) - 0.5) * SP * 0.35, z = gz + SP * oz + (hash01(i, j, 46 + kk) - 0.5) * SP * 0.35;
+    if (!thicket(x, z) || hash01(i, j, 51 + kk) > 0.9 || heightAt(map, x, z) < 0.6) continue;
+    if (forbidden(x, z, -1) || inField(x, z) || nearRiver(x, z, 4)) continue;
+    if (map.pois.camp && dist(x, z, map.pois.camp.x, map.pois.camp.z) < 16) continue;
+    const r = hash01(i, j, 56 + kk);
+    addTree(x, z, r < 0.7 ? 'pine' : 'birch', kk < 3 ? 0.75 + r * 0.6 : 0.5 + r * 0.3);
+  }
+  // v17: plakaty Łysego przybite do drzew wzdłuż błotnistej drogi (strona plakatu do drogi)
+  {
+    let last = null;
+    const cands = map.trees.filter((t) => thicket(t.x, t.z) && t.s > 0.7 && nearMud(t.x, t.z, 12)).map((t) => {
+      let best = null;
+      for (const [ax, az, bx, bz] of mudSegs) { const d = pointSegDist(t.x, t.z, ax, az, bx, bz); if (!best || d < best.d) best = { d, ax, az, bx, bz }; }
+      const len = dist(best.ax, best.az, best.bx, best.bz), k = clamp(((t.x - best.ax) * (best.bx - best.ax) + (t.z - best.az) * (best.bz - best.az)) / (len * len), 0, 1);
+      const px = best.ax + (best.bx - best.ax) * k, pz = best.az + (best.bz - best.az) * k;
+      return { t, rot: Math.atan2(px - t.x, pz - t.z), along: px * 0.37 + pz }; // rot: plakat patrzy w stronę drogi
+    }).sort((a, b) => a.along - b.along);
+    for (const c of cands) {
+      if (last && dist(c.t.x, c.t.z, last.x, last.z) < 5.5) continue;
+      last = c.t;
+      LY.treePosters.push({ x: c.t.x, z: c.t.z, y: c.t.y, s: c.t.s, rot: c.rot, kind: hash01(Math.round(c.t.x), Math.round(c.t.z), 45) < 0.55 ? 'poster' : 'vote' });
+    }
   }
   function addTree(x, z, type, s) {
     const y = heightAt(map, x, z);
@@ -1207,7 +1316,7 @@ export function isOnRoad(map, x, z) {
   if (list) for (const r of list) if (pointSegDist(x, z, r.ax, r.az, r.bx, r.bz) <= r.w / 2 + 0.5) return true;
   for (const t of map.towns) if (x > t.minX && x < t.maxX && z > t.minZ && z < t.maxZ) return true;
   for (const b of map.allBases) if (Math.abs(x - b.x) < b.halfW && Math.abs(z - b.z) < b.halfD) return true;
-  for (const f of map.flats) if (f.paved && Math.abs(x - f.x) < f.hw && Math.abs(z - f.z) < f.hd) return true;
+  for (const f of map.flats) if ((f.paved || f.road) && Math.abs(x - f.x) < f.hw && Math.abs(z - f.z) < f.hd) return true;
   return false;
 }
 
