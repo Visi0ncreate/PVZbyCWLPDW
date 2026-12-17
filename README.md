@@ -267,7 +267,7 @@ tests/                    testy node:test
 - **HUD**: DOM zmieniany tylko przy zmianie wartości, minimapa 20×/s, duża mapa 10×/s.
 - **Sieć**: snapshoty 15×/s (`snapshotRate` w `shared/config.js`), pola, które się nie zmieniły, nie są wysyłane ponownie (delta per gracz), auta dalej niż 700 m pomijane (poza własnymi i misyjnymi), dalekie auta NPC co drugi pakiet. Klient interpoluje ruch innych graczy i aut z buforem ~110 ms wg czasu serwera (`client/js/interp.js`).
 - **Pomiar**: `node tools/perf/bench.cjs high|medium|low [wynik.json]` (Playwright, 5 stałych miejsc na mapie; `SHOTS=katalog` zapisuje zrzuty). W kontenerze bez GPU (SwiftShader) liczy się porównanie wywołań rysowania i trójkątów, a nie sam FPS.
-- **Artur** (dawniej Mamroł): nowe imię wszędzie, model `client/models/artur.glb` bez napisu na koszulce. Szopa w Bieździadce nie ma już podpisu – na mapie widać tam tylko „Bieździadka”.
+- **Artur**: nowe imię postaci z misji wulkanu wszędzie, model `client/models/artur.glb` bez napisu na koszulce. Szopa w Bieździadce nie ma już podpisu – na mapie widać tam tylko „Bieździadka”.
 
 **Pomiar przed → po** (te same 5 miejsc, 1280×720, Chromium z programowym GPU SwiftShader, więc FPS jest dużo niższy niż na prawdziwej karcie – liczy się różnica):
 

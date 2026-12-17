@@ -439,7 +439,7 @@ export function setTipperPose(obj, k) {
 export const TIPPER_BED = { hinge: RIG.hinge, maxTilt: RIG.maxTilt };
 
 // v15: Artur – model od Patryka (chlopak_gruby.glb, 5,67 m wysokości w pliku). h = docelowa wysokość w metrach.
-// v16: imię zmienione z „Mamroł” na „Artur”, napis z koszulki usunięty z pliku (client/models/artur.glb).
+// v16: postać z misji to Artur; napis z koszulki usunięty z pliku (client/models/artur.glb).
 // (w grze 3,6 m – 2× gracz). Bez szkieletu: stoi, a niesiony / leżący jest obracany w całości.
 export function buildArtur(h = 3.6) {
   const src = ASSETS.props.artur;
