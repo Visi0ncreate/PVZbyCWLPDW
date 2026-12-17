@@ -1282,6 +1282,8 @@ function buildPort(map, addBuilding, light) {
     runway: { ...R },
     jetty: { ...J },
     towers: map.towers,
+    // v19b: nagroda tylko za lądowanie na WYŻSZYM wieżowcu (Patryk)
+    target: map.towers.reduce((b, t) => (t.y > map.towers[b].y ? t.i : b), 0),
   });
 }
 
