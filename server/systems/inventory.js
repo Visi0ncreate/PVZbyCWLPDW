@@ -131,6 +131,14 @@ export function drop(g, p, slot, qty = Infinity) {
   return gi;
 }
 
+// v19: przedmiot położony przez grę (np. paralotnia na dachu, gdy ekwipunek pełny) – nie znika po czasie.
+export function dropAt(g, id, qty, x, y, z) {
+  if (g.groundItems.size >= MAX_GROUND_ITEMS) removeOldest(g);
+  const gi = { id: g.nextGroundId++, item: id, qty, ammo: null, x, y, z, at: g.now, keep: true };
+  g.groundItems.set(gi.id, gi);
+  return gi;
+}
+
 // Kilku graczy naraz: serwer przetwarza wiadomości po kolei, więc pierwszy zabiera przedmiot,
 // a kolejni dostają informację, że już go nie ma.
 export function pickup(g, p, gid) {
@@ -154,7 +162,7 @@ function removeOldest(g) {
 }
 
 export function update(g, now) {
-  for (const gi of [...g.groundItems.values()]) if (now - gi.at > GROUND_ITEM_TTL) g.groundItems.delete(gi.id);
+  for (const gi of [...g.groundItems.values()]) if (!gi.keep && now - gi.at > GROUND_ITEM_TTL) g.groundItems.delete(gi.id);
 }
 
 export function snapshotInv(p) { return p.inv.map((e) => (e ? [e.id, e.qty] : 0)); }

@@ -78,6 +78,8 @@ export function buildWeapon(model) {
     case 'lockpick':
       add(box(0.012, 0.012, 0.2, STEEL, 0, 0, 0.08)); add(box(0.012, 0.012, 0.2, STEEL, 0.02, 0.005, 0.08)); add(box(0.03, 0.05, 0.06, 0x7c2d12, 0.01, 0, -0.03));
       add(box(0.012, 0.03, 0.012, STEEL, 0, 0.015, 0.18)); break;
+    case 'paraglider': // v19: zwinięta paralotnia (plecak + pomarańczowa czasza)
+      add(box(0.12, 0.16, 0.08, 0x1f2937, 0, 0, 0)); add(box(0.13, 0.07, 0.09, 0xf97316, 0, 0.1, 0)); add(box(0.02, 0.12, 0.02, 0x111111, 0.05, -0.02, 0.05)); break;
     case 'artur': { // ikona: mały Artur (w ręce się go nie trzyma – patrz setCharacterWeapon)
       const m = buildArtur(0.06); m.rotation.y = Math.PI / 2; add(m); break;
     }
@@ -365,6 +367,8 @@ function paintFor(def, base) {
 
 export function buildVehicle(def) {
   if (def.body === 'ursus') return buildUrsus(def); // v17: traktor z misji Łysego – model z brył
+  if (def.kind === 'boat') return buildSpeedboat(def); // v19: misja Ślusarza
+  if (def.kind === 'plane') return buildPlane(def);
   const src = (def.team === 'civ' && ASSETS.vehiclesFlat[def.body]) || ASSETS.vehicles[def.body];
   if (!src) return buildVehicleBox(def);
   const g = new THREE.Group();
@@ -429,6 +433,9 @@ export function animateVehicle(obj, def, dt, t, st) {
     const h = alt + 0.5;
     u.spot.scale.set(h * 0.32, h, h * 0.32); u.spot.position.set(0, -h / 2 + 0.6, 1.5);
   }
+  if (u.prop) u.prop.rotation.z += (st.driven ? 30 + Math.abs(st.speed || 0) * 0.6 : 0.3) * dt;
+  if (u.padlock) u.padlock.visible = !!st.locked;
+  if (u.boat) u.body.position.y = Math.sin(t * 1.7 + (st.ph || 0)) * 0.06;
   if (u.shadow) { u.shadow.position.y = -alt + 0.08; u.shadow.material.opacity = Math.max(0.15, 1 - alt / 60); }
   u.body.rotation.z = st.lean || st.roll || 0;
   u.body.rotation.x = st.pitch || 0;
@@ -752,5 +759,86 @@ export function buildUrsus(def) {
   u.shadow = blobShadow(2.6, 3.8); g.add(u.shadow);
   g.userData = u;
   castShadows(g);
+  return g;
+}
+
+// ------------------------------------------------------------------ v19: łódź motorowa i samolot (misja Ślusarza)
+// Przód w +Z, środek przy linii wody / ziemi.
+export function buildSpeedboat(def) {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const WHITE = def.paint || 0xf8fafc, NAVY = 0x1e3a5f, RED = 0xb91c1c, WOOD = 0x9a6b3c;
+  const u = { glb: true, body, wheels: [], frontWheels: [], lights: [], rotor: null, tail: null, spot: null, seatY: 1.0, seatZ: -0.6, boat: true };
+  body.add(box(2.3, 0.55, 5.4, NAVY, 0, -0.05, -0.2));                       // dno (pod wodą)
+  body.add(box(2.5, 0.7, 5.6, WHITE, 0, 0.55, -0.2));                        // burty
+  body.add(box(2.55, 0.16, 5.65, RED, 0, 0.82, -0.2));                       // pasek
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(1.27, 2.4, 4).rotateX(Math.PI / 2).rotateZ(Math.PI / 4).scale(1, 0.45, 1).translate(0, 0.5, 3.75), mat(WHITE));
+  body.add(bow);
+  body.add(box(2.1, 0.08, 4.4, WOOD, 0, 0.88, -0.6));                       // pokład
+  body.add(box(1.9, 0.6, 0.08, 0x7dd3fc, 0, 1.25, 1.05)); body.children.at(-1).rotation.x = -0.45; // szyba
+  body.add(box(0.9, 0.6, 0.5, 0xe5e7eb, 0.45, 1.15, 0.6));                   // konsola sterowa
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.025, 6, 14), mat(0x111111)); wheel.position.set(0.45, 1.5, 0.35); wheel.rotation.x = -0.6; body.add(wheel);
+  for (const sx of [-1, 1]) body.add(box(0.8, 0.35, 0.8, 0x334155, sx * 0.55, 1.08, -0.6)); // fotele
+  body.add(box(2.0, 0.35, 0.9, 0x334155, 0, 1.08, -2.0));                    // kanapa z tyłu
+  body.add(box(0.6, 0.9, 0.5, 0x111827, 0, 0.8, -3.15));                     // silnik za rufą
+  body.add(box(0.15, 0.7, 0.15, 0x111827, 0, 0.2, -3.25));
+  const lock = box(0.25, 0.3, 0.1, 0xfacc15, 0, 0.95, 2.9, mat(0xfacc15, { emissive: 0x332200 })); body.add(lock); u.padlock = lock; // kłódka na łańcuchu przy dziobie
+  u.shadow = null;
+  g.userData = u;
+  castShadows(g);
+  return g;
+}
+
+export function buildPlane(def) {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const WHITE = def.paint || 0xf1f5f9, BLUE = 0x1d4ed8, RED = 0xdc2626, DARK = 0x1f2937;
+  const u = { glb: true, body, wheels: [], frontWheels: [], lights: [], rotor: null, tail: null, spot: null, seatY: 1.2, seatZ: 0.6, plane: true };
+  const Y = 1.45; // oś kadłuba
+  body.add(box(1.25, 1.3, 4.2, WHITE, 0, Y, 0.5));                           // kabina / kadłub
+  const tailCone = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.18, 4.2, 8).rotateX(Math.PI / 2).translate(0, Y + 0.15, -3.6), mat(WHITE));
+  body.add(tailCone);
+  const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 1.2, 8).rotateX(Math.PI / 2).translate(0, Y - 0.05, 3.2), mat(WHITE));
+  body.add(nose);
+  body.add(box(1.27, 0.2, 7.5, BLUE, 0, Y - 0.15, -1.2));                    // pasek
+  body.add(box(1.1, 0.5, 1.6, 0x7dd3fc, 0, Y + 0.45, 1.3));                  // okna kabiny
+  body.add(box(1.0, 0.45, 0.06, 0x7dd3fc, 0, Y + 0.4, 2.62));                // szyba przednia
+  // skrzydła (górnopłat) z zastrzałami
+  body.add(box(11, 0.16, 1.7, WHITE, 0, Y + 0.72, 0.8));
+  for (const sx of [-1, 1]) {
+    body.add(box(0.9, 0.17, 1.72, RED, sx * 5.1, Y + 0.72, 0.8));            // końcówki skrzydeł
+    const strut = box(0.07, 1.6, 0.07, DARK, sx * 1.6, Y - 0.05, 0.9); strut.rotation.z = sx * 1.05; body.add(strut);
+  }
+  // usterzenie
+  body.add(box(3.6, 0.1, 1.0, WHITE, 0, Y + 0.25, -5.3));
+  body.add(box(0.1, 1.4, 1.1, WHITE, 0, Y + 0.95, -5.4));
+  body.add(box(0.12, 0.5, 0.6, RED, 0, Y + 1.45, -5.55));
+  // śmigło i kołpak
+  const prop = new THREE.Group(); prop.position.set(0, Y - 0.05, 3.85);
+  prop.add(new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.4, 8).rotateX(Math.PI / 2), mat(RED)));
+  prop.add(box(0.14, 2.1, 0.05, DARK, 0, 0, -0.1));
+  body.add(prop); u.prop = prop;
+  // podwozie: dwa koła główne + przednie
+  const wheelAt = (x, z, r) => { const w = cyl(r, r, 0.18, TIRE, x, r, z, 12); w.rotation.z = Math.PI / 2; body.add(w); };
+  for (const sx of [-1, 1]) { wheelAt(sx * 1.2, 0.2, 0.33); const leg = box(0.08, 0.75, 0.08, DARK, sx * 0.9, 0.6, 0.2); leg.rotation.z = sx * 0.8; body.add(leg); }
+  wheelAt(0, 2.8, 0.25); body.add(box(0.08, 0.7, 0.08, DARK, 0, 0.6, 2.8));
+  const lock = box(0.25, 0.3, 0.1, 0xfacc15, 0.65, Y - 0.3, 1.2, mat(0xfacc15, { emissive: 0x332200 })); lock.rotation.y = Math.PI / 2; body.add(lock); u.padlock = lock;
+  u.shadow = blobShadow(11, 9); g.add(u.shadow);
+  g.userData = u;
+  castShadows(g);
+  return g;
+}
+
+// v19: paralotnia nad głową gracza (czasza + linki). Dołączana do modelu postaci.
+export function buildParaglider() {
+  const g = new THREE.Group();
+  const canopy = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 1.6, 14, 1, true, -Math.PI / 2.6, Math.PI / 1.3).rotateZ(Math.PI / 2).scale(1, 0.55, 1),
+    new THREE.MeshLambertMaterial({ color: 0xf97316, side: THREE.DoubleSide, flatShading: true }));
+  canopy.position.y = 5.6; g.add(canopy);
+  for (let k = 0; k < 7; k++) {
+    const a = -1 + k / 3, x = Math.sin(a) * 3.6, y = 5.6 + Math.cos(a) * 3.6 * 0.55 - 2.0;
+    const len = Math.hypot(x, y - 1.6);
+    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, len, 3), mat(0x222222));
+    line.position.set(x / 2, (y + 1.6) / 2, 0); line.rotation.z = -Math.atan2(x, y - 1.6); g.add(line);
+  }
+  g.add(box(0.6, 0.06, 0.06, 0x222222, 0, 1.6, 0));
   return g;
 }

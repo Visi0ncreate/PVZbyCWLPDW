@@ -1,6 +1,6 @@
 // v17: misja „Na kopaninach” (dla złodziei, jedna na rundę):
 //   1. W willi w środku lasu Kopaniny stoi Łysy [E] – zleca rozwieszenie 5 plakatów wyborczych
-//      (Jasło, Święcany, Gamrat, Skołyszyn, Szerzyny) i obiecuje „furę marzeń”.
+//      (Jasło, Święcany, Gamrat, Szerzyny, Skołyszyn) i obiecuje „furę marzeń”.
 //   2. W każdym z tych miast na placu stoi billboard: [E] u stóp drabiny – wejście na pomost,
 //      [E] przy tablicy – wieszanie plakatu (10 s, trzeba stać na pomoście), [E] przy drabinie – zejście.
 //      Policja dostaje cynk, gdy złodziej wjedzie do miasta z niewywieszonym plakatem, i przy każdym wieszaniu.
@@ -22,7 +22,7 @@ export function initLysy(g) {
 }
 
 export const nearNpc = (g, p) => dist(p.x, p.z, L(g).npc.x, L(g).npc.z) <= NPC_R;
-const boardName = (b) => `billboard w ${b.town === 'Jasło' ? 'Jaśle' : b.town === 'Święcany' ? 'Święcanach' : b.town === 'Szerzyny' ? 'Szerzynach' : b.town === 'Gamrat' ? 'Gamracie' : b.town === 'Skołyszyn' ? 'Skołyszynie' : b.town}`;
+const boardName = (b) => `billboard w ${b.town === 'Jasło' ? 'Jaśle' : b.town === 'Święcany' ? 'Święcanach' : b.town === 'Skołyszyn' ? 'Skołyszynie' : b.town === 'Gamrat' ? 'Gamracie' : b.town === 'Szerzyny' ? 'Szerzynach' : b.town}`;
 const left = (g) => g.lysy.posted.filter((x) => !x).length;
 
 // [E] u Łysego: przyjęcie zlecenia (z okna) albo odbiór nagrody
@@ -36,7 +36,7 @@ export function accept(g, p) {
   if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: `Łysy: „No dalej, zostało ${left(g)} plakatów!”` });
   Object.assign(M, { state: 'active', by: p.id, no: M.no + 1 });
   M.alerted.clear();
-  g.notifyPlayer(p, { kind: 'mission', text: 'Łysy: „Pięć plakatów, pięć miast: Jasło, Święcany, Gamrat, Skołyszyn, Szerzyny. Na każdym placu stoi billboard – wejdź po drabinie [E] i wieszaj [E]. A potem wracaj po furę, o jakiej ci się nie śniło!”', ttl: 18 });
+  g.notifyPlayer(p, { kind: 'mission', text: 'Łysy: „Pięć plakatów, pięć miast: Jasło, Święcany, Gamrat, Szerzyny, Skołyszyn. Na każdym placu stoi billboard – wejdź po drabinie [E] i wieszaj [E]. A potem wracaj po furę, o jakiej ci się nie śniło!”', ttl: 18 });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} przyjął zlecenie Łysego: „Na kopaninach” – plakaty w 5 miastach (billboardy na mapie [M]).` });
   return true;
 }

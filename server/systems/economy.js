@@ -2,7 +2,7 @@
 //  • każdy gracz ma PRYWATNĄ gotówkę (p.money) – u złodzieja to pieniądze "przy sobie", niezabezpieczone;
 //  • złodzieje mają JEDNO wspólne konto drużyny (g.teamBank) – sejf dostępny w każdej z 3 kryjówek;
 //  • wpłata do sejfu zabezpiecza pieniądze (nie przepadają przy zatrzymaniu ani śmierci);
-//  • v13: broń kupuje się w sklepie z bronią (Szerzyny), pojazdy w salonie (Jasło) – oba
+//  • v13: broń kupuje się w sklepie z bronią (Skołyszyn), pojazdy w salonie (Jasło) – oba
 //    wspólne dla obu drużyn, każda widzi tylko swój towar. Kupiona broń jest zapisana na rundę (p.owned)
 //    i odbiera się ją u NPC w swojej bazie (kwatermistrz / magazynier) – także po śmierci lub zgubieniu.
 //    Kupiony pojazd trafia do garażu w bazie. Wszystko płaci się prywatną gotówką.
@@ -30,7 +30,7 @@ export function nearSafe(g, p) {
   const b = ownBase(g, p);
   return !!b && p.state === 'alive' && !p.vehicleId && dist(p.x, p.z, b.safe.zone.x, b.safe.zone.z) <= g.cfg.safeRadius + 1;
 }
-// Stoi przy sprzedawcy w mieście? kind: 'weapon' (Szerzyny) | 'vehicle' (Jasło)
+// Stoi przy sprzedawcy w mieście? kind: 'weapon' (Skołyszyn) | 'vehicle' (Jasło)
 export function nearShop(g, p, kind) {
   const s = g.map.cityShops?.[kind === 'weapon' ? 'weapons' : 'vehicles'];
   return !!s && p.state === 'alive' && !p.vehicleId && dist(p.x, p.z, s.npc.x, s.npc.z) <= g.cfg.npcRadius + 1;

@@ -59,7 +59,15 @@ export const LIMITED_TRACTOR = V({ id: 'l_ursus', team: 'thieves', kind: 'car', 
   maxSpeed: 150, accel: 7.5, handling: 0.66, hp: 260, seats: 1, mass: 1.9, offroad: 0.95, body: 'ursus', open: true, desc: 'Prezent od Łysego. Legenda polskich pól, podrasowana do 150 km/h. Terenowy, ciężki, nie do zdobycia w salonie.' });
 export const LIMITED_VEHICLES = [LIMITED_TRACTOR];
 
-export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, MISSION_VAN, MISSION_TRUCK, ...LIMITED_VEHICLES].map((v) => [v.id, v]));
+// v19: misja Ślusarza. Łódź motorowa przy pomoście latarni (kłódka: 3 uderzenia łomem) i mały samolot
+// na pasie startowym na morzu (10 uderzeń łomem). Pływa się tylko po głębokiej wodzie, a samolot wznosi się
+// dopiero od prędkości startowej (stall, km/h) – wolniej spada. Każde uderzenie samolotu w budynek = wybuch.
+export const MISSION_BOAT = V({ id: 'm_boat', team: 'thieves', kind: 'boat', name: 'Łódź motorowa', price: null, mission: true, lockHits: 3, paint: 0xf8fafc,
+  maxSpeed: 80, accel: 5.5, handling: 0.75, hp: 260, seats: 4, mass: 1.6, offroad: 1, body: 'speedboat', desc: 'Łódź motorowa spod latarni morskiej.' });
+export const MISSION_PLANE = V({ id: 'm_plane', team: 'thieves', kind: 'plane', name: 'Samolot Ślusarza', price: null, mission: true, lockHits: 10, paint: 0xf1f5f9,
+  maxSpeed: 230, accel: 7.5, handling: 0.7, hp: 220, seats: 2, mass: 1.4, offroad: 1, stall: 70, body: 'plane', desc: 'Mały samolot z pasa startowego na morzu.' });
+
+export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, MISSION_VAN, MISSION_TRUCK, MISSION_BOAT, MISSION_PLANE, ...LIMITED_VEHICLES].map((v) => [v.id, v]));
 
 export function vehiclesForTeam(team) {
   return VEHICLES.filter((v) => v.team === team);
@@ -73,9 +81,13 @@ export function freeVehicleFor(team) {
 export function vehicleRadius(def) {
   if (def.kind === 'moto') return 1.1;
   if (def.kind === 'heli') return 3.2;
+  if (def.kind === 'plane') return 4.2;
+  if (def.kind === 'boat') return 2.8;
   if (def.body === 'van' || def.body === 'armored') return 2.6;
   if (def.body === 'wywrotka') return 2.8;
   return 2.2;
 }
 
 export const KMH = 1 / 3.6; // km/h -> m/s
+// v19: pojazdy latające (bez kół i bez potrąceń z powietrza)
+export const isAir = (def) => !!def && (def.kind === 'heli' || def.kind === 'plane');

@@ -22,6 +22,10 @@ export const ITEMS = [
   // trafia na ziemię dopiero, gdy niosący zostanie powalony, skuty albo się rozłączy.
   I({ id: 'artur', kind: 'cargo', name: 'Artur', team: 'thieves', price: 0, droppable: false, model: 'artur',
       desc: 'Niesiesz Artura. Podejdź z nim do tyłu wywrotki i naciśnij [E], żeby położyć go na pace.' }),
+  // v19: nagroda z misji Ślusarza – paralotnia. Leży w ekwipunku (nie trzeba jej trzymać w ręku):
+  // zejście z krawędzi dachu wieżowca otwiera ją samo i można bezpiecznie sfrunąć na ziemię.
+  I({ id: 'paraglider', kind: 'tool', name: 'Paralotnia', team: 'thieves', price: 0, model: 'paraglider',
+      desc: 'Nagroda od Ślusarza. Mając ją w ekwipunku, zejdź z krawędzi dachu wieżowca – paralotnia otworzy się sama. W/S: szybciej / wolniej, A/D: w bok, kierunek – myszką.' }),
 ];
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 
@@ -30,7 +34,7 @@ export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 export const POLICE_FREE_GEAR = { cuffs: 1, medkit: 1 };
 // Startowy ekwipunek drużyn (w tej kolejności trafia na pasek 1–5).
 export const STARTER_ITEMS = { police: ['glock', 'taser', 'cuffs'], thieves: ['crowbar'] };
-// v13: broń kupuje się WYŁĄCZNIE w sklepie z bronią w Szerzynach (każda drużyna widzi swój towar).
+// v13: broń kupuje się WYŁĄCZNIE w sklepie z bronią w Skołyszynie (każda drużyna widzi swój towar).
 // Kupiona broń jest zapisana na rundę – odbiera się ją (także po śmierci lub zgubieniu) u NPC w swojej bazie.
 // Apteczki i wytrych trafiają od razu do ekwipunku.
 export const GUN_SHOP_STOCK = {

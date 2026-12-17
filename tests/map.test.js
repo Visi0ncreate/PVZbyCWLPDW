@@ -18,7 +18,7 @@ test('mapa: stała, identyczna przy każdym wywołaniu i bez parametrów losowyc
 
 test('mapa: wszystkie lokacje z obrazka', () => {
   const names = M.towns.map((t) => t.name);
-  for (const n of ['Szerzyny', 'Jasło', 'Skołyszyn', 'Święcany']) assert.ok(names.includes(n), n);
+  for (const n of ['Skołyszyn', 'Jasło', 'Szerzyny', 'Święcany']) assert.ok(names.includes(n), n);
   assert.equal(M.towns.filter((t) => t.size === 'city').length, 3, 'trzy duże strefy miejskie');
   const areas = M.areas.map((a) => a.name);
   for (const n of ['Policja', 'Baza #1', 'Baza #2', 'Baza #3', 'Orlen', 'Rotex',

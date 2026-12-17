@@ -87,7 +87,7 @@ test('misja: policja dostaje zgłoszenie dopiero po 30% trasy i tylko raz; potem
   assert.equal(ms.al, 1); assert.ok(ms.pr >= 0.55);
 });
 
-test('misja: oddanie busa przy latarni = $30 000 dla drużyny raz; skrót nie działa; 200 s przerwy', () => {
+test('misja: oddanie busa przy latarni (v19: bez nagrody – dalej łódź i samolot); skrót nie działa; przerwa po porażce', () => {
   const ctx = makeGame({ thieves: 1, police: 1 });
   const { game, advance, P } = ctx;
   const v = startMission(ctx); board(ctx, v);
@@ -95,22 +95,26 @@ test('misja: oddanie busa przy latarni = $30 000 dla drużyny raz; skrót nie dz
   const d = game.map.mission.drop;
   v.x = d.x; v.z = d.z; v.speed = 0; advance(0.1);
   game.handle('t0', { t: 'mission', a: 'deliver' });
-  assert.equal(game.teamBank, 0);
+  assert.equal(game.mission.stage, 'van');
   assert.ok(game.mission.s < game.map.mission.length * 0.1, 'skok poza trasę nie zwiększa postępu');
   // właściwa jazda
   v.x = game.map.mission.van.x; v.z = game.map.mission.van.z;
   driveTo(ctx, v, 1);
   game.handle('t0', { t: 'mission', a: 'deliver' });
-  assert.equal(game.teamBank, 30000);
-  assert.equal(game.mission.state, 'idle');
-  assert.ok(!game.vehicles.has(v.id), 'bus usunięty po misji');
+  assert.equal(game.teamBank, 0, 'za sam bus nie ma już nagrody');
+  assert.equal(game.mission.state, 'active');
+  assert.equal(game.mission.stage, 'sea');
+  assert.ok(!game.vehicles.has(v.id), 'bus usunięty po oddaniu');
   assert.equal(P('t0').vehicleId, null);
-  game.handle('t0', { t: 'mission', a: 'deliver' });
-  assert.equal(game.teamBank, 30000, 'nagroda tylko raz');
-  // przerwa 200 s
-  advance(199);
+  assert.equal(game.vehicles.get(game.mission.boatId).def, 'm_boat');
+  assert.equal(game.vehicles.get(game.mission.planeId).def, 'm_plane');
+  // porzucone łódź i samolot → porażka i przerwa 200 s
+  P('t0').x = 0; P('t0').z = 0;
+  advance(game.cfg.missionSeaAbandonSec + 1, 0.5);
+  assert.equal(game.mission.state, 'idle');
+  advance(198, 0.5);
   assert.equal(startMission(ctx), null);
-  advance(2);
+  advance(3, 0.5);
   assert.ok(startMission(ctx));
 });
 

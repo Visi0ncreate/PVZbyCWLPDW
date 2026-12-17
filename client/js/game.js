@@ -7,14 +7,14 @@ import { ServerClock, Track, INTERP_DELAY } from './interp.js';
 import { settings } from './settings.js';
 import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
 import { setMusicMood } from './music.js';
-import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf } from '/shared/map.js';
-import { stepFoot, stepVehicle } from '/shared/physics.js';
-import { VEHICLE_BY_ID, vehicleRadius } from '/shared/vehicles.js';
+import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt } from '/shared/map.js';
+import { stepFoot, stepVehicle, PLANE_CRASH } from '/shared/physics.js';
+import { VEHICLE_BY_ID, vehicleRadius, isAir, MISSION_BOAT, MISSION_PLANE } from '/shared/vehicles.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { rayAabb, raySphere, dist, wrapAngle } from '/shared/geom.js';
 import { buildWorld, textSprite, SWAY_TIME } from './world.js';
-import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS } from './models.js';
+import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS, buildParaglider } from './models.js';
 import { Npcs } from './npc.js';
 import { Effects } from './fx.js';
 import { CIV_CAR_RADIUS, CIV_CAR_MASS, PED } from '/shared/npcsim.js';
@@ -139,7 +139,7 @@ export class GameClient {
   }
 
   // NPC w bazach: kwatermistrz w komendzie, magazynier w kominiarce w każdej z 3 kryjówek (wydają kupioną broń).
-  // v13: sprzedawcy w miastach – rusznikarz (Szerzyny) i sprzedawca aut (Jasło) + auta wystawowe.
+  // v13: sprzedawcy w miastach – rusznikarz (Skołyszyn) i sprzedawca aut (Jasło) + auta wystawowe.
   buildBaseNpcs() {
     this.baseNpcs = [];
     for (const b of this.map.allBases) {
@@ -175,14 +175,14 @@ export class GameClient {
         this.scene.add(car);
       }
     }
-    // v11: rybak w porcie – zleceniodawca misji „Przewóz tajnego towaru”
+    // v11/v19: Ślusarz w porcie – zleceniodawca misji „Robota dla Ślusarza”
     const M = this.map.mission;
     if (M) {
       const obj = buildCharacter('civ', { seed: 90210 });
       setCharacterWeapon(obj, null);
       obj.add(blobShadow(1, 1));
       obj.position.set(M.npc.x, heightAt(this.map, M.npc.x, M.npc.z), M.npc.z); obj.rotation.y = M.npc.yaw;
-      const tag = textSprite('🎣 Stary rybak', { size: 34, color: '#fde68a', scale: 0.26 }); tag.position.y = 2.25; obj.add(tag);
+      const tag = textSprite('🔑 Ślusarz', { size: 34, color: '#fde68a', scale: 0.26 }); tag.position.y = 2.25; obj.add(tag);
       if (this.team === 'thieves') { const t2 = textSprite('[E] zlecenie', { size: 26, color: '#fde68a', scale: 0.2 }); t2.position.y = 2.02; obj.add(t2); }
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b: { team: 'civ', npc: M.npc } });
@@ -205,6 +205,17 @@ export class GameClient {
     this.scene.add(g); this.missionDrop = g;
     const vb = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 90, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     vb.visible = false; this.scene.add(vb); this.missionVanBeacon = vb;
+    // v19: lądowiska na dachach wieżowców (zielony słup + napis), stojące łódź i samolot, gdy nie ma misji
+    this.towerMarks = (M.towers || []).map((t) => {
+      const tg = new THREE.Group();
+      const c2 = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 160, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      c2.position.y = 80; tg.add(c2);
+      const lb = textSprite(`🛬 LĄDUJ TUTAJ · ${t.name}`, { size: 40, color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)', scale: 1.6 }); lb.position.y = 14; tg.add(lb);
+      tg.position.set(t.x, t.y, t.z); tg.visible = false; this.scene.add(tg); return tg;
+    });
+    const deco = (def, pos, y) => { const o = buildVehicle(def); o.position.set(pos.x, y, pos.z); o.rotation.y = pos.yaw; if (o.userData.padlock) o.userData.padlock.visible = true; this.scene.add(o); return o; };
+    this.idleBoat = M.boat ? deco(MISSION_BOAT, M.boat, 0) : null;
+    this.idlePlane = M.plane ? deco(MISSION_PLANE, M.plane, M.plane.y) : null;
   }
 
   updateMissionMarkers(now) {
@@ -217,6 +228,19 @@ export class GameClient {
     const van = active && ms.vid ? this.vehicles.get(ms.vid) : null;
     this.missionVanBeacon.visible = !!van && !inVan && (this.team === 'thieves' || ms.al);
     if (this.missionVanBeacon.visible) { this.missionVanBeacon.position.set(van.x, van.y + 46, van.z); this.missionVanBeacon.material.color.setHex(this.team === 'police' ? 0xef4444 : 0xf59e0b); }
+    // v19: etapy na morzu i w powietrzu
+    const sg = active ? ms.sg || 1 : 0;
+    if (sg !== 1) this.missionDrop.visible = false;
+    const myVid = myV && myV.id;
+    const boat = sg >= 2 && ms.bid ? this.vehicles.get(ms.bid) : null, plane = sg >= 2 && ms.pid ? this.vehicles.get(ms.pid) : null;
+    const tgt = sg === 2 ? (boat && boat.lk ? boat : plane) : sg === 3 ? plane : null;
+    if (tgt && myVid !== tgt.id && (this.team === 'thieves' || ms.al)) {
+      this.missionVanBeacon.visible = true; this.missionVanBeacon.position.set(tgt.x, tgt.y + 46, tgt.z);
+      this.missionVanBeacon.material.color.setHex(this.team === 'police' ? 0xef4444 : 0xf59e0b);
+    }
+    for (const m of this.towerMarks || []) { m.visible = sg === 3 && this.team === 'thieves'; if (m.visible) m.children[0].material.opacity = 0.22 + 0.12 * Math.sin(now * 3); }
+    if (this.idleBoat) this.idleBoat.visible = sg < 2;
+    if (this.idlePlane) this.idlePlane.visible = sg < 2;
   }
 
   // Okno zlecenia u rybaka.
@@ -227,18 +251,22 @@ export class GameClient {
   }
   closeMission() { $('missionModal').classList.add('hidden'); this.requestLock(); }
   renderMission() {
-    $('missionModal').querySelector('h2').textContent = '🎣 Przewóz tajnego towaru';
+    $('missionModal').querySelector('h2').textContent = '🔑 Robota dla Ślusarza';
     const ms = this.snap?.me?.ms || {}, S = this.setup, M = this.map.mission;
     const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
     const km = (M.length / 1000).toFixed(1);
+    const reward = S.missionReward ?? Math.round((S.lootThreshold || 100000) * (S.missionRewardShare ?? 0.35));
     let status, can = false;
-    if (ms.st) status = ms.by === this.myId ? 'To zlecenie już prowadzisz – bus czeka w hangarze.' : 'Ktoś z twojej drużyny właśnie wiezie towar.';
-    else if (ms.cd > 0) status = `Następny transport będzie gotowy za ${ms.cd} s.`;
-    else { status = 'Towar czeka. Bierzesz?'; can = true; }
-    $('missionBody').innerHTML = `<p class="mission-quote">„Mam skrzynki, o które nikt nie powinien pytać. Bus stoi w starym hangarze. Zawieź go do latarni morskiej – drogą na zachód, obok Bazy #2, i dalej północną obwodnicą. Tylko nie daj się złapać.”</p>
-      <ul class="mission-list"><li>🚐 Bus dostawczy: maks. 90 km/h, ciężki i wolny</li><li>🗺 Trasa: ok. ${km} km, wyznaczona na mapie [M] i minimapie</li>
-      <li>🚨 Po ${Math.round((S.missionAlertShare ?? 0.3) * 100)}% trasy ktoś doniesie policji – zobaczą trasę</li><li>📦 Zaparkuj na zielonym znaczniku przy latarni i oddaj bus [E]</li>
-      <li>💰 Nagroda: <b>${fmtM(S.missionReward ?? 30000)}</b> do sejfu drużyny · przerwa między zleceniami ${S.missionCooldownSec ?? 200} s</li></ul>
+    if (ms.st) status = ms.by === this.myId ? 'To zlecenie już prowadzisz.' : 'Ktoś z twojej drużyny właśnie robi tę robotę – pomóż mu!';
+    else if (ms.cd > 0) status = `Następna robota będzie gotowa za ${ms.cd} s.`;
+    else { status = 'Bierzesz?'; can = true; }
+    $('missionBody').innerHTML = `<p class="mission-quote">„Otworzę każdy zamek, ale do roboty potrzebuję ludzi z jajami. Zawieź mój bus do latarni morskiej. Tam przy pomoście stoi łódka – kłódkę zbijesz łomem. Popłyniesz nią na pas startowy na morzu i ukradniesz samolot. Posadź go na dachu jednego z dwóch wieżowców w Jaśle. Tylko nie zahacz o żaden budynek, bo zostanie z ciebie mokra plama.”</p>
+      <ul class="mission-list"><li>🚐 Bus z hangaru: trasa ok. ${km} km do latarni (mapa [M]); po ${Math.round((S.missionAlertShare ?? 0.3) * 100)}% trasy policja dostaje zgłoszenie · oddaj bus na znaczniku [E]</li>
+      <li>🚤 Łódź przy pomoście latarni: <b>3 uderzenia łomem</b> w kłódkę, potem płyń na pas startowy na morzu (na północ od wyspy)</li>
+      <li>✈ Samolot: <b>10 uderzeń łomem</b> w zamek (policja dostaje zgłoszenie) · W/S gaz/hamulec, A/D skręt, Spacja ↑, Ctrl/C ↓ · start od ${MISSION_PLANE.stall} km/h</li>
+      <li>🛬 Wyląduj i zatrzymaj się na dachu jednego z dwóch najwyższych wieżowców w Jaśle</li>
+      <li>💥 Uderzenie w budynek, w wodę albo zbyt twarde przyziemienie = wybuch: giniesz i odradzasz się w losowej kryjówce, robota przepada${(S.planeCrashShare || 0) > 0 ? ` (odszkodowanie ${fmtM((S.lootThreshold || 100000) * S.planeCrashShare)})` : ''}</li>
+      <li>💰 Nagroda: <b>${fmtM(reward)}</b> do sejfu drużyny (${Math.round((S.missionRewardShare ?? 0.35) * 100)}% celu) + <b>paralotnia</b> dla załogi – zejdź z krawędzi dachu i leć · przerwa między zleceniami ${S.missionCooldownSec ?? 200} s</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
     const btn = $('missionAccept'); btn.disabled = !can;
     btn.onclick = () => { this.net.send({ t: 'mission', a: 'start' }); this.closeMission(); };
@@ -295,7 +323,7 @@ export class GameClient {
         p.track = new Track(); p.animAcc = 0;
         this.scene.add(p.obj); this.players.set(sp.id, p);
       }
-      Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch, stn: sp.stn, cr: sp.cr });
+      Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch, stn: sp.stn, cr: sp.cr, gl: sp.gl });
       p.track.push(ts, sp.x, sp.y, sp.z, sp.yaw);
     }
     for (const [id, p] of this.players) if (!seen.has(id)) { this.scene.remove(p.obj); p.tag.material.map.dispose(); p.tag.material.dispose(); this.players.delete(id); }
@@ -309,7 +337,7 @@ export class GameClient {
         v = { id: sv.id, d: sv.d, def, obj: buildVehicle(def), x: sv.x, y: sv.y, z: sv.z, yaw: sv.yaw, track: new Track(), animAcc: 0 };
         this.scene.add(v.obj); this.vehicles.set(sv.id, v);
       }
-      Object.assign(v, { tx: sv.x, ty: sv.y, tz: sv.z, tyaw: sv.yaw, s: sv.s, ln: sv.ln, pt: sv.pt, rl: sv.rl, hp: sv.hp, drv: sv.drv, occ: sv.occ, sir: sv.sir, own: sv.own, lk: sv.lk, tp: sv.tp });
+      Object.assign(v, { tx: sv.x, ty: sv.y, tz: sv.z, tyaw: sv.yaw, s: sv.s, ln: sv.ln, pt: sv.pt, rl: sv.rl, hp: sv.hp, drv: sv.drv, occ: sv.occ, sir: sv.sir, own: sv.own, lk: sv.lk, tp: sv.tp, kh: sv.kh });
       v.track.push(ts, sv.x, sv.y, sv.z, sv.yaw);
     }
     for (const [id, v] of this.vehicles) if (!vseen.has(id)) { this.scene.remove(v.obj); disposeMaterials(v.obj); this.vehicles.delete(id); }
@@ -339,7 +367,7 @@ export class GameClient {
 
   onTeleport(m) {
     this.seq = m.seq;
-    Object.assign(this.me, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0 });
+    Object.assign(this.me, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0, glide: false });
     if (this.local) Object.assign(this.local, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0 });
   }
 
@@ -400,6 +428,8 @@ export class GameClient {
       if (def && d < 600) this.effects.addWreck(buildVehicle(def), m.x, y, m.z, m.yaw || 0);
       sfx.playExplosion(Math.max(0, 1 - d / 400));
       this.shake = Math.max(this.shake, Math.max(0, 1 - d / 60) * 1.2);
+    } else if (m.k === 'clang') { // v19: łom w kłódkę / zamek samolotu
+      if (d < 80) { this.effects.sparks(m.x, m.y, m.z, 10, 4); sfx.playCrash(0.18, Math.max(0, 1 - d / 80)); }
     } else if (m.k === 'horn') sfx.playHorn(Math.max(0, 1 - d / 150));
     else if (m.k === 'lock') { // v12: pilot w kluczykach – piknięcie i kłódka nad autem
       sfx.playLock(m.on, Math.max(0, 1 - d / 60));
@@ -496,7 +526,7 @@ export class GameClient {
     if (k === 'KeyY') this.volcano.onKeyY(); // v15: wywrotka – podnieś / opuść pakę
     if (k === 'KeyU') this.net.send({ t: 'lock' }); // v12: kluczyki – zamknij / otwórz auto
     // E: akcja; w pojeździe – wysiadanie (w helikopterze w powietrzu E to ruch w bok)
-    if (k === 'KeyE' && !(this.driving && this.local && VEHICLE_BY_ID[this.local.defId]?.kind === 'heli' && this.local.y - heightAt(this.map, this.local.x, this.local.z) > 1.5)) this.interact();
+    if (k === 'KeyE' && !(this.driving && this.local && isAir(VEHICLE_BY_ID[this.local.defId]) && this.local.y - heightAt(this.map, this.local.x, this.local.z) > 1.5)) this.interact();
   }
 
   // Klawisze 1–5: miejsce na pasku (pusty slot = schowanie broni).
@@ -535,7 +565,7 @@ export class GameClient {
       // v12: auta własnej drużyny oraz auta innych graczy (także drugiej drużyny); bez busa misji
       if (v.def.team !== this.team && (!v.own || v.def.mission)) continue;
       const d = dist(this.me.x, this.me.z, v.x, v.z);
-      if (d < vehicleRadius(v.def) + 3.5 && d < bd && this.alt(v) < 3) { bd = d; best = v; }
+      if (d < vehicleRadius(v.def) + 3.5 && d < bd && (v.def.kind === 'boat' || this.alt(v) < 3)) { bd = d; best = v; }
     }
     return best;
   }
@@ -557,8 +587,13 @@ export class GameClient {
           return { text: '[E] Oddaj bus – dostarcz tajny towar', action: () => this.net.send({ t: 'mission', a: 'deliver' }) };
         }
       }
-      const heli = v && v.def.kind === 'heli';
-      const car = v && v.drv === this.myId && !heli;
+      const heli = v && v.def.kind === 'heli', plane = v && v.def.kind === 'plane', boat = v && v.def.kind === 'boat';
+      const car = v && v.drv === this.myId && !heli && !plane && !boat;
+      if (plane && v.drv === this.myId) {
+        const L = this.local || v, alt = L.y - heightAt(this.map, L.x, L.z);
+        return { text: alt > 1 ? 'W/S gaz · A/D skręt · Spacja/Shift ↑ · Ctrl/C ↓ · wyląduj na dachu wieżowca w Jaśle i zatrzymaj się' : `[E] Wysiądź · W gaz, Spacja – start od ${v.def.stall} km/h · S hamulec`, action: alt > 1 ? null : () => this.net.send({ t: 'exit' }) };
+      }
+      if (boat && v.drv === this.myId) return { text: '[E] Wysiądź (przy brzegu / pomoście / pasie) · W/S gaz, A/D ster', action: () => this.net.send({ t: 'exit' }) };
       return { text: `[E] Wysiądź${car ? ' · [Spacja] ręczny' : ''}${car && this.team === 'police' ? ' · [H] Syrena' : ''}${heli && v.drv === this.myId ? ' (po wylądowaniu) · Spacja/Shift ↑ · Ctrl/C ↓ · Q/E bok' : ''}${this.volcano.vehicleHint(v)}`, action: () => this.net.send({ t: 'exit' }) };
     }
     const d = (z) => dist(this.me.x, this.me.z, z.x, z.z);
@@ -569,11 +604,16 @@ export class GameClient {
     const lctx = this.lysy.context(); if (lctx) return lctx;
     // v15: właściciel wywrotki, Artur, tylna klapa wywrotki
     const vctx = this.volcano.context(); if (vctx) return vctx;
-    // v11: rybak w porcie – zlecenie przemytu
+    // v11/v19: Ślusarz w porcie – zlecenie
     const mn = this.map.mission?.npc;
     if (mn && d(mn) < this.setup.npcRadius + 0.5) {
-      if (this.team !== 'thieves') return { text: '🎣 Rybak: „Nic nie wiem, panie władzo. Tylko łowię ryby.”' };
-      return { text: '[E] Stary rybak – zlecenie: Przewóz tajnego towaru', action: () => this.openMission() };
+      if (this.team !== 'thieves') return { text: '🔑 Ślusarz: „Dorabiam klucze, panie władzo. Nic więcej.”' };
+      return { text: '[E] Ślusarz – zlecenie: Robota dla Ślusarza', action: () => this.openMission() };
+    }
+    // v19: na dachu wieżowca bez paralotni – zejście klatką schodową
+    const rdk = deckAt(this.map, this.me.x, this.me.z);
+    if (rdk && rdk.kind === 'roof' && !this.me.glide) {
+      if (!this.hasParaglider()) return { text: '[E] Zejdź klatką schodową na dół', action: () => this.net.send({ t: 'mission', a: 'roofExit' }) };
     }
     // v13: sklepy w miastach (wspólne dla obu drużyn)
     const CS = this.map.cityShops || {};
@@ -619,6 +659,12 @@ export class GameClient {
     const v = this.nearestVehicle();
     if (v) {
       const mine = v.own === this.myId, enemy = v.def.team !== this.team;
+      if (v.lk && v.def.lockHits) { // v19: łódź / samolot Ślusarza – kłódka do rozbicia łomem
+        const nm = v.def.kind === 'plane' ? 'Samolot – zamek' : 'Łódź – kłódka', k = `${v.kh || 0}/${v.def.lockHits}`;
+        if (this.team !== 'thieves') return { text: `🔒 ${nm} (${k})` };
+        if (me.cur !== 'crowbar') { const sl = (me.inv || []).findIndex((e) => e && e[0] === 'crowbar'); return { text: `🔒 ${nm} ${k} · weź łom${sl >= 0 && sl < HOTBAR ? ` [${sl + 1}]` : ''} i uderzaj [LPM]` }; }
+        return { text: `🔒 ${nm} ${k} · uderzaj łomem [LPM]` };
+      }
       if (v.lk) return { text: v.def.tipper ? '🔒 Wywrotka – zamknięta. Pogadaj z właścicielem przed garażem.' : `🔒 ${v.def.name} – zamknięty${mine ? ' · [U] otwórz kluczykami' : ''}` };
       const foe = (v.occ || []).some((id) => this.players.get(id)?.team !== this.team);
       if (foe) return { text: `${v.def.name} – w środku jest przeciwnik` };
@@ -781,7 +827,10 @@ export class GameClient {
         }
         if (this.blockedBase(px, pz, this.local.x, this.local.z, now)) { this.local.x = px; this.local.z = pz; this.local.vx = 0; this.local.vz = 0; this.local.speed = 0; }
         this.vehicleCollisions(def, now);
-        if (impact > 2.5) this.onCrash(impact, now, this.local.x, this.local.z);
+        if (def.kind === 'plane' && impact >= PLANE_CRASH) { // v19: rozbity samolot – wybuch liczy serwer
+          if (!this.planeCrashSent || now - this.planeCrashSent > 1) { this.planeCrashSent = now; this.net.send({ t: 'crash', impact: PLANE_CRASH }); this.shake = 1; }
+          this.local.speed = 0; this.local.vy = 0;
+        } else if (impact > 2.5) this.onCrash(impact, now, this.local.x, this.local.z);
         Object.assign(this.me, { x: this.local.x, y: this.local.y, z: this.local.z, yaw: this.local.yaw, speed: this.local.speed });
         // kamera wraca za pojazd, gdy nie ruszamy myszą
         if (now - this.lastMouseMove > 1.2 && Math.abs(this.local.speed) > 2) this.camYaw += wrapAngle(this.local.yaw - this.camYaw) * Math.min(1, dt * 2.5);
@@ -790,7 +839,10 @@ export class GameClient {
       } else if (this.lysy.localMove(now)) { // v17: wspinaczka po drabinie billboardu
       } else {
         const px = this.me.x, pz = this.me.z;
+        this.me.canGlide = this.hasParaglider();
+        const wasGlide = !!this.me.glide;
         stepFoot(this.me, inp, dt, this.map);
+        if (this.me.glide && !wasGlide) sfx.playStep(true, 0.5);
         if (!this.me.perch) {
           this.pushOutOfVehicles();
           if (this.blockedBase(px, pz, this.me.x, this.me.z, now)) { this.me.x = px; this.me.z = pz; this.me.vx = 0; this.me.vz = 0; }
@@ -812,7 +864,7 @@ export class GameClient {
     if (now - this.lastSend >= 1 / SEND_HZ) {
       const L = this.driving ? this.local : this.me;
       const m = { t: 'st', seq: this.seq, x: +L.x.toFixed(2), y: +(L.y || 0).toFixed(2), z: +L.z.toFixed(2), yaw: +L.yaw.toFixed(3), speed: +(L.speed || 0).toFixed(2), lean: +(L.lean || 0).toFixed(2), pitch: +(L.pitch || 0).toFixed(2), roll: +(L.roll || 0).toFixed(2),
-        jh: this.driving ? 0 : +(this.me.jh || 0).toFixed(2), cr: !this.driving && this.me.crouch ? 1 : 0 };
+        jh: this.driving ? 0 : +(this.me.jh || 0).toFixed(2), cr: !this.driving && this.me.crouch ? 1 : 0, gl: !this.driving && this.me.glide ? 1 : 0 };
       // stojąc w miejscu nie wysyłamy tego samego co 50 ms – wystarczy raz na pół sekundy
       const sig = `${m.seq}|${m.x}|${m.y}|${m.z}|${m.yaw}|${m.speed}|${m.jh}|${m.cr}|${m.lean}|${m.pitch}|${m.roll}`;
       if (sig !== this.lastSt || now - this.lastSend >= 0.5) { this.lastSend = now; this.lastSt = sig; this.net.send(m); }
@@ -834,7 +886,7 @@ export class GameClient {
       // koła, syreny, wirniki: z bliska co klatkę, z daleka rzadziej
       v.animAcc += dt;
       if (mine || v.animAcc >= animStep(Math.hypot(v.x - cam.x, v.z - cam.z))) {
-        animateVehicle(v.obj, v.def, v.animAcc, now, { speed: v.s, siren: v.sir, alt: this.alt(v), lean: v.ln, pitch: v.pt, roll: v.rl, driven: !!v.drv, steer: mine ? (inp.steer || 0) * 0.45 : 0 });
+        animateVehicle(v.obj, v.def, v.animAcc, now, { speed: v.s, siren: v.sir, alt: this.alt(v), lean: v.ln, pitch: v.pt, roll: v.rl, driven: !!v.drv, locked: !!v.lk, steer: mine ? (inp.steer || 0) * 0.45 : 0 });
         v.animAcc = 0;
       }
     }
@@ -875,7 +927,7 @@ export class GameClient {
       }
       p.lx = p.x; p.lz = p.z;
       const stn = isMe ? meS.stun > 0 : !!p.stn;
-      const air = !veh && (isMe ? (this.me.jh || 0) > 0.05 : (p.ty - heightAt(this.map, p.tx, p.tz)) > 0.12 && !this.lysy.elevated(p.tx, p.tz, p.ty));
+      const air = !veh && (isMe ? (this.me.jh || 0) > 0.05 || !!this.me.glide : !!p.gl || (p.ty - heightAt(this.map, p.tx, p.tz)) > 0.12 && !this.lysy.elevated(p.tx, p.tz, p.ty));
       const crouch = !veh && (isMe ? !!this.me.crouch : !!p.cr);
       p.animAcc += dt;
       if (isMe || (p.obj.visible && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
@@ -884,6 +936,10 @@ export class GameClient {
         p.animAcc = 0;
       }
       if (stn && !veh) { p.obj.rotation.z = Math.sin(now * 40) * 0.05; p.obj.rotation.x = 0.25; }
+      // v19: paralotnia nad głową
+      const gl = !veh && (isMe ? !!this.me.glide : !!p.gl);
+      if (gl && !p.glider) { p.glider = buildParaglider(); p.obj.add(p.glider); }
+      if (p.glider) p.glider.visible = gl;
       if (p.shadow) p.shadow.visible = !veh;
       p.spotRing.visible = this.team === 'police' && !!p.sp && p.team === 'thieves';
       p.tag.visible = !isMe && (p.team === this.team || dist(p.x, p.z, this.me.x, this.me.z) < 45);
@@ -960,7 +1016,7 @@ export class GameClient {
     for (const v of this.vehicles.values()) if (v.sir) sirenVol = Math.max(sirenVol, 1 - dist(v.x, v.z, this.me.x, this.me.z) / 180);
     sfx.setSiren(Math.max(0, sirenVol));
     // kroki i szum wiatru (wiatr głośniejszy wysoko i poza miastem)
-    if (!this.myVehicle && this.snap.me.st === 'alive' && (this.me.speed || 0) > 1 && !((this.me.jh || 0) > 0)) {
+    if (!this.myVehicle && this.snap.me.st === 'alive' && (this.me.speed || 0) > 1 && !((this.me.jh || 0) > 0) && !this.me.glide) {
       this.stepT = (this.stepT || 0) + dt * (0.9 + this.me.speed * 0.28);
       if (this.stepT > 1) { this.stepT = 0; sfx.playStep(isOnRoad(this.map, this.me.x, this.me.z) || inBase(this.map, this.team, this.me.x, this.me.z) || this.map.towns.some((t) => this.me.x > t.minX && this.me.x < t.maxX && this.me.z > t.minZ && this.me.z < t.maxZ), this.me.crouch ? 0.35 : 1); }
     }
@@ -988,7 +1044,7 @@ export class GameClient {
   // potrącanie przechodniów (bez zwalniania). Uszkodzenia własne zgłaszam serwerowi (crash).
   vehicleCollisions(def, now) {
     const L = this.local, r = vehicleRadius(def) * 0.8, m = def.mass;
-    if (def.kind === 'heli' && L.y - heightAt(this.map, L.x, L.z) > 3) return;
+    if (isAir(def) && L.y - heightAt(this.map, L.x, L.z) > 3) return;
     if (L.vx == null) { L.vx = Math.sin(L.yaw) * (L.speed || 0); L.vz = Math.cos(L.yaw) * (L.speed || 0); }
     const bump = (ox, oz, ovx, ovz, rr, om) => {
       const d = dist(L.x, L.z, ox, oz);
@@ -1011,7 +1067,7 @@ export class GameClient {
       if (res.imp > 4 && (this.ramTimes.get('v' + v.id) || 0) < now - 1) { this.ramTimes.set('v' + v.id, now); this.net.send({ t: 'ram', kind: 'v', id: v.id, impact: res.imp }); }
       this.onCrash(res.self, now, L.x - res.nx * r, L.z - res.nz * r);
     }
-    if (def.kind !== 'heli') for (const c of this.npcs.liveCars(now)) {
+    if (!isAir(def) && def.kind !== 'boat') for (const c of this.npcs.liveCars(now)) {
       const res = bump(c.x, c.z, Math.sin(c.yaw) * c.speed, Math.cos(c.yaw) * c.speed, r + CIV_CAR_RADIUS * 0.8, CIV_CAR_MASS);
       if (!res || res.imp < 1) continue;
       if ((this.npcHitT.get('c' + c.i) || 0) < now - 0.4) {
@@ -1022,7 +1078,7 @@ export class GameClient {
       this.onCrash(res.self, now, L.x - res.nx * r, L.z - res.nz * r);
     }
     // przechodnie: przewracają się, auto jedzie dalej
-    if (def.kind !== 'heli' && Math.abs(L.speed) > 2.5) for (const p of this.npcs.livePeds(now)) {
+    if (!isAir(def) && def.kind !== 'boat' && Math.abs(L.speed) > 2.5) for (const p of this.npcs.livePeds(now)) {
       if (p.st === PED.DOWN || p.localDown > now || dist(L.x, L.z, p.x, p.z) > r + 0.5) continue;
       if ((this.npcHitT.get('p' + p.i) || 0) > now - 1) continue;
       this.npcHitT.set('p' + p.i, now);
@@ -1093,7 +1149,7 @@ export class GameClient {
     // mój pojazd: poślizg = dym spod tylnych kół + czarne ślady
     const L = this.local, def = L && VEHICLE_BY_ID[L.defId];
     let skidding = false;
-    if (this.driving && def && def.kind !== 'heli') {
+    if (this.driving && def && !isAir(def) && def.kind !== 'boat') {
       const sliding = (L.drift || 0) > 3 || ((L.slip || 0) > 0.3 && Math.abs(L.speed) > 5);
       skidding = sliding && !isOnRoad(this.map, L.x, L.z) ? false : sliding;
       const fx = Math.sin(L.yaw), fz = Math.cos(L.yaw), rx = -fz, rz = fx;
@@ -1138,7 +1194,7 @@ export class GameClient {
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), fov); }
     $('scope')?.classList.toggle('on', scope && this.zoom > 0.85);
     document.body.classList.toggle('ads', this.zoom > 0.5);
-    if (v) { const k = v.def.kind; distC = k === 'heli' ? 20 : k === 'moto' ? 6.5 : v.def.body === 'wywrotka' ? 13 : v.def.body === 'van' || v.def.body === 'armored' ? 11 : 9; h = k === 'heli' ? 3 : v.def.body === 'wywrotka' ? 2.8 : 2; shoulder = 0; }
+    if (v) { const k = v.def.kind; distC = k === 'heli' ? 20 : k === 'plane' ? 22 : k === 'boat' ? 12 : k === 'moto' ? 6.5 : v.def.body === 'wywrotka' ? 13 : v.def.body === 'van' || v.def.body === 'armored' ? 11 : 9; h = k === 'heli' || k === 'plane' ? 3 : v.def.body === 'wywrotka' ? 2.8 : 2; shoulder = 0; }
     const meS = this.snap.me;
     if (meS.st === 'downed') { distC = 9; shoulder = 0; }
     this.crCam = (this.crCam || 0) + ((!v && this.me.crouch ? 1 : 0) - (this.crCam || 0)) * Math.min(1, dt * 10);
@@ -1149,7 +1205,7 @@ export class GameClient {
     const right = _r.set(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
     const target = _t.set(this.me.x, this.me.y + h, this.me.z).addScaledVector(right, shoulder);
     // kamera nie wchodzi w ściany: skracamy ramię do pierwszej przeszkody (ściany budynków)
-    if (!v || v.def.kind !== 'heli') distC = this.cameraArm(target, f, distC);
+    if (!v || !isAir(v.def)) distC = this.cameraArm(target, f, distC);
     const pos = _p.copy(target).addScaledVector(f, -distC);
     const gy = heightAt(this.map, pos.x, pos.z) + 0.5;
     if (pos.y < gy) pos.y = gy;
@@ -1177,7 +1233,8 @@ export class GameClient {
     return Math.max(0.8, best - 0.15);
   }
 
-  alt(v) { return v.y - heightAt(this.map, v.x, v.z); }
+  alt(v) { return v.def?.kind === 'boat' ? 0 : v.y - heightAt(this.map, v.x, v.z); }
+  hasParaglider() { return (this.snap?.me?.inv || []).some((e) => e && e[0] === 'paraglider'); }
 
   dispose() {
     setQualityHook(null);

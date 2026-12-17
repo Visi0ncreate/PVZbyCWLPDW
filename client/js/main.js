@@ -21,11 +21,11 @@ function setLoad(frac, stage) {
 const TIPS = [
   'Złodzieje: gotówka przy sobie nie jest bezpieczna – zanieś ją do sejfu w bazie.',
   'Policja: kajdanki zabierają złodziejowi 60% gotówki, a on trafia do aresztu.',
-  'Broń kupisz w sklepie w Szerzynach, a pojazdy w salonie w Jaśle.',
+  'Broń kupisz w sklepie w Skołyszynie, a pojazdy w salonie w Jaśle.',
   'Klawisz U zamyka i otwiera twoje auto – zamkniętego nikt nie ukradnie.',
   'Spacja w aucie to hamulec ręczny – idealny do driftu na zakrętach.',
   'Prawy przycisk myszy przybliża celownik i zmniejsza rozrzut.',
-  'Rybak w porcie ma ryzykowne zlecenie za 30 000 $ dla złodziei.',
+  'Ślusarz w porcie ma robotę: bus, łódź, samolot i lądowanie na wieżowcu w Jaśle (35% celu + paralotnia).',
   'Koledzy mogą odbić cię z aresztu przy drzwiach w budynku Policji.',
   'M otwiera dużą mapę, Tab ekwipunek, Esc – menu gry i ustawienia.',
   'Złodzieje: za szybka jazda obok fotoradaru zdradza policji twoją pozycję.',

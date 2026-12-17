@@ -1,4 +1,4 @@
-// v13: sklep z bronią w Szerzynach, salon pojazdów w Jaśle; w bazach tylko garaż i NPC wydający broń.
+// v13: sklep z bronią w Skołyszynie, salon pojazdów w Jaśle; w bazach tylko garaż i NPC wydający broń.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateMap, resolveCircle, townAt } from '../shared/map.js';
@@ -21,9 +21,9 @@ function reachable(map, a, b, R = 40) {
   return false;
 }
 
-test('mapa v13: sklep z bronią w Szerzynach, salon pojazdów w Jaśle, da się wejść do lady', () => {
+test('mapa v13: sklep z bronią w Skołyszynie, salon pojazdów w Jaśle, da się wejść do lady', () => {
   const { weapons, vehicles } = M.cityShops;
-  assert.equal(weapons.town, 'Szerzyny');
+  assert.equal(weapons.town, 'Skołyszyn');
   assert.equal(vehicles.town, 'Jasło');
   for (const s of [weapons, vehicles]) {
     const b = M.buildings[s.buildingId];
@@ -39,7 +39,7 @@ test('mapa v13: sklep z bronią w Szerzynach, salon pojazdów w Jaśle, da się 
   assert.ok(!M.buildings.some((b) => b.kind === 'vehicleShop'));
 });
 
-test('broń: kupiona w Szerzynach, odbierana w bazie; po zgubieniu i śmierci nadal do odebrania', () => {
+test('broń: kupiona w Skołyszynie, odbierana w bazie; po zgubieniu i śmierci nadal do odebrania', () => {
   const { game, place, P } = makeGame({ thieves: 1, police: 1 });
   const th = P('t0'), gs = game.map.cityShops.weapons, home = game.map.thiefBases[th.homeBase];
   th.money = 30000;

@@ -1,13 +1,13 @@
 // Autorytatywna logika rundy. Klasa nie zna WebSocketów: dostaje funkcję send()
 // i zegar, dzięki czemu cała rozgrywka jest testowalna w node:test.
 import { CONFIG, TEAMS } from '../shared/config.js';
-import { generateMap, inBase, heightAt, baseAt, basesOf } from '../shared/map.js';
+import { generateMap, inBase, heightAt, baseAt, basesOf, WATER_LEVEL } from '../shared/map.js';
 import { STARTER_ITEMS, starterOwned } from '../shared/items.js';
 import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
 import { dist } from '../shared/geom.js';
 import { NpcSim } from '../shared/npcsim.js';
-import { MAX_JUMP_H } from '../shared/physics.js';
+import { MAX_JUMP_H, PLANE_MAX_ALT } from '../shared/physics.js';
 import * as vehicles from './systems/vehicles.js';
 import * as combat from './systems/combat.js';
 import * as economy from './systems/economy.js';
@@ -57,7 +57,7 @@ export class Game {
     this.result = null;
     this.events = []; // log (przydaje się w testach)
     // referencje między systemami (unikamy cyklicznych importów)
-    this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory;
+    this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory; this._mission = mission;
     mission.initMission(this);
     volcano.initVolcano(this);
     lysy.initLysy(this);
@@ -130,7 +130,7 @@ export class Game {
       case 'spawnVehicle': return vehicles.spawnFromGarage(this, p, msg.id);
       case 'bail': return arrests.payBail(this, p, msg.target, msg.source === 'bank' ? 'bank' : 'cash');
       case 'transfer': return economy.transfer(this, p, msg.to, msg.amount);
-      case 'mission': return msg.a === 'deliver' ? mission.deliver(this, p) : msg.a === 'start' ? mission.start(this, p) : undefined;
+      case 'mission': return msg.a === 'deliver' ? mission.deliver(this, p) : msg.a === 'start' ? mission.start(this, p) : msg.a === 'roofExit' ? mission.roofExit(this, p) : undefined;
       case 'tip': return volcano.tip(this, p);
       case 'lysy': return msg.a === 'accept' ? lysy.accept(this, p) : msg.a === 'climb' ? lysy.climb(this, p) : msg.a === 'hang' ? lysy.hang(this, p) : undefined;
       case 'volcano': return msg.a === 'accept' ? volcano.accept(this, p) : msg.a === 'take' ? volcano.take(this, p) : msg.a === 'load' ? volcano.load(this, p) : undefined;
@@ -176,7 +176,9 @@ export class Game {
     p.speed = Number.isFinite(m.speed) ? Math.min(Math.abs(m.speed), vehicles.plausibleSpeed(def)) : 0;
     const ground = heightAt(this.map, p.x, p.z);
     if (veh) {
-      p.y = def.kind === 'heli' ? Math.max(ground, Math.min(ground + 125, m.y)) : ground;
+      p.y = def.kind === 'heli' ? Math.max(ground, Math.min(ground + 125, m.y))
+        : def.kind === 'plane' ? Math.max(ground, Math.min(PLANE_MAX_ALT, m.y))
+        : def.kind === 'boat' ? WATER_LEVEL : ground;
       Object.assign(veh, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, speed: p.speed,
         lean: +m.lean || 0, pitch: +m.pitch || 0, roll: +m.roll || 0 });
       this.enforceBases(p, prev);
@@ -185,7 +187,9 @@ export class Game {
       // skok i kucanie (pieszo): wysokość skoku ograniczona fizyką, kucanie zmniejsza sylwetkę
       p.jh = Number.isFinite(m.jh) ? Math.min(MAX_JUMP_H, Math.max(0, m.jh)) : 0;
       p.crouch = !!m.cr && p.jh === 0;
-      p.y = ground + p.jh;
+      // v19: lot na paralotni – wysokość od klienta, ale tylko w dół (nie da się nią wznosić)
+      p.glide = !!m.gl && inventory.hasItem(p, 'paraglider') && m.y > ground + 0.2;
+      p.y = p.glide ? Math.max(ground, Math.min(m.y, (p.y ?? ground) + 0.5)) : ground + p.jh;
       this.enforceBases(p, prev);
     }
   }
@@ -277,7 +281,7 @@ export class Game {
   // ---------------------------------------------------------------- narzędzia
   teleport(p, x, y, z, yaw) {
     if (y == null) y = heightAt(this.map, x, z);
-    p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.tpSeq++; p.lastMoveAt = this.now; p.speed = 0; p.jh = 0; p.crouch = false;
+    p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.tpSeq++; p.lastMoveAt = this.now; p.speed = 0; p.jh = 0; p.crouch = false; p.glide = false;
     this.send(p.id, { t: 'tp', x, y, z, yaw, seq: p.tpSeq });
   }
 
@@ -373,7 +377,7 @@ export class Game {
         id: p.id, tm: p.team === TEAMS.POLICE ? 1 : 2,
         x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), s: r2(p.speed),
         v: p.vehicleId, hp: Math.round(p.hp), st: p.state, w: p.cur,
-        rl: p.reloadUntil > now ? 1 : 0, stn: p.stunnedUntil > now ? 1 : 0, cr: p.crouch && !p.vehicleId ? 1 : 0,
+        rl: p.reloadUntil > now ? 1 : 0, stn: p.stunnedUntil > now ? 1 : 0, cr: p.crouch && !p.vehicleId ? 1 : 0, gl: p.glide && !p.vehicleId ? 1 : 0,
         sp: p.spottedUntil > now ? 1 : 0,
         ch: p.chaseUntil > now ? 1 : 0,
       })),
@@ -382,6 +386,7 @@ export class Game {
         ln: r2(v.lean || 0), pt: r2(v.pitch || 0), rl: r2(v.roll || 0),
         hp: Math.round(v.hp), drv: v.driver, occ: v.occupants.filter(Boolean), sir: v.siren ? 1 : 0, own: v.owner, lk: v.locked ? 1 : 0,
         tp: v.tip ? r2(v.tip) : undefined,
+        kh: v.locked && v.mission && v.lockHits != null ? v.lockHits : undefined, // v19: uderzenia łomem w zamek łodzi / samolotu
       })),
       h: [...this.heists.values()].map((h) => ({ tg: h.targetId, by: h.thiefId, d: Math.round(h.dur), pr: r2(Math.min(1, (now - h.startedAt) / h.dur)) })),
       vm: volcano.snapshotCommon(this),
@@ -397,7 +402,7 @@ export class Game {
     // pojazdy: tylko w pobliżu gracza (oraz własnej drużyny / własne / z misji – potrzebne na minimapie i w HUD)
     const R2 = VEHICLE_SEND_RANGE * VEHICLE_SEND_RANGE, ms = this.mission, tid = this.volcano?.truckId;
     const v = common.v.filter((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < R2 || q.own === p.id || q.id === p.vehicleId ||
-      VEHICLE_BY_ID[q.d]?.team === p.team || q.id === ms?.vanId || q.id === tid);
+      VEHICLE_BY_ID[q.d]?.team === p.team || q.id === ms?.vanId || q.id === ms?.boatId || q.id === ms?.planeId || q.id === tid);
     return {
       t: 's', ...common, v,
       n: this.npcs.snapshot(p.x, p.z, ((p._snapN = (p._snapN || 0) + 1) & 1) === 0),
@@ -437,7 +442,7 @@ export class Game {
       heistRadius: c.heistRadius, cameraSpeedLimitKmh: c.cameraSpeedLimitKmh, allowMoneyTransfer: c.allowMoneyTransfer,
       cuffRange: c.cuffRange, taserStunSec: c.taserStunSec, policeSalary: c.policeSalary, policeSalaryIntervalSec: c.policeSalaryIntervalSec, cuffHpThreshold: c.cuffHpThreshold, bailShare: c.bailShare, bailMin: c.bailMin, bailOfThreshold: c.bailOfThreshold, jailUnlimited: c.jailUnlimited,
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,
-      missionReward: c.missionReward, missionCooldownSec: c.missionCooldownSec, missionAlertShare: c.missionAlertShare,
+      missionReward: Math.round(c.lootThreshold * c.missionRewardShare), missionRewardShare: c.missionRewardShare, planeCrashShare: c.planeCrashShare, missionCooldownSec: c.missionCooldownSec, missionAlertShare: c.missionAlertShare,
       volcanoReward: c.volcanoReward, volcanoDiscount: c.volcanoDiscount, tipSec: c.tipSec,
       lysyReward: c.lysyReward, lysyHangSec: c.lysyHangSec, lysyTearSec: c.lysyTearSec,
       breakoutSec: c.breakoutSec, breakoutRadius: c.breakoutRadius, lockpickFactor: c.lockpickFactor,
