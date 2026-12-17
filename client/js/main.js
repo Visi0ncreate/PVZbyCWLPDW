@@ -21,7 +21,7 @@ function setLoad(frac, stage) {
 const TIPS = [
   'Złodzieje: gotówka przy sobie nie jest bezpieczna – zanieś ją do sejfu w bazie.',
   'Policja: kajdanki zabierają złodziejowi 60% gotówki, a on trafia do aresztu.',
-  'Broń kupisz w sklepie w Szerzynach, a pojazdy w salonie w Jaśle.',
+  'Broń kupisz w sklepie w Skołyszynie, a pojazdy w salonie w Jaśle.',
   'Klawisz U zamyka i otwiera twoje auto – zamkniętego nikt nie ukradnie.',
   'Spacja w aucie to hamulec ręczny – idealny do driftu na zakrętach.',
   'Prawy przycisk myszy przybliża celownik i zmniejsza rozrzut.',

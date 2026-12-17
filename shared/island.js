@@ -27,7 +27,7 @@ export const ISLETS = [
 // ---------------------------------------------------------------- rzeki (szerokość w metrach)
 export const RIVERS = [
   { name: 'Rzeka Srebrna', w: 24, pts: [[775, 30], [782, 120], [772, 200], [766, 270], [782, 318], [815, 358], [845, 405], [872, 452], [912, 485], [960, 522], [1000, 560], [1035, 602], [1062, 662], [1052, 722], [1030, 760], [1012, 800], [1004, 850]] },
-  { name: 'Dopływ Klonowy', w: 16, pts: [[782, 318], [740, 326], [690, 330], [620, 326], [560, 322], [532, 313]] }, // kończy się przed Skołyszyn – dawniej koryto wcinało się w miasto (dziura w ziemi)
+  { name: 'Dopływ Klonowy', w: 16, pts: [[782, 318], [740, 326], [690, 330], [620, 326], [560, 322], [532, 313]] }, // kończy się przed Szerzynami – dawniej koryto wcinało się w miasto (dziura w ziemi)
 ];
 
 // ---------------------------------------------------------------- strefy terenu
@@ -46,18 +46,19 @@ export const FOREST = { name: 'Kopaniny', area: [[792, 52], [1050, 52], [1062, 1
 export const PALMS = { area: [[1150, 470], [1290, 470], [1300, 640], [1240, 690], [1180, 640]] }; // palmy na południowym wschodzie
 
 // ---------------------------------------------------------------- miasta (dzielnice w px)
+// v18: Jasło i Skołyszyn zamieniły się zabudową (wieżowce ↔ cegła), Szerzyny ↔ Skołyszyn – nazwy
 // type: downtown = zwarta zabudowa, residential = domy z ogrodami, industrial = hale
 export const TOWNS = [
-  { name: 'Szerzyny', size: 'city', style: 'office', palette: [0x8d99ae, 0x6c7a90, 0xadb5bd, 0x5b6575, 0x9fb3c8], ground: 0x8e8e8e, hMin: 18, hMax: 46, trees: 0.06,
-    character: 'Wielkie miasto z wieżowcami na północy wyspy',
+  { name: 'Skołyszyn', size: 'city', style: 'brick', palette: [0x9c4a3c, 0x8a4030, 0xb0624f, 0x7d5a4e, 0xa8705a], ground: 0x8a8274, hMin: 10, hMax: 28, trees: 0.12,
+    character: 'Duże miasto z cegły na północy wyspy',
     districts: [{ type: 'downtown', r: [520, 52, 652, 180] }, { type: 'residential', r: [470, 78, 520, 180] }, { type: 'industrial', r: [652, 78, 702, 180] }] },
-  { name: 'Jasło', size: 'city', style: 'brick', palette: [0x9c4a3c, 0x8a4030, 0xb0624f, 0x7d5a4e, 0xa8705a], ground: 0x8a8274, hMin: 10, hMax: 28, trees: 0.12,
-    character: 'Duże miasto z cegły w samym środku wyspy',
+  { name: 'Jasło', size: 'city', style: 'office', palette: [0x8d99ae, 0x6c7a90, 0xadb5bd, 0x5b6575, 0x9fb3c8], ground: 0x8e8e8e, hMin: 18, hMax: 46, trees: 0.06,
+    character: 'Wielkie miasto z wieżowcami w samym środku wyspy',
     districts: [{ type: 'downtown', r: [606, 372, 760, 500] }, { type: 'residential', r: [580, 352, 606, 545] }, { type: 'residential', r: [606, 500, 760, 545] }, { type: 'downtown', r: [606, 352, 760, 372] }] },
   { name: 'Gamrat', size: 'city', style: 'plaster', palette: [0xd8d2c4, 0xc9b79c, 0xe3d5b8, 0xb8c4cc], ground: 0x8f8c84, hMin: 8, hMax: 20, trees: 0.12,
     character: 'Trzecia strefa miejska: dzielnica przy komendzie policji',
     districts: [{ type: 'downtown', r: [1062, 462, 1162, 540] }, { type: 'industrial', r: [1162, 462, 1236, 540] }, { type: 'residential', r: [1062, 540, 1236, 592] }] },
-  { name: 'Skołyszyn', size: 'town', style: 'wood', palette: [0x6f4e37, 0x8b5e3c, 0x5c4033, 0xa0785a, 0xb5651d], ground: 0x6d7f52, hMin: 5, hMax: 9, trees: 0.45, hill: true,
+  { name: 'Szerzyny', size: 'town', style: 'wood', palette: [0x6f4e37, 0x8b5e3c, 0x5c4033, 0xa0785a, 0xb5651d], ground: 0x6d7f52, hMin: 5, hMax: 9, trees: 0.45, hill: true,
     character: 'Drewniane miasteczko na wzgórzu pod górami',
     districts: [{ type: 'residential', r: [286, 248, 440, 352] }, { type: 'downtown', r: [440, 270, 492, 352] }] },
   { name: 'Święcany', size: 'town', style: 'plaster', palette: [0xf2e3c6, 0x4f86c6, 0xe07a5f, 0xf2cc8f, 0x81b29a], ground: 0x9fbf7f, hMin: 5, hMax: 10, trees: 0.3,
@@ -89,7 +90,7 @@ export const POIS = {
 // ---------------------------------------------------------------- drogi
 // Każda droga to łamana; wierzchołki o tych samych współrzędnych łączą się w skrzyżowania.
 export const ROADS = [
-  // północna i zachodnia obwodnica: baza #1 → Szerzyny → góry → baza #2
+  // północna i zachodnia obwodnica: baza #1 → Skołyszyn → góry → baza #2
   [[1130, 192], [1055, 196], [900, 196], [780, 200], [700, 196], [590, 194], [460, 194], [400, 203], [330, 214], [245, 262], [212, 330], [205, 396], [195, 470], [160, 560], [175, 602]],
   // południowa obwodnica: Rotex → Święcany → baza #3
   [[175, 602], [300, 616], [450, 612], [528, 606], [546, 604], [690, 598], [738, 604], [748, 706], [880, 708], [1030, 738], [1080, 716], [1115, 710]],
@@ -101,10 +102,10 @@ export const ROADS = [
   [[760, 412], [850, 412], [1010, 410]],
   // Jasło ↔ Rotex / południe
   [[690, 545], [690, 598]],
-  // droga pod Skołyszyn: zachód → Jasło
+  // droga pod Szerzynami: zachód → Jasło
   [[205, 396], [330, 388], [380, 387], [440, 386], [546, 386], [580, 420]],
   [[546, 386], [550, 560], [546, 604]],
-  // Skołyszyn ↔ obwodnica
+  // Szerzyny ↔ obwodnica
   [[380, 352], [380, 387]],
   [[300, 252], [245, 262]],
   // Orlen i farma (most na rzece)
@@ -112,7 +113,7 @@ export const ROADS = [
   [[682, 252], [740, 266], [800, 270], [880, 282], [1000, 280], [1060, 300]],
   // Orlen ↔ Jasło (most na Dopływie Klonowym)
   [[682, 252], [686, 300], [690, 352]],
-  // Szerzyny ↔ obwodnica (wjazd od południa)
+  // Skołyszyn ↔ obwodnica (wjazd od południa)
   [[590, 194], [590, 180]],
   // Gamrat
   [[1000, 500], [1062, 500]],
@@ -166,6 +167,6 @@ export const LYSY_BOARDS = [
   { town: 'Jasło', block: [669, 442] },
   { town: 'Święcany', block: [847, 645], face: [0, -1] },
   { town: 'Gamrat', block: [1075, 493], face: [-1, 0] },
-  { town: 'Skołyszyn', block: [466, 315] },
-  { town: 'Szerzyny', block: [593, 163] },
+  { town: 'Szerzyny', block: [466, 315] },
+  { town: 'Skołyszyn', block: [593, 163] },
 ];

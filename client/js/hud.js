@@ -160,7 +160,7 @@ export class Hud {
       const [x, y] = P(gi.x, gi.z); if (!inView(x, y)) continue;
       upright(x, y, () => { ctx.rotate(Math.PI / 4); square(ctx, 0, 0, 3.5 * k, '#38bdf8'); });
     }
-    // v13: sklepy w miastach (broń – Szerzyny, pojazdy – Jasło)
+    // v13: sklepy w miastach (broń – Skołyszyn, pojazdy – Jasło)
     for (const cs of Object.values(m.cityShops || {})) {
       const [x, y] = P(cs.x, cs.z); if (!inView(x, y)) continue;
       upright(x, y, () => { ctx.font = `${(full ? 18 : 13) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(cs.key === 'weapons' ? '🔫' : '🚗', 0, 0); ctx.textBaseline = 'alphabetic'; });

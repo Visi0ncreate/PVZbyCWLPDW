@@ -30,7 +30,7 @@ export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 export const POLICE_FREE_GEAR = { cuffs: 1, medkit: 1 };
 // Startowy ekwipunek drużyn (w tej kolejności trafia na pasek 1–5).
 export const STARTER_ITEMS = { police: ['glock', 'taser', 'cuffs'], thieves: ['crowbar'] };
-// v13: broń kupuje się WYŁĄCZNIE w sklepie z bronią w Szerzynach (każda drużyna widzi swój towar).
+// v13: broń kupuje się WYŁĄCZNIE w sklepie z bronią w Skołyszynie (każda drużyna widzi swój towar).
 // Kupiona broń jest zapisana na rundę – odbiera się ją (także po śmierci lub zgubieniu) u NPC w swojej bazie.
 // Apteczki i wytrych trafiają od razu do ekwipunku.
 export const GUN_SHOP_STOCK = {

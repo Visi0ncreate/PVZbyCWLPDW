@@ -126,7 +126,7 @@ function buildMap() {
   // v15: wulkan – stożek ze ściętym szczytem (krater wycina buildHeight)
   { const V = L.VOLCANO, [vx, vz] = L.px(...V.c); map.volcano = { name: V.name, x: vx, z: vz, rimY: V.rim, lavaY: V.lava, r: V.r, R: V.R, slope: V.slope }; }
 
-  // ---------- 1. surowy teren: niziny, góry, wzgórze pod Skołyszyn, bagna ----------
+  // ---------- 1. surowy teren: niziny, góry, wzgórze pod Szerzynami, bagna ----------
   const maple = L.TOWNS.find((t) => t.hill);
   const mapleC = (() => { const r = maple.districts.map((d) => d.r); const x = (Math.min(...r.map((q) => q[0])) + Math.max(...r.map((q) => q[2]))) / 2, y = (Math.min(...r.map((q) => q[1])) + Math.max(...r.map((q) => q[3]))) / 2; return L.px(x, y); })();
   map.raw = (x, z) => {
@@ -148,7 +148,7 @@ function buildMap() {
         h = lerp(h, cone, 1 - smoothstep(V.R * 0.5, V.R, dv));
       }
     }
-    // wzgórze pod Skołyszyn
+    // wzgórze pod Szerzynami
     { const d2 = (x - mapleC[0]) ** 2 + (z - mapleC[1]) ** 2; h += 30 * Math.exp(-d2 / (2 * 190 * 190)); }
     // Park Jasło: niecka z płytkimi rozlewiskami
     { const e = Math.hypot((x - map.swamp.x) / map.swamp.rx, (z - map.swamp.z) / map.swamp.rz);
@@ -488,7 +488,7 @@ function buildMap() {
     map.targets.push(t); store.targetId = t.id;
   }
 
-  // ---------- 9b. sklepy w miastach (v13): sklep z bronią w Szerzynach, salon pojazdów w Jaśle ----------
+  // ---------- 9b. sklepy w miastach (v13): sklep z bronią w Skołyszynie, salon pojazdów w Jaśle ----------
   // Wspólne dla obu drużyn (każda widzi tylko swój towar). Kupione rzeczy odbiera się w bazie:
   // broń u kwatermistrza / magazyniera, pojazdy w garażu. Miejsce = budynek najbliżej punktu z mapy Patryka.
   map.cityShops = {};
@@ -527,8 +527,8 @@ function buildMap() {
     map.cityShops[key] = s;
     return s;
   }
-  // Sklep z bronią – Szerzyny (na mapie: południowa część miasta, przy drodze krajowej)
-  placeCityShop('weapons', 'Szerzyny', [560, 150], 10, ({ box, back, side, deep }) => {
+  // Sklep z bronią – Skołyszyn (na mapie: południowa część miasta, przy drodze krajowej)
+  placeCityShop('weapons', 'Skołyszyn', [560, 150], 10, ({ box, back, side, deep }) => {
     const furn = [box(0, back - 2.2, Math.min(side * 2 - 3, 7), 0.9, 1.05, 0x3f3f46, 'counter')];
     for (const s of [-1, 1]) furn.push(box(s * (side - 0.3), -0.5, 0.5, Math.max(2, deep - 7), 2.4, 0x5b4636, 'gunrack'));
     furn.push(box(0, back - 0.35, Math.min(side * 2 - 2, 8), 0.4, 2.6, 0x5b4636, 'gunrack'));
@@ -1060,7 +1060,7 @@ function buildHeight(map) {
     if (bowl < data[k]) data[k] = bowl;
   });
   // 5b. skarpy wokół miast i baz: teren przy krawędzi płaskiego placu nie może tworzyć pionowej ściany
-  // (np. koryto rzeki tuż przy Skołyszyn) – najwyżej ok. 30° spadku od krawędzi
+  // (np. koryto rzeki tuż przy Szerzynach) – najwyżej ok. 30° spadku od krawędzi
   for (const f of flats.slice(0, map.towns.length + map.allBases.length)) {
     const M = 70, SL = 0.58;
     forRect(f.minX - M, f.maxX + M, f.minZ - M, f.maxZ + M, (i, j, x, z) => {

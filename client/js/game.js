@@ -139,7 +139,7 @@ export class GameClient {
   }
 
   // NPC w bazach: kwatermistrz w komendzie, magazynier w kominiarce w każdej z 3 kryjówek (wydają kupioną broń).
-  // v13: sprzedawcy w miastach – rusznikarz (Szerzyny) i sprzedawca aut (Jasło) + auta wystawowe.
+  // v13: sprzedawcy w miastach – rusznikarz (Skołyszyn) i sprzedawca aut (Jasło) + auta wystawowe.
   buildBaseNpcs() {
     this.baseNpcs = [];
     for (const b of this.map.allBases) {

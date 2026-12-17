@@ -1,5 +1,5 @@
 // Menu NPC i sklepów (v13):
-//  • 'guns'    – sklep z bronią w Szerzynach (kupno broni na rundę, apteczki, wytrych, magazynki),
+//  • 'guns'    – sklep z bronią w Skołyszynie (kupno broni na rundę, apteczki, wytrych, magazynki),
 //  • 'vehicle' – salon pojazdów w Jaśle (tylko modele własnej drużyny; pojazd trafia do garażu),
 //  • 'npc'     – kwatermistrz / magazynier w bazie: wydaje kupioną broń (też po śmierci), magazynki, sprzęt policji,
 //  • 'garage'  – garaż w bazie (wyjmij), 'safe' – sejf drużyny. Kaucja i przelewy [B].
