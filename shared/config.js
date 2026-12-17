@@ -53,8 +53,10 @@ export const CONFIG = {
   breakoutSec: 12,        // tyle trzeba stać przy drzwiach aresztu, żeby odbić kolegów
   breakoutRadius: 4,
 
-  // --- Misja: przewóz tajnego towaru (v11) ---
-  missionReward: 30000,         // nagroda do sejfu złodziei za dostarczenie busa do latarni
+  // --- Misja: robota dla Ślusarza (v11 przewóz busem + v19 łódź, samolot, lądowanie na wieżowcu) ---
+  missionRewardShare: 0.35,     // v19: nagroda za lądowanie na dachu wieżowca = 35% celu złodziei (lootThreshold) + paralotnia
+  planeCrashShare: 0,           // v19: odszkodowanie za rozbicie samolotu (część celu; 0 = brak – rozbicie kończy misję bez nagrody)
+  missionSeaAbandonSec: 240,    // v19: łódź / samolot bez kierowcy i bez złodzieja w pobliżu (250 m) dłużej niż tyle = zlecenie przepada
   missionCooldownSec: 200,      // przerwa przed następnym zleceniem (po sukcesie lub porażce)
   missionAlertShare: 0.3,       // po tej części trasy policja dostaje zgłoszenie i widzi trasę
   missionRouteTolerance: 35,    // bus musi jechać w tej odległości (m) od trasy, żeby postęp rósł

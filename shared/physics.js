@@ -3,7 +3,7 @@
 // Konwencja: yaw = 0 -> przód w +Z, przód = (sin yaw, cos yaw), prawo = (-cos yaw, sin yaw).
 // Wysokość y jest bezwzględna (poziom terenu + wysokość nad nim).
 import { clamp } from './geom.js';
-import { resolveCircle, isOnRoad, heightAt, slopeAt, DEEP_WATER } from './map.js';
+import { resolveCircle, isOnRoad, heightAt, slopeAt, DEEP_WATER, WATER_LEVEL, deckAt } from './map.js';
 import { KMH, vehicleRadius } from './vehicles.js';
 import { clampPerch, platY } from './lysy.js';
 
@@ -16,11 +16,20 @@ export const MAX_JUMP_H = 1.3;
 export const PLAYER_RADIUS = 0.45;
 export const HELI_MAX_ALT = 120;
 export const HELI_CLIMB = 10;
+// v19: paralotnia (lot z dachu wieżowca) i samolot
+export const GLIDE_SPEED = 9;     // m/s poziomo (W szybciej, S wolniej – max ~11 m/s)
+export const GLIDE_SINK = 2.6;    // m/s opadania
+export const EDGE_DROP = 3;       // uskok (m), od którego krawędź dachu / mostu zatrzymuje pieszego bez paralotni
+export const PLANE_MAX_ALT = 450; // m n.p.m.
+export const PLANE_CLIMB = 8, PLANE_DIVE = 12;
+export const PLANE_LAND_VY = 4.5; // przyziemienie szybciej niż tyle m/s w dół = rozbicie
+export const PLANE_CRASH = 999;   // zwracane jako „uderzenie”, gdy samolot się rozbił
 const G = 9.81;
 
 // Pieszy. input: { f, r, yaw (kamera), sprint, jump (wybicie), crouch }
 // Stan: x,y,z, vx,vz, jh (wysokość nad ziemią w skoku), vy, crouch.
 export function stepFoot(s, input, dt, map) {
+  if (s.glide) return stepGlide(s, input, dt, map);
   const air = (s.jh || 0) > 0 || (s.vy || 0) > 0;
   s.crouch = !!input.crouch && !air;
   if (input.jump && !air && !s.crouch && !s.perch) { s.vy = JUMP_SPEED; s.jh = 0.001; s.jumped = true; }
@@ -52,6 +61,12 @@ export function stepFoot(s, input, dt, map) {
   const res = resolveCircle(map, s.x + s.vx * dt, s.z + s.vz * dt, PLAYER_RADIUS, heightAt(map, s.x, s.z) + 0.5 + (s.jh || 0));
   // głęboka woda (morze, rzeka): nie wchodzimy – chyba że już w niej stoimy (wtedy można wyjść)
   if (heightAt(map, res.x, res.z) < DEEP_WATER && heightAt(map, res.x, res.z) < heightAt(map, s.x, s.z)) { res.x = s.x; res.z = s.z; s.vx = 0; s.vz = 0; }
+  // v19: krawędź dachu wieżowca (albo mostu): z paralotnią w ekwipunku startujemy w lot, bez niej – stoimy
+  const g0 = heightAt(map, s.x, s.z), g1 = heightAt(map, res.x, res.z);
+  if (g0 - g1 > EDGE_DROP) {
+    if (s.canGlide && deckAt(map, s.x, s.z)) { s.glide = true; s.y = g0 + (s.jh || 0); s.jh = 0; s.vy = 0; s.x = res.x; s.z = res.z; s.crouch = false; s.speed = Math.hypot(s.vx, s.vz); return s; }
+    res.x = s.x; res.z = s.z; s.vx = 0; s.vz = 0;
+  }
   s.x = res.x; s.z = res.z;
   s.landed = false;
   if ((s.jh || 0) > 0 || (s.vy || 0) > 0) {
@@ -60,6 +75,28 @@ export function stepFoot(s, input, dt, map) {
     if (s.jh <= 0) { s.jh = 0; s.landed = s.vy < -2; s.vy = 0; }
   } else { s.jh = 0; s.vy = 0; }
   s.y = heightAt(map, s.x, s.z) + s.jh;
+  s.speed = Math.hypot(s.vx, s.vz);
+  if (s.speed > 0.3) s.moveYaw = Math.atan2(s.vx, s.vz);
+  return s;
+}
+
+// v19: lot na paralotni – stałe opadanie, kierunek z kamery, W/S przyspiesza / zwalnia, A/D lekko w bok.
+// Budynki zatrzymują w poziomie. Lądowanie, gdy dotkniemy ziemi (lub dachu).
+export function stepGlide(s, input, dt, map) {
+  const f = clamp(input.f || 0, -1, 1), r = clamp(input.r || 0, -1, 1);
+  const spd = GLIDE_SPEED * (1 + 0.22 * f);
+  const sy = Math.sin(input.yaw), cy = Math.cos(input.yaw);
+  const tx = sy * spd - cy * r * 2.5, tz = cy * spd + sy * r * 2.5;
+  s.vx = (s.vx || 0) + (tx - (s.vx || 0)) * Math.min(1, dt * 1.6);
+  s.vz = (s.vz || 0) + (tz - (s.vz || 0)) * Math.min(1, dt * 1.6);
+  const y = (s.y ?? heightAt(map, s.x, s.z)) - GLIDE_SINK * dt;
+  const res = resolveCircle(map, s.x + s.vx * dt, s.z + s.vz * dt, PLAYER_RADIUS, y + 0.3);
+  if (res.hit) { s.vx *= 0.5; s.vz *= 0.5; }
+  s.x = res.x; s.z = res.z;
+  const g = heightAt(map, s.x, s.z), floor = Math.max(g, WATER_LEVEL - 0.6);
+  s.landed = false;
+  if (y <= floor) { s.glide = false; s.y = g; s.jh = 0; s.vy = 0; s.landed = true; s.vx *= 0.3; s.vz *= 0.3; }
+  else s.y = y;
   s.speed = Math.hypot(s.vx, s.vz);
   if (s.speed > 0.3) s.moveYaw = Math.atan2(s.vx, s.vz);
   return s;
@@ -182,8 +219,103 @@ export function stepHeli(s, def, input, dt, map) {
   return impact;
 }
 
+// v19: łódź motorowa – tylko po głębokiej wodzie; brzeg, pomosty i pas startowy działają jak ściana.
+const wet = (map, x, z) => heightAt(map, x, z) < DEEP_WATER + 0.2;
+export function stepBoat(s, def, input, dt, map) {
+  const vmax = def.maxSpeed * KMH;
+  const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -fz, rz = fx;
+  let vx = s.vx ?? fx * (s.speed || 0), vz = s.vz ?? fz * (s.speed || 0);
+  let vF = vx * fx + vz * fz, vR = vx * rx + vz * rz;
+  const thr = clamp(input.throttle || 0, -1, 1);
+  if (thr > 0) vF += def.accel * thr * Math.max(0, 1 - vF / vmax) * dt;
+  else if (thr < 0) vF = vF > 0.3 ? vF - 6 * -thr * dt : Math.max(-vmax * 0.3, vF - def.accel * 0.5 * -thr * dt);
+  else vF -= Math.sign(vF) * Math.min(Math.abs(vF), (0.8 + Math.abs(vF) * 0.07) * dt);
+  vR *= Math.exp(-1.6 * dt); // woda słabo trzyma bokiem – łódź lekko „ślizga się” w zakrętach
+  const steer = clamp(input.steer || 0, -1, 1);
+  const target = -steer * def.handling * 1.15 * clamp(Math.abs(vF) / 4, 0, 1) * Math.sign(vF || 1);
+  s.yawRate = (s.yawRate || 0) + (target - (s.yawRate || 0)) * Math.min(1, dt * 3);
+  s.yaw += s.yawRate * dt;
+  const nfx = Math.sin(s.yaw), nfz = Math.cos(s.yaw), nrx = -nfz, nrz = nfx;
+  vx = nfx * vF + nrx * vR; vz = nfz * vF + nrz * vR;
+  const R = vehicleRadius(def);
+  let nx = s.x + vx * dt, nz = s.z + vz * dt, impact = 0;
+  const res = resolveCircle(map, nx, nz, R * 0.8, WATER_LEVEL + 0.6);
+  if (res.hit) { impact = Math.abs(vF) * 0.5; nx = res.x; nz = res.z; vx *= 0.5; vz *= 0.5; }
+  const dir = vF >= 0 ? 1 : -1;
+  if (!wet(map, nx, nz) || !wet(map, nx + nfx * R * 0.9 * dir, nz + nfz * R * 0.9 * dir)) {
+    impact = Math.max(impact, Math.hypot(vx, vz) * 0.6);
+    nx = s.x; nz = s.z; vx *= -0.2; vz *= -0.2;
+  }
+  s.x = nx; s.z = nz; s.vx = vx; s.vz = vz;
+  s.speed = vx * nfx + vz * nfz;
+  s.y = WATER_LEVEL;
+  s.pitch = (s.pitch || 0) + (clamp(-s.speed / vmax, -1, 1) * 0.09 - (s.pitch || 0)) * Math.min(1, dt * 3); // dziób w górę przy gazie
+  s.roll = (s.roll || 0) + (clamp(s.yawRate * s.speed * 0.012, -0.15, 0.15) - (s.roll || 0)) * Math.min(1, dt * 3);
+  s.lean = 0; s.drift = 0; s.slip = 0;
+  return impact;
+}
+
+// v19: samolot (zręcznościowo). W/S – gaz / hamulec (na ziemi mocny), A/D – skręt z przechyłem,
+// Spacja/Shift – w górę, Ctrl/C – w dół. Poniżej prędkości startowej (def.stall) samolot nie wzleci,
+// a w powietrzu zaczyna opadać. Każde uderzenie w budynek, przyziemienie zbyt szybkim opadaniem
+// albo w wodę = rozbicie (zwraca PLANE_CRASH i ustawia s.crashed).
+export function stepPlane(s, def, input, dt, map) {
+  const vmax = def.maxSpeed * KMH, stall = (def.stall || 70) * KMH;
+  let ground = heightAt(map, s.x, s.z);
+  if (s.y == null || s.y < ground) s.y = ground;
+  const onGround = s.y - ground < 0.05 && !((s.vy || 0) > 0.01);
+  const thr = clamp(input.throttle || 0, -1, 1), up = clamp(input.up || 0, -1, 1);
+  let sp = s.speed || 0;
+  if (thr > 0) sp += def.accel * thr * Math.max(0, 1 - 0.7 * sp / vmax) * dt;
+  else if (thr < 0) sp -= (onGround ? 10 : 4) * -thr * dt;
+  else sp -= (onGround ? 1.2 : 0.35) * dt;
+  if (input.brake && onGround) sp -= 10 * dt;
+  sp = clamp(sp, 0, vmax);
+  // pion
+  let vy = s.vy || 0, target;
+  if (onGround) target = up > 0 && sp >= stall ? PLANE_CLIMB * 0.7 : 0;
+  else if (sp >= stall) target = up > 0 ? PLANE_CLIMB * up * (0.6 + 0.4 * sp / vmax) : up < 0 ? PLANE_DIVE * up : 0;
+  else target = -(1 - sp / stall) * 14 - 1.5 + (up > 0 ? 1 : 0); // przeciągnięcie: im wolniej, tym szybciej spada
+  vy += clamp(target - vy, -7 * dt, 7 * dt);
+  if (vy < -2 && !onGround) sp = Math.min(vmax, sp - vy * 0.12 * dt); // nurkowanie rozpędza
+  // skręt: w powietrzu przechyłem, na ziemi kołowanie
+  const steer = clamp(input.steer || 0, -1, 1);
+  const tr = onGround ? -steer * 0.8 * clamp(sp / 5, 0, 1) * (1 - 0.6 * clamp(sp / stall, 0, 1)) : -steer * def.handling * 0.85;
+  s.yawRate = (s.yawRate || 0) + (tr - (s.yawRate || 0)) * Math.min(1, dt * 2.5);
+  s.yaw += s.yawRate * dt;
+  const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
+  const R = vehicleRadius(def);
+  const ny = Math.min(PLANE_MAX_ALT, s.y + vy * dt);
+  const res = resolveCircle(map, s.x + fx * sp * dt, s.z + fz * sp * dt, R, Math.max(s.y, ny) + 0.3);
+  s.crashed = false;
+  let impact = 0;
+  if (res.hit) {
+    if (onGround && sp < 4) { sp = 0; } // powolne kołowanie w przeszkodę – tylko stop
+    else { s.crashed = true; impact = PLANE_CRASH; }
+  }
+  s.x = res.x; s.z = res.z;
+  ground = heightAt(map, s.x, s.z);
+  s.y = ny;
+  if (s.y <= ground) {
+    const water = ground < WATER_LEVEL - 0.3 && !deckAt(map, s.x, s.z);
+    if (!onGround && (vy < -PLANE_LAND_VY || water)) { s.crashed = true; impact = PLANE_CRASH; }
+    if (water && sp > 1) { s.crashed = true; impact = PLANE_CRASH; }
+    s.y = ground; vy = Math.max(0, vy);
+  }
+  s.vy = vy; s.speed = sp;
+  s.vx = fx * sp; s.vz = fz * sp;
+  const air = s.y - ground > 0.05;
+  s.pitch = (s.pitch || 0) + ((air ? -Math.atan2(vy, Math.max(sp, 8)) : 0) - (s.pitch || 0)) * Math.min(1, dt * 4);
+  s.roll = (s.roll || 0) + ((air ? clamp(s.yawRate * 0.9, -0.7, 0.7) : 0) - (s.roll || 0)) * Math.min(1, dt * 3);
+  s.lean = 0; s.drift = 0; s.slip = 0; s.side = 0;
+  return impact;
+}
+
 export function stepVehicle(s, def, input, dt, map) {
-  return def.kind === 'heli' ? stepHeli(s, def, input, dt, map) : stepGround(s, def, input, dt, map);
+  if (def.kind === 'heli') return stepHeli(s, def, input, dt, map);
+  if (def.kind === 'plane') return stepPlane(s, def, input, dt, map);
+  if (def.kind === 'boat') return stepBoat(s, def, input, dt, map);
+  return stepGround(s, def, input, dt, map);
 }
 
 function approach(v, target, step) { return v < target ? Math.min(target, v + step) : Math.max(target, v - step); }

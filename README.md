@@ -209,8 +209,8 @@ tests/                    testy node:test
 
 ### Nowości v11 – port rybacki i przemyt
 - **Port rybacki** na plaży na zachód od Rotex, ze zjazdem z południowej obwodnicy. Jest tam niskie nabrzeże, drewniana kładka z poprzecznym pomostem (można po niej chodzić), kuter przy kładce, domek rybaka z czerwonym dachem i stary hangar z powybijanymi i krzywymi deskami. Są też skrzynie, beczki, sieć na stojaku i latarnie na słupach.
-- **Misja „Przewóz tajnego towaru”** (`server/systems/mission.js`, liczona na serwerze, wspólna dla wszystkich graczy):
-  1. Złodziej rozmawia ze starym rybakiem [E] i przyjmuje zlecenie w okienku.
+- **Misja „Przewóz tajnego towaru”** (od v19 to pierwszy etap misji „Robota dla Ślusarza”, patrz niżej; `server/systems/mission.js`):
+  1. Złodziej rozmawia ze Ślusarzem (dawniej rybak) [E] i przyjmuje zlecenie w okienku.
   2. W hangarze pojawia się *Furgon przemytnika* (duża furgonetka, VMAX 90 km/h, wolno przyspiesza). Nie ma go w sklepie ani w garażu.
   3. Na minimapie i mapie [M] pojawia się trasa po istniejących drogach: na zachód obok Bazy #2, północną obwodnicą do latarni morskiej. Postęp rośnie tylko wtedy, gdy bus jedzie wzdłuż trasy (do 35 m od niej), więc skróty nie działają.
   4. Po 30% trasy policja dostaje jedno zgłoszenie i od tej chwili widzi trasę oraz bus.
@@ -284,6 +284,18 @@ tests/                    testy node:test
 
 - **Jasło ↔ północne miasto:** zamieniły się blokami. Jasło (środek wyspy) ma teraz szklane wieżowce i biurowce (wysokość 18–46 m), a miasto na północy – ceglane kamienice (10–28 m). Układ ulic, sklepy i cele napadów zostały na swoich miejscach.
 - **Szerzyny ↔ Skołyszyn:** zamiana nazw. Duże ceglane miasto na północy (ze sklepem z bronią) to teraz **Skołyszyn**, a drewniane miasteczko na wzgórzu to **Szerzyny**. Billboardy Łysego, podpowiedzi i mapa używają nowych nazw.
+
+### Nowości v19 – Robota dla Ślusarza (łódź, samolot, wieżowce)
+
+- **Ślusarz** zamiast rybaka w porcie. Misja nazywa się teraz „Robota dla Ślusarza” i ma 3 etapy (`server/systems/mission.js`):
+  1. **Bus** – jak dotąd, trasą do latarni. Oddanie busa nie daje już pieniędzy, tylko otwiera etap 2.
+  2. **Łódź** – przy pomoście pod latarnią stoi motorówka z kłódką. 3 uderzenia **łomem** ją otwierają. Płyniesz na północ i na zachód do **pasa startowego na morzu** (pływa tylko po głębokiej wodzie; wysiąść można na pomoście, pasie albo przy brzegu).
+  3. **Samolot** – na wschodnim końcu pasa stoi samolot z kłódką: 10 uderzeń łomem. Po otwarciu policja dostaje zgłoszenie. Lecisz na zachód, potem na południe nad Skołyszynem i parkiem, potem na wschód do Jasła.
+- **Dwa najwyższe wieżowce w Jaśle** (zachodni skraj miasta): Wieża Zachodnia 128 m i Wieża Wschodnia 112 m, z lądowiskiem na dachu („🛬 LĄDUJ TUTAJ”).
+- **Nagroda:** wyląduj i zatrzymaj się na dachu jednej z wież. Drużyna dostaje **35% celu złodziei** (`missionRewardShare`), a pilot i pasażer dostają **paralotnię**.
+- **Rozbicie:** uderzenie w budynek, teren albo za twarde lądowanie (lub na wodzie) = samolot wybucha, złodziej ginie i odradza się w losowej kryjówce, misja kończy się bez nagrody. Odszkodowanie można włączyć w `shared/config.js`: `planeCrashShare` (domyślnie 0, np. 0.34 = 34% celu).
+- **Paralotnia:** z paralotnią w ekwipunku zejście z krawędzi dachu = lot ślizgowy w dół. Bez paralotni na dachu jest [E] „zejdź schodami”.
+- **Sterowanie samolotem:** W/S gaz, A/D skręt, Spacja/Shift w górę, Ctrl/C w dół. Poniżej ok. 70 km/h samolot przepada (ostrzeżenie na liczniku).
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 

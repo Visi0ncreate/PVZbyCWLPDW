@@ -78,6 +78,7 @@ export function shoot(g, p, m) {
   p.lastShot = now;
   if (!w.melee) a.mag--;
   if (p.team === TEAMS.THIEVES && w.id !== 'crowbar') p.flaggedUntil = Math.max(p.flaggedUntil, now + 10);
+  if (w.id === 'crowbar' && !veh) g._mission?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range); // v19: kłódka łodzi / zamek samolotu
 
   const tracers = [];
   for (let i = 0; i < w.pellets; i++) {

@@ -93,8 +93,8 @@ export function setEngine(speed, on, kind = 'car') {
   }
   const v = Math.abs(speed), gearW = kind === 'moto' ? 11 : 9;
   const gear = Math.min(5, Math.floor(v / gearW)), inGear = (v - gear * gearW) / gearW;
-  const base = kind === 'moto' ? 70 : kind === 'heli' ? 28 : 42;
-  const rpm = base + (kind === 'heli' ? v * 0.6 : 25 + inGear * 70 - gear * 4);
+  const base = kind === 'moto' ? 70 : kind === 'heli' ? 28 : kind === 'plane' ? 55 : kind === 'boat' ? 38 : 42;
+  const rpm = base + (kind === 'heli' ? v * 0.6 : kind === 'plane' ? v * 0.9 : kind === 'boat' ? v * 2.2 : 25 + inGear * 70 - gear * 4);
   engine.o.frequency.setTargetAtTime(rpm, ctx.currentTime, 0.06);
   engine.o2.frequency.setTargetAtTime(rpm * 0.5, ctx.currentTime, 0.06);
   engine.f.frequency.setTargetAtTime(380 + inGear * 500, ctx.currentTime, 0.1);

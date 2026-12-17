@@ -112,6 +112,7 @@ function buildMap() {
   const map = {
     seed: 7, half, towns: [], roads: [], buildings: [], targets: [], cameras: [], trees: [], farms: [], fields: [], fences: [], props: [],
     bases: {}, thiefBases: [], colliders: [], sidewalks: [], bridges: [], flats: [], areas: [], pois: {},
+    decks: [], // v19: płaskie, wysokie powierzchnie, po których się chodzi i ląduje (dachy wieżowców, pas startowy na morzu)
   };
   map.noise = noise;
   map.coast = W(L.COAST);
@@ -353,6 +354,7 @@ function buildMap() {
   const truckGarageAt = L.px(...L.TRUCK_GARAGE.c);
   let truckBlock = null;
   const lysyBoardAt = L.LYSY_BOARDS.map((d) => L.px(...d.block)), lysyBlocks = [];
+  const towerAt = L.JASLO_TOWERS.map((d) => L.px(...d.block)), towerBlocks = [];
   for (const t of map.towns) {
     const cand = [];
     candidatesT.set(t.id, cand);
@@ -367,6 +369,9 @@ function buildMap() {
         // v17: kwartał z billboardem na plakaty Łysego – mały plac zamiast domów
         const lb = lysyBoardAt.findIndex(([px, pz]) => px >= bx && px < bx + BLOCK && pz >= bz && pz < bz + BLOCK);
         if (lb >= 0 && L.LYSY_BOARDS[lb].town === t.name) { lysyBlocks[lb] = { t, bx, bz, x0, x1, z0, z1 }; continue; }
+        // v19: kwartały z dwoma największymi wieżowcami Jasła (budujemy je niżej)
+        const tw = t.name === 'Jasło' ? towerAt.findIndex(([px, pz]) => px >= bx && px < bx + BLOCK && pz >= bz && pz < bz + BLOCK) : -1;
+        if (tw >= 0) { towerBlocks[tw] = { t, bx, bz, x0, x1, z0, z1 }; continue; }
         const rand = seq(bx, bz, t.id);
         if (d.type === 'downtown') perimeterBlock(t, x0, x1, z0, z1, cand, rand);
         else if (d.type === 'industrial') industrialBlock(t, x0, x1, z0, z1, rand);
@@ -374,6 +379,19 @@ function buildMap() {
       }
     }
   }
+  // v19: dwa najwyższe wieżowce Jasła – po jednym na kwartał, płaski dach z lądowiskiem (deck)
+  map.towers = L.JASLO_TOWERS.map((def, i) => {
+    const B = towerBlocks[i];
+    if (!B) throw new Error(`Jasło: brak kwartału na wieżowiec ${def.name}`);
+    const t = B.t, cx = (B.x0 + B.x1) / 2, cz = (B.z0 + B.z1) / 2, S = Math.min(def.size, B.x1 - B.x0, B.z1 - B.z0);
+    const b = addBuilding(t, cx, cz, S, S, def.h, def.color, 'tower', { facing: [0, 1], roof: 'flat', tower: i });
+    const top = b.y0 + def.h;
+    const deck = { kind: 'roof', tower: i, minX: cx - S / 2, maxX: cx + S / 2, minZ: cz - S / 2, maxZ: cz + S / 2, y: top };
+    map.decks.push(deck);
+    map.props.push({ type: 'roofPad', x: cx, z: cz, y: top, s: S, name: def.name });
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) addTree(cx + sx * (S / 2 + 3.5), cz + sz * (S / 2 + 3.5), 'oak', 0.7);
+    return { i, name: def.name, x: cx, z: cz, y0: b.y0, y: top, h: def.h, s: S, buildingId: b.id };
+  });
   function perimeterBlock(t, x0, x1, z0, z1, cand, rand) {
     const rr = (a, b) => lerp(a, b, rand());
     const depth = rr(10, 13);
@@ -1191,6 +1209,25 @@ export const PORT = {
   head: { x0: -723, x1: -701, z: 594.5, d: 5 },            // poprzeczny pomost na końcu kładki
   boat: { x: -719.5, z: 582, rot: 0 },
 };
+// v19: misja Ślusarza – drewniany pomost na północnym brzegu wysepki z latarnią (tu cumuje łódź motorowa)
+// i pas startowy na palach na morzu na północ od wyspy (samolot stoi na wschodnim końcu, przodem na zachód).
+export const LIGHT_JETTY = { x: 1210, z0: -658, z1: -620, w: 4, y: 1.6, head: { x0: 1202, x1: 1218, z: -656, d: 4 } };
+export const SEA_RUNWAY = { x0: -170, x1: 270, z: -1100, w: 30, y: 2.6 };
+function buildLocksmith(map) {
+  const J = LIGHT_JETTY, hd = J.head;
+  map.bridges.push({ ax: J.x, az: J.z1, bx: J.x, bz: J.z0, w: J.w, y0: Math.max(terrainAt(map, J.x, J.z1), J.y - 0.3), y1: J.y, pier: true });
+  map.bridges.push({ ax: hd.x0, az: hd.z, bx: hd.x1, bz: hd.z, w: hd.d, y0: J.y, y1: J.y, pier: true });
+  for (const b of map.bridges.slice(-2)) {
+    b.minX = Math.min(b.ax, b.bx) - b.w; b.maxX = Math.max(b.ax, b.bx) + b.w; b.minZ = Math.min(b.az, b.bz) - b.w; b.maxZ = Math.max(b.az, b.bz) + b.w;
+    b.len = dist(b.ax, b.az, b.bx, b.bz);
+  }
+  map.props.push({ type: 'pier', x: J.x, z0: J.z0, z1: J.z1, w: J.w, y: J.y, y0: J.y, head: { ...hd } });
+  const R = SEA_RUNWAY;
+  map.decks.push({ kind: 'runway', minX: R.x0, maxX: R.x1, minZ: R.z - R.w / 2, maxZ: R.z + R.w / 2, y: R.y });
+  map.props.push({ type: 'seaRunway', ...R });
+  map.areas.unshift({ kind: 'poi', name: 'Pas startowy', minX: R.x0 - 20, maxX: R.x1 + 20, minZ: R.z - 40, maxZ: R.z + 40 });
+}
+
 function buildPort(map, addBuilding, light) {
   const P = PORT, y = P.y;
   const solid = (minX, maxX, minZ, maxZ, h, kind, y0 = y) => map.colliders.push({ minX, maxX, minZ, maxZ, y0, h, id: -7, kind });
@@ -1235,6 +1272,17 @@ function buildPort(map, addBuilding, light) {
     route, cum, length: cum[cum.length - 1],
     drop: { ...drop, y: heightAt(map, drop.x, drop.z), name: light.name },
   };
+  // v19: dalszy ciąg zlecenia Ślusarza – łódź przy pomoście latarni, samolot na pasie na morzu, lądowanie na wieżowcu
+  buildLocksmith(map);
+  const J = LIGHT_JETTY, R = SEA_RUNWAY;
+  Object.assign(map.mission, {
+    name: 'Robota dla Ślusarza',
+    boat: { x: J.x, z: J.head.z - J.head.d / 2 - 2.6, yaw: Math.PI / 2 },  // burtą przy poprzecznym pomoście, dziobem na wschód
+    plane: { x: R.x1 - 18, z: R.z, yaw: -Math.PI / 2, y: R.y },            // wschodni koniec pasa, przodem na zachód
+    runway: { ...R },
+    jetty: { ...J },
+    towers: map.towers,
+  });
 }
 
 export function terrainAt(map, x, z) {
@@ -1262,7 +1310,15 @@ export function heightAt(map, x, z) {
     const d = Math.hypot(x - (b.ax + vx * t), z - (b.az + vz * t));
     if (d <= b.w / 2) { const y = lerp(b.y0, b.y1, t); if (y > h) h = y; }
   }
+  const dk = map.decks;
+  if (dk) for (let k = 0; k < dk.length; k++) { const q = dk[k]; if (x >= q.minX && x <= q.maxX && z >= q.minZ && z <= q.maxZ && q.y > h) h = q.y; }
   return h;
+}
+
+// v19: płaska powierzchnia (dach wieżowca, pas startowy), na której stoi punkt – albo null.
+export function deckAt(map, x, z, margin = 0) {
+  for (const q of map.decks || []) if (x >= q.minX - margin && x <= q.maxX + margin && z >= q.minZ - margin && z <= q.maxZ + margin) return q;
+  return null;
 }
 
 // Głęboka woda (morze, rzeka) – nieprzejezdna dla pieszych i aut.

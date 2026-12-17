@@ -205,8 +205,21 @@ export class Hud {
       }
       if (team === 'thieves') {
         const [nx, ny] = P(MS.npc.x, MS.npc.z);
-        if (inView(nx, ny)) upright(nx, ny, () => { ctx.font = `${(full ? 18 : 13) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = ms && !ms.st && !ms.cd ? 1 : 0.55; ctx.fillText('🎣', 0, 0); ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic'; });
+        if (inView(nx, ny)) upright(nx, ny, () => { ctx.font = `${(full ? 18 : 13) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = ms && !ms.st && !ms.cd ? 1 : 0.55; ctx.fillText('🔑', 0, 0); ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic'; });
       }
+    }
+    // v19: Ślusarz – etap morski (latarnia → pas startowy) i lot (pas → wieżowce w Jaśle)
+    if (MS && ms && ms.st && ms.sg >= 2 && MS.runway) {
+      const emo = (x, z, t, size = 15) => { const [ex, ey] = P(x, z); if (inView(ex, ey)) upright(ex, ey, () => { ctx.font = `${(full ? size + 4 : size) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, 0, 0); ctx.textBaseline = 'alphabetic'; }); };
+      const RW = MS.runway, rx0 = P(RW.x0, RW.z), rx1 = P(RW.x1, RW.z);
+      ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 4 * k; ctx.beginPath(); ctx.moveTo(...rx0); ctx.lineTo(...rx1); ctx.stroke();
+      const pol = team === 'police', guide = (pts) => { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 3 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(...P(q[0], q[1])) : ctx.moveTo(...P(q[0], q[1])))); ctx.stroke(); ctx.setLineDash([]); };
+      if (ms.sg === 2 && !pol) guide([[MS.boat.x, MS.boat.z], [MS.boat.x + 40, MS.boat.z - 300], [RW.x1 + 40, RW.z + 10]]);
+      if (ms.sg === 3 && !pol) { const t0 = MS.towers[0]; guide([[RW.x0, RW.z], [-520, -780], [-560, -200], [t0.x - 300, t0.z], [t0.x, t0.z]]); }
+      emo(RW.x1 - 18, RW.z, '✈', 15);
+      if (ms.sg === 2 && !pol) emo(MS.boat.x, MS.boat.z, '🚤', 15);
+      if (ms.sg === 3 && !pol) for (const t of MS.towers) emo(t.x, t.z, '🛬', 16);
+      for (const id of [ms.bid, ms.pid]) { const vv = id != null ? g.vehicles.get(id) : null; if (!vv) continue; const [vx, vy] = P(vv.x, vv.z); if (inView(vx, vy)) { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
     // v15: misja „Artur do wulkanu” – trasa GPS (1: garaż → szopa, 2: szopa → wulkan), wulkan, właściciel, Artur
     const VM = m.volcanoMission, vm = g.snap?.me.vm, vc = g.snap?.vm;
@@ -326,7 +339,7 @@ export class Hud {
     ctx.beginPath(); ctx.moveTo(c - Math.cos(a) * 14, c - Math.sin(a) * 14); ctx.lineTo(c + Math.cos(a) * (r - 24), c + Math.sin(a) * (r - 24)); ctx.stroke();
     ctx.shadowBlur = 0; ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#f87171'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c, c, 12, 0, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#f8fafc'; ctx.font = '700 54px Rajdhani, system-ui'; ctx.fillText(Math.round(Math.abs(kmh)), c, c + 62);
-    ctx.fillStyle = '#94a3b8'; ctx.font = '700 17px Rajdhani, system-ui'; ctx.fillText(kind === 'heli' ? `km/h · ${Math.round(alt)} m` : 'km/h', c, c + 98);
+    ctx.fillStyle = '#94a3b8'; ctx.font = '700 17px Rajdhani, system-ui'; ctx.fillText(kind === 'heli' || kind === 'plane' ? `km/h · ${Math.round(alt)} m` : 'km/h', c, c + 98);
   }
 
   update(dt) {
@@ -372,10 +385,12 @@ export class Hud {
       const spd = g.driving ? g.local.speed : v.s;
       const vy = g.driving ? g.local.y : v.y, vx = g.driving ? g.local.x : v.x, vz = g.driving ? g.local.z : v.z;
       const alt = vy - heightAt(g.map, vx, vz);
-      const sk = `${Math.round(Math.abs(spd || 0) / KMH)}|${def.id}|${def.kind === 'heli' ? Math.round(alt) : 0}`;
+      const air = def.kind === 'heli' || def.kind === 'plane';
+      const sk = `${Math.round(Math.abs(spd || 0) / KMH)}|${def.id}|${air ? Math.round(alt) : 0}`;
       if (sk !== this.speedoSig) { this.speedoSig = sk; this.drawSpeedo((spd || 0) / KMH, def.maxSpeed, def.kind, alt); } // tylko gdy wskazanie się zmienia
       this.text('vehName', def.name + (v.lk ? ' 🔒' : ''));
-      this.text('vehAlt', def.kind === 'heli' ? `wysokość ${Math.round(alt)} m` : (g.driving && g.local.drift > 0.3 ? 'POŚLIZG!' : ''));
+      const stallW = def.kind === 'plane' && alt > 2 && Math.abs(spd || 0) < (def.stall || 70) * KMH;
+      this.text('vehAlt', stallW ? '⚠ ZA WOLNO – SAMOLOT OPADA!' : air ? `wysokość ${Math.round(alt)} m` : (g.driving && g.local.drift > 0.3 ? 'POŚLIZG!' : ''));
       this.css('vhpFill', 'width', Math.max(0, (v.hp / def.hp) * 100) + '%');
     }
     // broń
@@ -428,11 +443,20 @@ export class Hud {
     }
     // v11: panel misji przemytu
     const ms = mm.ms;
-    const showM = !!(ms && ms.st && ms.pr != null);
+    const showM = !!(ms && ms.st && (ms.pr != null || (ms.sg >= 2 && (g.team === 'thieves' || ms.al))));
     let boxOn = showM; this.cls('missionBox', 'police', g.team === 'police');
-    if (showM) {
+    if (showM && ms.sg >= 2) { // v19: łódź / samolot
+      const boat = ms.bid != null ? g.vehicles.get(ms.bid) : null, plane = ms.pid != null ? g.vehicles.get(ms.pid) : null;
+      const pol = g.team === 'police', need = (v, n) => (v && v.lk ? `${v.kh || 0}/${n}` : 'otwarty');
+      this.text('missionTitle', pol ? '🚨 KRADZIEŻ SAMOLOTU' : ms.sg === 2 ? '🚤 ŁÓDŹ I SAMOLOT ŚLUSARZA' : '✈ LOT NA WIEŻOWIEC');
+      const prog = ms.sg === 3 ? 0.66 : boat && !boat.lk ? 0.4 : 0.2;
+      this.css('missionFill', 'width', prog * 100 + '%'); this.css('missionMark', 'display', 'none');
+      this.html('missionText', pol ? 'Złodzieje ukradli samolot z pasa na morzu i lecą nad Jasło. Zestrzel go albo czekaj na nich przy wieżowcach!'
+        : ms.sg === 2 ? `Łódź przy pomoście latarni – kłódka: <b>${need(boat, 3)}</b> · samolot na pasie startowym – zamek: <b>${need(plane, 10)}</b><br>Uderzaj łomem [LPM]. Płyń łodzią na pas startowy na morzu (na północ od wyspy).`
+        : 'Wyląduj na dachu jednego z dwóch wieżowców w Jaśle i zatrzymaj się (zielone słupy). <b style="color:#fca5a5">Nie zahacz o żaden budynek!</b>');
+    } else if (showM) {
       const pct = Math.round(ms.pr * 100), alertAt = Math.round((g.setup.missionAlertShare ?? 0.3) * 100);
-      this.text('missionTitle', g.team === 'police' ? '🚨 PRZEMYT: BUS Z TAJNYM TOWAREM' : '🚐 PRZEWÓZ TAJNEGO TOWARU');
+      this.text('missionTitle', g.team === 'police' ? '🚨 PRZEMYT: BUS Z TAJNYM TOWAREM' : '🚐 ROBOTA DLA ŚLUSARZA: BUS DO LATARNI');
       this.css('missionFill', 'width', pct + '%'); this.css('missionMark', 'left', alertAt + '%'); this.css('missionMark', 'display', '');
       const inVan = g.myVehicle && g.myVehicle.id === ms.vid;
       this.html('missionText', g.team === 'police'

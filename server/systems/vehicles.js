@@ -2,9 +2,9 @@
 import { VEHICLE_BY_ID, vehicleRadius } from '../../shared/vehicles.js';
 import { maxPlausibleSpeed } from '../../shared/physics.js';
 import { dist } from '../../shared/geom.js';
-import { heightAt, baseAt, nearestBase } from '../../shared/map.js';
+import { heightAt, baseAt, nearestBase, deckAt, resolveCircle } from '../../shared/map.js';
 
-const alt = (g, v) => v.y - heightAt(g.map, v.x, v.z);
+const alt = (g, v) => (VEHICLE_BY_ID[v.def]?.kind === 'boat' ? 0 : v.y - heightAt(g.map, v.x, v.z));
 export const LOCK_RANGE = 40; // zasięg pilota w kluczykach (m)
 
 // v12: drużyna, po której stronie jest pojazd: kierowcy (np. złodziej w radiowozie), a bez kierowcy – właściciela.
@@ -122,9 +122,42 @@ export function exit(g, p, force = false) {
   }
   const def = VEHICLE_BY_ID[v.def];
   const off = vehicleRadius(def) + 1.2;
-  const x = v.x - Math.cos(v.yaw) * off, z = v.z + Math.sin(v.yaw) * off;
+  let x = v.x - Math.cos(v.yaw) * off, z = v.z + Math.sin(v.yaw) * off;
+  // v19: z łodzi – na najbliższy suchy ląd / pomost / pas startowy
+  if (def.kind === 'boat') {
+    const spot = drySpot(g, v);
+    if (!spot && !force) {
+      p.vehicleId = v.id; p.seat = v.occupants.indexOf(p.id);
+      if (p.seat < 0) { const k = v.occupants.indexOf(null); v.occupants[k] = p.id; p.seat = k; }
+      if (!v.driver && p.seat === 0) v.driver = p.id;
+      return g.notifyPlayer(p, { kind: 'error', text: 'Podpłyń do brzegu, pomostu albo pasa startowego, żeby wysiąść.' });
+    }
+    if (spot) { x = spot.x; z = spot.z; }
+  } else {
+    // v19: pojazd na dachu wieżowca / pasie startowym – wysiadamy na tę samą powierzchnię
+    const dk = deckAt(g.map, v.x, v.z);
+    if (dk) { x = Math.min(dk.maxX - 1.2, Math.max(dk.minX + 1.2, x)); z = Math.min(dk.maxZ - 1.2, Math.max(dk.minZ + 1.2, z)); }
+  }
   g.teleport(p, x, null, z, v.yaw);
   g.send(p.id, { t: 'seat', vid: null });
+}
+
+// Najbliższy suchy punkt przy łodzi (do ~9 m od burty), wolny od budynków.
+export function drySpot(g, v) {
+  const R = vehicleRadius(VEHICLE_BY_ID[v.def]);
+  for (let r = R + 0.8; r <= R + 9; r += 0.8) {
+    let best = null;
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2, x = v.x + Math.sin(a) * r, z = v.z + Math.cos(a) * r;
+      const h = heightAt(g.map, x, z);
+      if (h < 0.2) continue;
+      const res = resolveCircle(g.map, x, z, 0.45, h + 0.5);
+      if (res.hit) continue;
+      if (!best || h > best.h) best = { x, z, h };
+    }
+    if (best) return best;
+  }
+  return null;
 }
 
 export function syncOccupants(g, v) {
@@ -165,7 +198,10 @@ export function destroy(g, v, by) {
   if (owner) owner.vehicleReadyAt = g.now + g.cfg.vehicleRespawnCooldownSec;
   g.notifyAll({ kind: 'boom', text: `${def.name} wybuchł!`, x, z });
   g.fx({ k: 'boom', x, y, z, yaw, vd: def.id });
-  for (const q of occ) if (q && q.state === 'alive') q.hp = 1;
+  if (def.kind === 'plane') { // v19: samolot – załoga ginie (odrodzenie w losowej kryjówce), misja przepada
+    for (const q of occ) g._mission?.planeDeath(g, q);
+    g._mission?.planeDestroyed(g, v);
+  } else for (const q of occ) if (q && q.state === 'alive') q.hp = 1;
   explosion(g, x, z, by, new Set(occ.filter(Boolean).map((q) => q.id)));
 }
 
@@ -195,7 +231,9 @@ export function crash(g, p, impact) {
   const v = p.vehicleId && g.vehicles.get(p.vehicleId);
   if (!v || v.driver !== p.id || !Number.isFinite(impact)) return;
   if ((v.lastCrash || 0) > g.now - 0.25) return; // jedno uderzenie = jedno zgłoszenie
-  const dmg = crashDamage(g, VEHICLE_BY_ID[v.def], impact);
+  const vdef = VEHICLE_BY_ID[v.def];
+  if (vdef.kind === 'plane' && impact >= 900) { v.lastCrash = g.now; return damageVehicle(g, v, v.hp + 1, null); } // v19: rozbity samolot
+  const dmg = crashDamage(g, vdef, impact);
   if (dmg <= 0) return;
   v.lastCrash = g.now;
   damageVehicle(g, v, dmg, null);
@@ -206,7 +244,8 @@ export function npcHit(g, p, m) {
   const v = p.vehicleId && g.vehicles.get(p.vehicleId);
   if (!v || v.driver !== p.id || !g.npcs) return;
   const def = VEHICLE_BY_ID[v.def];
-  if (def.kind === 'heli' && alt(g, v) > 2) return;
+  if ((def.kind === 'heli' || def.kind === 'plane') && alt(g, v) > 2) return;
+  if (def.kind === 'boat') return;
   const i = m.i | 0, now = g.now;
   const sp = Math.abs(v.speed || 0), vx = Math.sin(v.yaw) * v.speed, vz = Math.cos(v.yaw) * v.speed;
   if (m.k === 'p') {

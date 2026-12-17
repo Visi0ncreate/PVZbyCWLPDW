@@ -170,3 +170,11 @@ export const LYSY_BOARDS = [
   { town: 'Szerzyny', block: [466, 315] },
   { town: 'Skołyszyn', block: [593, 163] },
 ];
+
+// v19: misja Ślusarza. Dwa największe i najwyższe wieżowce na zachodnim skraju śródmieścia Jasła
+// (dwa sąsiednie kwartały – w nich zamiast zwykłej zabudowy stoi po jednej wieży). block = środek kwartału [px],
+// h = wysokość (m), size = bok podstawy (m). Na dachach można wylądować samolotem.
+export const JASLO_TOWERS = [
+  { name: 'Wieża Zachodnia', block: [619, 493], h: 128, size: 34, color: 0x5b6b82 },
+  { name: 'Wieża Wschodnia', block: [644, 493], h: 112, size: 34, color: 0x7d8ca3 },
+];
