@@ -215,11 +215,25 @@ export class Hud {
       ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 4 * k; ctx.beginPath(); ctx.moveTo(...rx0); ctx.lineTo(...rx1); ctx.stroke();
       const pol = team === 'police', guide = (pts) => { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 3 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(...P(q[0], q[1])) : ctx.moveTo(...P(q[0], q[1])))); ctx.stroke(); ctx.setLineDash([]); };
       if (ms.sg === 2 && !pol) guide([[MS.boat.x, MS.boat.z], [MS.boat.x + 40, MS.boat.z - 300], [RW.x1 + 40, RW.z + 10]]);
-      if (ms.sg === 3 && !pol) { const t0 = MS.towers[0]; guide([[RW.x0, RW.z], [-520, -780], [-560, -200], [t0.x - 300, t0.z], [t0.x, t0.z]]); }
+      if (ms.sg === 3 && !pol) { const t0 = MS.towers[MS.target ?? 0]; guide([[RW.x0, RW.z], [-520, -780], [-560, -200], [t0.x - 300, t0.z], [t0.x, t0.z]]); }
       emo(RW.x1 - 18, RW.z, '✈', 15);
       if (ms.sg === 2 && !pol) emo(MS.boat.x, MS.boat.z, '🚤', 15);
-      if (ms.sg === 3 && !pol) for (const t of MS.towers) emo(t.x, t.z, '🛬', 16);
       for (const id of [ms.bid, ms.pid]) { const vv = id != null ? g.vehicles.get(id) : null; if (!vv) continue; const [vx, vy] = P(vv.x, vv.z); if (inView(vx, vy)) { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
+    }
+    // v19b: cel lądowania – wyższy wieżowiec (Wieża Zachodnia), zawsze zaznaczony dla złodziei
+    if (MS && MS.towers && team === 'thieves') {
+      const T = MS.towers[MS.target ?? 0], hot = !!(ms && ms.st && ms.sg === 3);
+      const [tx, ty] = P(T.x, T.z);
+      if (inView(tx, ty)) upright(tx, ty, () => {
+        const r = (full ? 11 : 8) * k * (hot ? 1 + 0.18 * Math.sin(now * 5) : 1);
+        ctx.globalAlpha = hot ? 1 : 0.7;
+        ctx.fillStyle = 'rgba(6,78,59,.85)'; ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 2.5 * k;
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.font = `${(full ? 15 : 11) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('🛬', 0, 0);
+        if (full || hot) { ctx.font = `bold ${(full ? 12 : 10) * k}px system-ui`; ctx.textBaseline = 'top'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(0,0,0,.8)'; const tl = `${T.name} ${T.h} m`; ctx.strokeText(tl, 0, r + 2 * k); ctx.fillStyle = '#bbf7d0'; ctx.fillText(tl, 0, r + 2 * k); }
+        ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
+      });
+      else if (hot && !full) { const ang = Math.atan2(ty, tx), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(ang) * rr, Math.sin(ang) * rr); ctx.rotate(ang); ctx.fillStyle = '#22c55e'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
     }
     // v15: misja „Artur do wulkanu” – trasa GPS (1: garaż → szopa, 2: szopa → wulkan), wulkan, właściciel, Artur
     const VM = m.volcanoMission, vm = g.snap?.me.vm, vc = g.snap?.vm;
@@ -453,7 +467,7 @@ export class Hud {
       this.css('missionFill', 'width', prog * 100 + '%'); this.css('missionMark', 'display', 'none');
       this.html('missionText', pol ? 'Złodzieje ukradli samolot z pasa na morzu i lecą nad Jasło. Zestrzel go albo czekaj na nich przy wieżowcach!'
         : ms.sg === 2 ? `Łódź przy pomoście latarni – kłódka: <b>${need(boat, 3)}</b> · samolot na pasie startowym – zamek: <b>${need(plane, 10)}</b><br>Uderzaj łomem [LPM]. Płyń łodzią na pas startowy na morzu (na północ od wyspy).`
-        : 'Wyląduj na dachu jednego z dwóch wieżowców w Jaśle i zatrzymaj się (zielone słupy). <b style="color:#fca5a5">Nie zahacz o żaden budynek!</b>');
+        : 'Wyląduj na dachu <b>Wieży Zachodniej</b> – wyższego wieżowca w Jaśle (zielony słup, zielone kółko na mapie) – i zatrzymaj się. Niższa wieża się nie liczy. <b style="color:#fca5a5">Nie zahacz o żaden budynek!</b>');
     } else if (showM) {
       const pct = Math.round(ms.pr * 100), alertAt = Math.round((g.setup.missionAlertShare ?? 0.3) * 100);
       this.text('missionTitle', g.team === 'police' ? '🚨 PRZEMYT: BUS Z TAJNYM TOWAREM' : '🚐 ROBOTA DLA ŚLUSARZA: BUS DO LATARNI');

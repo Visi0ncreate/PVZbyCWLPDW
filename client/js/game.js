@@ -206,11 +206,11 @@ export class GameClient {
     const vb = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 90, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     vb.visible = false; this.scene.add(vb); this.missionVanBeacon = vb;
     // v19: lądowiska na dachach wieżowców (zielony słup + napis), stojące łódź i samolot, gdy nie ma misji
-    this.towerMarks = (M.towers || []).map((t) => {
+    this.towerMarks = (M.towers || []).filter((t) => t.i === (M.target ?? 0)).map((t) => {
       const tg = new THREE.Group();
       const c2 = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 160, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, fog: false }));
       c2.position.y = 80; tg.add(c2);
-      const lb = textSprite(`🛬 LĄDUJ TUTAJ · ${t.name}`, { size: 40, color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)', scale: 1.6 }); lb.position.y = 14; tg.add(lb);
+      const lb = textSprite(`🛬 LĄDUJ TUTAJ · ${t.name} ${t.h} m`, { size: 40, color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)', scale: 1.6 }); lb.position.y = 14; tg.add(lb);
       tg.position.set(t.x, t.y, t.z); tg.visible = false; this.scene.add(tg); return tg;
     });
     const deco = (def, pos, y) => { const o = buildVehicle(def); o.position.set(pos.x, y, pos.z); o.rotation.y = pos.yaw; if (o.userData.padlock) o.userData.padlock.visible = true; this.scene.add(o); return o; };
@@ -260,11 +260,11 @@ export class GameClient {
     if (ms.st) status = ms.by === this.myId ? 'To zlecenie już prowadzisz.' : 'Ktoś z twojej drużyny właśnie robi tę robotę – pomóż mu!';
     else if (ms.cd > 0) status = `Następna robota będzie gotowa za ${ms.cd} s.`;
     else { status = 'Bierzesz?'; can = true; }
-    $('missionBody').innerHTML = `<p class="mission-quote">„Otworzę każdy zamek, ale do roboty potrzebuję ludzi z jajami. Zawieź mój bus do latarni morskiej. Tam przy pomoście stoi łódka – kłódkę zbijesz łomem. Popłyniesz nią na pas startowy na morzu i ukradniesz samolot. Posadź go na dachu jednego z dwóch wieżowców w Jaśle. Tylko nie zahacz o żaden budynek, bo zostanie z ciebie mokra plama.”</p>
+    $('missionBody').innerHTML = `<p class="mission-quote">„Otworzę każdy zamek, ale do roboty potrzebuję ludzi z jajami. Zawieź mój bus do latarni morskiej. Tam przy pomoście stoi łódka – kłódkę zbijesz łomem. Popłyniesz nią na pas startowy na morzu i ukradniesz samolot. Posadź go na dachu najwyższego wieżowca w Jaśle – Wieży Zachodniej. Tylko nie zahacz o żaden budynek, bo zostanie z ciebie mokra plama.”</p>
       <ul class="mission-list"><li>🚐 Bus z hangaru: trasa ok. ${km} km do latarni (mapa [M]); po ${Math.round((S.missionAlertShare ?? 0.3) * 100)}% trasy policja dostaje zgłoszenie · oddaj bus na znaczniku [E]</li>
       <li>🚤 Łódź przy pomoście latarni: <b>3 uderzenia łomem</b> w kłódkę, potem płyń na pas startowy na morzu (na północ od wyspy)</li>
       <li>✈ Samolot: <b>10 uderzeń łomem</b> w zamek (policja dostaje zgłoszenie) · W/S gaz/hamulec, A/D skręt, Spacja ↑, Ctrl/C ↓ · start od ${MISSION_PLANE.stall} km/h</li>
-      <li>🛬 Wyląduj i zatrzymaj się na dachu jednego z dwóch najwyższych wieżowców w Jaśle</li>
+      <li>🛬 Wyląduj i zatrzymaj się na dachu <b>wyższego</b> wieżowca w Jaśle – <b>Wieży Zachodniej</b> (zielony słup, 🛬 na mapie). Niższa wieża się nie liczy.</li>
       <li>💥 Uderzenie w budynek, w wodę albo zbyt twarde przyziemienie = wybuch: giniesz i odradzasz się w losowej kryjówce, robota przepada${(S.planeCrashShare || 0) > 0 ? ` (odszkodowanie ${fmtM((S.lootThreshold || 100000) * S.planeCrashShare)})` : ''}</li>
       <li>💰 Nagroda: <b>${fmtM(reward)}</b> do sejfu drużyny (${Math.round((S.missionRewardShare ?? 0.35) * 100)}% celu) + <b>paralotnia</b> dla załogi – zejdź z krawędzi dachu i leć · przerwa między zleceniami ${S.missionCooldownSec ?? 200} s</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
@@ -591,7 +591,7 @@ export class GameClient {
       const car = v && v.drv === this.myId && !heli && !plane && !boat;
       if (plane && v.drv === this.myId) {
         const L = this.local || v, alt = L.y - heightAt(this.map, L.x, L.z);
-        return { text: alt > 1 ? 'W/S gaz · A/D skręt · Spacja/Shift ↑ · Ctrl/C ↓ · wyląduj na dachu wieżowca w Jaśle i zatrzymaj się' : `[E] Wysiądź · W gaz, Spacja – start od ${v.def.stall} km/h · S hamulec`, action: alt > 1 ? null : () => this.net.send({ t: 'exit' }) };
+        return { text: alt > 1 ? 'W/S gaz · A/D skręt · Spacja/Shift ↑ · Ctrl/C ↓ · wyląduj na dachu Wieży Zachodniej (zielony słup) i zatrzymaj się' : `[E] Wysiądź · W gaz, Spacja – start od ${v.def.stall} km/h · S hamulec`, action: alt > 1 ? null : () => this.net.send({ t: 'exit' }) };
       }
       if (boat && v.drv === this.myId) return { text: '[E] Wysiądź (przy brzegu / pomoście / pasie) · W/S gaz, A/D ster', action: () => this.net.send({ t: 'exit' }) };
       return { text: `[E] Wysiądź${car ? ' · [Spacja] ręczny' : ''}${car && this.team === 'police' ? ' · [H] Syrena' : ''}${heli && v.drv === this.myId ? ' (po wylądowaniu) · Spacja/Shift ↑ · Ctrl/C ↓ · Q/E bok' : ''}${this.volcano.vehicleHint(v)}`, action: () => this.net.send({ t: 'exit' }) };

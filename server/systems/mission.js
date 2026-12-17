@@ -143,7 +143,9 @@ export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
 
 // v19: samolot stoi na dachu wieżowca → sukces. Załoga zostaje na dachu z paralotniami.
 function landed(g, v, tower) {
-  const occ = v.occupants.filter(Boolean).map((id) => g.players.get(id)).filter(Boolean);
+  let occ = v.occupants.filter(Boolean).map((id) => g.players.get(id)).filter(Boolean);
+  // załoga mogła już wysiąść – wtedy nagradzamy złodziei stojących na tym dachu
+  if (!occ.length) occ = [...g.players.values()].filter((q) => q.team === TEAMS.THIEVES && q.state === 'alive' && !q.vehicleId && deckAt(g.map, q.x, q.z)?.tower === tower.i && q.y > tower.y - 1);
   const { x, y, z } = v;
   for (const q of occ) {
     q.missions = (q.missions || 0) + 1;
@@ -227,11 +229,18 @@ export function update(g, now) {
     return;
   }
   // stage 'plane'
-  if (plane.driver) {
-    M.emptySince = 0;
-    const dk = deckAt(g.map, plane.x, plane.z);
-    if (dk && dk.kind === 'roof' && Math.abs(plane.y - dk.y) < 0.6 && Math.abs(plane.speed || 0) < 1.2) return landed(g, plane, def.towers[dk.tower]);
-  } else if (nearThief(g, plane)) M.emptySince = 0;
+  // samolot stoi na dachu – liczy się także, gdy pilot zdążył już wysiąść (wcześniej wtedy „nic się nie działo”)
+  const dk = deckAt(g.map, plane.x, plane.z);
+  if (dk && dk.kind === 'roof' && Math.abs(plane.y - dk.y) < 0.6 && Math.abs(plane.speed || 0) < 1.2) {
+    if (dk.tower === def.target) return landed(g, plane, def.towers[dk.tower]);
+    if (M.wrongRoofTower !== dk.tower) {
+      M.wrongRoofTower = dk.tower;
+      const crew = [plane.driver, ...plane.occupants].filter(Boolean).map((id) => g.players.get(id)).filter(Boolean);
+      for (const q of new Set(crew)) g.notifyPlayer(q, { kind: 'warn', text: `To niższy wieżowiec! Nagroda jest tylko za lądowanie na ${def.towers[def.target].name.replace('Wieża', 'Wieży')} (${def.towers[def.target].h} m, zielony słup).`, ttl: 8 });
+    }
+  } else M.wrongRoofTower = null;
+  if (plane.driver) M.emptySince = 0;
+  else if (nearThief(g, plane)) M.emptySince = 0;
   else if (!M.emptySince) M.emptySince = now;
   else if (now - M.emptySince > g.cfg.missionSeaAbandonSec) finish(g, false, 'samolot porzucony');
 }

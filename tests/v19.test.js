@@ -157,10 +157,20 @@ test('misja: samolot – 10 uderzeń łomem, zgłoszenie dla policji, lądowanie
   game.handle('t0', { t: 'enter', id: plane.id });
   stand(ctx, 't1', plane.x - 5.5, plane.z); game.handle('t1', { t: 'enter', id: plane.id });
   assert.equal(plane.driver, 't0');
-  // lot (pozycje od klienta) i postój na dachu Wieży Wschodniej
-  const t = game.map.towers[1];
+  // lot (pozycje od klienta): najpierw postój na NIŻSZEJ Wieży Wschodniej – nie liczy się
   const send = (x, y, z, speed) => { advance(0.2); game.handle('t0', { t: 'st', seq: P('t0').tpSeq, x, y, z, yaw: 0, speed }); };
-  plane.x = t.x; plane.z = t.z - 5; P('t0').x = plane.x; P('t0').z = plane.z; P('t0').y = t.y + 20; plane.y = t.y + 20;
+  const low = game.map.towers[1];
+  assert.equal(game.map.mission.target, 0, 'cel = wyższa wieża');
+  assert.ok(game.map.towers[0].h > low.h);
+  plane.x = low.x; plane.z = low.z - 5; P('t0').x = plane.x; P('t0').z = plane.z; P('t0').y = low.y + 20; plane.y = low.y + 20;
+  send(low.x, low.y + 10, low.z - 3, 20);
+  send(low.x, low.y, low.z, 0);
+  advance(0.1);
+  assert.equal(game.mission.state, 'active', 'niższa wieża nie daje nagrody');
+  assert.ok(evs('t0', 'warn').some((e) => /niższy wieżowiec/.test(e.text)), 'podpowiedź: leć na wyższą');
+  // a teraz Wieża Zachodnia (wyższa)
+  const t = game.map.towers[0];
+  game.teleport(P('t0'), t.x, t.y + 20, t.z - 5, 0); plane.x = t.x; plane.z = t.z - 5; plane.y = t.y + 20;
   send(t.x, t.y + 10, t.z - 3, 20);
   assert.equal(game.mission.state, 'active', 'w locie jeszcze nic');
   send(t.x, t.y, t.z, 0);
@@ -211,4 +221,22 @@ test('dach: bez paralotni zejście klatką schodową; serwer nie pozwala „wzno
   game.handle('t0', { t: 'st', seq: q.tpSeq, x: q.x + 1, y: 90, z: q.z, yaw: 0, speed: 9, gl: 1 });
   assert.ok(q.y <= 60.5, `nie wzlatuje (${q.y})`);
   assert.equal(q.glide, true);
+});
+
+test('misja: pilot wysiadł na dachu, zanim samolot się zatrzymał – nagroda i tak jest', () => {
+  const ctx = makeGame({ thieves: 1, police: 1 });
+  const { game, P, advance } = ctx;
+  const { plane } = startAndDeliver(ctx);
+  plane.locked = false; game.mission.stage = 'plane';
+  stand(ctx, 't0', plane.x - 5, plane.z); game.handle('t0', { t: 'enter', id: plane.id });
+  const t = game.map.towers[game.map.mission.target];
+  const p = P('t0');
+  game.teleport(p, t.x, t.y, t.z, 0); plane.x = t.x; plane.z = t.z; plane.y = t.y; plane.speed = 6; p.speed = 6;
+  advance(0.05);
+  assert.equal(game.mission.state, 'active', 'jeszcze się toczy');
+  game.handle('t0', { t: 'exit' });
+  advance(0.2);
+  assert.equal(game.mission.state, 'idle');
+  assert.equal(game.teamBank, 35000);
+  assert.ok(p.inv.some((e) => e && e.id === 'paraglider'), 'paralotnia dla pilota, który już wysiadł');
 });
