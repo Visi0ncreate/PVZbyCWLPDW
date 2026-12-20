@@ -132,6 +132,7 @@ export function deposit(g, p, raw) {
   const a = parseAmount(raw, p.money);
   if (a <= 0) return g.notifyPlayer(p, { kind: 'error', text: 'Nie masz gotówki do wpłaty.' });
   p.money -= a; g.teamBank += a;
+  p.jwLoot = Math.min(p.jwLoot || 0, p.money); // łup od jubilera wpłacony = napad zakończony
   p.deposited += a; g.stats.deposited += a;
   g.notifyPlayer(p, { kind: 'loot', text: `Wpłacono ${fmt(a)} do sejfu drużyny. Te pieniądze są już bezpieczne.` });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'teamLoot', text: `${p.name} wpłacił ${fmt(a)}. W sejfie: ${fmt(g.teamBank)}.` });

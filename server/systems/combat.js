@@ -1,14 +1,15 @@
 // Walka: strzały hitscan liczone na serwerze, obrażenia, przeładowanie, powalenie.
 import { WEAPON_BY_ID, maxReserve } from '../../shared/weapons.js';
 import { VEHICLE_BY_ID, vehicleRadius } from '../../shared/vehicles.js';
-import { raySphere, rayAabb, dist } from '../../shared/geom.js';
+import { raySphere, rayAabb, rayCapsuleY, dist } from '../../shared/geom.js';
 import { collidersInBox, terrainBlocks, nearestBase } from '../../shared/map.js';
 import { TEAMS } from '../../shared/config.js';
 import { ITEM_BY_ID } from '../../shared/items.js';
 import { hasItem, useOne } from './inventory.js';
 
-const BODY_Y = 1.0, BODY_R = 0.85;
-const CROUCH_Y = 0.68, CROUCH_R = 0.68; // kucający: niższy i mniejszy cel
+// v20b: hitbox postaci = pionowa kapsuła (większa niż dawna kula 0,85 m) – łatwiej trafić.
+// Stojący: oś 0,5–1,25 m nad stopami, promień hitBoxR (od stóp do ~2,2 m). Kucający: niższy i mniejszy cel.
+const BODY_A = 0.5, BODY_B = 1.25, CROUCH_A = 0.45, CROUCH_B = 0.6;
 
 export function switchWeapon(g, p, id) {
   if (!hasItem(p, id)) return;
@@ -67,7 +68,7 @@ export function accidentDeath(g, p, why) {
   const what = sea ? 'Skoczyłeś z wyspy do morza i utonąłeś' : 'Skoczyłeś z wysokości bez lotni i zginąłeś';
   if (p.team === TEAMS.THIEVES) {
     const lost = p.money || 0;
-    p.money = 0; g.stats.lostLoot += lost;
+    p.money = 0; p.jwLoot = 0; g.stats.lostLoot += lost;
     respawnAtBase(g, p, `${what}! ${lost ? `Przepadło ${'$' + Math.round(lost).toLocaleString('pl-PL')} gotówki przy sobie. ` : ''}Wracasz do kryjówki.`);
     g.notifyTeam(TEAMS.POLICE, { kind: 'info', text: `${p.name} zginął – ${sea ? 'skok do morza' : 'upadek z wysokości'}.` });
   } else respawnAtBase(g, p, `${what}. Wracasz do komendy.`);
@@ -139,7 +140,8 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range) {
       if (v && VEHICLE_BY_ID[v.def].kind !== 'moto') continue; // w aucie/heli chroni karoseria
     }
     const cr = q.crouch && !q.vehicleId;
-    const t = raySphere(ox, oy, oz, dx, dy, dz, q.x, q.y + (cr ? CROUCH_Y : BODY_Y) + (q.vehicleId ? 0.4 : 0), q.z, cr ? CROUCH_R : BODY_R);
+    const y0 = q.y + (q.vehicleId ? 0.4 : 0);
+    const t = rayCapsuleY(ox, oy, oz, dx, dy, dz, q.x, y0 + (cr ? CROUCH_A : BODY_A), y0 + (cr ? CROUCH_B : BODY_B), q.z, cr ? g.cfg.hitBoxCrouchR : g.cfg.hitBoxR);
     if (t >= 0 && t <= range && (!best || t < best.t)) best = { t, player: q };
   }
   for (const v of g.vehicles.values()) {

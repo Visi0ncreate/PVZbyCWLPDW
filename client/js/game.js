@@ -31,7 +31,7 @@ const $ = (id) => document.getElementById(id);
 // wektory pomocnicze (bez tworzenia nowych obiektów w każdej klatce)
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _s = { x: 0, y: 0, z: 0, yaw: 0 };
 const TRACERS = 24;
-const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm'], DELTA_ME = ['garage', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc']; // jak w server/game.js
+const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw'], DELTA_ME = ['garage', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc']; // jak w server/game.js
 // Animacja postaci i pojazdów rzadziej z daleka: [odległość, odstęp między aktualizacjami w s]
 const ANIM_LOD = [[30, 0], [70, 1 / 30], [120, 1 / 15], [Infinity, 1 / 8]];
 const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; return 1 / 8; };

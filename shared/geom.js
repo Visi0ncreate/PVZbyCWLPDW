@@ -44,6 +44,26 @@ export function raySphere(ox, oy, oz, dx, dy, dz, cx, cy, cz, r) {
   return t >= 0 ? t : -1;
 }
 
+// v20b: przecięcie promienia z pionową kapsułą (oś od y=ya do y=yb, promień r) – hitbox postaci.
+// Kierunek (dx,dy,dz) znormalizowany. Zwraca najbliższe t >= 0 albo -1.
+export function rayCapsuleY(ox, oy, oz, dx, dy, dz, cx, ya, yb, cz, r) {
+  let best = -1;
+  const take = (t) => { if (t >= 0 && (best < 0 || t < best)) best = t; };
+  // walec (bez denek)
+  const px = ox - cx, pz = oz - cz, a = dx * dx + dz * dz;
+  if (a > 1e-9) {
+    const b = px * dx + pz * dz, c = px * px + pz * pz - r * r, disc = b * b - a * c;
+    if (disc >= 0) {
+      const sq = Math.sqrt(disc);
+      for (const t of [(-b - sq) / a, (-b + sq) / a]) { const y = oy + dy * t; if (t >= 0 && y >= ya && y <= yb) { take(t); break; } }
+    }
+  }
+  // półkule na końcach
+  take(raySphere(ox, oy, oz, dx, dy, dz, cx, ya, cz, r));
+  take(raySphere(ox, oy, oz, dx, dy, dz, cx, yb, cz, r));
+  return best;
+}
+
 // Przecięcie promienia z prostopadłościanem (AABB). Zwraca t wejścia lub -1.
 export function rayAabb(ox, oy, oz, dx, dy, dz, minX, minY, minZ, maxX, maxY, maxZ) {
   let tmin = -Infinity, tmax = Infinity;

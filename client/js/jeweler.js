@@ -43,10 +43,18 @@ const gridTex = () => canvasTex(128, 128, (x, w, h) => {
   x.fillStyle = '#4b5563'; x.fillRect(0, 0, w, h);
   x.fillStyle = '#6b7280'; x.fillRect(4, 4, w - 8, h - 8); x.fillStyle = 'rgba(255,255,255,.06)'; x.fillRect(8, 8, w / 2 - 12, h / 2 - 12);
 }, [17, 17]);
-const curtainTex = () => canvasTex(64, 256, (x, w, h) => {
+// v20b: kurtyna = siatka poziomych wiązek (do ~2,4 m), a nie pełna ściana – od razu widać, że to laser
+const CURTAIN_H = 2.4;
+const curtainTex = () => canvasTex(32, 256, (x, w, h) => {
   x.clearRect(0, 0, w, h);
-  for (let i = 0; i < w; i += 8) { const g = x.createLinearGradient(i, 0, i + 8, 0); g.addColorStop(0, 'rgba(255,40,40,0)'); g.addColorStop(0.5, 'rgba(255,60,60,0.95)'); g.addColorStop(1, 'rgba(255,40,40,0)'); x.fillStyle = g; x.fillRect(i, 0, 8, h); }
-}, [6, 1]);
+  x.fillStyle = 'rgba(255,40,40,0.10)'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 9; i++) {
+    const yy = Math.round(h - 8 - i * (h - 16) / 8);
+    const g = x.createLinearGradient(0, yy - 6, 0, yy + 6);
+    g.addColorStop(0, 'rgba(255,40,40,0)'); g.addColorStop(0.5, 'rgba(255,90,90,1)'); g.addColorStop(1, 'rgba(255,40,40,0)');
+    x.fillStyle = g; x.fillRect(0, yy - 6, w, 12);
+  }
+}, [1, 1]);
 
 export class JewelerClient {
   constructor(g) {
@@ -204,8 +212,8 @@ export class JewelerClient {
       this.lasers.push({ l, m, stat: true });
       return;
     }
-    m = new THREE.Mesh(new THREE.PlaneGeometry(1, JW.FH - 0.35), this.curtainMat);
-    m.position.y = y + (JW.FH - 0.35) / 2;
+    m = new THREE.Mesh(new THREE.PlaneGeometry(1, CURTAIN_H), this.curtainMat.clone());
+    m.position.y = y + CURTAIN_H / 2;
     grp.add(m);
     const ends = [];
     if (l.t === 'rotor') { const p = box(0.8, JW.FH - 0.3, 0.8, 0x111827, l.cx, y + (JW.FH - 0.3) / 2, l.cz); grp.add(p); }
@@ -249,10 +257,11 @@ export class JewelerClient {
         const len = Math.hypot(s.bx - s.ax, s.bz - s.az);
         L.m.scale.x = len; L.m.position.x = (s.ax + s.bx) / 2; L.m.position.z = (s.az + s.bz) / 2;
         L.m.rotation.y = -Math.atan2(s.bz - s.az, s.bx - s.ax);
-        // migająca kurtyna: chwilę przed zapaleniem lekko „pulsuje” (ostrzeżenie)
-        L.m.material.opacity = 0.75;
+        // przełączana kurtyna: 0,6 s przed zmianą strony miga (ostrzeżenie)
+        let op = 0.9;
+        if (L.l.t === 'blink') { const ph = (((t + (L.l.ph || 0)) % JW.BLINK_P) + JW.BLINK_P) % (JW.BLINK_P / 2); if (ph > JW.BLINK_P / 2 - 0.6) op = Math.sin(now * 40) > 0 ? 0.9 : 0.25; }
+        L.m.material.opacity = op;
       }
-      this.curtain.offset.x = (now * 0.6) % 1;
     }
   }
 
@@ -310,7 +319,7 @@ export class JewelerClient {
         return { text: `${emo} Skrzynka: ${best.name} (${h}/${need}) · uderzaj łomem [LPM] → ${fmtM(g.setup?.jewelerCrateValue ?? 1000)}` };
       }
     }
-    if (JW.LASER_FLOORS.includes(f)) return { text: thief ? 'Lasery: niskie – przeskocz [Spacja] · wysokie – kucnij [C] · migające – przeczekaj · ruchome – przejdź za nimi' : 'Lasery nie reagują na policję (kody do systemu)' };
+    if (JW.LASER_FLOORS.includes(f)) return { text: thief ? 'Lasery: niskie – przeskocz [Spacja] · wysokie – kucnij [C] · przełączane – przejdź wolną połową · ruchome – przejdź za nimi' : 'Lasery nie reagują na policję (kody do systemu)' };
     return null;
   }
 

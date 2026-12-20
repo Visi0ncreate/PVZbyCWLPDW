@@ -23,9 +23,23 @@ export function tryStart(g, p) {
   if (ready > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Ten obiekt jest pusty. Spróbuj za ${Math.ceil(ready - g.now)} s.` });
   for (const h of g.heists.values()) if (h.thiefId === p.id) return;
   const dur = heistDuration(g, p);
-  g.heists.set(t.id, { targetId: t.id, thiefId: p.id, startedAt: g.now, alerted: false, dur });
+  const [lo, hi] = lootRange(g, t);
+  const loot = Math.round((lo + g.random() * (hi - lo)) / 50) * 50; // v20b: łup losowany na starcie (policja wie, ile był wart)
+  g.heists.set(t.id, { targetId: t.id, thiefId: p.id, startedAt: g.now, alerted: false, dur, loot });
   g.notifyPlayer(p, { kind: 'heist', text: `Napad: ${t.name}. Zostań w strefie z łomem przez ${Math.round(dur)} s!${dur < g.cfg.heistDurationSec ? ' (wytrych przyspiesza)' : ''}`, tg: t.id });
   return true;
+}
+
+// v20b: ile złodziej dostałby za napad, który właśnie robi: trwający napad na sklep + łup od jubilera niesiony przy sobie.
+// { value, cash } – cash = ta część value, która już jest w gotówce złodzieja (jubiler).
+export function activeHeistValue(g, p) {
+  let shop = 0;
+  for (const h of g.heists.values()) if (h.thiefId === p.id) shop += h.loot || 0;
+  // napad przerwany chwilę wcześniej przez policję (powalenie, taser) – dalej liczy się jako „podczas napadu”
+  const L = p.heistBroken;
+  if (!shop && L && L.life === p.life && g.now - L.at <= g.cfg.heistCatchWindowSec) shop = L.loot;
+  const cash = Math.max(0, Math.min(p.jwLoot || 0, Math.floor(p.money || 0)));
+  return { value: shop + cash, cash };
 }
 
 export function cancelFor(g, p, why) {
@@ -37,6 +51,7 @@ function fail(g, h, why) {
   g.stats.heistsFailed++;
   const t = g.map.targets[h.targetId];
   const p = g.players.get(h.thiefId);
+  if (p && ['downed', 'stunned', 'arrested'].includes(why)) p.heistBroken = { loot: h.loot || 0, life: p.life, at: g.now };
   const reasons = { left: 'opuściłeś strefę', downed: 'zostałeś powalony', arrested: 'zostałeś zatrzymany', weapon: 'schowałeś łom', vehicle: 'wsiadłeś do pojazdu', disconnect: 'rozłączenie', stunned: 'trafił cię taser' };
   if (p) g.notifyPlayer(p, { kind: 'heistFail', text: `Napad przerwany: ${reasons[why] || why}. Brak łupu.`, tg: t.id });
   if (h.alerted) g.notifyTeam(TEAMS.POLICE, { kind: 'heistEnd', text: `Napad na ${t.name} przerwany.`, tg: t.id, x: t.x, z: t.z });
@@ -61,8 +76,7 @@ export function update(g, now) {
     }
     if (el >= h.dur) {
       g.heists.delete(h.targetId);
-      const [lo, hi] = lootRange(g, t);
-      const loot = Math.round((lo + g.random() * (hi - lo)) / 50) * 50;
+      const loot = h.loot;
       p.money += loot; p.stolen += loot; p.heistsDone++;
       g.stats.totalLoot += loot; g.stats.heists++;
       g.targetReadyAt.set(t.id, now + g.cfg.heistCooldownSec);

@@ -84,6 +84,7 @@ export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
   if (M.hits[best.i] < need) { g.notifyPlayer(p, { kind: 'info', text: `Skrzynka (${best.name}): ${M.hits[best.i]}/${need}` }); return true; }
   const loot = g.cfg.jewelerCrateValue;
   p.money += loot; p.stolen += loot; g.stats.totalLoot += loot;
+  p.jwLoot = (p.jwLoot || 0) + loot; // v20b: łup z napadu niesiony przy sobie (dla nagrody policji)
   g.stats.jeweler = (g.stats.jeweler || 0) + 1;
   p.flaggedUntil = Math.max(p.flaggedUntil || 0, g.now + 20);
   const left = M.hits.filter((h) => h < need).length;
@@ -111,8 +112,9 @@ export function update(g, now) {
     if (p.team !== TEAMS.THIEVES || p.state !== 'alive' || !p.connected || p.vehicleId) continue;
     const f = floorOf(g, p);
     if (!JW.LASER_FLOORS.includes(f) || (p.laserSafeUntil || 0) > now) continue;
+    // v20b: tolerancja na opóźnienie sieci – ruchoma wiązka trafia tylko, jeśli dotyka gracza teraz i 0,15 s temu
     const l = JW.laserHit(JJ, f, now, p.x, p.z, p.jh || 0, !!p.crouch);
-    if (l) laserHit(g, p, f, l);
+    if (l && JW.laserHit(JJ, f, now - g.cfg.jewelerLaserGrace, p.x, p.z, p.jh || 0, !!p.crouch)) laserHit(g, p, f, l);
   }
 }
 
@@ -123,7 +125,7 @@ function laserHit(g, p, f, l) {
   g._combat.applyDamage(g, p, g.cfg.jewelerLaserDamage, null, { laser: true });
   if (p.state !== 'alive') return;
   g.teleport(p, back.x, JJ.levels[f], back.z, p.yaw);
-  const how = { low: 'niska wiązka – przeskocz ją [Spacja]', high: 'wysoka wiązka – przejdź pod nią na kucaka [C]', blink: 'migająca kurtyna – przejdź, gdy zgaśnie', sweep: 'ruchoma wiązka – przejdź jej za plecami', rotor: 'obrotowe ramię – biegnij tuż za nim' }[l.t];
+  const how = { low: 'niska wiązka – przeskocz ją [Spacja]', high: 'wysoka wiązka – przejdź pod nią na kucaka [C]', blink: 'przełączana kurtyna – przejdź połową, która nie świeci', sweep: 'ruchoma wiązka – przejdź jej za plecami', rotor: 'obrotowe ramię – biegnij tuż za nim' }[l.t];
   g.notifyPlayer(p, { kind: 'downed', text: `Laser! −${g.cfg.jewelerLaserDamage} HP, wracasz na początek ${f}. piętra (${how}).` });
 }
 
