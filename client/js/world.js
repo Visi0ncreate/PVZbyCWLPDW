@@ -978,8 +978,15 @@ function buildEnterable(root, map, b) {
   up.quad([x0, yt, z1], [x1, yt, z1], [x1, yt, z0], [x0, yt, z0], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], ROOF_TOP);
   parapet(up, x0, x1, z0, z1, yt, 0.6);
   up.wall(x0, z1, x1, z1, yt, yt + 0.6, ext); up.wall(x1, z1, x1, z0, yt, yt + 0.6, ext); up.wall(x1, z0, x0, z0, yt, yt + 0.6, ext); up.wall(x0, z0, x0, z1, yt, yt + 0.6, ext);
-  gbox(up, x0 - 0.22, x1 + 0.22, yt + 0.15, yt + 0.6, z0 - 0.22, z1 + 0.22, frameC);
-  for (let i = 0; i < 2; i++) cbox(up, b.x + (hb(b.id, 30 + i) - 0.5) * (b.w - 3), yt, b.z + (hb(b.id, 32 + i) - 0.5) * (b.d - 3), 1.3, 0.9, 1.0, PROP_GREY);
+  if (b.kind === 'tower') { // v20: na dach wieżowca się wchodzi – gzyms tylko wokół krawędzi, dach czysty (lądowisko)
+    const o = 0.3, r = 0.5, yc = yt + 0.6;
+    gbox(up, x0 - o, x1 + o, yc - 0.6, yc, z1 - r, z1 + o, frameC); gbox(up, x0 - o, x1 + o, yc - 0.6, yc, z0 - o, z0 + r, frameC);
+    gbox(up, x0 - o, x0 + r, yc - 0.6, yc, z0 + r, z1 - r, frameC); gbox(up, x1 - r, x1 + o, yc - 0.6, yc, z0 + r, z1 - r, frameC);
+    for (let y = b.y0 + 16; y < yt - 4; y += 16) gbox(up, x0 - 0.12, x1 + 0.12, y - 0.25, y + 0.25, z0 - 0.12, z1 + 0.12, frameC); // pasy jak na drugiej wieży
+  } else {
+    gbox(up, x0 - 0.22, x1 + 0.22, yt + 0.15, yt + 0.6, z0 - 0.22, z1 + 0.22, frameC);
+    for (let i = 0; i < 2; i++) cbox(up, b.x + (hb(b.id, 30 + i) - 0.5) * (b.w - 3), yt, b.z + (hb(b.id, 32 + i) - 0.5) * (b.d - 3), 1.3, 0.9, 1.0, PROP_GREY);
+  }
   // meble
   const furn = new THREE.Group();
   for (const f of b.furn) addFurniture(furn, f, y0 + 0.19);
@@ -995,7 +1002,7 @@ function buildEnterable(root, map, b) {
   const baked = bake(furn); baked.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   group.add(baked, upper);
   root.add(group);
-  return { b, upper, minX: x0, maxX: x1, minZ: z0, maxZ: z1 };
+  return { b, upper, minX: x0, maxX: x1, minZ: z0, maxZ: z1, topY: yt };
 }
 
 // Proste meble low-poly z brył.

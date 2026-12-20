@@ -3,7 +3,7 @@
 // Konwencja: yaw = 0 -> przód w +Z, przód = (sin yaw, cos yaw), prawo = (-cos yaw, sin yaw).
 // Wysokość y jest bezwzględna (poziom terenu + wysokość nad nim).
 import { clamp } from './geom.js';
-import { resolveCircle, isOnRoad, heightAt, slopeAt, DEEP_WATER, WATER_LEVEL, deckAt } from './map.js';
+import { resolveCircle, isOnRoad, heightAt, slopeAt, DEEP_WATER, WATER_LEVEL, deckAt, isSea } from './map.js';
 import { KMH, vehicleRadius } from './vehicles.js';
 import { clampPerch, platY } from './lysy.js';
 
@@ -24,12 +24,16 @@ export const PLANE_MAX_ALT = 450; // m n.p.m.
 export const PLANE_CLIMB = 8, PLANE_DIVE = 12;
 export const PLANE_LAND_VY = 4.5; // przyziemienie szybciej niż tyle m/s w dół = rozbicie
 export const PLANE_CRASH = 999;   // zwracane jako „uderzenie”, gdy samolot się rozbił
+// v20: skok z dachu wieżowca bez lotni / paralotni = swobodny spadek i śmierć po upadku z wysokości
+export const FALL_GRAVITY = 9.81;
+export const FALL_DEATH_H = 10;   // upadek z większej wysokości (m) zabija
 const G = 9.81;
 
 // Pieszy. input: { f, r, yaw (kamera), sprint, jump (wybicie), crouch }
 // Stan: x,y,z, vx,vz, jh (wysokość nad ziemią w skoku), vy, crouch.
 export function stepFoot(s, input, dt, map) {
   if (s.glide) return stepGlide(s, input, dt, map);
+  if (s.fall) return stepFall(s, dt, map);
   const air = (s.jh || 0) > 0 || (s.vy || 0) > 0;
   s.crouch = !!input.crouch && !air;
   if (input.jump && !air && !s.crouch && !s.perch) { s.vy = JUMP_SPEED; s.jh = 0.001; s.jumped = true; }
@@ -41,7 +45,8 @@ export function stepFoot(s, input, dt, map) {
   const sy = Math.sin(input.yaw), cy = Math.cos(input.yaw);
   let vx = (sy * f - cy * r) * spd, vz = (cy * f + sy * r) * spd;
   // stromizna spowalnia
-  const sl = slopeAt(map, s.x, s.z);
+  const yh = s.y; // v20: wysokość postaci – w wieżowcu z piętrami wybiera podłogę jej piętra
+  const sl = slopeAt(map, s.x, s.z, 1.5, yh);
   const up = (vx * sl.dx + vz * sl.dz) / Math.max(0.01, spd);
   if (up > 0.35) { vx *= 0.5; vz *= 0.5; }
   // płynne przyspieszanie (w powietrzu słabe sterowanie – skok zachowuje rozpęd)
@@ -58,13 +63,17 @@ export function stepFoot(s, input, dt, map) {
     return s;
   }
   // w skoku można przeskoczyć niskie przeszkody (płotki, ławki, żywopłoty)
-  const res = resolveCircle(map, s.x + s.vx * dt, s.z + s.vz * dt, PLAYER_RADIUS, heightAt(map, s.x, s.z) + 0.5 + (s.jh || 0));
-  // głęboka woda (morze, rzeka): nie wchodzimy – chyba że już w niej stoimy (wtedy można wyjść)
-  if (heightAt(map, res.x, res.z) < DEEP_WATER && heightAt(map, res.x, res.z) < heightAt(map, s.x, s.z)) { res.x = s.x; res.z = s.z; s.vx = 0; s.vz = 0; }
-  // v19: krawędź dachu wieżowca (albo mostu): z paralotnią w ekwipunku startujemy w lot, bez niej – stoimy
-  const g0 = heightAt(map, s.x, s.z), g1 = heightAt(map, res.x, res.z);
+  const res = resolveCircle(map, s.x + s.vx * dt, s.z + s.vz * dt, PLAYER_RADIUS, heightAt(map, s.x, s.z, yh) + 0.5 + (s.jh || 0));
+  // głęboka woda: rzeki – nie wchodzimy (chyba że już w niej stoimy – wtedy można wyjść);
+  // v20: otwarte morze za brzegiem wyspy – można wskoczyć, ale to śmierć (liczy serwer)
+  if (heightAt(map, res.x, res.z) < DEEP_WATER && heightAt(map, res.x, res.z) < heightAt(map, s.x, s.z) && !isSea(map, res.x, res.z)) { res.x = s.x; res.z = s.z; s.vx = 0; s.vz = 0; }
+  // v19/v20: krawędź dachu wieżowca: z lotnią / paralotnią w ekwipunku startujemy w lot, bez niej – skok w dół (śmierć).
+  // Krawędź mostu dalej zatrzymuje.
+  const g0 = heightAt(map, s.x, s.z, yh), g1 = heightAt(map, res.x, res.z, yh);
   if (g0 - g1 > EDGE_DROP) {
-    if (s.canGlide && deckAt(map, s.x, s.z)) { s.glide = true; s.y = g0 + (s.jh || 0); s.jh = 0; s.vy = 0; s.x = res.x; s.z = res.z; s.crouch = false; s.speed = Math.hypot(s.vx, s.vz); return s; }
+    const dk = deckAt(map, s.x, s.z), roof = dk && dk.kind === 'roof' && g0 >= dk.y - 1;
+    if (dk && s.canGlide && g0 >= dk.y - 1) { s.glide = true; s.y = g0 + (s.jh || 0); s.jh = 0; s.vy = 0; s.x = res.x; s.z = res.z; s.crouch = false; s.speed = Math.hypot(s.vx, s.vz); return s; }
+    if (roof) { s.fall = true; s.fallTop = g0; s.y = g0 + (s.jh || 0); s.jh = 0; s.vy = Math.max(0, s.vy || 0); s.x = res.x; s.z = res.z; s.crouch = false; s.speed = Math.hypot(s.vx, s.vz); return s; }
     res.x = s.x; res.z = s.z; s.vx = 0; s.vz = 0;
   }
   s.x = res.x; s.z = res.z;
@@ -74,9 +83,25 @@ export function stepFoot(s, input, dt, map) {
     s.jh = Math.min(MAX_JUMP_H, (s.jh || 0) + s.vy * dt);
     if (s.jh <= 0) { s.jh = 0; s.landed = s.vy < -2; s.vy = 0; }
   } else { s.jh = 0; s.vy = 0; }
-  s.y = heightAt(map, s.x, s.z) + s.jh;
+  s.y = heightAt(map, s.x, s.z, yh) + s.jh;
   s.speed = Math.hypot(s.vx, s.vz);
   if (s.speed > 0.3) s.moveYaw = Math.atan2(s.vx, s.vz);
+  return s;
+}
+
+// v20: swobodny spadek (skok z dachu bez lotni). Rozpęd poziomy zostaje, sterowania brak.
+// Po dotknięciu ziemi: s.fall = false, s.fellH = wysokość upadku (serwer decyduje o śmierci).
+export function stepFall(s, dt, map) {
+  s.vy = (s.vy || 0) - FALL_GRAVITY * dt;
+  const y = (s.y ?? 0) + s.vy * dt;
+  const res = resolveCircle(map, s.x + (s.vx || 0) * dt, s.z + (s.vz || 0) * dt, PLAYER_RADIUS, y + 0.3);
+  if (res.hit) { s.vx = 0; s.vz = 0; }
+  s.x = res.x; s.z = res.z;
+  const g = Math.max(heightAt(map, s.x, s.z, y), WATER_LEVEL - 0.6);
+  s.landed = false;
+  if (y <= g) { s.fall = false; s.fellH = (s.fallTop ?? y) - g; s.fallTop = null; s.y = g; s.vy = 0; s.jh = 0; s.vx = 0; s.vz = 0; s.landed = true; }
+  else s.y = y;
+  s.speed = Math.hypot(s.vx || 0, s.vz || 0);
   return s;
 }
 
@@ -93,7 +118,7 @@ export function stepGlide(s, input, dt, map) {
   const res = resolveCircle(map, s.x + s.vx * dt, s.z + s.vz * dt, PLAYER_RADIUS, y + 0.3);
   if (res.hit) { s.vx *= 0.5; s.vz *= 0.5; }
   s.x = res.x; s.z = res.z;
-  const g = heightAt(map, s.x, s.z), floor = Math.max(g, WATER_LEVEL - 0.6);
+  const g = heightAt(map, s.x, s.z, y), floor = Math.max(g, WATER_LEVEL - 0.6);
   s.landed = false;
   if (y <= floor) { s.glide = false; s.y = g; s.jh = 0; s.vy = 0; s.landed = true; s.vx *= 0.3; s.vz *= 0.3; }
   else s.y = y;

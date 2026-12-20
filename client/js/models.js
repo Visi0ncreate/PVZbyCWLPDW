@@ -80,6 +80,8 @@ export function buildWeapon(model) {
       add(box(0.012, 0.03, 0.012, STEEL, 0, 0.015, 0.18)); break;
     case 'paraglider': // v19: zwinięta paralotnia (plecak + pomarańczowa czasza)
       add(box(0.12, 0.16, 0.08, 0x1f2937, 0, 0, 0)); add(box(0.13, 0.07, 0.09, 0xf97316, 0, 0.1, 0)); add(box(0.02, 0.12, 0.02, 0x111111, 0.05, -0.02, 0.05)); break;
+    case 'hangglider': // v20: złożona lotnia (rurki + zwinięte żółto-czerwone skrzydło)
+      add(box(0.04, 0.04, 0.34, 0x9ca3af, 0, 0, 0)); add(box(0.09, 0.07, 0.3, 0xfacc15, 0, 0.05, 0)); add(box(0.092, 0.02, 0.3, 0xdc2626, 0, 0.09, 0)); break;
     case 'artur': { // ikona: mały Artur (w ręce się go nie trzyma – patrz setCharacterWeapon)
       const m = buildArtur(0.06); m.rotation.y = Math.PI / 2; add(m); break;
     }
@@ -840,5 +842,23 @@ export function buildParaglider() {
     line.position.set(x / 2, (y + 1.6) / 2, 0); line.rotation.z = -Math.atan2(x, y - 1.6); g.add(line);
   }
   g.add(box(0.6, 0.06, 0.06, 0x222222, 0, 1.6, 0));
+  return g;
+}
+
+// v20: jednorazowa lotnia z dachu jubilera – trójkątne skrzydło (delta) nad głową, rama i trapez.
+export function buildHangGlider() {
+  const g = new THREE.Group();
+  const shape = new THREE.Shape(); shape.moveTo(0, 2.1); shape.lineTo(-5.2, -1.1); shape.lineTo(-4.6, -1.5); shape.lineTo(0, -0.8); shape.lineTo(4.6, -1.5); shape.lineTo(5.2, -1.1); shape.closePath();
+  const wingGeo = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2); // nos w +Z (kierunek lotu)
+  const wing = new THREE.Mesh(wingGeo, new THREE.MeshLambertMaterial({ color: 0xfacc15, side: THREE.DoubleSide, flatShading: true }));
+  wing.position.y = 2.75; wing.rotation.x = -0.12; g.add(wing);
+  const stripe = new THREE.Mesh(new THREE.ShapeGeometry((() => { const s2 = new THREE.Shape(); s2.moveTo(0, 2.1); s2.lineTo(-1.2, -0.2); s2.lineTo(0, -0.8); s2.lineTo(1.2, -0.2); s2.closePath(); return s2; })()).rotateX(-Math.PI / 2),
+    new THREE.MeshLambertMaterial({ color: 0xdc2626, side: THREE.DoubleSide, flatShading: true, polygonOffset: true, polygonOffsetFactor: -1 }));
+  stripe.position.y = 2.77; stripe.rotation.x = -0.12; g.add(stripe);
+  const tube = (len, x, y, z, rx = 0, rz = 0) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, len, 5), mat(0x6b7280)); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); g.add(m); };
+  tube(3.6, 0, 2.7, 0.2, Math.PI / 2); // kil
+  tube(1.4, 0, 2.05, 0.15);            // maszt do trapezu
+  tube(1.3, -0.45, 1.75, 0.35, 0, -0.45); tube(1.3, 0.45, 1.75, 0.35, 0, 0.45); // trapez
+  g.add(box(1.0, 0.05, 0.05, 0x374151, 0, 1.2, 0.35));
   return g;
 }

@@ -26,6 +26,9 @@ export const ITEMS = [
   // zejście z krawędzi dachu wieżowca otwiera ją samo i można bezpiecznie sfrunąć na ziemię.
   I({ id: 'paraglider', kind: 'tool', name: 'Paralotnia', team: 'thieves', price: 0, model: 'paraglider',
       desc: 'Nagroda od Ślusarza. Mając ją w ekwipunku, zejdź z krawędzi dachu wieżowca – paralotnia otworzy się sama. W/S: szybciej / wolniej, A/D: w bok, kierunek – myszką.' }),
+  // v20: nagroda za przejście całego wieżowca jubilera – jednorazowa lotnia (znika po wylądowaniu).
+  I({ id: 'hangglider', kind: 'tool', name: 'Lotnia', team: 'thieves', price: 0, model: 'hangglider',
+      desc: 'Jednorazowa lotnia z dachu jubilera. Mając ją w ekwipunku, zejdź z krawędzi dachu wieżowca – rozłoży się sama. W/S: szybciej / wolniej, A/D: w bok, kierunek – myszką. Po wylądowaniu znika. Bez lotni skok z wieżowca to śmierć!' }),
 ];
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 

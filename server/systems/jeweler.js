@@ -1,0 +1,133 @@
+// v20: napad na jubilera w Wieży Wschodniej w Jaśle – największy napad w grze (geometria: shared/jeweler.js).
+//   • 1. i 2. piętro: 24 skrzynki (diamenty, złoto, zegarki…). Łom: 3 uderzenia = skrzynka rozbita,
+//     $1000 gotówki przy sobie dla złodzieja (niezabezpieczone – trzeba donieść do sejfu).
+//   • Po rozbiciu PIERWSZEJ skrzynki policja dostaje alarm (z miejscem na mapie).
+//   • 3. i 4. piętro: tor przeszkód z laserami. Trafienie laserem: −HP i powrót na początek piętra
+//     (policjantów lasery nie ruszają – znają kody do systemu).
+//   • Na końcu 4. piętra winda na dach. Złodziej, który przeszedł cały budynek, dostaje na dachu
+//     jednorazową lotnię (raz na „towar” – do ponownego zatowarowania jubilera).
+//   • Jubiler zatowarowuje się po jewelerRestockSec od pierwszej rozbitej skrzynki.
+import { TEAMS } from '../../shared/config.js';
+import { dist, rayAabb } from '../../shared/geom.js';
+import * as JW from '../../shared/jeweler.js';
+
+const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
+const J = (g) => g.map.jeweler;
+
+export function initJeweler(g) {
+  if (!J(g)) return;
+  g.jeweler = { hits: J(g).crates.map(() => 0), alerted: false, firstAt: 0, gliders: new Set(), no: 0 };
+}
+
+export const floorOf = (g, p) => (p.vehicleId ? -1 : JW.floorAt(J(g), p.x, p.z, p.y));
+
+// [E] na schodach / przy windzie (także na dachu). Zwraca true, jeśli coś zrobiono.
+export function use(g, p) {
+  const JJ = J(g);
+  if (!JJ || p.state !== 'alive' || p.vehicleId || p.stunnedUntil > g.now) return false;
+  if (JW.nearRoofLift(JJ, p.x, p.z, p.y)) { // dach → 4. piętro
+    const a = JW.arrivalPoint(JJ, JJ.lift);
+    g.teleport(p, a.x, JJ.levels[4], a.z, p.yaw);
+    g.notifyPlayer(p, { kind: 'info', text: 'Winda: 4. piętro (lasery!).' });
+    return true;
+  }
+  const f = floorOf(g, p);
+  if (f < 0) return false;
+  const s = JW.spotNear(JJ, f, p.x, p.z);
+  if (!s) return false;
+  if (s.kind === 'liftUp') return liftUp(g, p);
+  const a = JW.arrivalPoint(JJ, s.at);
+  g.teleport(p, a.x, JJ.levels[s.to], a.z, p.yaw);
+  g.notifyPlayer(p, { kind: 'info', text: s.to === 0 ? 'Parter – hol jubilera.' : `${s.to}. piętro${s.to >= 3 ? ' – uwaga na lasery!' : ''}` });
+  return true;
+}
+
+function liftUp(g, p) {
+  const JJ = J(g), M = g.jeweler;
+  g.teleport(p, JJ.lift.x + 1.6, JJ.roofY, JJ.lift.z - 1.6, Math.PI * 0.75);
+  if (p.team !== TEAMS.THIEVES) { g.notifyPlayer(p, { kind: 'info', text: 'Dach Wieży Wschodniej. Złodzieje uciekają stąd na lotniach!' }); return true; }
+  const inv = g._inventory;
+  if (inv.hasItem(p, 'hangglider') || inv.hasItem(p, 'paraglider')) {
+    g.notifyPlayer(p, { kind: 'info', text: 'Jesteś na dachu. Masz już czym lecieć – zejdź z krawędzi dachu!' });
+  } else if (M.gliders.has(p.id)) {
+    g.notifyPlayer(p, { kind: 'error', text: 'Swoją lotnię już dostałeś. Następna będzie po zatowarowaniu jubilera – bez lotni skok z dachu to śmierć! Zjedź windą [E].', ttl: 10 });
+  } else {
+    M.gliders.add(p.id);
+    if (!inv.addItem(p, 'hangglider', 1)) {
+      inv.dropAt(g, 'hangglider', 1, p.x, p.y, p.z);
+      g.notifyPlayer(p, { kind: 'info', text: 'Brak miejsca w ekwipunku – lotnia leży obok ciebie na dachu.' });
+    }
+    g.notifyPlayer(p, { kind: 'missionDone', text: 'Przeszedłeś cały budynek! Na dachu czeka JEDNORAZOWA LOTNIA – zejdź z krawędzi dachu, a rozłoży się sama. W/S szybciej / wolniej, kierunek myszką.', ttl: 14 });
+    g.notifyTeam(TEAMS.THIEVES, { kind: 'teamLoot', text: `${p.name} przeszedł lasery jubilera i ucieka z dachu na lotni!` });
+  }
+  return true;
+}
+
+// Uderzenie łomem (z combat.shoot). Zwraca true, jeśli trafiono skrzynkę.
+export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
+  const JJ = J(g), M = g.jeweler;
+  if (!JJ || p.team !== TEAMS.THIEVES) return false;
+  const f = floorOf(g, p);
+  if (!JW.CRATE_FLOORS.includes(f)) return false;
+  let best = null, bt = Infinity;
+  for (const c of JJ.crates) {
+    if (c.f !== f || M.hits[c.i] >= g.cfg.jewelerCrateHits) continue;
+    if (dist(p.x, p.z, c.x, c.z) > JW.CRATE_REACH) continue;
+    const h = JW.CRATE_W / 2 + 0.25;
+    const t = rayAabb(ox, oy, oz, dx, dy, dz, c.x - h, c.y, c.z - h, c.x + h, c.y + JW.CRATE_H + 0.4, c.z + h);
+    if (t >= 0 && t <= range + 1.4 && t < bt) { bt = t; best = c; }
+  }
+  if (!best) return false;
+  const need = g.cfg.jewelerCrateHits;
+  M.hits[best.i]++;
+  g.fx({ k: 'crate', i: best.i, h: M.hits[best.i], x: best.x, y: best.y + JW.CRATE_H, z: best.z });
+  if (M.hits[best.i] < need) { g.notifyPlayer(p, { kind: 'info', text: `Skrzynka (${best.name}): ${M.hits[best.i]}/${need}` }); return true; }
+  const loot = g.cfg.jewelerCrateValue;
+  p.money += loot; p.stolen += loot; g.stats.totalLoot += loot;
+  g.stats.jeweler = (g.stats.jeweler || 0) + 1;
+  p.flaggedUntil = Math.max(p.flaggedUntil || 0, g.now + 20);
+  const left = M.hits.filter((h) => h < need).length;
+  g.notifyPlayer(p, { kind: 'loot', text: `Skrzynka rozbita – ${best.name}! +${fmt(loot)} (zostało ${left}/24). Zanieś gotówkę do sejfu!` });
+  if (!M.alerted) {
+    M.alerted = true; M.firstAt = g.now; M.no++;
+    p.heistsDone++; g.stats.heists++;
+    g.notifyTeam(TEAMS.POLICE, { kind: 'heistAlert', text: `ALARM! Napad na jubilera w Wieży Wschodniej (Jasło)! Złodzieje rozbijają skrzynki na piętrach – ucieczka możliwa z dachu.`, x: JJ.x, z: JJ.z, ttl: 45 });
+    g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `${p.name} rozbił pierwszą skrzynkę u jubilera – policja dostała alarm!` });
+    for (const q of g.players.values()) if (q.team === TEAMS.THIEVES && floorOf(g, q) >= 0) q.flaggedUntil = Math.max(q.flaggedUntil || 0, g.now + 30);
+  }
+  if (!left) g.notifyTeam(TEAMS.THIEVES, { kind: 'teamLoot', text: `Jubiler wyczyszczony – wszystkie 24 skrzynki rozbite! Uciekajcie przez lasery na dach po lotnie.` });
+  return true;
+}
+
+export function update(g, now) {
+  const JJ = J(g), M = g.jeweler;
+  if (!JJ) return;
+  if (M.alerted && now - M.firstAt >= g.cfg.jewelerRestockSec) {
+    M.hits = M.hits.map(() => 0); M.alerted = false; M.firstAt = 0; M.gliders.clear();
+    g.notifyAll({ kind: 'info', text: 'Jubiler w Wieży Wschodniej znów ma pełne skrzynki.' });
+  }
+  // lasery (3. i 4. piętro) – tylko złodzieje
+  for (const p of g.players.values()) {
+    if (p.team !== TEAMS.THIEVES || p.state !== 'alive' || !p.connected || p.vehicleId) continue;
+    const f = floorOf(g, p);
+    if (!JW.LASER_FLOORS.includes(f) || (p.laserSafeUntil || 0) > now) continue;
+    const l = JW.laserHit(JJ, f, now, p.x, p.z, p.jh || 0, !!p.crouch);
+    if (l) laserHit(g, p, f, l);
+  }
+}
+
+function laserHit(g, p, f, l) {
+  const JJ = J(g), back = JW.arrivalPoint(JJ, JJ.start[f]);
+  p.laserSafeUntil = g.now + 1.2;
+  g.fx({ k: 'laser', x: p.x, y: p.y + 1, z: p.z });
+  g._combat.applyDamage(g, p, g.cfg.jewelerLaserDamage, null, { laser: true });
+  if (p.state !== 'alive') return;
+  g.teleport(p, back.x, JJ.levels[f], back.z, p.yaw);
+  const how = { low: 'niska wiązka – przeskocz ją [Spacja]', high: 'wysoka wiązka – przejdź pod nią na kucaka [C]', blink: 'migająca kurtyna – przejdź, gdy zgaśnie', sweep: 'ruchoma wiązka – przejdź jej za plecami', rotor: 'obrotowe ramię – biegnij tuż za nim' }[l.t];
+  g.notifyPlayer(p, { kind: 'downed', text: `Laser! −${g.cfg.jewelerLaserDamage} HP, wracasz na początek ${f}. piętra (${how}).` });
+}
+
+export function snapshotCommon(g) {
+  const M = g.jeweler; if (!M) return undefined;
+  return { c: M.hits.join(''), al: M.alerted ? 1 : 0, rs: M.alerted ? Math.max(0, Math.ceil(M.firstAt + g.cfg.jewelerRestockSec - g.now)) : 0 };
+}

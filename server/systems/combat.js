@@ -55,6 +55,25 @@ export function respawnAtBase(g, p, text) {
   if (text) g.notifyPlayer(p, { kind: 'info', text });
 }
 
+// v20: śmierć bez udziału policji – upadek z wysokości (skok z dachu bez lotni) albo skok z wyspy do morza.
+// Złodziej traci gotówkę przy sobie (inaczej skok byłby darmowym „teleportem” z łupem do kryjówki).
+export function accidentDeath(g, p, why) {
+  if (p.state !== 'alive') return;
+  const sea = why === 'sea';
+  g._heists.cancelFor(g, p, 'downed');
+  if (p.vehicleId) g._vehicles.exit(g, p, true);
+  g.fx({ k: 'accident', why: sea ? 'sea' : 'fall', x: p.x, y: p.y, z: p.z, pid: p.id });
+  g.stats.accidents = (g.stats.accidents || 0) + 1;
+  const what = sea ? 'Skoczyłeś z wyspy do morza i utonąłeś' : 'Skoczyłeś z wysokości bez lotni i zginąłeś';
+  if (p.team === TEAMS.THIEVES) {
+    const lost = p.money || 0;
+    p.money = 0; g.stats.lostLoot += lost;
+    respawnAtBase(g, p, `${what}! ${lost ? `Przepadło ${'$' + Math.round(lost).toLocaleString('pl-PL')} gotówki przy sobie. ` : ''}Wracasz do kryjówki.`);
+    g.notifyTeam(TEAMS.POLICE, { kind: 'info', text: `${p.name} zginął – ${sea ? 'skok do morza' : 'upadek z wysokości'}.` });
+  } else respawnAtBase(g, p, `${what}. Wracasz do komendy.`);
+  return true;
+}
+
 export function shoot(g, p, m) {
   const now = g.now;
   if (p.state !== 'alive' || p.stunnedUntil > now) return;
@@ -78,7 +97,7 @@ export function shoot(g, p, m) {
   p.lastShot = now;
   if (!w.melee) a.mag--;
   if (p.team === TEAMS.THIEVES && w.id !== 'crowbar') p.flaggedUntil = Math.max(p.flaggedUntil, now + 10);
-  if (w.id === 'crowbar' && !veh) g._mission?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range); // v19: kłódka łodzi / zamek samolotu
+  if (w.id === 'crowbar' && !veh && !g._jeweler?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range)) g._mission?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range); // v19: kłódka łodzi / zamek samolotu, v20: skrzynki jubilera
 
   const tracers = [];
   for (let i = 0; i < w.pellets; i++) {

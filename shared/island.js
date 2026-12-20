@@ -176,5 +176,6 @@ export const LYSY_BOARDS = [
 // h = wysokość (m), size = bok podstawy (m). Na dachach można wylądować samolotem.
 export const JASLO_TOWERS = [
   { name: 'Wieża Zachodnia', block: [619, 493], h: 128, size: 34, color: 0x5b6b82 },
-  { name: 'Wieża Wschodnia', block: [644, 493], h: 112, size: 34, color: 0x7d8ca3 },
+  // v20: w niższej wieży jest jubiler (hol + 4 piętra: skrzynki i lasery), na dachu – lotnie do ucieczki
+  { name: 'Wieża Wschodnia', block: [644, 493], h: 112, size: 34, color: 0x7d8ca3, jeweler: true },
 ];
