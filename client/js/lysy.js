@@ -9,6 +9,7 @@ import * as SH from '/shared/lysy.js';
 import { textSprite } from './world.js';
 import { buildCharacter, setCharacterWeapon, blobShadow, buildVehicle, box, cyl, mat, bake } from './models.js';
 import * as sfx from './audio.js';
+import { pin } from './mapIcons.js';
 
 const $ = (id) => document.getElementById(id);
 const NPC_R = 3.2; // jak w server/systems/lysy.js
@@ -428,14 +429,18 @@ export class LysyClient {
     return { title: h.tr ? '✂ ZRYWANIE PLAKATU' : '🪧 WIESZANIE PLAKATU', pr: h.pr, text: `${b.town} – ${Math.floor(h.pr * dur)} / ${dur} s · nie schodź z pomostu!` };
   }
   // mapa: ikony billboardów i willi
-  drawMap(ctx, P, inView, upright, k, full) {
+  drawMap(ctx, P, inView, upright, k, full, PIN = 15 * k) {
     const g = this.g, LY = this.LY, lc = this.lc || {}; if (!LY) return;
-    const emo = (x, z, t, size, alpha = 1) => { const [ex, ey] = P(x, z); if (inView(ex, ey)) upright(ex, ey, () => { ctx.font = `${(full ? size + 4 : size) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = alpha; ctx.fillText(t, 0, 0); ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic'; }); };
+    const at = (x, z, fn) => { const [ex, ey] = P(x, z); if (inView(ex, ey)) upright(ex, ey, fn); };
     // błotnista droga
     ctx.strokeStyle = '#6b4f36'; ctx.lineWidth = 3 * k; ctx.lineCap = 'round'; ctx.beginPath();
     LY.mud.forEach(([x, z], i) => { const q = P(x, z); if (i) ctx.lineTo(...q); else ctx.moveTo(...q); }); ctx.stroke();
-    if (g.team === 'thieves') emo(LY.npc.x, LY.npc.z, '👨‍🦲', 14, lc.st === 0 || lc.st === 2 ? 1 : 0.6);
+    // v21: billboardy = małe kwadraty (zielony – plakat wisi), Łysy = ikona misji
     const active = lc.st === 1 || lc.st === 2;
-    for (const b of LY.boards) emo(b.x, b.z, this.posted(b.i) ? '✅' : '🪧', 13, active ? 1 : 0.55);
+    for (const b of LY.boards) at(b.x, b.z, () => {
+      const r = 3.2 * k; ctx.globalAlpha = active ? 1 : 0.55; ctx.fillStyle = this.posted(b.i) ? '#22c55e' : '#f59e0b'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2 * k;
+      ctx.fillRect(-r, -r, r * 2, r * 2); ctx.strokeRect(-r, -r, r * 2, r * 2); ctx.globalAlpha = 1;
+    });
+    if (g.team === 'thieves') at(LY.npc.x, LY.npc.z, () => pin(ctx, 'misja', PIN, { alpha: lc.st === 0 || lc.st === 2 ? 1 : 0.6 }));
   }
 }

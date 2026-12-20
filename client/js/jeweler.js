@@ -8,6 +8,7 @@ import * as JW from '/shared/jeweler.js';
 import { textSprite } from './world.js';
 import { box, bake } from './models.js';
 import * as sfx from './audio.js';
+import { pin } from './mapIcons.js';
 
 const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
 const EMO = { diamonds: '💎', gold: '🥇', watches: '⌚', rings: '💍', pearls: '⚪', necklaces: '📿' };
@@ -335,15 +336,13 @@ export class JewelerClient {
     return { title: '💎 NAPAD NA JUBILERA', pct: broken / 24, html: `${where}Skrzynki: ${broken}/24 rozbite (${fmtM(g.setup?.jewelerCrateValue ?? 1000)} każda, łom ×${this.need})${rs}.<br>${st.al ? '<b style="color:#fca5a5">Policja wie o napadzie!</b> ' : 'Pierwsza rozbita skrzynka = alarm dla policji. '}Ucieczka: lasery na 3. i 4. piętrze → winda → lotnia z dachu.` };
   }
 
-  drawMap(ctx, P, inView, upright, k, full, now) {
+  drawMap(ctx, P, inView, upright, k, full, now, PIN = 15 * k) {
     const J = this.J; if (!J) return;
     const [x, y] = P(J.x, J.z); if (!inView(x, y)) return;
     const al = !!this.st?.al;
     upright(x, y, () => {
       if (al) { ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(0, 0, (9 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); }
-      ctx.font = `${(full ? 18 : 13) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('💎', 0, 0);
-      if (full) { ctx.font = `bold ${11 * k}px system-ui`; ctx.textBaseline = 'top'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText('Jubiler', 0, 10 * k); ctx.fillStyle = '#fde68a'; ctx.fillText('Jubiler', 0, 10 * k); }
-      ctx.textBaseline = 'alphabetic';
+      pin(ctx, 'jubiler', PIN * 1.2); // v21: ikona z obrazka (napis JUBILER już na niej)
     });
   }
 }

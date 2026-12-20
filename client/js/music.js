@@ -1,6 +1,7 @@
 // v14: muzyka generowana na żywo (WebAudio) – bez plików, nic do pobrania.
 // Mroczny, „miejski” motyw w a-moll: pad + bas + arpeggio z echem; w pościgu/napadzie
 // dochodzi perkusja i szybsze arpeggio. Głośność: suwak „Muzyka” w Ustawieniach.
+// v21: w menu głównym (mood 0) zamiast syntezatora gra utwór z pliku client/audio/menu.mp3 (w pętli).
 import { audioCtx, musicOut } from './audio.js';
 
 const BPM = 96, STEP = 60 / BPM / 4;           // szesnastka
@@ -15,6 +16,28 @@ let bus = null, delay = null, noise = null;
 // mood: 0 – menu (spokojnie), 1 – gra, 2 – akcja (pościg / napad)
 export function setMusicMood(m) { pendingMood = m; }
 
+// ---- v21: utwór menu z pliku (AudioBuffer w pętli; wyciszany płynnie przy wejściu do gry)
+const MENU_TRACK = 'audio/menu.mp3', MENU_GAIN = 0.35;
+let menuBuf = null, menuSrc = null, menuGain = null, menuLoading = false, menuOn = false;
+function loadMenuTrack(ctx) {
+  if (menuBuf || menuLoading) return; menuLoading = true;
+  fetch(MENU_TRACK).then((r) => r.arrayBuffer()).then((ab) => new Promise((ok, no) => ctx.decodeAudioData(ab, ok, no)))
+    .then((b) => { menuBuf = b; }).catch(() => { menuLoading = false; });
+}
+function updateMenuTrack(ctx) {
+  const want = pendingMood === 0 && !!menuBuf;
+  if (want === menuOn) return;
+  menuOn = want; const t = ctx.currentTime;
+  if (want) {
+    menuGain = ctx.createGain(); menuGain.gain.setValueAtTime(0.0001, t); menuGain.gain.exponentialRampToValueAtTime(MENU_GAIN, t + 1.2); menuGain.connect(musicOut());
+    menuSrc = ctx.createBufferSource(); menuSrc.buffer = menuBuf; menuSrc.loop = true; menuSrc.connect(menuGain); menuSrc.start(t);
+  } else if (menuSrc) {
+    const s = menuSrc, g = menuGain; menuSrc = menuGain = null;
+    g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
+    s.stop(t + 0.85); s.onended = () => g.disconnect();
+  }
+}
+
 export function startMusic() {
   const ctx = audioCtx(); if (!ctx || timer) return;
   bus = ctx.createGain(); bus.gain.value = 0.9; bus.connect(musicOut());
@@ -26,6 +49,7 @@ export function startMusic() {
   noise = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   nextT = ctx.currentTime + 0.15; step = 0;
+  loadMenuTrack(ctx);
   timer = setInterval(tick, 30);
 }
 
@@ -33,9 +57,10 @@ function tick() {
   const ctx = audioCtx(); if (!ctx) return;
   if (ctx.state !== 'running') { nextT = ctx.currentTime + 0.1; return; }
   if (nextT < ctx.currentTime - 0.5) nextT = ctx.currentTime + 0.05; // karta była w tle
+  updateMenuTrack(ctx);
   while (nextT < ctx.currentTime + 0.15) {
     if (step % 16 === 0) mood = pendingMood; // zmiana nastroju na początku taktu
-    play(step, nextT);
+    if (!menuOn) play(step, nextT); // w menu gra utwór z pliku – syntezator milczy
     nextT += STEP; step = (step + 1) % 128;
   }
 }
