@@ -106,9 +106,8 @@ test('hitbox: większy niż dawniej – strzał 0,9 m obok środka trafia, 1,1 m
   assert.ok(!shoot(0, 1.55)?.player, 'nad kucającym');
 });
 
-test('lasery u jubilera w kliencie używają czasu serwera w sekundach (bez dzielenia przez 1000 – inaczej stały w miejscu)', () => {
-  const clock = readFileSync(new URL('../client/js/interp.js', import.meta.url), 'utf8');
-  assert.match(clock, /now\(localMs\) \{ return this\.off === null \? null : \(localMs - this\.off\) \/ 1000; \}/, 'ServerClock.now zwraca sekundy');
+test('v23: lasery u jubilera w kliencie są nieruchome (nic ich nie przesuwa co klatkę)', () => {
   const src = readFileSync(new URL('../client/js/jeweler.js', import.meta.url), 'utf8');
-  assert.match(src, /const t = g\.clock\.now\(performance\.now\(\)\) \?\? now;/);
+  assert.doesNotMatch(src, /'floor'|'duck'|'gate'|'scan'/, 'brak ruchomych rodzajów');
+  assert.doesNotMatch(src.slice(src.indexOf('  update(dt, now)'), src.indexOf('  onFx(m)')), /laserSegs/, 'update() nie przelicza pozycji laserów');
 });

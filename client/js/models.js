@@ -354,7 +354,7 @@ export function blobShadow(w, d) {
 // ------------------------------------------------------------------ POJAZDY (modele z Blendera)
 const THIEF_PAINT = {
   t_rat: 0x9a3412, t_alley: 0x0f766e, t_viper: 0x18181b, t_ghost: 0x65a30d, t_chopper: 0x44403c, t_phantom: 0x6d28d9,
-  t_rusty: 0x8a5a33, t_getaway: 0x334155, t_muscle: 0x7f1d1d, t_heist: 0xd6d3d1, t_armored: 0x3f4f24, t_shadow: 0x1e1b4b, t_heli: 0x18181b,
+  t_rusty: 0x8a5a33, t_getaway: 0x334155, t_muscle: 0x7f1d1d, t_heist: 0xd6d3d1, t_armored: 0x3f4f24, t_shadow: 0xb5121b, t_heli: 0x18181b,
 };
 const paintCache = new Map();
 function paintFor(def, base) {

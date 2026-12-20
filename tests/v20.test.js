@@ -142,17 +142,14 @@ test('lasery: trafienie = −HP i powrót na początek piętra; skok / kucnięci
   step(ctx, 'c0', mid(high).x, mid(high).z);
   ctx.advance(0.2);
   assert.equal(c.hp, 100);
-  // v22: ruchoma wiązka przy ziemi – stojącego trafia, gdy dojedzie; w skoku nie
-  const fl = J.lasers.find((l) => l.t === 'floor');
-  const fs = JW.laserSeg(J, fl, 1.234), fx = (fs.ax + fs.bx) / 2, fz = (fs.az + fs.bz) / 2;
-  assert.ok(JW.laserHit(J, fl.f, 1.234, fx, fz, 0, false), 'stojący trafiony');
-  assert.equal(JW.laserHit(J, fl.f, 1.234, fx, fz, 0.6, false), null, 'w skoku nad wiązką');
-  assert.equal(JW.laserHit(J, fl.f, 1.234, fx, fz, 0, true) === fl, true, 'kucanie nie pomaga na wiązkę przy ziemi');
-  // ruchoma wysoka – kucanie pomaga
-  const dk = J.lasers.find((l) => l.t === 'duck');
-  const ds = JW.laserSeg(J, dk, 0.5), dx = (ds.ax + ds.bx) / 2, dz = (ds.az + ds.bz) / 2;
-  assert.ok(JW.laserHit({ ...J, lasers: [dk] }, dk.f, 0.5, dx, dz, 0, false));
-  assert.equal(JW.laserHit({ ...J, lasers: [dk] }, dk.f, 0.5, dx, dz, 0, true), null);
+  // v23: ściana laserów na pół korytarza – zasłoniętą stroną nie przejdziesz (ani skokiem, ani na kucaka), wolną tak
+  const wl = J.lasers.find((l) => l.t === 'wall'), ws = JW.laserSeg(J, wl), wx = (ws.ax + ws.bx) / 2, wz = (ws.az + ws.bz) / 2;
+  const solo = { ...J, lasers: [wl] };
+  assert.ok(JW.laserHit(solo, wl.f, 0, wx, wz, 0, false));
+  assert.ok(JW.laserHit(solo, wl.f, 0, wx, wz, 0.9, false), 'ściany nie da się przeskoczyć');
+  assert.ok(JW.laserHit(solo, wl.f, 0, wx, wz, 0, true), 'pod ścianą nie da się przejść');
+  const freeC = wl.side ? wl.span[0] + 0.7 : wl.span[1] - 0.7, [fx, fz] = wl.ax === 'u' ? [J.x + wl.at, J.z + freeC] : [J.x + freeC, J.z + wl.at];
+  assert.equal(JW.laserHit(solo, wl.f, 0, fx, fz, 0, false), null, 'wolna strona korytarza');
 });
 
 // v22: każdą przeszkodę da się przejść prostą „techniką” (skok / kucanie / przebiegnięcie w dobrym momencie),
@@ -179,11 +176,12 @@ function tryRun(l, t0, c, mode) {
   }
   return true;
 }
-test('nowy tor laserowy: każdą przeszkodę da się przejść (skok, kucanie, dobry moment), między nimi jest bezpiecznie', () => {
+test('tor laserowy: tylko nieruchome lasery, każdy da się przejść (skok, kucanie, obejście), między nimi jest bezpiecznie', () => {
   const types = new Set(J.lasers.map((l) => l.t));
-  for (const t of ['low', 'high', 'floor', 'duck', 'gate', 'scan']) assert.ok(types.has(t), `jest rodzaj ${t}`);
+  assert.deepEqual([...types].sort(), ['high', 'low', 'wall'], 'v23: tylko statyczne rodzaje');
+  for (const l of J.lasers) assert.deepEqual(JW.laserSegs(J, l, 0), JW.laserSegs(J, l, 7.3), `laser ${l.i} stoi w miejscu`);
   for (const l of J.lasers) {
-    const mode = { low: 'jump', floor: 'jump', high: 'crouch', duck: 'crouch', gate: 'run', scan: 'run' }[l.t];
+    const mode = { low: 'jump', high: 'crouch', wall: 'run' }[l.t];
     const P = l.p || 1;
     let ok = false;
     for (let t0 = 0; t0 < P && !ok; t0 += 0.05) {

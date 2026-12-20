@@ -200,60 +200,40 @@ export class JewelerClient {
     this.crates[c.i] = { c, o, body, lid, loot, tag, h: -1 };
   }
 
-  // v22: nowy tor – wiązki poziome (stałe i jeżdżące wzdłuż pasa), ruchome ściany laserów i pionowe skanery
+  // v23: tor z nieruchomymi laserami – wiązki poziome i ściany laserów na pół korytarza
   beamH() { // pozioma wiązka o długości 1 (skalowana), wzdłuż osi x grupy
     const m = new THREE.Group();
     m.add(new THREE.Mesh(this.geoCoreH, this.laserMat), new THREE.Mesh(this.geoGlowH, this.glowMat));
-    return m;
-  }
-  beamV(h) { // pionowa wiązka od podłogi do wysokości h
-    const m = new THREE.Group();
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, h, 5), this.laserMat), glow = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, h, 6), this.glowMat);
-    core.position.y = glow.position.y = h / 2; m.add(core, glow);
-    m.add(box(0.3, 0.12, 0.3, 0x111111, 0, 0.06, 0), box(0.3, 0.12, 0.3, 0x111111, 0, h, 0));
     return m;
   }
   buildLaser(grp, l, y) {
     const J = this.J, [ya, yb] = JW.LASER_Y[l.t], s0 = l.span[0], s1 = l.span[1];
     const P = (along, across) => (l.ax === 'u' ? [J.x + along, J.z + across] : [J.x + across, J.z + along]);
     const rotY = l.ax === 'u' ? -Math.PI / 2 : 0; // wiązka w poprzek pasa
-    const floorMark = (a0, a1, col, op) => { // pas na podłodze: gdzie jeździ laser
+    const floorMark = (a0, a1, col, op) => { // czerwony pas na podłodze pod wiązką
       const [x0, z0] = P(a0, s0), [x1, z1] = P(a1, s1);
       const m = new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x1 - x0) || 0.12, Math.abs(z1 - z0) || 0.12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false }));
       m.position.set((x0 + x1) / 2, y + 0.035, (z0 + z1) / 2); grp.add(m);
     };
     const objs = [];
-    if (l.t === 'low' || l.t === 'high' || l.t === 'floor' || l.t === 'duck') {
+    // v23: wszystkie lasery stoją w miejscu
+    if (l.t === 'low' || l.t === 'high') {
       const m = this.beamH(); m.scale.x = s1 - s0; m.rotation.y = rotY; m.position.y = y + (ya + yb) / 2;
-      // „sanki” z emiterami przy ścianach (jadą razem z wiązką)
-      const e = new THREE.Group();
-      for (const k of [-0.5, 0.5]) e.add(box(0.05, 0.3, 0.3, 0x111111, k, 0, 0));
-      m.add(e);
+      for (const k of [-0.5, 0.5]) m.add(box(0.05, 0.3, 0.3, 0x111111, k, 0, 0)); // emitery przy ścianach
+      const [px, pz] = P(l.at, (s0 + s1) / 2); m.position.x = px; m.position.z = pz;
       grp.add(m); objs.push(m);
-      if (l.t === 'floor' || l.t === 'duck') {
-        floorMark(l.a[0], l.a[1], l.t === 'floor' ? 0xef4444 : 0xf59e0b, 0.16);
-        // szyny na ścianach bocznych pasa – widać, którędy jeździ wiązka
-        for (const c of [s0 + 0.03, s1 - 0.03]) {
-          const [x0, z0] = P(l.a[0], c), [x1, z1] = P(l.a[1], c);
-          grp.add(box(Math.abs(x1 - x0) || 0.06, 0.06, Math.abs(z1 - z0) || 0.06, 0x7f1d1d, (x0 + x1) / 2, y + (ya + yb) / 2, (z0 + z1) / 2));
-        }
-      } else {
-        const [px, pz] = P(l.at, 0); m.position.x = px; m.position.z = pz;
-        if (l.ax === 'u') m.position.z = J.z + (s0 + s1) / 2; else m.position.x = J.x + (s0 + s1) / 2;
-        floorMark(l.at - 0.08, l.at + 0.08, 0xef4444, 0.5);
-      }
-    } else if (l.t === 'gate') {
+      floorMark(l.at - 0.08, l.at + 0.08, 0xef4444, 0.5);
+    } else if (l.t === 'wall') {
+      const sg = JW.laserSegs(J, l)[0], len = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az);
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1, CURTAIN_H), this.curtainMat);
-      m.rotation.y = rotY; m.position.y = y + CURTAIN_H / 2;
+      m.scale.x = len; m.rotation.y = rotY; m.position.set((sg.ax + sg.bx) / 2, y + CURTAIN_H / 2, (sg.az + sg.bz) / 2);
       grp.add(m); objs.push(m);
-      floorMark(l.at - 0.1, l.at + 0.1, 0xef4444, 0.55);
-      const [x0, z0] = P(l.at, s0), [x1, z1] = P(l.at, s1);
-      grp.add(box(Math.abs(x1 - x0) || 0.2, 0.12, Math.abs(z1 - z0) || 0.2, 0x111111, (x0 + x1) / 2, y + JW.FH - 0.35, (z0 + z1) / 2));
-    } else if (l.t === 'scan') {
-      for (let k = 0; k < l.n; k++) { const m = this.beamV(JW.FH - 0.3); m.position.y = y; grp.add(m); objs.push(m); }
-      floorMark(l.at - 0.1, l.at + 0.1, 0xef4444, 0.55);
-      const [x0, z0] = P(l.at, s0), [x1, z1] = P(l.at, s1);
-      grp.add(box(Math.abs(x1 - x0) || 0.25, 0.1, Math.abs(z1 - z0) || 0.25, 0x111111, (x0 + x1) / 2, y + JW.FH - 0.3, (z0 + z1) / 2));
+      // listwa z emiterami pod sufitem i czerwony pas na podłodze – tylko nad zasłoniętą połową
+      const a0 = l.ax === 'u' ? sg.az - J.z : sg.ax - J.x, a1 = l.ax === 'u' ? sg.bz - J.z : sg.bx - J.x;
+      const [x0, z0] = P(l.at - 0.1, a0), [x1, z1] = P(l.at + 0.1, a1);
+      grp.add(box(Math.abs(x1 - x0) || 0.2, 0.12, Math.abs(z1 - z0) || 0.2, 0x111111, (x0 + x1) / 2, y + CURTAIN_H + 0.06, (z0 + z1) / 2));
+      const fm = new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x1 - x0) || 0.2, Math.abs(z1 - z0) || 0.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.55, depthWrite: false }));
+      fm.position.set((x0 + x1) / 2, y + 0.035, (z0 + z1) / 2); grp.add(fm);
     }
     this.lasers.push({ l, objs, y });
   }
@@ -277,21 +257,10 @@ export class JewelerClient {
       C.tag.visible = !broken;
       C.o.rotation.z = broken ? 0.05 : 0;
     }
-    // lasery (czas serwera – te same pozycje, które sprawdza serwer)
+    // lasery (v23: nieruchome – co klatkę pulsuje tylko poświata)
     if (f === 3 || f === 4) {
-      const t = g.clock.now(performance.now()) ?? now; // czas serwera w sekundach (ServerClock.now zwraca już sekundy)
       const pulse = 0.8 + 0.2 * Math.sin(now * 9);
       this.glowMat.opacity = 0.22 + 0.1 * pulse;
-      for (const L of this.lasers) {
-        if (L.l.f !== f || L.l.t === 'low' || L.l.t === 'high') continue;
-        const segs = JW.laserSegs(this.J, L.l, t);
-        segs.forEach((s, k) => {
-          const m = L.objs[k]; if (!m) return;
-          if (L.l.t === 'scan') { m.position.x = s.ax; m.position.z = s.az; return; }
-          m.position.x = (s.ax + s.bx) / 2; m.position.z = (s.az + s.bz) / 2;
-          if (L.l.t === 'gate') m.scale.x = Math.hypot(s.bx - s.ax, s.bz - s.az);
-        });
-      }
     }
   }
 

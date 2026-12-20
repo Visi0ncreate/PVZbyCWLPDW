@@ -10,7 +10,7 @@ const PROP_FILES = { artur: 'artur' };
 // Postacie graczy (modele od Patryka, tools/characters → client/models/police.glb, thief.glb).
 const CHAR_FILES = { police: 'police', thieves: 'thief' };
 const VEHICLE_FILES = {
-  hatch: 'car_hatch', sedan: 'car_sedan', coupe: 'car_coupe', suv: 'car_suv', van: 'car_van', super: 'car_super', muscle: 'car_muscle', armored: 'car_armored',
+  hatch: 'car_hatch', sedan: 'car_sedan', coupe: 'car_coupe', suv: 'car_suv', van: 'car_van', super: 'car_super', lancer: 'car_lancer', muscle: 'car_muscle', armored: 'car_armored',
   moto_small: 'moto_small', moto_road: 'moto_road', moto_sport: 'moto_sport', moto_tour: 'moto_tour', moto_dirt: 'moto_dirt', moto_chopper: 'moto_chopper',
   heli: 'heli', wywrotka: 'wywrotka',
 };
