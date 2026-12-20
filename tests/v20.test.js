@@ -142,29 +142,32 @@ test('lasery: trafienie = −HP i powrót na początek piętra; skok / kucnięci
   step(ctx, 'c0', mid(high).x, mid(high).z);
   ctx.advance(0.2);
   assert.equal(c.hp, 100);
-  // migająca kurtyna: wyłączona nie trafia
+  // v20b: przełączana kurtyna – świeci jedna połowa pasa, druga jest wolna; po 2 s odwrotnie
   const bl = J.lasers.find((l) => l.t === 'blink');
-  let t = game.now; while (JW.blinkOn(bl, t)) t += 0.05;
-  assert.equal(JW.laserHit(J, bl.f, t, J.x + bl.at, J.z + (bl.span[0] + bl.span[1]) / 2), null);
-  while (!JW.blinkOn(bl, t)) t += 0.05;
-  assert.ok(JW.laserHit(J, bl.f, t, J.x + bl.at, J.z + (bl.span[0] + bl.span[1]) / 2));
+  const at = (sv) => [J.x + bl.at, J.z + sv];
+  let t = game.now; while (JW.blinkSide(bl, t) !== 0) t += 0.05;
+  assert.ok(JW.laserHit(J, bl.f, t, ...at(bl.span[0] + 0.6)), 'świecąca połowa trafia');
+  assert.equal(JW.laserHit(J, bl.f, t, ...at(bl.span[1] - 0.6)), null, 'druga połowa wolna');
+  while (JW.blinkSide(bl, t) !== 1) t += 0.05;
+  assert.equal(JW.laserHit(J, bl.f, t, ...at(bl.span[0] + 0.6)), null);
+  assert.ok(JW.laserHit(J, bl.f, t, ...at(bl.span[1] - 0.6)));
 });
 
-test('tor laserowy da się przejść: na każdym pasie jest moment bez wiązki', () => {
+test('tor laserowy da się przejść: żadna wiązka nigdy nie zasłania całego pasa (zawsze jest przejście ≥ 1,5 m)', () => {
   for (const l of J.lasers) {
-    if (l.t === 'low' || l.t === 'high') continue;
-    const free = []; // czy w każdym punkcie pasa bywa chwila bez lasera
-    for (let k = 0; k <= 10; k++) {
-      let ok = false;
-      for (let t = 0; t < 8 && !ok; t += 0.05) {
-        if (l.t === 'rotor') { const a = (k / 10) * Math.PI * 2; ok = !JW.laserHit(J, l.f, t, l.cx + Math.cos(a) * 2.5, l.cz + Math.sin(a) * 2.5); continue; }
-        const s = l.span[0] + 0.5 + (l.span[1] - l.span[0] - 1) * (k / 10);
-        const [x, z] = l.ax === 'u' ? [J.x + l.at, J.z + s] : [J.x + s, J.z + l.at];
-        ok = !JW.laserSegments(J, l.f, t).some((q) => q.l === l && Math.hypot(x - (q.ax + q.bx) / 2, z - (q.az + q.bz) / 2) < 1e9 && JW.laserHit({ ...J, lasers: [l] }, l.f, t, x, z));
+    if (l.t === 'low' || l.t === 'high') continue; // te się przeskakuje / przechodzi pod nimi
+    for (let t = 0; t < 12; t += 0.05) {
+      if (l.t === 'rotor') {
+        // ramię obraca się wokół słupa: po przeciwnej stronie słupa zawsze jest wolne
+        const s = JW.laserSeg(J, l, t), a = Math.atan2(s.bz - s.az, s.bx - s.ax) + Math.PI;
+        assert.equal(JW.laserHit({ ...J, lasers: [l] }, l.f, t, l.cx + Math.cos(a) * 2.5, l.cz + Math.sin(a) * 2.5), null);
+        continue;
       }
-      free.push(ok);
+      const s = JW.laserSeg(J, l, t);
+      const [c0, c1] = l.ax === 'u' ? [s.az - J.z, s.bz - J.z] : [s.ax - J.x, s.bx - J.x];
+      const gap = Math.max(Math.min(c0, c1) - l.span[0], l.span[1] - Math.max(c0, c1)) - 2 * JW.LASER_R;
+      assert.ok(gap >= 1.5, `laser ${l.i} (${l.t}) w chwili ${t.toFixed(2)}: przejście tylko ${gap.toFixed(2)} m`);
     }
-    assert.ok(free.every(Boolean), `laser ${l.i} (${l.t}) nie blokuje pasa na stałe`);
   }
 });
 

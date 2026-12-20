@@ -135,14 +135,20 @@ const REASONS = {
   time: 'Upłynął czas rundy.',
   forfeit: 'Drużyna przeciwna opuściła grę (walkower).',
 };
+// Polska odmiana liczebników: 1 zlecenie, 2–4 zlecenia, 0 / 5+ zleceń (12–14 też „zleceń”)
+function plural(n, one, few, many) {
+  if (n === 1) return one;
+  const d = n % 10, t = n % 100;
+  return d >= 2 && d <= 4 && (t < 12 || t > 14) ? few : many;
+}
 function renderSummary(r) {
   const thievesWin = r.winner === 'thieves';
   $('winner').innerHTML = thievesWin ? '<span class="thf">WYGRYWAJĄ ZŁODZIEJE</span>' : '<span class="pol">WYGRYWA POLICJA</span>';
   const bank = r.teamBank ?? r.totalLoot;
   $('reason').textContent = REASONS[r.reason] + (r.reason === 'time' ? ` Sejf złodziei ${money(bank)} ${bank >= r.threshold ? '≥' : '<'} próg ${money(r.threshold)}.` : '');
   const mm = Math.floor(r.durationSec / 60), ss = String(r.durationSec % 60).padStart(2, '0');
-  $('sumStats').innerHTML = `<div><b>${money(bank)}</b>w sejfie złodziei (ukradziono ${money(r.totalLoot)}, przejęła policja ${money(r.lostLoot || 0)})</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)${r.missions != null ? ` · ${r.missions} przemyt${r.missions === 1 ? '' : 'y'} z portu` : ''}</div><div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji, ${r.breakouts || 0} odbić, ${r.eliminations || 0} eliminacji)</div><div><b>${mm}:${ss}</b>czas rundy · ${r.cameraFlashes} fotoradarów</div>`;
-  $('bestPlayer').innerHTML = r.best ? `🏆 Najlepszy gracz: <b>${esc(r.best.name)}</b> (${r.best.team === 'police' ? 'policja' : 'złodzieje'}) – ${r.best.score} pkt` : '';
+  $('sumStats').innerHTML = `<div><b>${money(bank)}</b>w sejfie złodziei (ukradziono ${money(r.totalLoot)}, przejęła policja ${money(r.lostLoot || 0)})</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)${r.missions ? ` · ${r.missions} ${plural(r.missions, 'zlecenie', 'zlecenia', 'zleceń')} Ślusarza` : ''}</div><div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji, ${r.breakouts || 0} odbić, ${r.eliminations || 0} eliminacji)</div><div><b>${mm}:${ss}</b>czas rundy · ${r.cameraFlashes} fotoradarów</div>`;
+  $('bestPlayer').innerHTML = r.best && r.best.score > 0 ? `🏆 Najlepszy gracz: <b>${esc(r.best.name)}</b> (${r.best.team === 'police' ? 'policja' : 'złodzieje'}) – ${r.best.score} pkt` : '';
   $('sumTable').innerHTML = '<tr><th>Gracz</th><th>Drużyna</th><th>Łup</th><th>Do sejfu</th><th>Napady</th><th>Zatrzymania</th><th>Powalenia</th><th>Punkty</th></tr>' +
     r.players.map((p) => `<tr><td>${esc(p.name)}${p.connected ? '' : ' <span class="muted">(rozł.)</span>'}</td><td class="${p.team === 'police' ? 'pol' : 'thf'}">${p.team === 'police' ? 'Policja' : 'Złodzieje'}</td><td>${p.team === 'thieves' ? money(p.stolen) : '–'}</td><td>${p.team === 'thieves' ? money(p.deposited || 0) : '–'}</td><td>${p.team === 'thieves' ? p.heists : '–'}</td><td>${p.team === 'police' ? p.arrests : '–'}</td><td>${p.downs}</td><td><b>${p.score}</b></td></tr>`).join('');
   show('summary');

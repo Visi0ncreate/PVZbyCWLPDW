@@ -132,6 +132,7 @@ export function deposit(g, p, raw) {
   const a = parseAmount(raw, p.money);
   if (a <= 0) return g.notifyPlayer(p, { kind: 'error', text: 'Nie masz gotówki do wpłaty.' });
   p.money -= a; g.teamBank += a;
+  p.jwLoot = Math.min(p.jwLoot || 0, p.money); // łup od jubilera wpłacony = napad zakończony
   p.deposited += a; g.stats.deposited += a;
   g.notifyPlayer(p, { kind: 'loot', text: `Wpłacono ${fmt(a)} do sejfu drużyny. Te pieniądze są już bezpieczne.` });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'teamLoot', text: `${p.name} wpłacił ${fmt(a)}. W sejfie: ${fmt(g.teamBank)}.` });
@@ -152,6 +153,8 @@ export function withdraw(g, p, raw) {
 
 export function transfer(g, p, toId, amount) {
   if (!g.cfg.allowMoneyTransfer) return g.notifyPlayer(p, { kind: 'error', text: 'Przelewy są wyłączone w tej rundzie.' });
+  // powalony / sparaliżowany złodziej nie „ratuje” gotówki przelewem tuż przed skuciem
+  if (p.state !== 'alive' || p.stunnedUntil > g.now) return g.notifyPlayer(p, { kind: 'error', text: 'Nie możesz teraz robić przelewów.' });
   const q = g.players.get(toId);
   amount = Math.floor(+amount);
   if (!q || q === p || q.team !== p.team || !(amount > 0)) return;

@@ -19,29 +19,34 @@ export class Inventory {
     this.key = `pvz.layout.${game.team}`;
     this.el = $('invPanel');
     this.grid = $('invGrid');
-    this.el.addEventListener('click', (e) => { if (e.target.dataset.close !== undefined || e.target.id === 'invPanel') this.toggle(false); });
+    // Elementy DOM żyją dłużej niż runda: nasłuchy zdejmujemy w dispose(), inaczej w 2. rundzie
+    // przeciągnięcie wysyłało ruch dwa razy (zamiana wracała na miejsce), a wyrzucenie – dwa przedmioty.
+    this.ac = new AbortController();
+    const signal = this.ac.signal;
+    this.el.addEventListener('click', (e) => { if (e.target.dataset.close !== undefined || e.target.id === 'invPanel') this.toggle(false); }, { signal });
     // przeciąganie
     this.grid.addEventListener('dragstart', (e) => {
       const s = e.target.closest('.islot'); if (!s || !s.dataset.id) return e.preventDefault();
       e.dataTransfer.setData('text/plain', s.dataset.slot); e.dataTransfer.effectAllowed = 'move';
       this.dragFrom = +s.dataset.slot; s.classList.add('dragging');
-    });
-    this.grid.addEventListener('dragend', () => { this.dragFrom = null; this.grid.querySelectorAll('.dragging,.over').forEach((x) => x.classList.remove('dragging', 'over')); $('invDrop').classList.remove('over'); });
-    this.grid.addEventListener('dragover', (e) => { const s = e.target.closest('.islot'); if (s) { e.preventDefault(); this.grid.querySelectorAll('.over').forEach((x) => x.classList.remove('over')); s.classList.add('over'); } });
+    }, { signal });
+    this.grid.addEventListener('dragend', () => { this.dragFrom = null; this.grid.querySelectorAll('.dragging,.over').forEach((x) => x.classList.remove('dragging', 'over')); $('invDrop').classList.remove('over'); }, { signal });
+    this.grid.addEventListener('dragover', (e) => { const s = e.target.closest('.islot'); if (s) { e.preventDefault(); this.grid.querySelectorAll('.over').forEach((x) => x.classList.remove('over')); s.classList.add('over'); } }, { signal });
     this.grid.addEventListener('drop', (e) => {
       const s = e.target.closest('.islot'); if (!s) return;
       e.preventDefault();
       const from = +e.dataTransfer.getData('text/plain'), to = +s.dataset.slot;
       if (Number.isInteger(from) && from !== to) this.move(from, to);
-    });
-    this.grid.addEventListener('click', (e) => { const s = e.target.closest('.islot'); if (s) { this.sel = +s.dataset.slot; this.render(true); } });
+    }, { signal });
+    this.grid.addEventListener('click', (e) => { const s = e.target.closest('.islot'); if (s) { this.sel = +s.dataset.slot; this.render(true); } }, { signal });
     const drop = $('invDrop');
-    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
-    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-    drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const from = +e.dataTransfer.getData('text/plain'); if (Number.isInteger(from)) this.drop(from); });
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); }, { signal });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'), { signal });
+    drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const from = +e.dataTransfer.getData('text/plain'); if (Number.isInteger(from)) this.drop(from); }, { signal });
   }
 
   get inv() { return this.g.snap?.me.inv || []; }
+  dispose() { this.ac.abort(); this.open = false; }
 
   // Po starcie rundy: wyślij zapamiętany układ, serwer ułoży posiadane rzeczy.
   sendSavedLayout() {

@@ -47,7 +47,7 @@ export function addItem(p, id, qty = 1, ammo = null) {
   }
   if (def.kind === 'weapon') {
     const w = WEAPON_BY_ID[id];
-    p.weapons[id] = ammo ? { mag: Math.min(w.mag, Math.max(0, ammo.mag | 0)), reserve: Math.min(maxReserve(w), Math.max(0, ammo.reserve | 0)) } : { mag: w.mag, reserve: maxReserve(w) };
+    p.weapons[id] = ammo ? { mag: Math.min(w.mag, Math.max(0, ammo.mag | 0)), reserve: Math.max(0, ammo.reserve | 0) } : { mag: w.mag, reserve: maxReserve(w) }; // v12: dokupione magazynki bez limitu – nie ucinamy zapasu przy podniesieniu
   }
   return true;
 }

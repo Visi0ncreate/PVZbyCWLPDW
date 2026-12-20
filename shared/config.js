@@ -18,6 +18,14 @@ export const CONFIG = {
   arrestCashShare: 0.6,         // skucie i cela: 60% niezabezpieczonej gotówki złodzieja
   killCashShare: 0.3,           // eliminacja (dobicie powalonego / wykrwawienie): 30%
   arrestBaseReward: 0,          // dodatkowa stała nagroda za zatrzymanie (domyślnie brak)
+  // v20b: złodziej złapany PODCZAS NAPADU (trwa napad na sklep albo niesie łup od jubilera, jeszcze niewpłacony):
+  // policjant dostaje taki % tego, co złodziej dostałby za udany napad (zamiast zwykłego % z tej części gotówki)
+  heistArrestShare: 1.0,        // skucie: 100%
+  heistKillShare: 0.5,          // zastrzelenie (dobicie / wykrwawienie): 50%
+  heistCatchWindowSec: 120,     // napad przerwany powaleniem/taserem liczy się jeszcze przez tyle sekund
+  // v20b: hitbox postaci (kapsuła) – promień w metrach; większy = łatwiej trafić
+  hitBoxR: 0.95,
+  hitBoxCrouchR: 0.8,
   safeRadius: 6,                // jak blisko sejfu w kryjówce trzeba stać, żeby wpłacić / wypłacić
   npcRadius: 5,                 // jak blisko NPC (kwatermistrz, paser) trzeba stać
   allowMoneyTransfer: false,    // przekazywanie pieniędzy w drużynie (domyślnie wyłączone)
@@ -77,6 +85,7 @@ export const CONFIG = {
   jewelerCrateValue: 1000,      // za każdą rozbitą skrzynkę (gotówka przy sobie)
   jewelerCrateHits: 3,          // uderzeń łomem na skrzynkę
   jewelerLaserDamage: 15,       // trafienie laserem: −HP i powrót na początek piętra
+  jewelerLaserGrace: 0.15,      // v20b: tolerancja (s) na opóźnienie sieci przy ruchomych laserach
   jewelerRestockSec: 600,       // po tylu sekundach od pierwszej rozbitej skrzynki jubiler ma znów pełny towar
   fallDeathHeight: 10,          // v20: upadek z większej wysokości (m) zabija (skok z wieżowca bez lotni)
   randomThiefBase: true,        // v11: złodzieje startują w losowej kryjówce
@@ -110,6 +119,7 @@ export const CONFIG = {
   codeLength: 5,
   maxPlayers: 16,
   reconnectGraceSec: 60,
+  forfeitGraceSec: 30,  // s – tyle czeka runda na powrót rozłączonej drużyny (np. odświeżenie strony), zanim jest walkower
 };
 
 export const TEAMS = { POLICE: 'police', THIEVES: 'thieves' };

@@ -3,7 +3,7 @@
 // Wieżowiec ma hol na parterze i 4 piętra jubilera (FH m każde), wyżej jest już tylko dach z lądowiskiem:
 //   parter – hol z recepcją, schody na 1. piętro,
 //   1. i 2. piętro – salon: po 12 skrzynek (diamenty, złoto, zegarki…), łom: 3 uderzenia = $1000,
-//   3. i 4. piętro – tor przeszkód z laserami (niskie – przeskocz, wysokie – kucnij, migające – przeczekaj,
+//   3. i 4. piętro – tor przeszkód z laserami (niskie – przeskocz, wysokie – kucnij, przełączane – przejdź wolną połową,
 //                    przesuwane i obrotowe – omiń), na końcu 4. piętra winda na dach,
 //   dach – jednorazowa lotnia dla złodzieja: jedyna bezpieczna droga ucieczki z wieżowca.
 // Piętra przechodzi się schodami [E] (przejście na sąsiednie piętro). Fizyka jest „2,5D”: wysokość podłogi
@@ -19,9 +19,10 @@ export const IN = 16.65;          // wewnętrzna krawędź ścian zewnętrznych 
 export const SPOT_R = 2.2;        // [E] przy schodach / windzie
 export const CRATE_REACH = 2.6;   // łomem sięga się do skrzynki z tej odległości (od środka skrzynki)
 export const CRATE_W = 1.3, CRATE_H = 1.15;
-export const LASER_R = 0.36;      // promień „ciała” gracza przy sprawdzaniu laserów (trochę wyrozumiale)
+export const LASER_R = 0.3;       // promień „ciała” gracza przy sprawdzaniu laserów (trochę wyrozumiale)
 export const BODY_H = 1.8, CROUCH_H = 1.1;
-export const BLINK_P = 3.6, BLINK_ON = 2.0;   // migające kurtyny: okres i czas świecenia (s)
+export const BLINK_P = 4.0, BLINK_COVER = 0.55; // v20b: przełączane kurtyny – co 2 s zapala się druga połowa pasa (55% szerokości)
+export const SWEEP_LEN = 0.35;                // ruchoma wiązka zajmuje 35% szerokości pasa
 export const SWEEP_P = 3.2;                   // przesuwane wiązki: okres (s)
 
 const NW = [-13.5, -13.5], NE = [13.5, -13.5], SE = [13.5, 13.5], SW = [-13.5, 13.5];
@@ -59,7 +60,7 @@ const LASERS = [
   // 4. piętro: start w płn.-wsch. rogu, wężykiem na zachód, winda w płd.-zach. rogu
   { f: 4, t: 'sweep', ax: 'v', at: -7, span: F4.R, ph: 0 }, { f: 4, t: 'low', ax: 'v', at: -1, span: F4.R },
   { f: 4, t: 'blink', ax: 'v', at: 5, span: F4.R, ph: 0.9 }, { f: 4, t: 'high', ax: 'v', at: 10, span: F4.R },
-  { f: 4, t: 'rotor', c: [0, 7], r: 5.2, w: 1.0 }, { f: 4, t: 'rotor', c: [0, -5], r: 5.2, w: -1.2 },
+  { f: 4, t: 'rotor', c: [0, 7], r: 5.0, w: 0.8 }, { f: 4, t: 'rotor', c: [0, -5], r: 5.0, w: -0.9 },
   { f: 4, t: 'blink', ax: 'v', at: -8, span: F4.L, ph: 0 }, { f: 4, t: 'sweep', ax: 'v', at: -2, span: F4.L, ph: 0.7 },
   { f: 4, t: 'blink', ax: 'v', at: 3, span: F4.L, ph: 1.8 }, { f: 4, t: 'low', ax: 'v', at: 8, span: F4.L },
   { f: 4, t: 'high', ax: 'v', at: 10.5, span: F4.L },
@@ -101,7 +102,7 @@ export function floorAt(J, x, z, y) {
   return Math.max(0, Math.min(FLOORS - 1, Math.round((y - J.y0) / FH)));
 }
 
-// Pozycje wiązek w chwili t (s): odcinki w świecie + zakres wysokości (nad podłogą). Wyłączone kurtyny pominięte.
+// Pozycje wiązek w chwili t (s): odcinki w świecie + zakres wysokości (nad podłogą). 
 export function laserSegments(J, f, t) {
   const out = [];
   for (const l of J.lasers) {
@@ -111,17 +112,20 @@ export function laserSegments(J, f, t) {
   }
   return out;
 }
-export function blinkOn(l, t) { return ((t + (l.ph || 0)) % BLINK_P + BLINK_P) % BLINK_P < BLINK_ON; }
+// v20b: kurtyna nigdy nie zasłania całego pasa – świeci jedna połowa, potem druga (0 = strona span[0], 1 = span[1]).
+export function blinkSide(l, t) { return (((t + (l.ph || 0)) % BLINK_P + BLINK_P) % BLINK_P) < BLINK_P / 2 ? 0 : 1; }
 export function laserSeg(J, l, t) {
   const [ya, yb] = LASER_Y[l.t];
-  if (l.t === 'blink' && !blinkOn(l, t)) return null;
   if (l.t === 'rotor') {
     const a = l.w * t;
     return { l, ax: l.cx, az: l.cz, bx: l.cx + Math.cos(a) * l.r, bz: l.cz + Math.sin(a) * l.r, ya, yb };
   }
   let s0 = l.span[0], s1 = l.span[1];
-  if (l.t === 'sweep') {
-    const len = (s1 - s0) * 0.4, amp = (s1 - s0 - len) / 2, mid = (s0 + s1) / 2; // wiązka = 40% pasa, w skrajnych położeniach środek jest wolny
+  if (l.t === 'blink') {
+    const len = (s1 - s0) * BLINK_COVER;
+    if (blinkSide(l, t) === 0) s1 = s0 + len; else s0 = s1 - len;
+  } else if (l.t === 'sweep') {
+    const len = (s1 - s0) * SWEEP_LEN, amp = (s1 - s0 - len) / 2, mid = (s0 + s1) / 2; // wiązka = 35% pasa, w skrajnych położeniach środek jest wolny
     const c = mid + amp * Math.sin((2 * Math.PI * t) / SWEEP_P + (l.ph || 0) * 2);
     s0 = c - len / 2; s1 = c + len / 2;
   }
