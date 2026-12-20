@@ -7,6 +7,7 @@
 // Poziom morza i rzek: y = 0. Teren poniżej DEEP_WATER jest nieprzejezdny (woda).
 
 import { clamp, lerp, dist, pointSegDist } from './geom.js';
+import * as JW from './jeweler.js';
 import * as L from './island.js';
 import { PLINTH } from './lysy.js';
 
@@ -390,8 +391,30 @@ function buildMap() {
     map.decks.push(deck);
     map.props.push({ type: 'roofPad', x: cx, z: cz, y: top, s: S, name: def.name });
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) addTree(cx + sx * (S / 2 + 3.5), cz + sz * (S / 2 + 3.5), 'oak', 0.7);
-    return { i, name: def.name, x: cx, z: cz, y0: b.y0, y: top, h: def.h, s: S, buildingId: b.id };
+    const tw = { i, name: def.name, x: cx, z: cz, y0: b.y0, y: top, h: def.h, s: S, buildingId: b.id };
+    if (def.jeweler) buildJeweler(b, tw, deck);
+    return tw;
   });
+  // v20: jubiler w wieżowcu – hol z drzwiami (reszta wieży to piętra jubilera, patrz shared/jeweler.js).
+  // Zamiast jednej bryły kolizji: ściany zewnętrzne (pełna wysokość), stropy pięter i ściany toru przeszkód.
+  // Kolizje „wiszące” (floating) nie blokują postaci stojących pod nimi (inne piętro).
+  function buildJeweler(b, tw, deck) {
+    makeEnterable(b, { doors: [{ side: [0, 1], off: 0, w: 3.4 }], ceil: JW.FH, inner: 0xf5efe3, floor: 0xd9ccb4 });
+    b.jeweler = true;
+    const J = map.jeweler = JW.buildJewelerLayout(tw);
+    deck.levels = J.levels; // heightAt(x, z, y): w obrysie wieży podłoga piętra zamiast dachu
+    const T = WALL_T, h2 = tw.s / 2, x0 = tw.x - h2, x1 = tw.x + h2, z1 = tw.z + h2;
+    const col = (r) => map.colliders.push({ id: b.id, floating: true, jw: true, ...r });
+    col({ minX: tw.x - 1.7, maxX: tw.x + 1.7, minZ: z1 - T, maxZ: z1, y0: b.y0 + DOOR_H + 0.2, h: tw.h - DOOR_H - 0.2, wall: true }); // nadproże drzwi aż po dach
+    for (let k = 1; k < JW.FLOORS; k++) col({ minX: x0, maxX: x1, minZ: tw.z - h2, maxZ: z1, y0: J.levels[k] - 0.25, h: 0.25, slab: true, wall: true }); // stropy
+    col({ minX: x0, maxX: x1, minZ: tw.z - h2, maxZ: z1, y0: tw.y - 0.3, h: 0.25, slab: true, wall: true });
+    for (const w of J.walls) col({ minX: w.minX, maxX: w.maxX, minZ: w.minZ, maxZ: w.maxZ, y0: J.levels[w.f], h: JW.FH - 0.3, wall: true });
+    for (const c of J.crates) col({ minX: c.x - JW.CRATE_W / 2, maxX: c.x + JW.CRATE_W / 2, minZ: c.z - JW.CRATE_W / 2, maxZ: c.z + JW.CRATE_W / 2, y0: c.y, h: JW.CRATE_H, furn: true });
+    for (const l of J.lasers) if (l.t === 'rotor') col({ minX: l.cx - 0.4, maxX: l.cx + 0.4, minZ: l.cz - 0.4, maxZ: l.cz + 0.4, y0: J.levels[l.f], h: JW.FH - 0.3, furn: true });
+    // recepcja w holu i kiosk windy na dachu
+    col({ minX: tw.x - 3, maxX: tw.x + 3, minZ: tw.z + 4.4, maxZ: tw.z + 5.4, y0: b.y0, h: 1.1, furn: true });
+    col({ minX: J.lift.x - 3.15, maxX: J.lift.x + 0.4, minZ: J.lift.z + 1.2, maxZ: J.lift.z + 3.15, y0: tw.y, h: 3, wall: true });
+  }
   function perimeterBlock(t, x0, x1, z0, z1, cand, rand) {
     const rr = (a, b) => lerp(a, b, rand());
     const depth = rr(10, 13);
@@ -1300,7 +1323,8 @@ export function terrainAt(map, x, z) {
 }
 
 // Wysokość podłoża (teren lub pomost mostu).
-export function heightAt(map, x, z) {
+// yHint (v20): wysokość postaci – w obrysie wieżowca z piętrami (deck.levels) zwraca podłogę jej piętra, nie dach.
+export function heightAt(map, x, z, yHint) {
   let h = terrainAt(map, x, z);
   const br = map.bridges;
   if (br) for (let k = 0; k < br.length; k++) {
@@ -1313,7 +1337,14 @@ export function heightAt(map, x, z) {
     if (d <= b.w / 2) { const y = lerp(b.y0, b.y1, t); if (y > h) h = y; }
   }
   const dk = map.decks;
-  if (dk) for (let k = 0; k < dk.length; k++) { const q = dk[k]; if (x >= q.minX && x <= q.maxX && z >= q.minZ && z <= q.maxZ && q.y > h) h = q.y; }
+  if (dk) for (let k = 0; k < dk.length; k++) {
+    const q = dk[k];
+    if (!(x >= q.minX && x <= q.maxX && z >= q.minZ && z <= q.maxZ)) continue;
+    if (yHint != null && q.levels && yHint < q.y - 1.5) {
+      const L = q.levels;
+      for (let i = L.length - 1; i >= 0; i--) if (L[i] <= yHint + 0.8) { if (L[i] > h) h = L[i]; break; }
+    } else if (q.y > h) h = q.y;
+  }
   return h;
 }
 
@@ -1323,12 +1354,22 @@ export function deckAt(map, x, z, margin = 0) {
   return null;
 }
 
+// v20: morze – głęboka woda, która nie jest korytem rzeki (rzeki dalej tylko zatrzymują). Wejście pieszo = śmierć.
+export function isSea(map, x, z) {
+  if (heightAt(map, x, z) >= DEEP_WATER) return false;
+  for (const r of map.rivers || []) {
+    const P = r.pts;
+    for (let i = 0; i < P.length - 1; i++) if (pointSegDist(x, z, P[i][0], P[i][1], P[i + 1][0], P[i + 1][1]) < r.w / 2 + 10) return !pointInPoly(x, z, map.coast);
+  }
+  return true;
+}
+
 // Głęboka woda (morze, rzeka) – nieprzejezdna dla pieszych i aut.
 export function isDeepWater(map, x, z) { return heightAt(map, x, z) < DEEP_WATER; }
 
-export function slopeAt(map, x, z, s = 1.5) {
-  const hx = heightAt(map, x + s, z) - heightAt(map, x - s, z);
-  const hz = heightAt(map, x, z + s) - heightAt(map, x, z - s);
+export function slopeAt(map, x, z, s = 1.5, yHint) {
+  const hx = heightAt(map, x + s, z, yHint) - heightAt(map, x - s, z, yHint);
+  const hz = heightAt(map, x, z + s, yHint) - heightAt(map, x, z - s, yHint);
   return { dx: hx / (2 * s), dz: hz / (2 * s) };
 }
 
@@ -1383,7 +1424,7 @@ export function resolveCircle(map, x, z, r, y = null) {
   for (let iter = 0; iter < 2; iter++) {
     const list = collidersNear(map, x, z);
     for (const c of list) {
-      if (y != null && y > c.y0 + c.h) continue;
+      if (y != null && (y > c.y0 + c.h || (c.floating && y + 1.4 < c.y0))) continue; // v20: „wiszące” (piętro wyżej) nie blokują
       const px = clamp(x, c.minX, c.maxX), pz = clamp(z, c.minZ, c.maxZ);
       const dx = x - px, dz = z - pz;
       const d2 = dx * dx + dz * dz;

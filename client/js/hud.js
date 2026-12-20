@@ -255,6 +255,7 @@ export class Hud {
       if (vc && vc.st === 1 && ph) { const [mx, my] = P(vc.x, vc.z); if (inView(mx, my)) { ctx.strokeStyle = team === 'police' ? '#ef4444' : '#c084fc'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(mx, my, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
     g.lysy?.drawMap(ctx, P, inView, upright, k, full); // v17: billboardy, willa Łysego, błotnista droga
+    g.jeweler?.drawMap(ctx, P, inView, upright, k, full, now); // v20: jubiler w Wieży Wschodniej
     this.markers = this.markers.filter((mk) => mk.until > now);
     for (const mk of this.markers) {
       const [x, y] = P(mk.x, mk.z);
@@ -389,7 +390,7 @@ export class Hud {
     if (this.zoneAcc >= 0.25) {
       this.zoneAcc = 0;
       const area = areaAt(g.map, me.x, me.z);
-      this.text('zoneName', `${area || 'Teren otwarty'} · ${Math.max(0, Math.round(heightAt(g.map, me.x, me.z)))} m n.p.m.`);
+      this.text('zoneName', `${area || 'Teren otwarty'} · ${Math.max(0, Math.round(heightAt(g.map, me.x, me.z, me.y)))} m n.p.m.`);
     }
     // pojazd
     const v = g.myVehicle;
@@ -494,7 +495,7 @@ export class Hud {
               : at === 'ground' ? '<b style="color:#fca5a5">Artur leży na ziemi!</b> Podnieś go [E], zanim zrobi to policja.' : '');
     }
     // v17: panel misji „Na kopaninach” (gdy nie trwa inna misja)
-    const lp = !boxOn ? g.lysy?.panel() : null;
+    const lp = !boxOn ? g.lysy?.panel() || g.jeweler?.panel() : null; // v20: panel napadu na jubilera
     if (lp) {
       boxOn = true;
       this.text('missionTitle', lp.title); this.css('missionFill', 'width', Math.round(lp.pct * 100) + '%'); this.css('missionMark', 'display', 'none');

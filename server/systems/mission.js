@@ -157,16 +157,8 @@ function landed(g, v, tower) {
   finish(g, true, `${tower.name.replace('Wieża', 'Wieży')} w Jaśle`); // samolot znika, załoga wysiada na dach (vehicles.exit trzyma ją na dachu)
 }
 
-// v19: na dachu bez paralotni – zejście klatką schodową do drzwi wieżowca (żeby nikt nie utknął na górze).
-export function roofExit(g, p) {
-  if (p.state !== 'alive' || p.vehicleId) return;
-  const dk = deckAt(g.map, p.x, p.z);
-  if (!dk || dk.kind !== 'roof' || p.y < dk.y - 1) return;
-  if (g._inventory.hasItem(p, 'paraglider')) return g.notifyPlayer(p, { kind: 'error', text: 'Masz paralotnię – zejdź z krawędzi dachu i leć!' });
-  const t = g.map.towers[dk.tower];
-  g.teleport(p, t.x, null, t.z + t.s / 2 + 2.5, 0);
-  g.notifyPlayer(p, { kind: 'info', text: `Zszedłeś klatką schodową na dół (${t.name}).` });
-}
+// v20: zejścia klatką schodową z dachu już nie ma – z wieżowca ucieka się tylko na lotni / paralotni
+// (skok bez niej = śmierć, patrz combat.accidentDeath).
 
 // v19: śmierć w rozbitym samolocie – odrodzenie w losowej kryjówce (bez utraty gotówki: to nie policja).
 export function planeDeath(g, q) {

@@ -14,7 +14,7 @@ import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { rayAabb, raySphere, dist, wrapAngle } from '/shared/geom.js';
 import { buildWorld, textSprite, SWAY_TIME } from './world.js';
-import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS, buildParaglider } from './models.js';
+import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS, buildParaglider, buildHangGlider } from './models.js';
 import { Npcs } from './npc.js';
 import { Effects } from './fx.js';
 import { CIV_CAR_RADIUS, CIV_CAR_MASS, PED } from '/shared/npcsim.js';
@@ -24,6 +24,7 @@ import { Inventory } from './inventory.js';
 import * as sfx from './audio.js';
 import { VolcanoClient } from './volcano.js';
 import { LysyClient } from './lysy.js';
+import { JewelerClient } from './jeweler.js';
 
 const SEND_HZ = 20;
 const $ = (id) => document.getElementById(id);
@@ -105,6 +106,7 @@ export class GameClient {
     this.buildBaseNpcs();
     this.volcano = new VolcanoClient(this);
     this.lysy = new LysyClient(this);
+    this.jeweler = new JewelerClient(this); // v20: napad na jubilera w Wieży Wschodniej
     this.camFlash = new Map();
     this.tracerMat = new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9 });
     // pula smug pocisków (jedna geometria na smugę, pozycje nadpisywane)
@@ -323,7 +325,7 @@ export class GameClient {
         p.track = new Track(); p.animAcc = 0;
         this.scene.add(p.obj); this.players.set(sp.id, p);
       }
-      Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch, stn: sp.stn, cr: sp.cr, gl: sp.gl });
+      Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch, stn: sp.stn, cr: sp.cr, gl: sp.gl, fl: sp.fl });
       p.track.push(ts, sp.x, sp.y, sp.z, sp.yaw);
     }
     for (const [id, p] of this.players) if (!seen.has(id)) { this.scene.remove(p.obj); p.tag.material.map.dispose(); p.tag.material.dispose(); this.players.delete(id); }
@@ -367,7 +369,7 @@ export class GameClient {
 
   onTeleport(m) {
     this.seq = m.seq;
-    Object.assign(this.me, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0, glide: false });
+    Object.assign(this.me, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0, glide: false, fall: false, fallTop: null, vx: 0, vz: 0, jh: 0, vy: 0 });
     if (this.local) Object.assign(this.local, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0 });
   }
 
@@ -420,6 +422,7 @@ export class GameClient {
   onFx(m) {
     if (this.volcano.onFx(m)) return;
     if (this.lysy.onFx(m)) return;
+    if (this.jeweler.onFx(m)) return;
     const d = dist(this.me.x, this.me.z, m.x, m.z);
     if (m.k === 'boom') {
       const y = m.y ?? heightAt(this.map, m.x, m.z);
@@ -600,6 +603,8 @@ export class GameClient {
     // przedmiot na ziemi ma pierwszeństwo (inaczej nie dałoby się podnieść rzeczy wyrzuconej przy NPC)
     const gi = this.nearestGroundItem();
     if (gi) return { text: `[E] Podnieś: ${ITEM_BY_ID[gi.it].name}${gi.q > 1 ? ' ×' + gi.q : ''}`, action: () => this.net.send({ t: 'pickup', id: gi.id }) };
+    // v20: jubiler – schody, winda, skrzynki
+    const jctx = this.jeweler.context(); if (jctx) return jctx;
     // v17: Łysy, drabina i pomost billboardu
     const lctx = this.lysy.context(); if (lctx) return lctx;
     // v15: właściciel wywrotki, Artur, tylna klapa wywrotki
@@ -609,11 +614,6 @@ export class GameClient {
     if (mn && d(mn) < this.setup.npcRadius + 0.5) {
       if (this.team !== 'thieves') return { text: '🔑 Ślusarz: „Dorabiam klucze, panie władzo. Nic więcej.”' };
       return { text: '[E] Ślusarz – zlecenie: Robota dla Ślusarza', action: () => this.openMission() };
-    }
-    // v19: na dachu wieżowca bez paralotni – zejście klatką schodową
-    const rdk = deckAt(this.map, this.me.x, this.me.z);
-    if (rdk && rdk.kind === 'roof' && !this.me.glide) {
-      if (!this.hasParaglider()) return { text: '[E] Zejdź klatką schodową na dół', action: () => this.net.send({ t: 'mission', a: 'roofExit' }) };
     }
     // v13: sklepy w miastach (wspólne dla obu drużyn)
     const CS = this.map.cityShops || {};
@@ -670,7 +670,8 @@ export class GameClient {
       if (foe) return { text: `${v.def.name} – w środku jest przeciwnik` };
       return { text: `[E] ${enemy ? 'Ukradnij' : 'Wsiądź'}: ${v.def.name}${v.drv ? ' (pasażer)' : ''}${!mine && v.own ? ` · auto gracza ${this.names.get(v.own) || ''}` : ''}${mine ? ' · [U] zamknij' : ''}`, action: () => this.net.send({ t: 'enter', id: v.id }) };
     }
-    return null;
+    // v20: dach wieżowca – bez lotni / paralotni skok to śmierć
+    return this.jeweler.roofHint();
   }
 
   interact() {
@@ -736,7 +737,7 @@ export class GameClient {
       if (t > start && t < best) best = t;
     }
     for (let t = start; t < best; t += 2) { // teren
-      if (o.y + d.y * t < heightAt(this.map, o.x + d.x * t, o.z + d.z * t)) { best = Math.max(start, t - 1); break; }
+      if (o.y + d.y * t < heightAt(this.map, o.x + d.x * t, o.z + d.z * t, this.me.y)) { best = Math.max(start, t - 1); break; }
     }
     return _a.copy(o).addScaledVector(d, best);
   }
@@ -839,10 +840,12 @@ export class GameClient {
       } else if (this.lysy.localMove(now)) { // v17: wspinaczka po drabinie billboardu
       } else {
         const px = this.me.x, pz = this.me.z;
-        this.me.canGlide = this.hasParaglider();
-        const wasGlide = !!this.me.glide;
+        this.me.canGlide = this.canGlide();
+        const wasGlide = !!this.me.glide, wasFall = !!this.me.fall;
         stepFoot(this.me, inp, dt, this.map);
         if (this.me.glide && !wasGlide) sfx.playStep(true, 0.5);
+        if (this.me.fall && !wasFall) { sfx.playHurt(); this.shake = Math.max(this.shake, 0.3); } // v20: skok z dachu bez lotni
+        if (wasFall && !this.me.fall && (this.me.fellH || 0) > 10) { this.shake = 1; sfx.playThud(1); }
         if (!this.me.perch) {
           this.pushOutOfVehicles();
           if (this.blockedBase(px, pz, this.me.x, this.me.z, now)) { this.me.x = px; this.me.z = pz; this.me.vx = 0; this.me.vz = 0; }
@@ -864,7 +867,7 @@ export class GameClient {
     if (now - this.lastSend >= 1 / SEND_HZ) {
       const L = this.driving ? this.local : this.me;
       const m = { t: 'st', seq: this.seq, x: +L.x.toFixed(2), y: +(L.y || 0).toFixed(2), z: +L.z.toFixed(2), yaw: +L.yaw.toFixed(3), speed: +(L.speed || 0).toFixed(2), lean: +(L.lean || 0).toFixed(2), pitch: +(L.pitch || 0).toFixed(2), roll: +(L.roll || 0).toFixed(2),
-        jh: this.driving ? 0 : +(this.me.jh || 0).toFixed(2), cr: !this.driving && this.me.crouch ? 1 : 0, gl: !this.driving && this.me.glide ? 1 : 0 };
+        jh: this.driving ? 0 : +(this.me.jh || 0).toFixed(2), cr: !this.driving && this.me.crouch ? 1 : 0, gl: !this.driving && this.me.glide ? 1 : 0, fl: !this.driving && this.me.fall ? 1 : 0 };
       // stojąc w miejscu nie wysyłamy tego samego co 50 ms – wystarczy raz na pół sekundy
       const sig = `${m.seq}|${m.x}|${m.y}|${m.z}|${m.yaw}|${m.speed}|${m.jh}|${m.cr}|${m.lean}|${m.pitch}|${m.roll}`;
       if (sig !== this.lastSt || now - this.lastSend >= 0.5) { this.lastSend = now; this.lastSt = sig; this.net.send(m); }
@@ -927,7 +930,7 @@ export class GameClient {
       }
       p.lx = p.x; p.lz = p.z;
       const stn = isMe ? meS.stun > 0 : !!p.stn;
-      const air = !veh && (isMe ? (this.me.jh || 0) > 0.05 || !!this.me.glide : !!p.gl || (p.ty - heightAt(this.map, p.tx, p.tz)) > 0.12 && !this.lysy.elevated(p.tx, p.tz, p.ty));
+      const air = !veh && (isMe ? (this.me.jh || 0) > 0.05 || !!this.me.glide || !!this.me.fall : !!p.gl || !!p.fl || (p.ty - heightAt(this.map, p.tx, p.tz, p.ty)) > 0.12 && !this.lysy.elevated(p.tx, p.tz, p.ty));
       const crouch = !veh && (isMe ? !!this.me.crouch : !!p.cr);
       p.animAcc += dt;
       if (isMe || (p.obj.visible && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
@@ -937,9 +940,13 @@ export class GameClient {
       }
       if (stn && !veh) { p.obj.rotation.z = Math.sin(now * 40) * 0.05; p.obj.rotation.x = 0.25; }
       // v19: paralotnia nad głową
+      // v20: lotnia (delta) albo paralotnia – zależnie od tego, czym gracz leci
       const gl = !veh && (isMe ? !!this.me.glide : !!p.gl);
-      if (gl && !p.glider) { p.glider = buildParaglider(); p.obj.add(p.glider); }
-      if (p.glider) p.glider.visible = gl;
+      const hang = gl && (isMe ? !this.hasParaglider() : p.gl === 2);
+      if (gl && !hang && !p.glider) { p.glider = buildParaglider(); p.obj.add(p.glider); }
+      if (gl && hang && !p.hangGlider) { p.hangGlider = buildHangGlider(); p.obj.add(p.hangGlider); }
+      if (p.glider) p.glider.visible = gl && !hang;
+      if (p.hangGlider) p.hangGlider.visible = gl && hang;
       if (p.shadow) p.shadow.visible = !veh;
       p.spotRing.visible = this.team === 'police' && !!p.sp && p.team === 'thieves';
       p.tag.visible = !isMe && (p.team === this.team || dist(p.x, p.z, this.me.x, this.me.z) < 45);
@@ -975,7 +982,7 @@ export class GameClient {
     this.world.culler.update(this.camera.position); // ukrywanie kawałków mapy poza zasięgiem widzenia
     // we wnętrzu chowamy piętra i dach tego budynku – kamera z tyłu widzi pomieszczenie
     for (const e of this.world.enterables) {
-      const inside = this.me.x > e.minX && this.me.x < e.maxX && this.me.z > e.minZ && this.me.z < e.maxZ;
+      const inside = this.me.x > e.minX && this.me.x < e.maxX && this.me.z > e.minZ && this.me.z < e.maxZ && this.me.y < e.topY - 1; // v20: na dachu wieżowca – nie w środku
       e.upper.visible = !inside;
     }
     { // słońce (i obszar cieni) podąża za kamerą; pozycja zaokrąglona, żeby cienie nie migotały
@@ -1007,6 +1014,7 @@ export class GameClient {
     this.updateMissionMarkers(now);
     this.volcano.update(dt, now);
     this.lysy.update(dt, now);
+    this.jeweler.update(dt, now);
     // --- NPC (liczeni na serwerze, tu tylko rysowani) i efekty ---
     this.npcs.update(dt, this.camera.position, now);
     this.updateEffects(dt, now);
@@ -1207,7 +1215,7 @@ export class GameClient {
     // kamera nie wchodzi w ściany: skracamy ramię do pierwszej przeszkody (ściany budynków)
     if (!v || !isAir(v.def)) distC = this.cameraArm(target, f, distC);
     const pos = _p.copy(target).addScaledVector(f, -distC);
-    const gy = heightAt(this.map, pos.x, pos.z) + 0.5;
+    const gy = heightAt(this.map, pos.x, pos.z, this.me.y) + 0.5; // v20: w wieżowcu jubilera – podłoga piętra
     if (pos.y < gy) pos.y = gy;
     if (this.shake > 0.01) { const k = this.shake * 0.35; pos.x += (Math.random() - 0.5) * k; pos.y += (Math.random() - 0.5) * k; pos.z += (Math.random() - 0.5) * k; }
     this.camera.position.copy(pos);
@@ -1235,6 +1243,7 @@ export class GameClient {
 
   alt(v) { return v.def?.kind === 'boat' ? 0 : v.y - heightAt(this.map, v.x, v.z); }
   hasParaglider() { return (this.snap?.me?.inv || []).some((e) => e && e[0] === 'paraglider'); }
+  canGlide() { return (this.snap?.me?.inv || []).some((e) => e && (e[0] === 'paraglider' || e[0] === 'hangglider')); }
 
   dispose() {
     setQualityHook(null);

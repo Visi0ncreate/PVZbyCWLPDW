@@ -73,12 +73,12 @@ test('fizyka: uderzenie samolotu w wieżowiec = rozbicie; łagodne przyziemienie
   assert.equal(hard, PLANE_CRASH);
 });
 
-test('fizyka: z dachu schodzi się tylko z paralotnią – leci powoli w dół i ląduje', () => {
+test('fizyka: z dachu schodzi się tylko z paralotnią – leci powoli w dół i ląduje (v20: bez niej – spada)', () => {
   const t = map.towers[1];
   const edge = { x: t.x, z: t.z + t.s / 2 - 0.6, y: t.y, yaw: 0, vx: 0, vz: 0 };
-  for (let i = 0; i < 40; i++) stepFoot(edge, { f: 1, r: 0, yaw: 0 }, 0.05, map);
-  assert.ok(deckAt(map, edge.x, edge.z), 'bez paralotni stoi na krawędzi');
-  assert.equal(edge.y, t.y);
+  const fall = { ...edge };
+  for (let i = 0; i < 400 && !fall.landed; i++) stepFoot(fall, { f: 1, r: 0, yaw: 0 }, 0.05, map);
+  assert.ok(fall.landed && fall.fellH > 50, `v20: bez paralotni spada z dachu (${fall.fellH})`);
   const g = { ...edge, canGlide: true };
   for (let i = 0; i < 10; i++) stepFoot(g, { f: 1, r: 0, yaw: 0 }, 0.05, map);
   assert.ok(g.glide, 'paralotnia się otworzyła');
@@ -206,14 +206,14 @@ test('misja: rozbicie samolotu – wybuch, złodziej ginie i odradza się w kryj
   assert.equal(game.teamBank, 0, 'bez odszkodowania (planeCrashShare = 0)');
 });
 
-test('dach: bez paralotni zejście klatką schodową; serwer nie pozwala „wznosić się” na paralotni', () => {
+test('dach: bez paralotni nie ma zejścia (v20); serwer nie pozwala „wznosić się” na paralotni', () => {
   const ctx = makeGame({ thieves: 1, police: 1 });
   const { game, P, advance } = ctx;
   const t = game.map.towers[0];
   const p = stand(ctx, 't0', t.x, t.z);
   assert.equal(p.y, t.y);
   game.handle('t0', { t: 'mission', a: 'roofExit' });
-  assert.ok(p.y < t.y - 50, 'na dole');
+  assert.equal(p.y, t.y, 'v20: klatki schodowej już nie ma');
   // paralotnia: wysokość od klienta tylko w dół
   game._inventory.addItem(p, 'paraglider', 1);
   const q = stand(ctx, 't0', t.x + t.s / 2 + 3, t.z);

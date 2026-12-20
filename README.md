@@ -294,9 +294,20 @@ tests/                    testy node:test
 - **Dwa najwyższe wieżowce w Jaśle** (zachodni skraj miasta): Wieża Zachodnia 128 m i Wieża Wschodnia 112 m, z lądowiskiem na dachu („🛬 LĄDUJ TUTAJ”).
 - **Nagroda:** wyląduj i zatrzymaj się na dachu jednej z wież. Drużyna dostaje **35% celu złodziei** (`missionRewardShare`), a pilot i pasażer dostają **paralotnię**.
 - **Rozbicie:** uderzenie w budynek, teren albo za twarde lądowanie (lub na wodzie) = samolot wybucha, złodziej ginie i odradza się w losowej kryjówce, misja kończy się bez nagrody. Odszkodowanie można włączyć w `shared/config.js`: `planeCrashShare` (domyślnie 0, np. 0.34 = 34% celu).
-- **Paralotnia:** z paralotnią w ekwipunku zejście z krawędzi dachu = lot ślizgowy w dół. Bez paralotni na dachu jest [E] „zejdź schodami”.
+- **Paralotnia:** z paralotnią w ekwipunku zejście z krawędzi dachu = lot ślizgowy w dół. (Od v20 nie ma już schodów z dachu – patrz niżej.)
 - **v19b – tylko wyższa wieża:** nagroda jest wyłącznie za lądowanie na **Wieży Zachodniej (128 m)**. Jest zaznaczona na minimapie i mapie [M] zielonym kółkiem z 🛬 (`map.mission.target`). Na niższej wieży gra podpowiada, żeby lecieć na wyższą. Lądowanie liczy się też wtedy, gdy pilot wysiądzie, zanim samolot całkiem stanie.
 - **Sterowanie samolotem:** W/S gaz, A/D skręt, Spacja/Shift w górę, Ctrl/C w dół. Poniżej ok. 70 km/h samolot przepada (ostrzeżenie na liczniku).
+
+### Nowości v20 – Napad na jubilera w Wieży Wschodniej
+
+- **Jubiler „Diament”** w **Wieży Wschodniej (112 m)** w Jaśle (`shared/jeweler.js`, `server/systems/jeweler.js`, `client/js/jeweler.js`). Wejście od ulicy (drzwi od południa), w środku parter + 4 piętra. Między piętrami chodzi się schodami w rogach [E].
+- **1. i 2. piętro – salon:** po 12 skrzynek (diamenty, złoto, zegarki, pierścionki, perły, naszyjniki), razem 24. Skrzynkę rozbija się **łomem, 3 uderzeniami**. Każda daje **$1000** gotówki przy sobie.
+- **Alarm:** po rozbiciu pierwszej skrzynki policja dostaje zgłoszenie z miejscem napadu, a jubiler świeci na czerwono na mapie.
+- **3. i 4. piętro – tor przeszkód z laserami:** niskie (przeskocz Spacją), wysokie (kucnij C), migające (przeczekaj), ruchome i obrotowe (przejdź za nimi). Dotknięcie lasera = −15 HP i powrót na początek piętra. Policji lasery nie ranią.
+- **Dach:** z 4. piętra winda wjeżdża na dach. Złodziej dostaje tam **jednorazową lotnię** (przedmiot „Lotnia”, 1 na złodzieja do odnowienia towaru). Zejście z krawędzi dachu = lot; po wylądowaniu lotnia znika. Skrzynki i lotnie odnawiają się po 10 minutach (`jewelerRestockSec`).
+- **Upadek z wieżowca = śmierć:** bez lotni albo paralotni zejście z krawędzi dachu wieży kończy się spadaniem i śmiercią (od wysokości `fallDeathHeight` = 10 m). Schody z dachu zostały usunięte – z wież uciekasz tylko w powietrzu (lub windą jubilera w dół).
+- **Wyspa:** wejście do morza (głęboka woda poza rzekami) = śmierć. Złodziej traci wtedy gotówkę przy sobie i odradza się w kryjówce.
+- Ustawienia w `shared/config.js`: `jewelerCrateValue`, `jewelerCrateHits`, `jewelerLaserDamage`, `jewelerRestockSec`, `fallDeathHeight`.
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
