@@ -1,0 +1,24 @@
+// v21: ikony mapy (pinezki) z obrazka Patryka – client/img/map/*.png (128×128, czubek pinezki na środku dolnej krawędzi).
+// pin() rysuje ikonę tak, że czubek wskazuje punkt (0, 0) bieżącej transformacji.
+const NAMES = ['baza', 'policja', 'fotoradar', 'misja', 'jubiler', 'maly-napad', 'sredni-napad'];
+const IMG = {};
+for (const n of NAMES) { const im = new Image(); im.src = `img/map/${n}.png`; IMG[n] = im; }
+
+export function pin(ctx, name, size, { alpha = 1, grey = false } = {}) {
+  const im = IMG[name]; if (!im || !im.complete || !im.naturalWidth) return;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  if (grey) ctx.filter = 'grayscale(1) brightness(0.8)';
+  ctx.drawImage(im, -size / 2, -size, size, size);
+  ctx.restore();
+}
+
+// Zwykły punkt trasy misji (bez emotek): pulsujący pierścień z kropką.
+export function waypoint(ctx, k, col, now, alpha = 1) {
+  ctx.save(); ctx.globalAlpha *= alpha;
+  ctx.fillStyle = col; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k;
+  ctx.beginPath(); ctx.arc(0, 0, 3.5 * k, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = col; ctx.lineWidth = 2 * k;
+  ctx.beginPath(); ctx.arc(0, 0, (7 + 2 * Math.sin(now * 4)) * k, 0, 7); ctx.stroke();
+  ctx.restore();
+}

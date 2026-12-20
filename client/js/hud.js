@@ -4,6 +4,7 @@ import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { VEHICLE_BY_ID, KMH } from '/shared/vehicles.js';
 import { heightAt, areaAt, pointInPoly } from '/shared/map.js';
 import { weaponIcon, itemIcon } from './icons.js';
+import { pin, waypoint } from './mapIcons.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => '$' + Math.round(n).toLocaleString('pl-PL');
@@ -147,29 +148,28 @@ export class Hud {
     const inView = (x, y) => full || Math.hypot(x, y) < R - 10 * k;
     // ikonka, która nie obraca się razem z mapą
     const upright = (x, y, fn) => { ctx.save(); ctx.translate(x, y); ctx.rotate(-rot); fn(); ctx.restore(); };
-    for (const c of m.cameras) { const [x, y] = P(c.x, c.z); if (inView(x, y)) dot(ctx, x, y, 4 * k, '#facc15', '#000'); }
+    // v21: ikony-pinezki (czubek = miejsce na mapie); PIN = wysokość ikony
+    const PIN = (full ? 26 : 17) * k;
+    for (const c of m.cameras) { const [x, y] = P(c.x, c.z); if (inView(x, y)) upright(x, y, () => pin(ctx, 'fotoradar', PIN * 0.85)); }
+    // napady: małe (sklepy) – zielona pinezka, średnie (lombard, Orlen, Rotex) – bank; trwający = czerwony pierścień, odnowienie = szara
     for (const t of m.targets) {
       const [x, y] = P(t.x, t.z); if (!inView(x, y)) continue;
       const active = g.heistByTarget.get(t.id), cd = g.cooldowns[t.id];
-      const big = t.type !== 'shop';
-      const col = active ? '#ef4444' : cd ? '#6b7280' : t.type === 'pawn' ? '#facc15' : big ? '#fb923c' : '#22c55e';
-      upright(x, y, () => { square(ctx, 0, 0, (big ? 6 : 4.5) * k, col); if (big && full) { ctx.font = `${12 * k}px system-ui`; ctx.textAlign = 'center'; ctx.fillText(t.type === 'fuel' ? '⛽' : t.type === 'store' ? '🏪' : '💍', 0, -9 * k); } });
+      upright(x, y, () => {
+        if (active) { ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(0, 0, (6 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); }
+        pin(ctx, t.type === 'shop' ? 'maly-napad' : 'sredni-napad', t.type === 'shop' ? PIN * 0.85 : PIN, { grey: !active && !!cd, alpha: !active && cd ? 0.7 : 1 });
+      });
     }
     // przedmioty na ziemi (niebieskie romby)
     for (const gi of g.snap?.gi || []) {
       const [x, y] = P(gi.x, gi.z); if (!inView(x, y)) continue;
       upright(x, y, () => { ctx.rotate(Math.PI / 4); square(ctx, 0, 0, 3.5 * k, '#38bdf8'); });
     }
-    // v13: sklepy w miastach (broń – Skołyszyn, pojazdy – Jasło)
-    for (const cs of Object.values(m.cityShops || {})) {
-      const [x, y] = P(cs.x, cs.z); if (!inView(x, y)) continue;
-      upright(x, y, () => { ctx.font = `${(full ? 18 : 13) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(cs.key === 'weapons' ? '🔫' : '🚗', 0, 0); ctx.textBaseline = 'alphabetic'; });
-    }
     // ikony baz (zawsze prosto)
     for (const b of m.allBases) {
       const [x, y] = P(b.x, b.z); if (!full && Math.hypot(x, y) > R + 20 * k) continue;
       const own = b.team === team;
-      upright(x, y, () => { ctx.font = `${(full ? 18 : 14) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = own ? 1 : 0.75; ctx.fillText(b.team === 'police' ? '🚓' : '🎭', 0, 0); ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic'; });
+      upright(x, y, () => pin(ctx, b.team === 'police' ? 'policja' : 'baza', PIN * 1.2, { alpha: own ? 1 : 0.8 }));
     }
     // drzwi aresztu – cel odbijania dla złodziei
     if (team === 'thieves' && (g.snap?.me.bail || []).length) {
@@ -198,26 +198,24 @@ export class Hud {
         ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 4 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; path(done, MS.length); ctx.setLineDash([]);
         ctx.strokeStyle = 'rgba(148,163,184,.6)'; ctx.lineWidth = 3 * k; path(0, done);
         const [dx, dy] = P(MS.drop.x, MS.drop.z);
-        if (inView(dx, dy)) upright(dx, dy, () => { ctx.font = `${(full ? 20 : 15) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('📦', 0, 0); ctx.textBaseline = 'alphabetic'; });
+        if (inView(dx, dy)) upright(dx, dy, () => waypoint(ctx, k, pol ? '#ef4444' : '#f59e0b', now));
         else if (!full && team === 'thieves') { const ang = Math.atan2(dy, dx), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(ang) * rr, Math.sin(ang) * rr); ctx.rotate(ang); ctx.fillStyle = '#22c55e'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
         const van = ms.vid != null ? g.vehicles.get(ms.vid) : null;
         if (van) { const [vx, vy] = P(van.x, van.z); if (inView(vx, vy)) { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
       }
       if (team === 'thieves') {
         const [nx, ny] = P(MS.npc.x, MS.npc.z);
-        if (inView(nx, ny)) upright(nx, ny, () => { ctx.font = `${(full ? 18 : 13) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = ms && !ms.st && !ms.cd ? 1 : 0.55; ctx.fillText('🔑', 0, 0); ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic'; });
+        if (inView(nx, ny)) upright(nx, ny, () => pin(ctx, 'misja', PIN, { alpha: ms && !ms.st && !ms.cd ? 1 : 0.55 }));
       }
     }
     // v19: Ślusarz – etap morski (latarnia → pas startowy) i lot (pas → wieżowce w Jaśle)
     if (MS && ms && ms.st && ms.sg >= 2 && MS.runway) {
-      const emo = (x, z, t, size = 15) => { const [ex, ey] = P(x, z); if (inView(ex, ey)) upright(ex, ey, () => { ctx.font = `${(full ? size + 4 : size) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, 0, 0); ctx.textBaseline = 'alphabetic'; }); };
       const RW = MS.runway, rx0 = P(RW.x0, RW.z), rx1 = P(RW.x1, RW.z);
       ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 4 * k; ctx.beginPath(); ctx.moveTo(...rx0); ctx.lineTo(...rx1); ctx.stroke();
       const pol = team === 'police', guide = (pts) => { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 3 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(...P(q[0], q[1])) : ctx.moveTo(...P(q[0], q[1])))); ctx.stroke(); ctx.setLineDash([]); };
       if (ms.sg === 2 && !pol) guide([[MS.boat.x, MS.boat.z], [MS.boat.x + 40, MS.boat.z - 300], [RW.x1 + 40, RW.z + 10]]);
       if (ms.sg === 3 && !pol) { const t0 = MS.towers[MS.target ?? 0]; guide([[RW.x0, RW.z], [-520, -780], [-560, -200], [t0.x - 300, t0.z], [t0.x, t0.z]]); }
-      emo(RW.x1 - 18, RW.z, '✈', 15);
-      if (ms.sg === 2 && !pol) emo(MS.boat.x, MS.boat.z, '🚤', 15);
+      if (ms.sg === 2 && !pol) { const [bx, by] = P(MS.boat.x, MS.boat.z); if (inView(bx, by)) upright(bx, by, () => waypoint(ctx, k, '#f59e0b', now)); }
       for (const id of [ms.bid, ms.pid]) { const vv = id != null ? g.vehicles.get(id) : null; if (!vv) continue; const [vx, vy] = P(vv.x, vv.z); if (inView(vx, vy)) { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
     // v19b: cel lądowania – wyższy wieżowiec (Wieża Zachodnia), zawsze zaznaczony dla złodziei
@@ -229,7 +227,7 @@ export class Hud {
         ctx.globalAlpha = hot ? 1 : 0.7;
         ctx.fillStyle = 'rgba(6,78,59,.85)'; ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 2.5 * k;
         ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke();
-        ctx.font = `${(full ? 15 : 11) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('🛬', 0, 0);
+        ctx.font = `${(full ? 15 : 11) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, r * 0.35, 0, 7); ctx.fill();
         if (full || hot) { ctx.font = `bold ${(full ? 12 : 10) * k}px system-ui`; ctx.textBaseline = 'top'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(0,0,0,.8)'; const tl = `${T.name} ${T.h} m`; ctx.strokeText(tl, 0, r + 2 * k); ctx.fillStyle = '#bbf7d0'; ctx.fillText(tl, 0, r + 2 * k); }
         ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
       });
@@ -238,7 +236,7 @@ export class Hud {
     // v15: misja „Artur do wulkanu” – trasa GPS (1: garaż → szopa, 2: szopa → wulkan), wulkan, właściciel, Artur
     const VM = m.volcanoMission, vm = g.snap?.me.vm, vc = g.snap?.vm;
     if (VM) {
-      const emo = (x, z, t, size = 15, alpha = 1) => { const [ex, ey] = P(x, z); if (inView(ex, ey)) upright(ex, ey, () => { ctx.font = `${(full ? size + 4 : size) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = alpha; ctx.fillText(t, 0, 0); ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic'; }); return [ex, ey]; };
+      const at = (x, z, fn) => { const [ex, ey] = P(x, z); if (inView(ex, ey)) upright(ex, ey, fn); };
       const ph = vm?.ph, R0 = ph === 1 ? VM.a : ph === 2 ? VM.b : null;
       if (R0) {
         const pol = team === 'police';
@@ -248,14 +246,15 @@ export class Hud {
         ctx.strokeStyle = pol ? '#ef4444' : '#c084fc'; ctx.lineWidth = 4 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; line(); ctx.setLineDash([]);
         const end = R0.route[R0.route.length - 1], [ex, ey] = P(end[0], end[1]);
         if (!inView(ex, ey) && !full) { const ang = Math.atan2(ey, ex), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(ang) * rr, Math.sin(ang) * rr); ctx.rotate(ang); ctx.fillStyle = pol ? '#ef4444' : '#c084fc'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
-        if (ph === 1) emo(VM.shed.x, VM.shed.z, '🏚', 15);
+        if (ph === 1) at(VM.shed.x, VM.shed.z, () => waypoint(ctx, k, pol ? '#ef4444' : '#c084fc', now));
+        if (ph === 2) at(m.volcano.x, m.volcano.z, () => waypoint(ctx, k, pol ? '#ef4444' : '#c084fc', now));
       }
-      emo(m.volcano.x, m.volcano.z, '🌋', 16, ph === 2 ? 1 : 0.8);
-      if (team === 'thieves' && vc && vc.st !== 2) emo(VM.owner.x, VM.owner.z, '🚚', 13, vc.st === 0 && !vm?.cd ? 1 : 0.55);
+      // wywrotka w Święcanach – zleceniodawca (ikona misji)
+      if (team === 'thieves' && vc && vc.st !== 2) at(VM.owner.x, VM.owner.z, () => pin(ctx, 'misja', PIN, { alpha: vc.st === 0 && !vm?.cd ? 1 : 0.55 }));
       if (vc && vc.st === 1 && ph) { const [mx, my] = P(vc.x, vc.z); if (inView(mx, my)) { ctx.strokeStyle = team === 'police' ? '#ef4444' : '#c084fc'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(mx, my, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
-    g.lysy?.drawMap(ctx, P, inView, upright, k, full); // v17: billboardy, willa Łysego, błotnista droga
-    g.jeweler?.drawMap(ctx, P, inView, upright, k, full, now); // v20: jubiler w Wieży Wschodniej
+    g.lysy?.drawMap(ctx, P, inView, upright, k, full, PIN); // v17: billboardy, willa Łysego, błotnista droga
+    g.jeweler?.drawMap(ctx, P, inView, upright, k, full, now, PIN); // v20: jubiler w Wieży Wschodniej
     this.markers = this.markers.filter((mk) => mk.until > now);
     for (const mk of this.markers) {
       const [x, y] = P(mk.x, mk.z);
@@ -285,14 +284,14 @@ export class Hud {
       dot(ctx, x, y, (p.sp && !mine ? 6 : 4.5) * k, p.team === 'police' ? '#3b82f6' : '#ef4444', p.sp && !mine ? '#fde68a' : '#fff');
     }
     // napisy zawsze prosto (mapa się obraca)
-    const label = (text, x, z, col) => {
-      const [lx, ly] = P(x, z); if (!full && Math.hypot(lx, ly) > R + 40 * k) return;
+    const label = (text, x, z, col, dy = 0) => {
+      const [lx, ly0] = P(x, z), ly = ly0 + dy; if (!full && Math.hypot(lx, ly) > R + 40 * k) return;
       upright(lx, ly, () => { ctx.font = `800 ${(full ? 13 : 10) * k}px system-ui`; ctx.textAlign = 'center'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.fillStyle = col; ctx.strokeText(text, 0, 0); ctx.fillText(text, 0, 0); });
     };
     for (const t of m.towns) label(t.name, t.x, full ? t.minZ - 18 : t.z, '#fff');
     if (full) {
-      label('POLICJA', m.bases.police.x, m.bases.police.z - m.bases.police.halfD - 22, '#93c5fd');
-      for (const b of m.thiefBases) label(`BAZA #${b.index + 1}`, b.x, b.index === 0 ? b.z - b.halfD - 22 : b.z + b.halfD + 34, '#fca5a5');
+      label('POLICJA', m.bases.police.x, m.bases.police.z - m.bases.police.halfD - 22, '#93c5fd', -PIN * 0.75); // v21: nad pinezką komendy
+      for (const b of m.thiefBases) label(`BAZA #${b.index + 1}`, b.x, b.index === 0 ? b.z - b.halfD - 22 : b.z + b.halfD + 34, '#fca5a5', b.index === 0 ? -PIN * 0.75 : 0);
       for (const p of Object.values(m.pois)) if (p.name) label(p.name, p.x - (p.key === 'lighthouse' ? 70 : 0), p.z + 40, '#fde68a');
       label(m.swamp.name, m.swamp.x, m.swamp.z, '#d9f99d');
       const fa = m.forest.area; label(m.forest.name, fa.reduce((a, p) => a + p[0], 0) / fa.length, fa.reduce((a, p) => a + p[1], 0) / fa.length, '#bbf7d0');
