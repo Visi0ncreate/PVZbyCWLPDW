@@ -279,7 +279,7 @@ export class JewelerClient {
     }
     // lasery (czas serwera – te same pozycje, które sprawdza serwer)
     if (f === 3 || f === 4) {
-      const ms = g.clock.now(performance.now()), t = ms == null ? now : ms / 1000;
+      const t = g.clock.now(performance.now()) ?? now; // czas serwera w sekundach (ServerClock.now zwraca już sekundy)
       const pulse = 0.8 + 0.2 * Math.sin(now * 9);
       this.glowMat.opacity = 0.22 + 0.1 * pulse;
       for (const L of this.lasers) {
