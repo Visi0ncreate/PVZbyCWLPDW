@@ -135,39 +135,72 @@ test('lasery: trafienie = −HP i powrót na początek piętra; skok / kucnięci
   step(ctx, 't0', mid(high).x, mid(high).z);
   ctx.advance(0.1);
   assert.equal(p.hp, 100 - game.cfg.jewelerLaserDamage, 'wysoka wiązka trafiła stojącego');
-  const st = JW.arrivalPoint(J, J.start[3]);
-  assert.ok(Math.hypot(p.x - st.x, p.z - st.z) < 0.1 && p.y === J.levels[3], 'wrócił na początek 3. piętra');
+  const st = JW.laneAt(J, 3, mid(high).x, mid(high).z).start;
+  assert.ok(Math.hypot(p.x - st.x, p.z - st.z) < 0.1 && p.y === J.levels[3], 'wrócił na początek korytarza (checkpoint)');
   // policja
   const c = put(ctx, 'c0', mid(high).x + 0.5, mid(high).z, 3);
   step(ctx, 'c0', mid(high).x, mid(high).z);
   ctx.advance(0.2);
   assert.equal(c.hp, 100);
-  // v20b: przełączana kurtyna – świeci jedna połowa pasa, druga jest wolna; po 2 s odwrotnie
-  const bl = J.lasers.find((l) => l.t === 'blink');
-  const at = (sv) => [J.x + bl.at, J.z + sv];
-  let t = game.now; while (JW.blinkSide(bl, t) !== 0) t += 0.05;
-  assert.ok(JW.laserHit(J, bl.f, t, ...at(bl.span[0] + 0.6)), 'świecąca połowa trafia');
-  assert.equal(JW.laserHit(J, bl.f, t, ...at(bl.span[1] - 0.6)), null, 'druga połowa wolna');
-  while (JW.blinkSide(bl, t) !== 1) t += 0.05;
-  assert.equal(JW.laserHit(J, bl.f, t, ...at(bl.span[0] + 0.6)), null);
-  assert.ok(JW.laserHit(J, bl.f, t, ...at(bl.span[1] - 0.6)));
+  // v22: ruchoma wiązka przy ziemi – stojącego trafia, gdy dojedzie; w skoku nie
+  const fl = J.lasers.find((l) => l.t === 'floor');
+  const fs = JW.laserSeg(J, fl, 1.234), fx = (fs.ax + fs.bx) / 2, fz = (fs.az + fs.bz) / 2;
+  assert.ok(JW.laserHit(J, fl.f, 1.234, fx, fz, 0, false), 'stojący trafiony');
+  assert.equal(JW.laserHit(J, fl.f, 1.234, fx, fz, 0.6, false), null, 'w skoku nad wiązką');
+  assert.equal(JW.laserHit(J, fl.f, 1.234, fx, fz, 0, true) === fl, true, 'kucanie nie pomaga na wiązkę przy ziemi');
+  // ruchoma wysoka – kucanie pomaga
+  const dk = J.lasers.find((l) => l.t === 'duck');
+  const ds = JW.laserSeg(J, dk, 0.5), dx = (ds.ax + ds.bx) / 2, dz = (ds.az + ds.bz) / 2;
+  assert.ok(JW.laserHit({ ...J, lasers: [dk] }, dk.f, 0.5, dx, dz, 0, false));
+  assert.equal(JW.laserHit({ ...J, lasers: [dk] }, dk.f, 0.5, dx, dz, 0, true), null);
 });
 
-test('tor laserowy da się przejść: żadna wiązka nigdy nie zasłania całego pasa (zawsze jest przejście ≥ 1,5 m)', () => {
-  for (const l of J.lasers) {
-    if (l.t === 'low' || l.t === 'high') continue; // te się przeskakuje / przechodzi pod nimi
-    for (let t = 0; t < 12; t += 0.05) {
-      if (l.t === 'rotor') {
-        // ramię obraca się wokół słupa: po przeciwnej stronie słupa zawsze jest wolne
-        const s = JW.laserSeg(J, l, t), a = Math.atan2(s.bz - s.az, s.bx - s.ax) + Math.PI;
-        assert.equal(JW.laserHit({ ...J, lasers: [l] }, l.f, t, l.cx + Math.cos(a) * 2.5, l.cz + Math.sin(a) * 2.5), null);
-        continue;
-      }
-      const s = JW.laserSeg(J, l, t);
-      const [c0, c1] = l.ax === 'u' ? [s.az - J.z, s.bz - J.z] : [s.ax - J.x, s.bx - J.x];
-      const gap = Math.max(Math.min(c0, c1) - l.span[0], l.span[1] - Math.max(c0, c1)) - 2 * JW.LASER_R;
-      assert.ok(gap >= 1.5, `laser ${l.i} (${l.t}) w chwili ${t.toFixed(2)}: przejście tylko ${gap.toFixed(2)} m`);
+// v22: każdą przeszkodę da się przejść prostą „techniką” (skok / kucanie / przebiegnięcie w dobrym momencie),
+// a między przeszkodami jest bezpieczne miejsce na zatrzymanie się.
+const along = (l, x, z) => (l.ax === 'u' ? x - J.x : z - J.z);
+const world = (l, a, c) => (l.ax === 'u' ? [J.x + a, J.z + c] : [J.x + c, J.z + a]);
+const JUMP = (t) => Math.max(0, 5.4 * t - 6.5 * t * t); // jak w fizyce (JUMP_SPEED 5,4, grawitacja 13)
+function zone(l) { const r = JW.LASER_R + 0.1; return l.a ? [l.a[0] - r, l.a[1] + r] : [l.at - r, l.at + r]; }
+// Przebiega przez strefę lasera od strony mniejszych współrzędnych; zwraca true, jeśli nikt nie trafił.
+function tryRun(l, t0, c, mode) {
+  const solo = { ...J, lasers: [l] }, [z0, z1] = zone(l), a0 = z0 - 1.6, a1 = z1 + 0.4;
+  const speed = mode === 'crouch' ? 2.1 : 5.2;
+  let a = a0, t = t0, jt = -1;
+  for (let k = 0; k < 2000 && a < a1; k++, t += 0.01) {
+    if (mode === 'jump' && jt < 0) { // skacz, gdy wiązka jest blisko przed tobą
+      const s = JW.laserSeg(J, l, t), b = along(l, (s.ax + s.bx) / 2, (s.az + s.bz) / 2) - a;
+      if (b > 0 && b < 1.5) jt = t;
     }
+    let jh = 0;
+    if (jt >= 0) { const dt = t - jt; jh = JUMP(dt); if (dt > 0.83) jt = -1; }
+    const [x, z] = world(l, a, c);
+    if (JW.laserHit(solo, l.f, t, x, z, jh, mode === 'crouch')) return false;
+    a += speed * 0.01;
+  }
+  return true;
+}
+test('nowy tor laserowy: każdą przeszkodę da się przejść (skok, kucanie, dobry moment), między nimi jest bezpiecznie', () => {
+  const types = new Set(J.lasers.map((l) => l.t));
+  for (const t of ['low', 'high', 'floor', 'duck', 'gate', 'scan']) assert.ok(types.has(t), `jest rodzaj ${t}`);
+  for (const l of J.lasers) {
+    const mode = { low: 'jump', floor: 'jump', high: 'crouch', duck: 'crouch', gate: 'run', scan: 'run' }[l.t];
+    const P = l.p || 1;
+    let ok = false;
+    for (let t0 = 0; t0 < P && !ok; t0 += 0.05) {
+      for (const c of [l.span[0] + 0.7, (l.span[0] + l.span[1]) / 2, l.span[1] - 0.7]) if (tryRun(l, t0, c, mode)) { ok = true; break; }
+    }
+    assert.ok(ok, `laser ${l.i} (${l.t}, piętro ${l.f}) da się przejść`);
+    // bez techniki (zwykły bieg) skok/kucanie są potrzebne
+    if (l.t === 'low' || l.t === 'high') assert.equal(tryRun(l, 0, (l.span[0] + l.span[1]) / 2, 'run'), false);
+  }
+  // strefy przeszkód w jednym korytarzu nie zachodzą na siebie (≥ 1 m przerwy) i nie wchodzą na zakręty ani start
+  for (const L of J.lanes) {
+    const ls = J.lasers.filter((l) => l.lane === L.i).map(zone).sort((a, b) => a[0] - b[0]);
+    for (let k = 1; k < ls.length; k++) assert.ok(ls[k][0] - ls[k - 1][1] >= 1, `korytarz ${L.i}: przeszkody za blisko (${ls[k - 1]} / ${ls[k]})`);
+    for (const z of ls) assert.ok(z[0] > -12.4 && z[1] < 12.4, `korytarz ${L.i}: przeszkoda w zakręcie`);
+    const st = along(J.lasers.find((l) => l.lane === L.i), L.start.x, L.start.z);
+    for (const z of ls) assert.ok(st < z[0] - 1 || st > z[1] + 1, `korytarz ${L.i}: start w strefie lasera`);
+    assert.equal(JW.laneAt(J, L.f, L.start.x, L.start.z), L, 'start leży w swoim korytarzu');
   }
 });
 

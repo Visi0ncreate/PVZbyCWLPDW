@@ -112,21 +112,23 @@ export function update(g, now) {
     if (p.team !== TEAMS.THIEVES || p.state !== 'alive' || !p.connected || p.vehicleId) continue;
     const f = floorOf(g, p);
     if (!JW.LASER_FLOORS.includes(f) || (p.laserSafeUntil || 0) > now) continue;
-    // v20b: tolerancja na opóźnienie sieci – ruchoma wiązka trafia tylko, jeśli dotyka gracza teraz i 0,15 s temu
-    const l = JW.laserHit(JJ, f, now, p.x, p.z, p.jh || 0, !!p.crouch);
-    if (l && JW.laserHit(JJ, f, now - g.cfg.jewelerLaserGrace, p.x, p.z, p.jh || 0, !!p.crouch)) laserHit(g, p, f, l);
+    // v22: tolerancja na opóźnienie sieci – lasery sprawdzamy w chwili sprzed jewelerLaserGrace s
+    // (pozycja i skok gracza docierają do serwera z opóźnieniem; klient rysuje lasery w czasie serwera)
+    const l = JW.laserHit(JJ, f, now - g.cfg.jewelerLaserGrace, p.x, p.z, p.jh || 0, !!p.crouch);
+    if (l) laserHit(g, p, f, l);
   }
 }
 
 function laserHit(g, p, f, l) {
-  const JJ = J(g), back = JW.arrivalPoint(JJ, JJ.start[f]);
+  const JJ = J(g), lane = JW.laneAt(JJ, f, p.x, p.z);
+  const back = lane ? lane.start : JW.arrivalPoint(JJ, JJ.start[f]); // v22: powrót na początek pasa (checkpoint)
   p.laserSafeUntil = g.now + 1.2;
   g.fx({ k: 'laser', x: p.x, y: p.y + 1, z: p.z });
   g._combat.applyDamage(g, p, g.cfg.jewelerLaserDamage, null, { laser: true });
   if (p.state !== 'alive') return;
   g.teleport(p, back.x, JJ.levels[f], back.z, p.yaw);
-  const how = { low: 'niska wiązka – przeskocz ją [Spacja]', high: 'wysoka wiązka – przejdź pod nią na kucaka [C]', blink: 'przełączana kurtyna – przejdź połową, która nie świeci', sweep: 'ruchoma wiązka – przejdź jej za plecami', rotor: 'obrotowe ramię – biegnij tuż za nim' }[l.t];
-  g.notifyPlayer(p, { kind: 'downed', text: `Laser! −${g.cfg.jewelerLaserDamage} HP, wracasz na początek ${f}. piętra (${how}).` });
+  const how = { low: 'niska wiązka – przeskocz ją [Spacja]', floor: 'ruchoma wiązka przy ziemi – przeskocz ją [Spacja], gdy do ciebie dojedzie', high: 'wysoka wiązka – przejdź pod nią na kucaka [C]', duck: 'ruchoma wysoka wiązka – kucnij [C] i przepuść ją nad sobą', gate: 'ruchoma ściana laserów – przebiegnij wolną stroną, gdy się odsunie', scan: 'skanery – przebiegnij między wiązkami w dobrym momencie' }[l.t];
+  g.notifyPlayer(p, { kind: 'downed', text: `Laser! −${g.cfg.jewelerLaserDamage} HP, wracasz na początek tego korytarza (${how}).` });
 }
 
 export function snapshotCommon(g) {
