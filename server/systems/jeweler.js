@@ -127,7 +127,7 @@ function laserHit(g, p, f, l) {
   g._combat.applyDamage(g, p, g.cfg.jewelerLaserDamage, null, { laser: true });
   if (p.state !== 'alive') return;
   g.teleport(p, back.x, JJ.levels[f], back.z, p.yaw);
-  const how = { low: 'niska wiązka – przeskocz ją [Spacja]', floor: 'ruchoma wiązka przy ziemi – przeskocz ją [Spacja], gdy do ciebie dojedzie', high: 'wysoka wiązka – przejdź pod nią na kucaka [C]', duck: 'ruchoma wysoka wiązka – kucnij [C] i przepuść ją nad sobą', gate: 'ruchoma ściana laserów – przebiegnij wolną stroną, gdy się odsunie', scan: 'skanery – przebiegnij między wiązkami w dobrym momencie' }[l.t];
+  const how = { low: 'niska wiązka – przeskocz ją [Spacja]', high: 'wysoka wiązka – przejdź pod nią na kucaka [C]', wall: 'ściana laserów – obejdź ją wolną stroną korytarza' }[l.t];
   g.notifyPlayer(p, { kind: 'downed', text: `Laser! −${g.cfg.jewelerLaserDamage} HP, wracasz na początek tego korytarza (${how}).` });
 }
 

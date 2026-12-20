@@ -38,7 +38,7 @@ export const VEHICLES = [
   V({ id: 't_muscle',  team: 'thieves', kind: 'car',  name: 'Muscle Bandit',     price: 32000, maxSpeed: 185, accel: 10.0,handling: 0.48, hp: 200, seats: 2, mass: 1.4, body: 'muscle', desc: 'Mocne i szybkie na prostej, słabo skręca.' }),
   V({ id: 't_heist',   team: 'thieves', kind: 'car',  name: 'Heist Van',         price: 25000, maxSpeed: 112, accel: 4.5, handling: 0.45, hp: 300, seats: 8, mass: 2.2, body: 'van', desc: 'Duża pojemność, wolny. Dla całej ekipy.' }),
   V({ id: 't_armored', team: 'thieves', kind: 'car',  name: 'Armored Crook',     price: 40000, maxSpeed: 125, accel: 5.5, handling: 0.52, hp: 450, seats: 4, mass: 2.4, offroad: 0.75, body: 'armored', desc: 'Opancerzone i bardzo wytrzymałe, ale wolniejsze.' }),
-  V({ id: 't_shadow',  team: 'thieves', kind: 'car',  name: 'Shadow Supercar',   price: 65000, maxSpeed: 215, accel: 11.5,handling: 0.68, hp: 180, seats: 2, mass: 1.1, body: 'super', desc: 'Najszybsze auto złodziei. Bardzo drogie.' }),
+  V({ id: 't_shadow',  team: 'thieves', kind: 'car',  name: 'Shadow Supercar',   price: 65000, maxSpeed: 215, accel: 11.5,handling: 0.68, hp: 180, seats: 2, mass: 1.1, body: 'lancer', desc: 'Najszybsze auto złodziei. Bardzo drogie.' }),
   // ===== ZŁODZIEJE – helikopter =====
   V({ id: 't_heli',    team: 'thieves', kind: 'heli', name: 'Black Raven',       price: 90000, maxSpeed: 185, accel: 7.0, handling: 0.65, hp: 200, seats: 4, mass: 1.5, offroad: 1, body: 'heli', desc: 'Szybka ucieczka i przerzut 4-osobowej ekipy między miasteczkami.' }),
 ];

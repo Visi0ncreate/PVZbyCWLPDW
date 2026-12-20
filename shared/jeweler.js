@@ -3,8 +3,8 @@
 // Wieżowiec ma hol na parterze i 4 piętra jubilera (FH m każde), wyżej jest już tylko dach z lądowiskiem:
 //   parter – hol z recepcją, schody na 1. piętro,
 //   1. i 2. piętro – salon: po 12 skrzynek (diamenty, złoto, zegarki…), łom: 3 uderzenia = $1000,
-//   3. i 4. piętro – tor przeszkód z laserami (v22: niskie – przeskocz, wysokie – kucnij, ruchome przy ziemi – przeskocz,
-//                    ruchome wysokie – kucnij, ruchome ściany i skanery – przebiegnij w dobrym momencie), na końcu 4. piętra winda na dach,
+//   3. i 4. piętro – tor przeszkód z NIERUCHOMYMI laserami (v23: niskie – przeskocz, wysokie – kucnij,
+//                    ściany na pół korytarza – obejdź), na końcu 4. piętra winda na dach,
 //   dach – jednorazowa lotnia dla złodzieja: jedyna bezpieczna droga ucieczki z wieżowca.
 // Piętra przechodzi się schodami [E] (przejście na sąsiednie piętro). Fizyka jest „2,5D”: wysokość podłogi
 // w obrysie wieżowca wynika z wysokości gracza (heightAt z podpowiedzią y – patrz deck.levels w map.js).
@@ -56,60 +56,34 @@ const LANES = [
   { f: 4, ax: 'v', span: F4.M, start: [0, 14.4] },      // na północ
   { f: 4, ax: 'v', span: F4.L, start: [-11.25, -14.4] }, // na południe, do windy
 ];
-// Rodzaje laserów (wszystkie rozpięte w poprzek pasa, at = położenie wzdłuż pasa):
-//   low   – nieruchoma niska wiązka: przeskocz [Spacja]
-//   high  – nieruchoma wysoka wiązka: przejdź pod nią na kucaka [C]
-//   floor – RUCHOMA wiązka przy ziemi, jeździ wzdłuż pasa tam i z powrotem (a: [od, do], p: okres s): przeskocz, gdy dojedzie
-//   duck  – RUCHOMA wysoka wiązka jeżdżąca wzdłuż pasa: kucnij i przepuść ją nad sobą
-//   gate  – RUCHOMA ściana laserów (od podłogi do sufitu) na pół pasa, przesuwa się w poprzek: przebiegnij wolną stroną w dobrym momencie
-//   scan  – n pionowych wiązek jeżdżących w poprzek pasa: przebiegnij między nimi
+// Rodzaje laserów – v23: WSZYSTKIE NIERUCHOME (Patryk: „usuń ruchome lasery, zamień je na statyczne”).
+// Każdy jest rozpięty w poprzek pasa, at = położenie wzdłuż pasa:
+//   low  – niska wiązka: przeskocz [Spacja]
+//   high – wysoka wiązka: przejdź pod nią na kucaka [C]
+//   wall – ściana laserów od podłogi do sufitu na pół pasa (side 0 = strona span[0], 1 = span[1]): obejdź wolną stroną
+const LO = (lane, at) => ({ lane, t: 'low', at }), HI = (lane, at) => ({ lane, t: 'high', at }), WA = (lane, at, side) => ({ lane, t: 'wall', at, side });
 const LASERS = [
   // ===== 3. piętro =====
-  // pas 1 (na zachód) – nauka: skok, kucanie, pierwsza ruchoma wiązka przy ziemi
-  { f: 3, lane: 0, t: 'low', at: 9 }, { f: 3, lane: 0, t: 'high', at: 5.5 },
-  { f: 3, lane: 0, t: 'floor', a: [-2, 2.5], p: 2.8 },
-  { f: 3, lane: 0, t: 'low', at: -5 }, { f: 3, lane: 0, t: 'high', at: -7.5 },
-  { f: 3, lane: 0, t: 'floor', a: [-11.5, -9.5], p: 2.2, ph: 0.5 },
-  // pas 2 (na wschód) – ruchome ściany i skanery: przebiegnij w dobrym momencie
-  { f: 3, lane: 1, t: 'scan', at: -9.5, n: 2, p: 3.4 },
-  { f: 3, lane: 1, t: 'gate', at: -5, p: 3.2 },
-  { f: 3, lane: 1, t: 'floor', a: [-1, 3.5], p: 2.4, ph: 0.3 },
-  { f: 3, lane: 1, t: 'gate', at: 7, p: 3.2, ph: 0.5 },
-  { f: 3, lane: 1, t: 'high', at: 10.5 },
-  // pas 3 (na zachód) – wysokie wiązki jadące na ciebie (kucaj) i skaner potrójny
-  { f: 3, lane: 2, t: 'duck', a: [5, 10.5], p: 3.4 },
-  { f: 3, lane: 2, t: 'floor', a: [-1.5, 2.5], p: 2.0, ph: 0.4 },
-  { f: 3, lane: 2, t: 'scan', at: -5, n: 3, p: 4.2 },
-  { f: 3, lane: 2, t: 'duck', a: [-11.5, -8], p: 3.0, ph: 0.3 },
-  // pas 4 (na wschód) – finał piętra: wszystko naraz
-  { f: 3, lane: 3, t: 'floor', a: [-11.5, -7.5], p: 2.2 },
-  { f: 3, lane: 3, t: 'gate', at: -4.5, p: 2.8, ph: 0.2 },
-  { f: 3, lane: 3, t: 'low', at: -1 }, { f: 3, lane: 3, t: 'high', at: 1.8 },
-  { f: 3, lane: 3, t: 'floor', a: [4.5, 8.5], p: 1.9, ph: 0.6 },
-  { f: 3, lane: 3, t: 'scan', at: 11, n: 2, p: 3.0, ph: 0.25 },
+  // pas 1 (na zachód) – nauka: skok, kucanie, obejście ściany
+  LO(0, 9), HI(0, 6), WA(0, 3, 0), LO(0, 0), HI(0, -3), WA(0, -6, 1), LO(0, -9), HI(0, -11.5),
+  // pas 2 (na wschód) – slalom między ścianami
+  WA(1, -10, 0), WA(1, -7, 1), LO(1, -4), HI(1, -1), WA(1, 2, 0), LO(1, 5), HI(1, 8), WA(1, 11, 1),
+  // pas 3 (na zachód)
+  HI(2, 10), LO(2, 7.5), WA(2, 4.5, 1), WA(2, 1.5, 0), HI(2, -1.5), LO(2, -4), WA(2, -7, 1), LO(2, -9.5), HI(2, -11.7),
+  // pas 4 (na wschód) – finał piętra
+  LO(3, -11), HI(3, -8.5), WA(3, -5.5, 0), WA(3, -2.5, 1), LO(3, 0), HI(3, 2.5), LO(3, 5), WA(3, 8, 0), HI(3, 11),
   // ===== 4. piętro =====
   // pas R (na południe)
-  { f: 4, lane: 4, t: 'gate', at: -9, p: 3.0 },
-  { f: 4, lane: 4, t: 'floor', a: [-6, -1.5], p: 2.2, ph: 0.2 },
-  { f: 4, lane: 4, t: 'scan', at: 1.5, n: 3, p: 4.0 },
-  { f: 4, lane: 4, t: 'duck', a: [4.5, 8.5], p: 2.8, ph: 0.5 },
-  { f: 4, lane: 4, t: 'low', at: 10.5 },
+  WA(4, -9, 0), LO(4, -6.5), HI(4, -4), WA(4, -1, 1), LO(4, 1.5), HI(4, 4), WA(4, 7, 0), LO(4, 10),
   // pas M (na północ)
-  { f: 4, lane: 5, t: 'gate', at: 9.5, p: 3.0 }, { f: 4, lane: 5, t: 'gate', at: 6.5, p: 3.0, ph: 0.5 },
-  { f: 4, lane: 5, t: 'floor', a: [0, 4], p: 1.8, ph: 0.1 },
-  { f: 4, lane: 5, t: 'scan', at: -3, n: 2, p: 2.8, ph: 0.4 },
-  { f: 4, lane: 5, t: 'duck', a: [-10.5, -6.5], p: 2.6 },
+  WA(5, 10, 1), WA(5, 7, 0), HI(5, 4), LO(5, 1.5), WA(5, -1.5, 1), HI(5, -4), LO(5, -6.5), WA(5, -9.5, 0), HI(5, -11.5),
   // pas L (na południe, do windy) – ostatnia prosta
-  { f: 4, lane: 6, t: 'high', at: -10 },
-  { f: 4, lane: 6, t: 'floor', a: [-8, -4], p: 1.7, ph: 0.3 },
-  { f: 4, lane: 6, t: 'gate', at: -1, p: 2.6, ph: 0.7 },
-  { f: 4, lane: 6, t: 'duck', a: [1.5, 4.5], p: 2.4, ph: 0.2 },
-  { f: 4, lane: 6, t: 'floor', a: [6.5, 10], p: 1.8, ph: 0.8 },
-];
-// wysokość wiązki nad podłogą: niskie – przeskocz, wysokie – kucnij, ściany i skanery – od podłogi do sufitu
-export const LASER_Y = { low: [0.25, 0.45], floor: [0.25, 0.45], high: [1.2, 1.35], duck: [1.2, 1.35], gate: [0, FH], scan: [0, FH] };
-export const GATE_COVER = 0.5;   // ruchoma ściana zasłania połowę pasa
-export const MOVING = new Set(['floor', 'duck', 'gate', 'scan']);
+  HI(6, -10), LO(6, -7.5), WA(6, -4.5, 0), WA(6, -1.5, 1), LO(6, 1.5), HI(6, 4), LO(6, 6.5), WA(6, 9.5, 0),
+].map((l) => ({ f: l.lane < 4 ? 3 : 4, ...l }));
+// wysokość wiązki nad podłogą: niskie – przeskocz, wysokie – kucnij, ściany – od podłogi do sufitu
+export const LASER_Y = { low: [0.25, 0.45], high: [1.2, 1.35], wall: [0, FH] };
+export const WALL_COVER = 0.5;   // ściana laserów zasłania połowę pasa
+export const MOVING = new Set(); // v23: nie ma już ruchomych laserów
 
 // Układ jubilera dla danej wieży (z map.towers). Zwraca obiekt zapisywany w map.jeweler.
 export function buildJewelerLayout(tower) {
@@ -146,33 +120,23 @@ export function floorAt(J, x, z, y) {
   return Math.max(0, Math.min(FLOORS - 1, Math.round((y - J.y0) / FH)));
 }
 
-// Fala trójkątna 0→1→0 o okresie p (stała prędkość, zawracanie na końcach).
+// Fala trójkątna 0→1→0 o okresie p (zostawiona dla zgodności; lasery już nie jeżdżą).
 export function tri(t, p, ph = 0) { const x = (((t / p + ph) % 1) + 1) % 1; return x < 0.5 ? x * 2 : 2 - x * 2; }
 
-// Odcinki wiązek w chwili t (s) – w świecie, z zakresem wysokości nad podłogą.
+// Odcinki wiązek (świat, z zakresem wysokości nad podłogą). t zostaje w podpisie dla zgodności – lasery stoją.
 export function laserSegments(J, f, t) {
   const out = [];
   for (const l of J.lasers) if (l.f === f) out.push(...laserSegs(J, l, t));
   return out;
 }
-// Wszystkie odcinki jednego lasera (skaner ma kilka wiązek).
-export function laserSegs(J, l, t) {
+export function laserSegs(J, l) {
   const [ya, yb] = LASER_Y[l.t];
-  const s0 = l.span[0], s1 = l.span[1], W = s1 - s0;
+  const s0 = l.span[0], s1 = l.span[1], len = (s1 - s0) * WALL_COVER;
   const seg = (at, a, b) => (l.ax === 'u'
     ? { l, ax: J.x + at, az: J.z + a, bx: J.x + at, bz: J.z + b, ya, yb }
     : { l, ax: J.x + a, az: J.z + at, bx: J.x + b, bz: J.z + at, ya, yb });
   if (l.t === 'low' || l.t === 'high') return [seg(l.at, s0, s1)];
-  if (l.t === 'floor' || l.t === 'duck') { const at = l.a[0] + (l.a[1] - l.a[0]) * tri(t, l.p, l.ph); return [seg(at, s0, s1)]; }
-  if (l.t === 'gate') {
-    const len = W * GATE_COVER, c = s0 + len / 2 + (W - len) * tri(t, l.p, l.ph);
-    return [seg(l.at, c - len / 2, c + len / 2)];
-  }
-  if (l.t === 'scan') { // n pionowych wiązek, rozłożonych w fazie, każda jeździ od ściany do ściany
-    const out = [];
-    for (let k = 0; k < l.n; k++) { const c = s0 + 0.4 + (W - 0.8) * tri(t, l.p, (l.ph || 0) + k / l.n); out.push(seg(l.at, c, c)); }
-    return out;
-  }
+  if (l.t === 'wall') return [l.side ? seg(l.at, s1 - len, s1) : seg(l.at, s0, s0 + len)];
   return [];
 }
 // Zgodność wstecz: pierwszy odcinek lasera.
