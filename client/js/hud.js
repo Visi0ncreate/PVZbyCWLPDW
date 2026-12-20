@@ -371,7 +371,7 @@ export class Hud {
     const mm = s.me;
     this.html('hudMoney', g.team === 'thieves'
       ? `${fmt(mm.money)}<span class="sm">${mm.money > 0 ? '⚠ niezabezpieczone – zanieś do sejfu' : 'gotówka przy sobie'} · sejf drużyny ${fmt(s.loot)}</span>`
-      : `${fmt(mm.money)}<span class="sm">wypłata +$${g.setup.policeSalary || ''} za ${mm.salaryIn ?? '-'} s</span>`);
+      : `${fmt(mm.money)}<span class="sm">wypłata +${fmt(g.setup.policeSalary || 0)} za ${mm.salaryIn ?? '-'} s</span>`);
     // drużyna (z licznikiem odsiadki)
     const left = new Map((mm.bail || []).map((b) => [b.id, b.left]));
     this.html('hudTeam', [...g.players.values()].filter((p) => p.team === g.team).map((p) =>
@@ -454,7 +454,7 @@ export class Hud {
       const dur = g.setup.breakoutSec;
       this.text('heistTitle', '🔓 ODBIJANIE Z ARESZTU');
       this.css('heistFill', 'width', myBreak.pr * 100 + '%');
-      this.text('heistText', `${esc(g.names.get(myBreak.by) || '?')} wyważa drzwi – ${Math.floor(myBreak.pr * dur)} / ${dur} s`);
+      this.text('heistText', `${g.names.get(myBreak.by) || '?'} wyważa drzwi – ${Math.floor(myBreak.pr * dur)} / ${dur} s`);
     }
     // v11: panel misji przemytu
     const ms = mm.ms;

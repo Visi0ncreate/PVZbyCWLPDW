@@ -119,6 +119,7 @@ export const CONFIG = {
   codeLength: 5,
   maxPlayers: 16,
   reconnectGraceSec: 60,
+  forfeitGraceSec: 30,  // s – tyle czeka runda na powrót rozłączonej drużyny (np. odświeżenie strony), zanim jest walkower
 };
 
 export const TEAMS = { POLICE: 'police', THIEVES: 'thieves' };

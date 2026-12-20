@@ -153,6 +153,8 @@ export function withdraw(g, p, raw) {
 
 export function transfer(g, p, toId, amount) {
   if (!g.cfg.allowMoneyTransfer) return g.notifyPlayer(p, { kind: 'error', text: 'Przelewy są wyłączone w tej rundzie.' });
+  // powalony / sparaliżowany złodziej nie „ratuje” gotówki przelewem tuż przed skuciem
+  if (p.state !== 'alive' || p.stunnedUntil > g.now) return g.notifyPlayer(p, { kind: 'error', text: 'Nie możesz teraz robić przelewów.' });
   const q = g.players.get(toId);
   amount = Math.floor(+amount);
   if (!q || q === p || q.team !== p.team || !(amount > 0)) return;

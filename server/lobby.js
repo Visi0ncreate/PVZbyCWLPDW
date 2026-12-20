@@ -140,7 +140,7 @@ export class LobbyManager {
     lobby.players.delete(pid);
     this.sessions.delete(p.token);
     if (p.conn) { p.conn.ctx = null; }
-    if (lobby.game && lobby.state === 'game') lobby.game.setDisconnected(pid, true);
+    if (lobby.game && lobby.state === 'game') lobby.game.removePlayer(pid);
     if (lobby.players.size === 0) return this.destroy(lobby);
     if (lobby.hostId === pid) {
       const next = [...lobby.players.values()].find((q) => q.connected) || [...lobby.players.values()][0];

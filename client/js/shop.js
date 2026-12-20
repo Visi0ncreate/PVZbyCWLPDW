@@ -17,14 +17,17 @@ export class Shop {
     this.g = game;
     this.mode = null; this.sel = null; this.tab = 'car';
     this.preview = null;
-    $('shop').addEventListener('click', (e) => { if (e.target.dataset.close !== undefined || e.target.id === 'shop') this.close(); });
-    $('bailModal').addEventListener('click', (e) => { if (e.target.dataset.close !== undefined || e.target.id === 'bailModal') this.closeBail(); });
+    this.ac = new AbortController(); // nasłuchy na stałych elementach DOM – zdejmowane w dispose() (koniec rundy)
+    const signal = this.ac.signal;
+    $('shop').addEventListener('click', (e) => { if (e.target.dataset.close !== undefined || e.target.id === 'shop') this.close(); }, { signal });
+    $('bailModal').addEventListener('click', (e) => { if (e.target.dataset.close !== undefined || e.target.id === 'bailModal') this.closeBail(); }, { signal });
   }
+  dispose() { this.ac.abort(); this.preview?.stop(); this.mode = null; }
   get open() { return this.mode !== null || !$('bailModal').classList.contains('hidden') || !$('missionModal').classList.contains('hidden'); }
 
   show(mode) {
     this.mode = mode;
-    if (!this.preview) this.preview = new Preview($('shopPreview'));
+    if (!this.preview) this.preview = Preview.for($('shopPreview')); // jeden renderer na całą sesję (nie co rundę)
     $('shop').classList.remove('hidden');
     const team = this.g.team;
     $('shop').classList.toggle('safe-mode', mode === 'safe');

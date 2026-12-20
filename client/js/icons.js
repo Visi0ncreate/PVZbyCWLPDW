@@ -57,6 +57,8 @@ export function weaponIcon(w) {
 
 // Podgląd 3D w sklepie: obracający się model w podanym <canvas>.
 export class Preview {
+  // Jeden podgląd (i jeden kontekst WebGL) na element <canvas> – kolejne rundy używają tego samego.
+  static for(canvas) { return canvas.__preview || (canvas.__preview = new Preview(canvas)); }
   constructor(canvas) {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.r.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));

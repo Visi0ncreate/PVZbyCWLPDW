@@ -269,12 +269,27 @@ export class Game {
     const conn = [...this.players.values()].filter((p) => p.connected);
     const thieves = conn.filter((p) => p.team === TEAMS.THIEVES);
     const police = conn.filter((p) => p.team === TEAMS.POLICE);
-    if (thieves.length === 0) return this.end(TEAMS.POLICE, 'forfeit');
-    if (police.length === 0) return this.end(TEAMS.THIEVES, 'forfeit');
-    if (thieves.every((p) => p.state === 'jailed')) return this.end(TEAMS.POLICE, 'all_jailed');
+    // Walkower dopiero, gdy drużyna naprawdę zniknęła: wszyscy wyszli z lobby albo są rozłączeni dłużej niż
+    // forfeitGraceSec. Wcześniej samo odświeżenie strony (F5) przez jedynego gracza drużyny kończyło rundę.
+    if (thieves.length === 0 && this.teamGone(TEAMS.THIEVES)) return this.end(TEAMS.POLICE, 'forfeit');
+    if (police.length === 0 && this.teamGone(TEAMS.POLICE)) return this.end(TEAMS.THIEVES, 'forfeit');
+    if (thieves.length && thieves.every((p) => p.state === 'jailed')) return this.end(TEAMS.POLICE, 'all_jailed');
     if (this.elapsed >= this.cfg.roundDurationSec) {
       return this.end(this.teamBank >= this.cfg.lootThreshold ? TEAMS.THIEVES : TEAMS.POLICE, 'time');
     }
+  }
+
+  teamGone(team) {
+    const grace = this.cfg.forfeitGraceSec ?? 0;
+    return [...this.players.values()].filter((p) => p.team === team).every((p) => p.left || this.now - (p.disconnectedAt || 0) >= grace);
+  }
+
+  // Gracz definitywnie opuścił grę (wyszedł z lobby albo minął czas na powrót) – bez czekania na walkower.
+  removePlayer(pid) {
+    const p = this.players.get(pid);
+    if (!p) return;
+    this.setDisconnected(pid, true);
+    p.left = true;
   }
 
   end(winner, reason) {
@@ -373,6 +388,7 @@ export class Game {
   setDisconnected(pid, value) {
     const p = this.players.get(pid);
     if (!p) return;
+    if (value && p.connected) p.disconnectedAt = this.now;
     p.connected = !value;
     if (value) {
       heists.cancelFor(this, p, 'disconnect');

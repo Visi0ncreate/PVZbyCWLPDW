@@ -12,7 +12,8 @@ import { stepFoot, stepVehicle, PLANE_CRASH } from '/shared/physics.js';
 import { VEHICLE_BY_ID, vehicleRadius, isAir, MISSION_BOAT, MISSION_PLANE } from '/shared/vehicles.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
-import { rayAabb, raySphere, dist, wrapAngle } from '/shared/geom.js';
+import { rayAabb, raySphere, rayCapsuleY, dist, wrapAngle } from '/shared/geom.js';
+import { CONFIG } from '/shared/config.js';
 import { buildWorld, textSprite, SWAY_TIME } from './world.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS, buildParaglider, buildHangGlider } from './models.js';
 import { Npcs } from './npc.js';
@@ -398,7 +399,9 @@ export class GameClient {
 
   solidAt(x, y, z) {
     if (y - heightAt(this.map, x, z) < 0.8) return true;
-    return collidersInBox(this.map, x - 0.6, z - 0.6, x + 0.6, z + 0.6).some((c) => y >= c.y0 - 0.5 && y <= c.y0 + c.h + 0.5);
+    // collidersInBox zwraca Set (nie tablicę) – .some() rzucało wyjątek przy każdym strzale w powietrze / w ścianę
+    for (const c of collidersInBox(this.map, x - 0.6, z - 0.6, x + 0.6, z + 0.6)) if (y >= c.y0 - 0.5 && y <= c.y0 + c.h + 0.5) return true;
+    return false;
   }
 
   // Wstęp do baz przeciwnika (v9): serwer podaje w snapshocie, do których wolno wejść (pościg / kolega w areszcie).
@@ -728,7 +731,11 @@ export class GameClient {
     }
     for (const p of this.players.values()) {
       if (p.team === this.team || p.st === 'jailed') continue;
-      const t = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, p.x, p.y + 1, p.z, 0.9);
+      const pv = p.v && this.vehicles.get(p.v);
+      if (pv && pv.def.kind !== 'moto') continue; // w aucie chroni karoseria (jak na serwerze)
+      // ta sama pionowa kapsuła co na serwerze (v20b) – wcześniej kula 0,9 m: celownik „przelatywał” przez nogi i głowę
+      const cr = p.cr && !p.v, y0 = p.y + (p.v ? 0.4 : 0);
+      const t = rayCapsuleY(o.x, o.y, o.z, d.x, d.y, d.z, p.x, y0 + (cr ? 0.45 : 0.5), y0 + (cr ? 0.6 : 1.25), p.z, cr ? CONFIG.hitBoxCrouchR : CONFIG.hitBoxR);
       if (t > start && t < best) best = t;
     }
     for (const v of this.vehicles.values()) {
@@ -1261,7 +1268,7 @@ export class GameClient {
     window.removeEventListener('blur', this.h.blur);
     window.removeEventListener('resize', this.onResize);
     document.exitPointerLock?.();
-    this.shop.preview?.stop();
+    this.shop.dispose(); this.inv.dispose();
     $('shop').classList.add('hidden'); $('invPanel').classList.add('hidden'); $('bailModal').classList.add('hidden'); $('missionModal').classList.add('hidden'); $('bigmap').classList.add('hidden'); $('scoreboard').classList.add('hidden');
     this.fx.dispose();
     // zwolnienie pamięci GPU: geometrie, materiały i tekstury całej sceny

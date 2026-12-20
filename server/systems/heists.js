@@ -17,6 +17,7 @@ export function tryStart(g, p) {
   const t = targetNear(g, p);
   if (!t) return;
   if (p.vehicleId) return g.notifyPlayer(p, { kind: 'error', text: 'Wysiądź z pojazdu, żeby zacząć napad.' });
+  if (p.stunnedUntil > g.now) return; // sparaliżowany taserem nie zaczyna napadu
   if (p.cur !== 'crowbar') return g.notifyPlayer(p, { kind: 'error', text: 'Do napadu potrzebujesz łomu w ręku [1].' });
   if (g.heists.has(t.id)) return g.notifyPlayer(p, { kind: 'error', text: 'Tu już trwa napad.' });
   const ready = g.targetReadyAt.get(t.id) || 0;

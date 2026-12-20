@@ -475,9 +475,28 @@ test('napad na Orlen i Rotex daje łup z ich zakresu', () => {
   }
 });
 
-test('rozłączenie całej drużyny kończy grę walkowerem', () => {
+test('rozłączenie całej drużyny kończy grę walkowerem (po czasie na powrót)', () => {
   const { game, advance } = makeGame({ police: 1, thieves: 1 });
   game.setDisconnected('c0', true);
+  advance(0.1);
+  assert.equal(game.ended, false, 'odświeżenie strony nie kończy od razu rundy');
+  advance(game.cfg.forfeitGraceSec);
+  assert.equal(game.result.winner, 'thieves');
+  assert.equal(game.result.reason, 'forfeit');
+});
+
+test('powrót przed upływem czasu – runda trwa dalej', () => {
+  const { game, advance } = makeGame({ police: 1, thieves: 1 });
+  game.setDisconnected('c0', true);
+  advance(5);
+  game.setDisconnected('c0', false);
+  advance(game.cfg.forfeitGraceSec + 1);
+  assert.equal(game.ended, false);
+});
+
+test('wyjście z gry (usunięcie z lobby) – walkower od razu', () => {
+  const { game, advance } = makeGame({ police: 1, thieves: 1 });
+  game.removePlayer('c0');
   advance(0.1);
   assert.equal(game.result.winner, 'thieves');
   assert.equal(game.result.reason, 'forfeit');
