@@ -84,8 +84,8 @@ export const CONFIG = {
   // v20: napad na jubilera w Wieży Wschodniej (Jasło): 24 skrzynki na 1. i 2. piętrze, lasery na 3. i 4., lotnia na dachu
   jewelerCrateValue: 1000,      // za każdą rozbitą skrzynkę (gotówka przy sobie)
   jewelerCrateHits: 3,          // uderzeń łomem na skrzynkę
-  jewelerLaserDamage: 15,       // trafienie laserem: −HP i powrót na początek piętra
-  jewelerLaserGrace: 0.15,      // v20b: tolerancja (s) na opóźnienie sieci przy ruchomych laserach
+  jewelerLaserDamage: 10,       // trafienie laserem: −HP i powrót na początek piętra
+  jewelerLaserGrace: 0.1,       // v22: lasery sprawdzane w chwili sprzed tylu sekund (opóźnienie sieci)
   jewelerRestockSec: 600,       // po tylu sekundach od pierwszej rozbitej skrzynki jubiler ma znów pełny towar
   fallDeathHeight: 10,          // v20: upadek z większej wysokości (m) zabija (skok z wieżowca bez lotni)
   randomThiefBase: true,        // v11: złodzieje startują w losowej kryjówce

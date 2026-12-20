@@ -67,7 +67,9 @@ export class JewelerClient {
     this.curtain = curtainTex();
     this.laserMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
     this.glowMat = new THREE.MeshBasicMaterial({ color: 0xff0000, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.curtainMat = new THREE.MeshBasicMaterial({ map: this.curtain, color: 0xffffff, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    this.geoCoreH = new THREE.CylinderGeometry(0.03, 0.03, 1, 5).rotateZ(Math.PI / 2);
+    this.geoGlowH = new THREE.CylinderGeometry(0.11, 0.11, 1, 6).rotateZ(Math.PI / 2);
+    this.curtainMat = new THREE.MeshBasicMaterial({ map: this.curtain, color: 0xffffff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     this.buildExterior();
     for (let k = 0; k < JW.FLOORS; k++) this.buildFloor(k);
     this.lastHits = null;
@@ -198,34 +200,62 @@ export class JewelerClient {
     this.crates[c.i] = { c, o, body, lid, loot, tag, h: -1 };
   }
 
+  // v22: nowy tor – wiązki poziome (stałe i jeżdżące wzdłuż pasa), ruchome ściany laserów i pionowe skanery
+  beamH() { // pozioma wiązka o długości 1 (skalowana), wzdłuż osi x grupy
+    const m = new THREE.Group();
+    m.add(new THREE.Mesh(this.geoCoreH, this.laserMat), new THREE.Mesh(this.geoGlowH, this.glowMat));
+    return m;
+  }
+  beamV(h) { // pionowa wiązka od podłogi do wysokości h
+    const m = new THREE.Group();
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, h, 5), this.laserMat), glow = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, h, 6), this.glowMat);
+    core.position.y = glow.position.y = h / 2; m.add(core, glow);
+    m.add(box(0.3, 0.12, 0.3, 0x111111, 0, 0.06, 0), box(0.3, 0.12, 0.3, 0x111111, 0, h, 0));
+    return m;
+  }
   buildLaser(grp, l, y) {
-    let m;
-    if (l.t === 'low' || l.t === 'high') {
-      const [ya, yb] = JW.LASER_Y[l.t], yy = y + (ya + yb) / 2;
-      const s = JW.laserSeg(this.J, l, 0), len = Math.hypot(s.bx - s.ax, s.bz - s.az);
-      m = new THREE.Group();
-      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, len, 5).rotateZ(Math.PI / 2), this.laserMat);
-      const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, len, 6).rotateZ(Math.PI / 2), this.glowMat);
-      m.add(core, glow);
-      m.position.set((s.ax + s.bx) / 2, yy, (s.az + s.bz) / 2); m.rotation.y = -Math.atan2(s.bz - s.az, s.bx - s.ax);
-      for (const [px, pz] of [[s.ax, s.az], [s.bx, s.bz]]) grp.add(box(0.25, 0.25, 0.25, 0x111111, px, yy, pz));
-      grp.add(m);
-      this.lasers.push({ l, m, stat: true });
-      return;
+    const J = this.J, [ya, yb] = JW.LASER_Y[l.t], s0 = l.span[0], s1 = l.span[1];
+    const P = (along, across) => (l.ax === 'u' ? [J.x + along, J.z + across] : [J.x + across, J.z + along]);
+    const rotY = l.ax === 'u' ? -Math.PI / 2 : 0; // wiązka w poprzek pasa
+    const floorMark = (a0, a1, col, op) => { // pas na podłodze: gdzie jeździ laser
+      const [x0, z0] = P(a0, s0), [x1, z1] = P(a1, s1);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x1 - x0) || 0.12, Math.abs(z1 - z0) || 0.12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false }));
+      m.position.set((x0 + x1) / 2, y + 0.035, (z0 + z1) / 2); grp.add(m);
+    };
+    const objs = [];
+    if (l.t === 'low' || l.t === 'high' || l.t === 'floor' || l.t === 'duck') {
+      const m = this.beamH(); m.scale.x = s1 - s0; m.rotation.y = rotY; m.position.y = y + (ya + yb) / 2;
+      // „sanki” z emiterami przy ścianach (jadą razem z wiązką)
+      const e = new THREE.Group();
+      for (const k of [-0.5, 0.5]) e.add(box(0.05, 0.3, 0.3, 0x111111, k, 0, 0));
+      m.add(e);
+      grp.add(m); objs.push(m);
+      if (l.t === 'floor' || l.t === 'duck') {
+        floorMark(l.a[0], l.a[1], l.t === 'floor' ? 0xef4444 : 0xf59e0b, 0.16);
+        // szyny na ścianach bocznych pasa – widać, którędy jeździ wiązka
+        for (const c of [s0 + 0.03, s1 - 0.03]) {
+          const [x0, z0] = P(l.a[0], c), [x1, z1] = P(l.a[1], c);
+          grp.add(box(Math.abs(x1 - x0) || 0.06, 0.06, Math.abs(z1 - z0) || 0.06, 0x7f1d1d, (x0 + x1) / 2, y + (ya + yb) / 2, (z0 + z1) / 2));
+        }
+      } else {
+        const [px, pz] = P(l.at, 0); m.position.x = px; m.position.z = pz;
+        if (l.ax === 'u') m.position.z = J.z + (s0 + s1) / 2; else m.position.x = J.x + (s0 + s1) / 2;
+        floorMark(l.at - 0.08, l.at + 0.08, 0xef4444, 0.5);
+      }
+    } else if (l.t === 'gate') {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, CURTAIN_H), this.curtainMat);
+      m.rotation.y = rotY; m.position.y = y + CURTAIN_H / 2;
+      grp.add(m); objs.push(m);
+      floorMark(l.at - 0.1, l.at + 0.1, 0xef4444, 0.55);
+      const [x0, z0] = P(l.at, s0), [x1, z1] = P(l.at, s1);
+      grp.add(box(Math.abs(x1 - x0) || 0.2, 0.12, Math.abs(z1 - z0) || 0.2, 0x111111, (x0 + x1) / 2, y + JW.FH - 0.35, (z0 + z1) / 2));
+    } else if (l.t === 'scan') {
+      for (let k = 0; k < l.n; k++) { const m = this.beamV(JW.FH - 0.3); m.position.y = y; grp.add(m); objs.push(m); }
+      floorMark(l.at - 0.1, l.at + 0.1, 0xef4444, 0.55);
+      const [x0, z0] = P(l.at, s0), [x1, z1] = P(l.at, s1);
+      grp.add(box(Math.abs(x1 - x0) || 0.25, 0.1, Math.abs(z1 - z0) || 0.25, 0x111111, (x0 + x1) / 2, y + JW.FH - 0.3, (z0 + z1) / 2));
     }
-    m = new THREE.Mesh(new THREE.PlaneGeometry(1, CURTAIN_H), this.curtainMat.clone());
-    m.position.y = y + CURTAIN_H / 2;
-    grp.add(m);
-    const ends = [];
-    if (l.t === 'rotor') { const p = box(0.8, JW.FH - 0.3, 0.8, 0x111827, l.cx, y + (JW.FH - 0.3) / 2, l.cz); grp.add(p); }
-    else { // emitery na suficie i podłodze wzdłuż toru wiązki
-      const s0 = l.span[0], s1 = l.span[1];
-      const [ax, az, bx, bz] = l.ax === 'u' ? [this.J.x + l.at, this.J.z + s0, this.J.x + l.at, this.J.z + s1] : [this.J.x + s0, this.J.z + l.at, this.J.x + s1, this.J.z + l.at];
-      const rail = box(Math.max(0.2, Math.abs(bx - ax)), 0.12, Math.max(0.2, Math.abs(bz - az)), 0x111111, (ax + bx) / 2, y + JW.FH - 0.35, (az + bz) / 2);
-      const rail2 = box(Math.max(0.2, Math.abs(bx - ax)), 0.06, Math.max(0.2, Math.abs(bz - az)), 0x7f1d1d, (ax + bx) / 2, y + 0.04, (az + bz) / 2);
-      grp.add(rail, rail2); ends.push(rail);
-    }
-    this.lasers.push({ l, m, y });
+    this.lasers.push({ l, objs, y });
   }
 
   // ---------------------------------------------------------------- co klatkę
@@ -250,18 +280,17 @@ export class JewelerClient {
     // lasery (czas serwera – te same pozycje, które sprawdza serwer)
     if (f === 3 || f === 4) {
       const ms = g.clock.now(performance.now()), t = ms == null ? now : ms / 1000;
+      const pulse = 0.8 + 0.2 * Math.sin(now * 9);
+      this.glowMat.opacity = 0.22 + 0.1 * pulse;
       for (const L of this.lasers) {
-        if (L.l.f !== f || L.stat) { if (L.stat) { const pulse = 0.75 + 0.25 * Math.sin(now * 9 + L.l.i); L.m.children[1].scale.set(1, pulse, pulse); } continue; }
-        const s = JW.laserSeg(this.J, L.l, t);
-        L.m.visible = !!s;
-        if (!s) continue;
-        const len = Math.hypot(s.bx - s.ax, s.bz - s.az);
-        L.m.scale.x = len; L.m.position.x = (s.ax + s.bx) / 2; L.m.position.z = (s.az + s.bz) / 2;
-        L.m.rotation.y = -Math.atan2(s.bz - s.az, s.bx - s.ax);
-        // przełączana kurtyna: 0,6 s przed zmianą strony miga (ostrzeżenie)
-        let op = 0.9;
-        if (L.l.t === 'blink') { const ph = (((t + (L.l.ph || 0)) % JW.BLINK_P) + JW.BLINK_P) % (JW.BLINK_P / 2); if (ph > JW.BLINK_P / 2 - 0.6) op = Math.sin(now * 40) > 0 ? 0.9 : 0.25; }
-        L.m.material.opacity = op;
+        if (L.l.f !== f || L.l.t === 'low' || L.l.t === 'high') continue;
+        const segs = JW.laserSegs(this.J, L.l, t);
+        segs.forEach((s, k) => {
+          const m = L.objs[k]; if (!m) return;
+          if (L.l.t === 'scan') { m.position.x = s.ax; m.position.z = s.az; return; }
+          m.position.x = (s.ax + s.bx) / 2; m.position.z = (s.az + s.bz) / 2;
+          if (L.l.t === 'gate') m.scale.x = Math.hypot(s.bx - s.ax, s.bz - s.az);
+        });
       }
     }
   }
@@ -320,7 +349,7 @@ export class JewelerClient {
         return { text: `${emo} Skrzynka: ${best.name} (${h}/${need}) · uderzaj łomem [LPM] → ${fmtM(g.setup?.jewelerCrateValue ?? 1000)}` };
       }
     }
-    if (JW.LASER_FLOORS.includes(f)) return { text: thief ? 'Lasery: niskie – przeskocz [Spacja] · wysokie – kucnij [C] · przełączane – przejdź wolną połową · ruchome – przejdź za nimi' : 'Lasery nie reagują na policję (kody do systemu)' };
+    if (JW.LASER_FLOORS.includes(f)) return { text: thief ? 'Lasery: przy ziemi – przeskocz [Spacja] · wysokie – kucnij [C] · ściany i skanery – przebiegnij w dobrym momencie' : 'Lasery nie reagują na policję (kody do systemu)' };
     return null;
   }
 
