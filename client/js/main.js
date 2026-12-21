@@ -97,7 +97,7 @@ function renderLobby(l) {
   app.lobby = l;
   const isHost = l.hostId === app.pid;
   $('lobbyCode').textContent = l.code;
-  $('lobbyInfo').innerHTML = `${isHost ? '<b>Jesteś hostem.</b> Przypisz graczy do drużyn i kliknij Start.' : 'Czekaj, aż host przypisze drużyny i rozpocznie grę.'}<br>Graczy: ${l.players.length}`;
+  $('lobbyInfo').innerHTML = `${isHost ? '<b>Jesteś hostem.</b> Przypisz graczy do drużyn i kliknij Start.' : 'Czekaj, aż host przypisze drużyny i rozpocznie grę.'}<br>Graczy: ${l.players.length}${l.test ? `<br><b class="test-mode">🧪 Tryb testowy ${l.test === 2 ? '(1 000 000 $ na start)' : ''} – możesz grać sam w dowolnej drużynie.</b>` : ''}`;
   for (const col of document.querySelectorAll('.team-col')) {
     const team = col.dataset.team || null;
     const ul = col.querySelector('ul');
