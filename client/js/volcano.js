@@ -21,7 +21,7 @@ export class VolcanoClient {
     const o = buildCharacter('civ', { seed: 5150, spec: { sex: 'm', outfit: 'shirt', hair: 'cap', beard: '', glasses: 0, pack: 0 }, look: { Shirt: 0x3b5a7a, Accent: 0xb9693a, Pants: 0x3a3f47 } });
     setCharacterWeapon(o, null); o.add(blobShadow(1, 1));
     o.position.set(VM.owner.x, heightAt(map, VM.owner.x, VM.owner.z), VM.owner.z); o.rotation.y = VM.owner.yaw;
-    const t1 = textSprite('🚚 Właściciel wywrotki', { size: 34, color: '#fde68a', scale: 0.3 }); t1.position.y = 2.3; o.add(t1);
+    const t1 = textSprite('🚚 Właściciel wywrotki', { size: 34, color: '#fde68a', scale: 0.3 }); t1.position.y = 2.60; o.add(t1);
     if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.05; o.add(t2); }
     scene.add(o); g.baseNpcs.push({ obj: o, b: { team: 'civ', npc: VM.owner } });
     // Artur: root (pozycja i obrót) → pose (stoi / leży / niesiony) → model

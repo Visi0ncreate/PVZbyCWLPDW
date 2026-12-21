@@ -14,26 +14,9 @@ import { buildStreets } from './street.js';
 import { buildTrees, buildGrass, swayShader, TREE_LOD, CAM_POS } from './nature.js';
 export { SWAY_TIME, TREE_LOD, CAM_POS } from './nature.js';
 import { optimizeWorld } from './perf.js';
+import { textSprite, placeSign, boardSprite } from './signs.js';
 
-export function textSprite(text, { size = 48, color = '#fff', bg = 'rgba(0,0,0,0.55)', scale = 1 } = {}) {
-  const c = document.createElement('canvas');
-  const ctx = c.getContext('2d');
-  ctx.font = `bold ${size}px system-ui, sans-serif`;
-  const w = Math.ceil(ctx.measureText(text).width) + size;
-  c.width = w; c.height = size * 1.6;
-  ctx.font = `bold ${size}px system-ui, sans-serif`;
-  if (bg) { ctx.fillStyle = bg; roundRect(ctx, 0, 0, c.width, c.height, size * 0.35); ctx.fill(); }
-  ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(text, c.width / 2, c.height / 2 + 2);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
-  s.scale.set((c.width / c.height) * 2 * scale, 2 * scale, 1);
-  return s;
-}
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
-}
+export { textSprite } from './signs.js';
 
 // ------------------------------------------------------------------ świat
 export function buildWorld(map, myTeam) {
@@ -58,13 +41,13 @@ export function buildWorld(map, myTeam) {
   const sunDir = SUN_DIR;
 
   // Nazwy miast i miejsc
-  for (const t of map.towns) { const s = textSprite(t.name, { size: 56, scale: t.size === 'city' ? 6 : 4.5 }); s.position.set(t.x, t.plateau + (t.size === 'city' ? 75 : 45), t.z); root.add(s); }
+  for (const t of map.towns) { const city = t.size === 'city', s = placeSign(t.name, { sub: city ? 'MIASTO' : 'MIASTECZKO', accent: city ? '#ffc53d' : '#7dd3fc', scale: city ? 22 : 15 }); s.position.set(t.x, t.plateau + (city ? 68 : 40), t.z); root.add(s); }
   for (const p of Object.values(map.pois)) {
     if (!p.name) continue;
-    const s = textSprite(p.name, { size: 48, scale: 2, bg: 'rgba(20,30,20,0.6)' }); s.position.set(p.x, (p.y ?? hAt(p.x, p.z)) + 26, p.z); root.add(s);
+    const s = placeSign(p.name, { accent: '#86efac', scale: 4.6 }); s.position.set(p.x, (p.y ?? hAt(p.x, p.z)) + 23, p.z); root.add(s);
   }
   for (const [name, x, z, y] of [[map.swamp.name, map.swamp.x, map.swamp.z, 22], [map.forest.name, ...center(map.forest.area), 40], [map.mountains.name, map.mountains.peaks[1].x, map.mountains.peaks[1].z + 120, 230], ...(map.volcano ? [[map.volcano.name, map.volcano.x, map.volcano.z, 70]] : [])]) {
-    const s = textSprite(name, { size: 48, scale: 3.2, bg: 'rgba(20,30,20,0.55)' }); s.position.set(x, hAt(x, z) + y, z); root.add(s);
+    const s = placeSign(name, { accent: name === map.volcano?.name ? '#ff8a4c' : '#86efac', scale: 8 }); s.position.set(x, hAt(x, z) + y, z); root.add(s);
   }
 
   // Cele napadów: szyld nad witryną + pierścień strefy
@@ -72,23 +55,26 @@ export function buildWorld(map, myTeam) {
   for (const tg of map.targets) {
     const b = map.buildings[tg.buildingId];
     const [fx, fz] = tg.face || [0, 1];
-    const bg = { pawn: 'rgba(160,110,0,0.9)', fuel: 'rgba(200,40,40,0.92)', store: 'rgba(30,80,160,0.92)' }[tg.type] || 'rgba(20,110,50,0.9)';
-    const label = textSprite(tg.shortName, { size: 40, bg, scale: tg.townId == null ? 2 : 1.4 });
+    const bg = { pawn: '#a06e08', fuel: '#c0181f', store: '#1e50a0' }[tg.type] || '#176b35', big = tg.type !== 'shop';
+    const label = boardSprite(tg.shortName, { color: bg, scale: tg.townId == null ? 2 : 1.4 });
     label.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + (tg.townId == null ? 5.6 : 4.3), b.z + fz * (b.d / 2 + 0.6)); root.add(signBoard(label, fx, fz, (fx ? b.d : b.w) * 0.94));
-    const icon = textSprite({ pawn: '💍', fuel: '⛽', store: '🏪' }[tg.type] || '🛒', { size: 44, bg: null, scale: 1.4 }); icon.position.set(b.x, b.y0 + b.h + 3, b.z); root.add(icon);
+    const icon = placeSign(tg.shortName, { icon: big ? 'sredni-napad' : 'maly-napad', sub: big ? 'ŚREDNI NAPAD' : 'MAŁY NAPAD', accent: big ? '#ffb020' : '#4ade80', scale: 2.3 }); icon.position.set(b.x, b.y0 + b.h + 2.6, b.z); root.add(icon);
     const ring = new THREE.Mesh(new THREE.RingGeometry((map.heistRadius || 7) - 0.6, map.heistRadius || 7, 40), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.6, depthWrite: false }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(tg.x, (tg.y ?? 0) + 0.2, tg.z);
+    ring.rotation.x = -Math.PI / 2; ring.position.set(tg.x, (tg.y ?? 0) + 0.245, tg.z);
     root.add(ring); rings.set(tg.id, ring);
   }
+
+  // v35: szyld Rotexu (nie jest celem napadu, więc wcześniej nie miał napisu na budynku)
+  for (const b of map.buildings) if (b.kind === 'store') { const [fx, fz] = b.facing, sg = boardSprite('Rotex', { color: '#b5452f', scale: 1.15 }); sg.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + 5.3, b.z + fz * (b.d / 2 + 0.6)); root.add(signBoard(sg, fx, fz, 20)); }
 
   // v13: sklepy w miastach – szyld nad wejściem, ikona na dachu, krąg przy ladzie
   for (const cs of Object.values(map.cityShops || {})) {
     const b = map.buildings[cs.buildingId];
     const [fx, fz] = cs.face;
-    const gun = cs.key === 'weapons', bg = gun ? 'rgba(127,29,29,0.92)' : 'rgba(30,64,175,0.92)';
-    const label = textSprite(cs.short, { size: 40, bg, scale: 1.4 });
+    const gun = cs.key === 'weapons', bg = gun ? '#8c2020' : '#1e40af';
+    const label = boardSprite(cs.short, { color: bg, scale: 1.4 });
     label.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + 4.6, b.z + fz * (b.d / 2 + 0.6)); root.add(signBoard(label, fx, fz, (fx ? b.d : b.w) * 0.94));
-    const icon = textSprite(gun ? '🔫' : '🚗', { size: 44, bg: null, scale: 2.2 }); icon.position.set(b.x, b.y0 + b.h + 4, b.z); root.add(icon);
+    const icon = placeSign(cs.short, { icon: gun ? 'sklep-bron' : 'salon', sub: gun ? 'BROŃ I AMUNICJA' : 'LANCER · FIESTA · I INNE', accent: gun ? '#ff6b5e' : '#5cc8ff', scale: 2.8 }); icon.position.set(b.x, b.y0 + b.h + 2.8, b.z); root.add(icon);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.7 }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(cs.zone.x, b.y0 + 0.24, cs.zone.z); root.add(ring);
   }
@@ -106,9 +92,9 @@ export function buildWorld(map, myTeam) {
     }
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(cg.door.w + 1.2, 0.5, 0.12), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
     stripe.position.set(fr.x, b.y0 + cg.door.h + 0.45, fr.z); stripe.rotation.y = yaw; root.add(stripe);
-    const label = textSprite('GARAŻ – DARMOWE AUTO', { size: 40, bg: 'rgba(153,27,27,0.92)', scale: 0.9 });
-    label.position.set(fr.x + fx * 0.6, b.y0 + cg.door.h + 1.6, fr.z + fz * 0.6); root.add(label);
-    const icon = textSprite('🔧', { size: 44, bg: null, scale: 2.2 }); icon.position.set(b.x, b.y0 + b.h + 4, b.z); root.add(icon);
+    const label = boardSprite('Garaż · darmowe auto', { color: '#991b1b', scale: 0.62 });
+    label.position.set(fr.x + fx * 0.5, b.y0 + cg.door.h + 1.5, fr.z + fz * 0.5); root.add(signBoard(label, fx, fz, (fx ? b.d : b.w) * 0.94));
+    const icon = placeSign('Garaż', { icon: 'garaz', sub: 'DARMOWE AUTO', accent: '#ff6b5e', scale: 2.6 }); icon.position.set(b.x, b.y0 + b.h + 2.8, b.z); root.add(icon);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.75 }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(cg.zone.x, b.y0 + 0.24, cg.zone.z); root.add(ring);
   }
@@ -802,6 +788,7 @@ function buildFarmland(root, map, hAt) {
 function signBoard(sprite, fx, fz, maxW) {
   const k = Math.min(1, maxW / sprite.scale.x), g = new THREE.Group(), w = sprite.scale.x * k, h = sprite.scale.y * k; g.position.copy(sprite.position); g.rotation.y = Math.atan2(fx, fz);
   const back = box(w * 0.99, h * 0.94, 0.16, 0x23272c, 0, 0, -0.1), front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: sprite.material.map, transparent: true, depthWrite: false })); front.position.z = 0.0;
+  sprite.userData.onSign = (t) => { front.material.map = t; }; // czcionka doczytana po zbudowaniu świata
   for (const s of [-1, 1]) g.add(box(0.08, 0.08, 0.55, 0x23272c, s * w * 0.36, 0, -0.38));
   g.add(back, front); return g;
 }
@@ -1140,20 +1127,19 @@ function buildBase(root, map, b, myTeam) {
   const team = b.team;
   const police = team === 'police';
   const Y = b.y ?? 0;
+  const mark = (name, icon, sub, col, x, y, z, scale) => { const s = placeSign(name, { icon, sub, accent: col, scale }); s.position.set(x, Y + y, z); root.add(s); };
   const lbl = (text, x, y, z, bg, scale = 1.5) => { const s = textSprite(text, { size: 40, bg, scale }); s.position.set(x, Y + y, z); root.add(s); return s; };
-  const accent = police ? 'rgba(29,78,216,0.9)' : 'rgba(127,29,29,0.9)';
   // plac bazy (kostka)
   const geo = new Geo(), c = new THREE.Color(police ? 0xc4c8cf : 0xb3a99a);
   const x0 = b.x - b.halfW, x1 = b.x + b.halfW, z0 = b.z - b.halfD, z1 = b.z + b.halfD, y = Y + 0.05;
   geo.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], [[x0 / 4, z1 / 4], [x1 / 4, z1 / 4], [x1 / 4, z0 / 4], [x0 / 4, z0 / 4]], c);
   const plaza = new THREE.Mesh(geo.build(), worldNoise(lam({ map: TX.pavingTexture() }), { amp: 0.2 })); plaza.receiveShadow = true; root.add(plaza);
   const M = map.buildings[b.mainId];
-  lbl(police ? '🚓 ' + b.name.toUpperCase() : '🎭 ' + b.name.toUpperCase(), M.x, M.h + 4, M.z, accent, 1.6);
-  // napisy w środku – widoczne po wejściu (dach się chowa)
-  lbl(police ? '🛡 KWATERMISTRZ' : '🎭 MAGAZYNIER', b.npc.x, 3.1, b.npc.z, accent, 0.5);
-  lbl('🔧 GARAŻ', b.garage.x, 8.5, b.garage.z, accent, 1.1);
+  mark(b.name, police ? 'policja' : 'baza', police ? 'KOMENDA GŁÓWNA' : 'KRYJÓWKA ZŁODZIEI', police ? '#6cb1ff' : '#ff6b5e', M.x, M.h + 3.6, M.z, 4.2);
+  mark('Garaż', 'garaz', '', '#ffb020', b.garage.x, 6.6, b.garage.z, 1.9);
+  { const D = b.door, fx = Math.round(Math.sin(D.out.yaw)), fz = Math.round(Math.cos(D.out.yaw)), sg = boardSprite(police ? 'Komenda Policji' : b.name, { color: police ? '#1d3f7a' : '#5c1f1a', scale: 0.55 }); sg.position.set(D.x + fx * 0.75, Y + 4.25, D.z + fz * 0.75); root.add(signBoard(sg, fx, fz, 7)); } // v35: szyld nad drzwiami
   const zones = [b.npc, b.garage.zone];
-  if (b.safe) { zones.push(b.safe.zone); lbl('💰 SEJF', b.safe.x, 3.4, b.safe.z, 'rgba(120,90,0,0.92)', 0.5); }
+  if (b.safe) { zones.push(b.safe.zone); lbl('💰 SEJF', b.safe.x, 3.1, b.safe.z, 'rgba(120,90,0,0.92)', 0.4); }
   if (b.jailDoor) zones.push(b.jailDoor);
   for (const z of zones) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: team === myTeam ? 0x22d3ee : 0x777777, transparent: true, opacity: 0.7 }));

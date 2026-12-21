@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { heightAt, collidersInBox } from '/shared/map.js';
 import { dist } from '/shared/geom.js';
 import * as SH from '/shared/rotex.js';
+import { cellarRoom } from './interiorsHeist.js';
 import { textSprite } from './world.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, blobShadow, box, cyl, mat, bake } from './models.js';
 import * as sfx from './audio.js';
@@ -92,42 +93,8 @@ export class RotexClient {
 
   // ---------------------------------------------------------------- piwnica
   buildCellar() {
-    const g = this.g, R = this.R, C = R.cellar, cy = R.cy, H = SH.CELLAR_H;
-    const root = new THREE.Group(), st = new THREE.Group();
-    const B = (w, h, d, c, x, y, z) => { const m = box(w, h, d, c, x, y, z); st.add(m); return m; };
-    const cx = (C.minX + C.maxX) / 2, cz = (C.minZ + C.maxZ) / 2, W = C.maxX - C.minX, D = C.maxZ - C.minZ, T = 0.4;
-    B(W + 2 * T, 0.2, D + 2 * T, 0x5b5f66, cx, cy - 0.1, cz);                         // posadzka (beton)
-    B(W + 2 * T, R.y - C.ceil - 0.06, D + 2 * T, 0x3f3f46, cx, (C.ceil + R.y - 0.06) / 2, cz); // strop
-    B(W + 2 * T, H, T, 0x8b8f96, cx, cy + H / 2, C.minZ - T / 2); B(W + 2 * T, H, T, 0x8b8f96, cx, cy + H / 2, C.maxZ + T / 2);
-    B(T, H, D, 0x8b8f96, C.minX - T / 2, cy + H / 2, cz); B(T, H, D, 0x8b8f96, C.maxX + T / 2, cy + H / 2, cz);
-    // pas farby na ścianach i żółte linie na posadzce
-    for (const z of [C.minZ + 0.01, C.maxZ - 0.01]) B(W, 0.9, 0.02, 0x52525b, cx, cy + 0.45, z);
-    for (const x of [C.minX + 0.01, C.maxX - 0.01]) B(0.02, 0.9, D, 0x52525b, x, cy + 0.45, cz);
-    for (const s of [-1, 1]) B(W - 2, 0.01, 0.1, 0xfacc15, cx - 0.5, cy + 0.006, cz + s * 1.6);
-    for (const s of R.solid) {
-      const w = s.maxX - s.minX, d = s.maxZ - s.minZ, x = (s.minX + s.maxX) / 2, z = (s.minZ + s.maxZ) / 2;
-      if (s.kind === 'rack') { // regał magazynowy z kartonami
-        for (const ex of [s.minX + 0.05, (s.minX + s.maxX) / 2, s.maxX - 0.05]) for (const ez of [s.minZ + 0.05, s.maxZ - 0.05]) B(0.08, s.h, 0.08, 0x1d4ed8, ex, cy + s.h / 2, ez);
-        for (const hy of [0.15, 1.0, 1.85]) B(w, 0.06, d, 0xf97316, x, cy + hy, z);
-        for (let i = 0; i < 9; i++) for (const hy of [0.18, 1.03]) { const bw = 0.6 + ((i * 7) % 3) * 0.15; B(bw, 0.55 + (i % 2) * 0.15, d - 0.15, [0xc8a26b, 0xb48a54, 0xd6b98a][i % 3], s.minX + 0.6 + i * (w - 1.2) / 8, cy + hy + 0.3, z); }
-      } else if (s.kind === 'crates') {
-        for (let i = 0; i < 3; i++) B(0.7, 0.7, d - 0.1, 0x9a6b3f, s.minX + 0.4 + i * 0.72, cy + 0.35, z);
-        B(0.7, 0.7, d - 0.2, 0x8a5c33, s.minX + 0.8, cy + 1.05, z);
-      } else if (s.kind === 'stairs') { // schody w górę, na zaplecze
-        const n = 10;
-        for (let i = 0; i < n; i++) B(w - 0.2, (i + 1) * (H / n), d / n, 0x71717a, x, cy + (i + 1) * (H / n) / 2, s.minZ + (i + 0.5) * (d / n));
-        B(0.06, 1, d, 0xfacc15, s.minX + 0.05, cy + 1.2, z);
-      } else if (s.kind === 'lift') { // szyb windy towarowej: krata i żółto-czarna listwa
-        B(w, H, d, 0x52525b, x, cy + H / 2, z);
-        B(0.04, 2.6, d - 0.3, 0x9ca3af, s.minX - 0.02, cy + 1.3, z);
-        for (let k = 0; k < 6; k++) B(0.05, 0.12, (d - 0.3) / 6 - 0.05, k % 2 ? 0x111827 : 0xfacc15, s.minX - 0.04, cy + 0.06, s.minZ + 0.15 + (k + 0.5) * (d - 0.3) / 6);
-      }
-    }
-    const baked = bake(st); baked.traverse((o) => { if (o.isMesh) o.receiveShadow = true; }); root.add(baked);
-    // lampy jarzeniowe pod stropem (świecą same – bez prawdziwych świateł)
-    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfefce8 });
-    for (const [u, v] of [[-7, -3], [-7, 3], [0, -3], [0, 3], [7, -3], [7, 3]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.06, 0.18), lampMat); l.position.set(R.b.x + u, C.ceil - 0.05, R.b.z + v); root.add(l); }
-    g.scene.add(root);
+    const g = this.g, R = this.R;
+    this.cellar = null; // v35: wystrój piwnicy (interiorsHeist.js) powstaje, gdy gracz podejdzie do Rotexu
     // drzwi do piwnicy na zapleczu sklepu (w tylnej ścianie, nad schodami)
     const st2 = new THREE.Group(), top = R.stairsTop, wz = R.b.z + R.b.d / 2 - 0.4; // wewnętrzne lico tylnej ściany (ściana 0,35 m)
     st2.add(box(1.5, 0.12, 0.1, 0x3f3f46, top.x, R.y + 2.2, wz)); for (const s of [-1, 1]) st2.add(box(0.1, 2.2, 0.1, 0x3f3f46, top.x + s * 0.7, R.y + 1.1, wz));
@@ -170,7 +137,7 @@ export class RotexClient {
     const mk = (n, seed, look, name, color, spec) => {
       const o = buildCharacter('civ', { seed, look, spec }); setCharacterWeapon(o, null); o.add(blobShadow(1, 1));
       o.position.set(n.x, n.y ?? heightAt(g.map, n.x, n.z), n.z); o.rotation.y = n.yaw;
-      const t1 = textSprite(name, { size: 30, color, scale: 0.26 }); t1.position.y = 2.3; o.add(t1);
+      const t1 = textSprite(name, { size: 30, color, scale: 0.26 }); t1.position.y = 2.6; o.add(t1);
       g.scene.add(o); g.baseNpcs.push({ obj: o, b: { team: 'civ', npc: n } });
       return o;
     };
@@ -192,6 +159,8 @@ export class RotexClient {
     if (!this.R) return;
     const g = this.g, R = this.R, rc = this.rc || {}, thief = g.team === 'thieves';
     const cam = g.camera.position, near = Math.hypot(cam.x - R.b.x, cam.z - R.b.z) < 160;
+    if (!this.cellar && Math.hypot(g.me.x - R.b.x, g.me.z - R.b.z) < 45) g.scene.add(this.cellar = cellarRoom(R));
+    if (this.cellar) this.cellar.visible = g.me.y < R.y - 1;
     // drzwi do piwnicy uchylone, gdy T. Fnęg „zapomniał” ich zamknąć
     const open = rc.st === 1 ? 1 : 0;
     this.doorK = (this.doorK ?? open) + (open - (this.doorK ?? open)) * Math.min(1, dt * 3);

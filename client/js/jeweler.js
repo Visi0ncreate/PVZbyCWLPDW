@@ -5,9 +5,10 @@ import * as THREE from 'three';
 import { dist } from '/shared/geom.js';
 import { deckAt } from '/shared/map.js';
 import * as JW from '/shared/jeweler.js';
-import { textSprite } from './world.js';
+import { textSprite, placeSign } from './signs.js';
 import { box, bake } from './models.js';
 import * as sfx from './audio.js';
+import { jewelerRoom, crateBase } from './interiorsHeist.js';
 import { pin, JEWELER_PIN } from './mapIcons.js';
 
 const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
@@ -21,29 +22,12 @@ function canvasTex(w, h, draw, repeat = null) {
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
   return t;
 }
-const signTex = () => canvasTex(1024, 220, (x, w, h) => {
-  const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#111827'); g.addColorStop(1, '#1f2937');
-  x.fillStyle = g; x.fillRect(0, 0, w, h);
-  x.strokeStyle = '#facc15'; x.lineWidth = 10; x.strokeRect(10, 10, w - 20, h - 20);
-  x.fillStyle = '#fde68a'; x.font = '900 104px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText('💎 JUBILER „DIAMENT”', w / 2, h / 2 - 6);
-  x.fillStyle = '#e5e7eb'; x.font = '600 30px system-ui, sans-serif'; x.fillText('ZŁOTO · ZEGARKI · BRYLANTY · 1–4 PIĘTRO', w / 2, h - 34);
+const signTex = () => canvasTex(1024, 220, (x, w, h) => { // szyld nad wejściem do wieży
+  const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1d2430'); g.addColorStop(1, '#0c1017'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  x.strokeStyle = '#d9b455'; x.lineWidth = 8; x.strokeRect(10, 10, w - 20, h - 20); x.lineWidth = 2; x.strokeRect(24, 24, w - 48, h - 48);
+  const F = (n) => `700 ${n}px Rajdhani, system-ui, sans-serif`, t = x.createLinearGradient(0, 40, 0, 140); t.addColorStop(0, '#fff3c4'); t.addColorStop(1, '#d9a93a');
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = t; x.font = F(108); x.fillText('JUBILER „DIAMENT”', w / 2, h / 2 - 14); x.fillStyle = '#e5e7eb'; x.font = F(32); x.fillText('ZŁOTO  ·  ZEGARKI  ·  BRYLANTY  ·  1.–4. PIĘTRO', w / 2, h - 50);
 });
-const windowTex = () => canvasTex(256, 256, (x, w, h) => { // pas okien od środka
-  x.fillStyle = '#e7e2d6'; x.fillRect(0, 0, w, h);
-  const g = x.createLinearGradient(0, 40, 0, 200); g.addColorStop(0, '#bfe3f5'); g.addColorStop(1, '#7fb9d8');
-  x.fillStyle = g; x.fillRect(0, 52, w, 150);
-  x.fillStyle = '#9ca3af'; x.fillRect(0, 48, w, 8); x.fillRect(0, 198, w, 8); x.fillRect(0, 52, 8, 150); x.fillRect(w - 8, 52, 8, 150);
-  x.fillStyle = 'rgba(255,255,255,.35)'; x.beginPath(); x.moveTo(30, 60); x.lineTo(90, 60); x.lineTo(40, 190); x.lineTo(20, 190); x.fill();
-}, [8, 1]);
-const carpetTex = (c1, c2) => canvasTex(128, 128, (x, w, h) => {
-  x.fillStyle = c1; x.fillRect(0, 0, w, h); x.strokeStyle = c2; x.lineWidth = 6;
-  x.strokeRect(8, 8, w - 16, h - 16); x.beginPath(); x.moveTo(w / 2, 20); x.lineTo(w - 20, h / 2); x.lineTo(w / 2, h - 20); x.lineTo(20, h / 2); x.closePath(); x.stroke();
-}, [10, 10]);
-const gridTex = () => canvasTex(128, 128, (x, w, h) => {
-  x.fillStyle = '#4b5563'; x.fillRect(0, 0, w, h);
-  x.fillStyle = '#6b7280'; x.fillRect(4, 4, w - 8, h - 8); x.fillStyle = 'rgba(255,255,255,.06)'; x.fillRect(8, 8, w / 2 - 12, h / 2 - 12);
-}, [17, 17]);
 // v20b: kurtyna = siatka poziomych wiązek (do ~2,4 m), a nie pełna ściana – od razu widać, że to laser
 const CURTAIN_H = 2.4;
 const curtainTex = () => canvasTex(32, 256, (x, w, h) => {
@@ -64,6 +48,7 @@ export class JewelerClient {
     this.floors = [];
     this.crates = [];
     this.lasers = [];
+    this.crateGeo = {}; this.rooms = [];
     this.curtain = curtainTex();
     this.laserMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
     this.glowMat = new THREE.MeshBasicMaterial({ color: 0xff0000, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -87,7 +72,7 @@ export class JewelerClient {
     // szyld nad drzwiami (południowa ściana)
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.6), new THREE.MeshBasicMaterial({ map: signTex() }));
     sign.position.set(J.x, J.y0 + JW.FH - 1.4, J.z + J.half + 0.06); g.add(sign);
-    const tag = textSprite('💎 Jubiler „Diament” · 1.–4. piętro', { size: 40, color: '#fde68a', bg: 'rgba(17,24,39,0.85)', scale: 1.1 });
+    const tag = placeSign('Jubiler „Diament”', { icon: 'jubiler', sub: 'DUŻY NAPAD · 1.–4. PIĘTRO', accent: '#ffd34d', scale: 3.4 });
     tag.position.set(J.x, J.y0 + JW.FH + 2.2, J.z + J.half + 2); g.add(tag);
     // kiosk windy na dachu
     const L = J.lift, k = new THREE.Group();
@@ -110,60 +95,27 @@ export class JewelerClient {
   }
 
   buildFloor(k) {
-    const J = this.J, y = J.levels[k], FH = JW.FH, I = JW.IN, grp = new THREE.Group();
+    const J = this.J, y = J.levels[k], I = JW.IN, grp = new THREE.Group();
     const lasersFloor = JW.LASER_FLOORS.includes(k);
-    // podłoga i sufit (sufit widoczny tylko od spodu – kamera nad nim widzi pomieszczenie)
-    if (k > 0) {
-      const fl = new THREE.Mesh(new THREE.PlaneGeometry(2 * I, 2 * I).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: lasersFloor ? gridTex() : carpetTex('#5b1218', '#b08d3c') }));
-      fl.position.set(J.x, y + 0.02, J.z); fl.receiveShadow = true; grp.add(fl);
-      // ściany zewnętrzne od środka z pasem okien
-      const wm = new THREE.MeshLambertMaterial({ map: windowTex() });
-      for (const [nx, nz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
-        const w = new THREE.Mesh(new THREE.PlaneGeometry(2 * I, FH), wm);
-        w.position.set(J.x - nx * I, y + FH / 2, J.z - nz * I); w.lookAt(J.x, y + FH / 2, J.z); grp.add(w);
-      }
-    }
-    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(2 * I, 2 * I).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: lasersFloor ? 0x3a414d : 0xd9d3c6 })); // bez oświetlenia (od spodu łapałby zielone światło „od ziemi”)
-    ceil.position.set(J.x, y + FH - 0.27, J.z); grp.add(ceil);
-    const deco = new THREE.Group();
-    // ściany toru przeszkód
-    for (const w of J.walls) if (w.f === k) deco.add(box(w.maxX - w.minX, FH - 0.3, w.maxZ - w.minZ, 0x3f4654, (w.minX + w.maxX) / 2, y + (FH - 0.3) / 2, (w.minZ + w.maxZ) / 2));
     // schody (w górę i w dół) – stopnie w rogu + napis
     const stairs = (s, up) => {
       const dx = Math.sign(s.x - J.x), dz = Math.sign(s.z - J.z);
-      for (let i = 0; i < 5; i++) {
-        const h = up ? 0.22 * (i + 1) : 0.22 * (5 - i);
-        deco.add(box(2.2, h, 0.55, up ? 0xa8a29e : 0x78716c, s.x + dx * 1.0, y + h / 2, s.z + dz * (0.2 + i * 0.55)));
-      }
       const lbl = textSprite(up ? `▲ Schody: ${k + 1 === 3 || k + 1 === 4 ? `${k + 1}. piętro – lasery` : `${k + 1}. piętro`}` : `▼ Schody: ${k - 1 === 0 ? 'parter' : `${k - 1}. piętro`}`, { size: 34, color: up ? '#bbf7d0' : '#e5e7eb', bg: 'rgba(17,24,39,0.8)', scale: 0.3 });
       lbl.position.set(s.x + dx * 1.6, y + 3.6, s.z + dz * 1.6); grp.add(lbl);
       const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.9, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: up ? 0x22c55e : 0x94a3b8, transparent: true, opacity: 0.6 }));
-      ring.position.set(s.x, y + 0.06, s.z); grp.add(ring);
+      ring.position.set(s.x, y + (k ? 0.07 : 0.24), s.z); grp.add(ring);
     };
     if (k < JW.FLOORS - 1) stairs(J.stairs[k], true);
     if (k > 0) stairs(J.stairs[k - 1], false);
-    if (k === 0) { // hol: recepcja, kanapy, rośliny, drzwi wind
-      deco.add(box(6, 1.1, 1, 0x1f2937, J.x, y + 0.55, J.z + 4.9)); deco.add(box(6.2, 0.08, 1.2, 0xd4af37, J.x, y + 1.14, J.z + 4.9));
-      deco.add(box(9, 3.2, 0.2, 0x111827, J.x, y + 2.4, J.z - I + 0.12)); // ściana z logo
-      for (const sx of [-1, 1]) { deco.add(box(3, 0.5, 1, 0x7c2d12, J.x + sx * 9, y + 0.25, J.z + 10)); deco.add(box(0.6, 0.6, 0.6, 0x57534e, J.x + sx * 13, y + 0.3, J.z + 14)); deco.add(box(0.9, 1.4, 0.9, 0x15803d, J.x + sx * 13, y + 1.2, J.z + 14)); }
-      for (const sx of [-1, 1]) deco.add(box(2.2, 2.6, 0.1, 0xcbd5e1, J.x + sx * 6.5, y + 1.3, J.z - I + 0.08));
-      const logo = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.7), new THREE.MeshBasicMaterial({ map: signTex() }));
-      logo.position.set(J.x, y + 2.8, J.z - I + 0.24); grp.add(logo);
+    if (k === 0) { // hol
       const hint = textSprite('Salon jubilera: 1. i 2. piętro · schody w rogu ▲', { size: 30, color: '#fde68a', bg: 'rgba(17,24,39,0.8)', scale: 0.28 });
       hint.position.set(J.x, y + 4.3, J.z - I + 1); grp.add(hint);
     }
-    if (JW.CRATE_FLOORS.includes(k)) { // salon: gabloty pod ścianami, kolumny, skrzynki
-      for (const sx of [-1, 1]) for (let i = -2; i <= 2; i++) {
-        deco.add(box(0.8, 1.0, 3, 0x1f2937, J.x + sx * (I - 0.5), y + 0.5, J.z + i * 5.5));
-        deco.add(box(0.7, 0.5, 2.8, 0x9fd3ea, J.x + sx * (I - 0.5), y + 1.25, J.z + i * 5.5));
-      }
-      for (const [cx, cz] of [[-6, -3], [6, -3], [-6, 3], [6, 3]]) deco.add(box(0.7, FH - 0.3, 0.7, 0xe7dcc8, J.x + cx, y + (FH - 0.3) / 2, J.z + cz));
+    if (JW.CRATE_FLOORS.includes(k)) { // salon ze skrzynkami do rozbicia
       for (const c of J.crates) if (c.f === k) this.buildCrate(grp, c);
     }
     if (k === 4) { // winda na dach
       const L = J.lift, dx = Math.sign(L.x - J.x), dz = Math.sign(L.z - J.z);
-      deco.add(box(2.6, 3, 0.3, 0x64748b, L.x + dx * 1.4, y + 1.5, L.z + dz * 3));
-      deco.add(box(1.8, 2.5, 0.1, 0xcbd5e1, L.x + dx * 1.4, y + 1.25, L.z + dz * 2.82));
       const lbl = textSprite('🛗 WINDA NA DACH · 🪂 lotnia', { size: 34, color: '#fde68a', bg: 'rgba(17,24,39,0.85)', scale: 0.32 });
       lbl.position.set(L.x + dx * 1.4, y + 3.9, L.z + dz * 2.6); grp.add(lbl);
       const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.9, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.7 }));
@@ -174,8 +126,6 @@ export class JewelerClient {
       const st = JW.arrivalPoint(J, J.start[k]); title.position.set(st.x + (J.x - st.x) * 0.25, y + 4.4, st.z + (J.z - st.z) * 0.25); grp.add(title);
       for (const l of J.lasers) if (l.f === k) this.buildLaser(grp, l, y);
     }
-    const baked = bake(deco); baked.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
-    grp.add(baked);
     grp.visible = k === 0;
     this.root.add(grp);
     this.floors[k] = grp;
@@ -183,11 +133,7 @@ export class JewelerClient {
 
   buildCrate(grp, c) {
     const o = new THREE.Group(); o.position.set(c.x, c.y, c.z);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.95, 1.3), new THREE.MeshLambertMaterial({ color: 0x1e293b, flatShading: true }));
-    body.position.y = 0.6; o.add(body);
-    o.add(box(1.42, 0.14, 1.42, 0xb8892d, 0, 0.07, 0));
-    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) o.add(box(0.1, 0.95, 0.1, 0xd4af37, sx * 0.62, 0.6, sz * 0.62));
-    const em = box(0.42, 0.42, 0.04, c.color, 0, 0.62, 0.66); em.rotation.z = Math.PI / 4; o.add(em);
+    const body = (this.crateGeo[c.kind] ||= crateBase(c.color)).clone(); o.add(body); // wspólna geometria dla skrzynek z tym samym towarem
     const lid = new THREE.Group(); lid.position.set(-0.65, 1.08, 0);
     lid.add(box(1.36, 0.14, 1.36, 0x334155, 0.68, 0.07, 0)); lid.add(box(0.5, 0.06, 0.2, 0xd4af37, 0.68, 0.17, 0.5));
     o.add(lid);
@@ -243,6 +189,10 @@ export class JewelerClient {
     if (!this.J) return;
     const g = this.g, f = this.myFloor();
     for (let k = 1; k < JW.FLOORS; k++) this.floors[k].visible = f === k;
+    // v35: wystrój piętra powstaje, gdy ktoś podejdzie do wieży (po jednym na raz, żeby gra nie przycinała)
+    const J = this.J, near = Math.max(Math.abs(g.me.x - J.x), Math.abs(g.me.z - J.z)) < J.half + 45, cam = g.camera.position, low = cam.y < J.y0 + 60;
+    if (near && low && now > (this.nextRoom || 0)) for (let i = 0; i < JW.FLOORS; i++) { const k = f >= 0 ? (f + i) % JW.FLOORS : i; if (!this.rooms[k]) { this.rooms[k] = jewelerRoom(J, k, g.map.buildings.find((b) => b.kind === 'tower' && b.enter)); this.floors[k].add(this.rooms[k]); this.nextRoom = now + (k === f ? 0 : 0.7); break; } }
+    this.floors[0].visible = f === 0 || (f < 0 && near && low);
     // skrzynki
     for (const C of this.crates) {
       if (!C) continue;
@@ -253,7 +203,6 @@ export class JewelerClient {
       C.lid.rotation.z = broken ? 0 : -0.12 * h;
       C.lid.visible = !broken;
       C.loot.visible = !broken && h > 0;
-      C.body.material.color.setHex(broken ? 0x0b1220 : 0x1e293b);
       C.tag.visible = !broken;
       C.o.rotation.z = broken ? 0.05 : 0;
     }

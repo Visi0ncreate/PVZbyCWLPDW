@@ -7,7 +7,7 @@ import { ServerClock, Track, INTERP_DELAY } from './interp.js';
 import { settings } from './settings.js';
 import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
 import { setMusicMood } from './music.js';
-import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt } from '/shared/map.js';
+import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt, baseDoorNear } from '/shared/map.js';
 import { stepFoot, stepVehicle, PLANE_CRASH } from '/shared/physics.js';
 import { VEHICLE_BY_ID, vehicleRadius, isAir, MISSION_BOAT, MISSION_PLANE, freeVehicleFor, canWindowShoot, windowSeat, windowPos, windowAimOk } from '/shared/vehicles.js';
 import { tunedDef, unpackTune, tuneKey } from '/shared/tuning.js';
@@ -29,6 +29,7 @@ import * as sfx from './audio.js';
 import { VolcanoClient } from './volcano.js';
 import { LysyClient } from './lysy.js';
 import { JewelerClient } from './jeweler.js';
+import { Interiors, FLOOR_Y } from './interiors.js';
 import { RotexClient } from './rotex.js';
 
 const SEND_HZ = 20;
@@ -42,6 +43,7 @@ const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw'], DELTA_ME = ['garage', 'tu
 const ANIM_LOD = [[30, 0], [70, 1 / 30], [120, 1 / 15], [Infinity, 1 / 8]];
 const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; return 1 / 8; };
 
+const HEMI = 1.35; // światło nieba (we wnętrzach trochę mocniejsze – słońce tam nie dochodzi)
 export class GameClient {
   constructor(net, setup, myId) {
     this.net = net; this.setup = setup; this.myId = myId;
@@ -94,7 +96,7 @@ export class GameClient {
     scene.background = new THREE.Color(HORIZON);
     scene.fog = new THREE.Fog(HORIZON, 420, 1500);
     // Proste oświetlenie: światło nieba (niebieskie z góry, zielonkawe od ziemi) + słońce z cieniami.
-    scene.add(new THREE.HemisphereLight(0xc9ddf5, 0x77705a, 1.35));
+    scene.add(this.hemi = new THREE.HemisphereLight(0xc9ddf5, 0x77705a, HEMI));
     this.envRT = makeEnvironment(r); scene.environment = this.envRT.texture; scene.environmentIntensity = 0.55; // odbicia nieba na szybach, lakierze i metalu
     const sun = this.sun = new THREE.DirectionalLight(0xffe6c0, 3.3);
     sun.castShadow = true;
@@ -111,6 +113,7 @@ export class GameClient {
     this.npcs.onPedDown = (p) => { const d = dist(p.x, p.z, this.me.x, this.me.z); if (d < 80) { sfx.playThud(1 - d / 80); this.effects.dust(p.x, p.y, p.z, { n: 4, size: 1, col: 0xb8b0a0 }); } };
     this.shake = 0; this.npcHitT = new Map();
     this.buildBaseNpcs();
+    this.interiors = new Interiors(this); // v35: wnętrza powstają, gdy gracz podejdzie
     this.volcano = new VolcanoClient(this);
     this.lysy = new LysyClient(this);
     this.jeweler = new JewelerClient(this); // v20: napad na jubilera w Wieży Wschodniej
@@ -158,11 +161,11 @@ export class GameClient {
       const obj = buildCharacter(b.team, { seed: 4242 + b.index * 17, balaclava: !police });
       setCharacterWeapon(obj, police ? 'cuffs' : null);
       obj.add(blobShadow(1, 1));
-      obj.position.set(b.npc.x, heightAt(this.map, b.npc.x, b.npc.z), b.npc.z);
+      obj.position.set(b.npc.x, b.y + FLOOR_Y, b.npc.z);
       obj.rotation.y = b.npc.yaw;
       const own = b.team === this.team;
       const tag = textSprite(police ? '🛡 Kwatermistrz' : '🎭 Magazynier', { size: 34, color: police ? '#bfdbfe' : '#fecaca', scale: 0.36 });
-      tag.position.y = 2.3; obj.add(tag);
+      tag.position.y = 2.60; obj.add(tag);
       if (own) { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.26 }); t2.position.y = 2.05; obj.add(t2); }
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b });
@@ -172,8 +175,8 @@ export class GameClient {
       const obj = buildCharacter('civ', gun ? { seed: 31337, spec: { sex: 'm', outfit: 'shirt', hair: 'cap', beard: 'full', glasses: 0, pack: 0 }, look: { Shirt: 0x6b2f2a, Accent: 0x3c4a35, Pants: 0x3a3f47 } } : { seed: 777, spec: { sex: 'm', outfit: 'suit', hair: 'side', beard: '', glasses: 0 }, look: { Shirt: 0x2b3650, Accent: 0xb23a34 } });
       setCharacterWeapon(obj, null);
       obj.add(blobShadow(1, 1));
-      obj.position.set(s.npc.x, heightAt(this.map, s.npc.x, s.npc.z), s.npc.z); obj.rotation.y = s.npc.yaw;
-      const tag = textSprite(gun ? '🔫 Rusznikarz' : '🚗 Sprzedawca aut', { size: 34, color: '#fde68a', scale: 0.3 }); tag.position.y = 2.3; obj.add(tag);
+      obj.position.set(s.npc.x, s.y + FLOOR_Y, s.npc.z); obj.rotation.y = s.npc.yaw;
+      const tag = textSprite(gun ? '🔫 Rusznikarz' : '🚗 Sprzedawca aut', { size: 34, color: '#fde68a', scale: 0.3 }); tag.position.y = 2.60; obj.add(tag);
       const t2 = textSprite('[E] sklep', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.05; obj.add(t2);
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b: { team: 'civ', npc: s.npc } });
@@ -182,7 +185,7 @@ export class GameClient {
         const def = VEHICLE_BY_ID[dsp.vid[this.team] || dsp.vid.police];
         if (!def) continue;
         const car = buildVehicle(def);
-        car.position.set(dsp.x, B.y0 + 0.4, dsp.z); car.rotation.y = dsp.yaw;
+        car.position.set(dsp.x, B.y0 + FLOOR_Y + 0.375, dsp.z); car.rotation.y = dsp.yaw;
         this.scene.add(car);
       }
     }
@@ -193,7 +196,7 @@ export class GameClient {
       setCharacterWeapon(obj, null);
       obj.add(blobShadow(1, 1));
       obj.position.set(M.npc.x, heightAt(this.map, M.npc.x, M.npc.z), M.npc.z); obj.rotation.y = M.npc.yaw;
-      const tag = textSprite('🔑 Ślusarz', { size: 34, color: '#fde68a', scale: 0.26 }); tag.position.y = 2.25; obj.add(tag);
+      const tag = textSprite('🔑 Ślusarz', { size: 34, color: '#fde68a', scale: 0.26 }); tag.position.y = 2.55; obj.add(tag);
       if (this.team === 'thieves') { const t2 = textSprite('[E] zlecenie', { size: 26, color: '#fde68a', scale: 0.2 }); t2.position.y = 2.02; obj.add(t2); }
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b: { team: 'civ', npc: M.npc } });
@@ -451,6 +454,7 @@ export class GameClient {
 
   // Efekty wysyłane przez serwer wszystkim: wybuch pojazdu, klakson.
   onFx(m) {
+    if (m.k === 'door') { const d = dist(m.x, m.z, this.me.x, this.me.z); if (d < 30) sfx.playThud(0.35 * (1 - d / 30)); return; }
     if (this.volcano.onFx(m)) return;
     if (this.lysy.onFx(m)) return;
     if (this.jeweler.onFx(m)) return;
@@ -705,6 +709,14 @@ export class GameClient {
         return { text: `[E] Skuj kajdankami: ${this.names.get(p.id)}`, action: () => this.net.send({ t: 'interact' }) };
       }
     }
+    // v35: drzwi baz pod [E]
+    const dr = baseDoorNear(this.map, this.me.x, this.me.z, this.me.y);
+    if (dr) {
+      const B = dr.b, own = B.team === this.team, nm = B.team === 'police' ? 'komendy' : 'kryjówki';
+      if (dr.inside) return { text: `[E] Wyjdź z ${nm}`, action: () => this.useDoor() };
+      if (own || (me.eb || [])[basesOf(this.map, B.team).indexOf(B)]) return { text: `[E] Wejdź do ${nm}`, action: () => this.useDoor() };
+      return { text: '🔒 Drzwi zamknięte – wejście tylko w pościgu' + (this.team === 'thieves' ? ' albo po kolegę z aresztu' : '') };
+    }
     const v = this.nearestVehicle();
     if (v) {
       const mine = v.own === this.myId, enemy = v.def.team !== this.team;
@@ -721,6 +733,13 @@ export class GameClient {
     }
     // v20: dach wieżowca – bez lotni / paralotni skok to śmierć
     return this.jeweler.roofHint();
+  }
+
+  // Przejście przez drzwi bazy: krótkie ściemnienie, serwer stawia gracza po drugiej stronie.
+  useDoor() {
+    const now = performance.now(); if (now - (this.doorSent || 0) < 600) return;
+    this.doorSent = now; this.net.send({ t: 'door' });
+    const el = $('doorFade'); if (el) { el.classList.add('on'); clearTimeout(this.doorT); this.doorT = setTimeout(() => el.classList.remove('on'), 260); }
   }
 
   interact() {
@@ -1006,7 +1025,7 @@ export class GameClient {
         p.obj.position.set(veh.x + Math.sin(veh.yaw) * back, veh.y + (veh.obj.userData.seatY || 0.6) - (glb ? HUMAN_SIT_PELVIS : 0.55), veh.z + Math.cos(veh.yaw) * back);
         p.obj.rotation.set(0, veh.yaw, veh.ln || 0);
       } else {
-        p.obj.position.set(p.x, p.y, p.z); p.obj.rotation.set(0, p.yaw, 0);
+        p.obj.position.set(p.x, p.y + this.floorLift(p.x, p.y, p.z), p.z); p.obj.rotation.set(0, p.yaw, 0);
       }
       const wid = isMe ? meS.cur : p.w;
       const w = WEAPON_BY_ID[wid];
@@ -1076,11 +1095,11 @@ export class GameClient {
       const el = $('hurt'); if (el) el.style.opacity = Math.min(1, Math.max(this.hurt, low)).toFixed(3); }
     this.world.sky.position.copy(this.camera.position);
     this.world.culler.update(this.camera.position); // ukrywanie kawałków mapy poza zasięgiem widzenia
-    // we wnętrzu chowamy piętra i dach tego budynku – kamera z tyłu widzi pomieszczenie
-    for (const e of this.world.enterables) {
-      const inside = this.me.x > e.minX && this.me.x < e.maxX && this.me.z > e.minZ && this.me.z < e.maxZ && this.me.y < e.topY - 1; // v20: na dachu wieżowca – nie w środku
-      e.upper.visible = !inside;
-    }
+    // v35: wnętrza mają sufit; tylko w wieżowcu jubilera (własne piętra) chowamy bryłę wieży
+    const room = this.roomAt(this.me.x, this.me.y, this.me.z);
+    for (const e of this.world.enterables) if (e.floorY == null) e.upper.visible = room !== e;
+    this.interiors.update(this.camera.position.x, this.me.y, this.camera.position.z);
+    this.hemi.intensity += (HEMI * (room && room.floorY != null ? 1.75 : 1) - this.hemi.intensity) * Math.min(1, dt * 5);
     { // słońce (i obszar cieni) podąża za kamerą; pozycja zaokrąglona, żeby cienie nie migotały
       const cp = this.camera.position, d = this.world.sunDir;
       this.camera.getWorldDirection(this._fwd || (this._fwd = new THREE.Vector3()));
@@ -1329,7 +1348,8 @@ export class GameClient {
   cameraArm(t, f, len) {
     const ex = t.x - f.x * len, ez = t.z - f.z * len, ey = t.y - f.y * len;
     let best = len;
-    for (const c of collidersInBox(this.map, Math.min(t.x, ex) - 0.5, Math.min(t.z, ez) - 0.5, Math.max(t.x, ex) + 0.5, Math.max(t.z, ez) + 0.5)) {
+    const room = this.roomAt(this.me.x, this.me.y, this.me.z);
+    for (const c of [...collidersInBox(this.map, Math.min(t.x, ex) - 0.5, Math.min(t.z, ez) - 0.5, Math.max(t.x, ex) + 0.5, Math.max(t.z, ez) + 0.5), ...(room && room.floorY != null ? room.camBoxes : [])]) {
       if (c.tree || c.furn) continue;
       // przecięcie odcinka (t -> t - f*len) z prostopadłościanem kolizji (lekko powiększonym)
       const m = 0.25, mn = [c.minX - m, c.y0, c.minZ - m], mx = [c.maxX + m, c.y0 + c.h, c.maxZ + m];
@@ -1344,6 +1364,11 @@ export class GameClient {
     }
     return Math.max(0.8, best - 0.15);
   }
+
+  // v35: budynek z wnętrzem, w którym jest punkt (nie na dachu i nie w piwnicy) albo null
+  roomAt(x, y, z) { for (const e of this.world.enterables) if (x > e.minX && x < e.maxX && z > e.minZ && z < e.maxZ && y < e.topY - 1 && y > e.b.y0 - 1.5) return e; return null; }
+  // podłogi wnętrz są 20 cm nad terenem – postacie rysujemy na podłodze, a nie w niej
+  floorLift(x, y, z) { const e = this.roomAt(x, y, z); return e && e.floorY != null ? Math.max(0, e.floorY - e.b.y0) : 0; }
 
   alt(v) { return v.def?.kind === 'boat' ? 0 : v.y - heightAt(this.map, v.x, v.z); }
   hasParaglider() { return (this.snap?.me?.inv || []).some((e) => e && e[0] === 'paraglider'); }

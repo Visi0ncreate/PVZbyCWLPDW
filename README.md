@@ -53,7 +53,7 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 | Tab | ekwipunek: 20 miejsc, przeciąganie/zamiana, wyrzucanie na ziemię |
 | F8 | jakość grafiki: wysoka / średnia / niska |
 | R | przeładowanie |
-| E | wsiądź / wysiądź z pojazdu · akcja: napad, kajdanki, rozmowa z NPC (kwatermistrz / magazynier, rusznikarz, sprzedawca aut), sejf drużyny, podnieś przedmiot, odbij kolegów z aresztu, garaż |
+| E | wsiądź / wysiądź z pojazdu · **wejdź do bazy / wyjdź z bazy** (przy drzwiach) · akcja: napad, kajdanki, rozmowa z NPC (kwatermistrz / magazynier, rusznikarz, sprzedawca aut), sejf drużyny, podnieś przedmiot, odbij kolegów z aresztu, garaż |
 | F | wsiądź / wysiądź (stary klawisz, nadal działa) |
 | H | syrena (policja) |
 | G | klakson |
@@ -143,7 +143,7 @@ tests/                    testy node:test
   (zamiast dawnego wielkiego kojca). Kryjówki złodziei to ceglane budynki z paserem, sejfem drużyny,
   kanapą i skrzyniami. Obok stoją mały salon pojazdów, garaż, lądowisko i mur z bramą.
 - **Każdy punkt napadu ma wnętrze**: drzwi, ladę, regały lub gabloty (lombard). Napad robi się w środku.
-- Gdy jesteś w budynku, jego piętra i dach chowają się, żeby kamera widziała pokój. Kamera nie
+- Wnętrza mają sufity (v35), a kamera zatrzymuje się na nich tak jak na ścianach. Kamera nie
   przechodzi przez ściany (przybliża się do postaci).
 - **Większa różnorodność budynków**: różne układy okien, gzymsy i pasy w kolorach akcentu, cofnięte
   najwyższe piętra, klimatyzatory, zbiorniki i anteny na dachach, dachy kopertowe, kominy, balkony, daszki nad drzwiami.
@@ -350,6 +350,16 @@ tests/                    testy node:test
 - **Walka i misje**: jeden strzał ze strzelby nie powala i nie dobija naraz; sparaliżowany taserem nie używa sklepów ani przedmiotów; Artur i paleta z Rotexu zostają tam, gdzie padł niosący.
 - **Wczytywanie**: pliki są spakowane (gzip), a przy kolejnym wejściu przeglądarka pobiera tylko to, co się zmieniło (ETag).
 - **Niski ekran**: okna lobby i zleceń się przewijają, przycisk „Przyjmij zlecenie” jest zawsze widoczny.
+
+### Nowości v35 – wnętrza, bazy pod [E] i nowe napisy
+
+- **Wnętrza sklepów**: każda branża wygląda inaczej (lombard, jubiler, zegarmistrz, kantor, elektronika, apteka, kiosk, butik, sklep myśliwski, monopolowy, księgarnia, delikatesy, Orlen, Rotex, sklep z bronią, salon). Są sufity, lampy, towar na półkach, neon, sprzedawca za ladą i prawdziwe witryny, przez które widać ulicę.
+- **Bazy**: komenda ma salę odpraw, zbrojownię, biura, monitoring i urządzoną celę; każda z trzech kryjówek złodziei ma inne ściany, podłogę i neon oraz bar, stół z planem, bilard i stół z gotówką.
+- **Drzwi baz pod [E]**: `server/systems/doors.js`, wiadomość `door`. Drzwi są zamknięte; [E] przenosi na drugą stronę. Przeciwnik wejdzie tylko wtedy, gdy wolno mu wejść na teren bazy, wyjść można zawsze.
+- **Jubiler w wieży** i **piwnica Rotexu**: nowy wystrój (`client/js/interiorsHeist.js`), układ ścian, skrzynek i laserów bez zmian.
+- **Salon**: Fiesta stoi obok Lancera (każda drużyna widzi swoje wersje).
+- **Napisy**: nowe znaki nad miastami, bazami, napadami i sklepami oraz szyldy nad wejściami (`client/js/signs.js`).
+- **Jak to działa**: `interiors.js` (motywy) → `interiorProps.js` (meble) → `interiorKit.js` (światło lamp wypiekane w kolory, bez dodatkowych świateł) → `interiorTextures.js` (tekstury rysowane w kodzie). Wnętrze powstaje, gdy podejdziesz na ok. 55 m, i jest rysowane tylko z bliska.
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 

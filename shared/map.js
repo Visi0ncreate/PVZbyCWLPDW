@@ -319,16 +319,17 @@ function buildMap() {
   //   doors: [{ side: [fx, fz], off, w }]  – otwory w ścianach zewnętrznych
   //   parts: [{ a: [x, z], b: [x, z], gaps: [{ c, w }], kind: 'inner' | 'bars' }] – ściany działowe (świat)
   //   furn:  [{ x, z, w, d, h, color, kind, solid }] – meble (lady, regały, sejf…)
-  function makeEnterable(b, { doors = [], parts = [], furn = [], ceil = 4.2, inner = 0xf4efe6, floor = 0xcfc6b8 } = {}) {
+  //   theme – wystrój wnętrza (client/js/interiors.js); doors[].closed – drzwi zamknięte (v35: przejście pod [E])
+  function makeEnterable(b, { doors = [], parts = [], furn = [], ceil = 4.2, inner = 0xf4efe6, floor = 0xcfc6b8, theme = null } = {}) {
     map.colliders = map.colliders.filter((c) => c.id !== b.id);
-    b.enter = { ceil: Math.min(ceil, b.h), inner, floor };
+    b.enter = { ceil: Math.min(ceil, b.h), inner, floor, theme };
     b.walls = []; b.furn = [];
     b.roof = 'flat';
     const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, T = WALL_T;
     const sides = [[0, 1, x0, x1, z1 - T / 2], [0, -1, x0, x1, z0 + T / 2], [1, 0, z0, z1, x1 - T / 2], [-1, 0, z0, z1, x0 + T / 2]];
     for (const [fx, fz, a0, a1, fixed] of sides) {
       const centre = fx ? b.z : b.x;
-      const gaps = doors.filter((d) => d.side[0] === fx && d.side[1] === fz).map((d) => ({ c: centre + (d.off || 0), w: d.w || 2.6, ...(d.h ? { h: d.h } : {}) }));
+      const gaps = doors.filter((d) => d.side[0] === fx && d.side[1] === fz).map((d) => ({ c: centre + (d.off || 0), w: d.w || 2.6, ...(d.h ? { h: d.h } : {}), ...(d.closed ? { closed: true } : {}) }));
       wallLine(b, !fx, a0, a1, fixed, gaps, b.h, 'outer', [fx, fz]);
     }
     for (const p of parts) {
@@ -350,6 +351,10 @@ function buildMap() {
     for (const [p0, p1] of pieces) {
       const r = alongX ? { minX: p0, maxX: p1, minZ: fixed - T / 2, maxZ: fixed + T / 2 } : { minX: fixed - T / 2, maxX: fixed + T / 2, minZ: p0, maxZ: p1 };
       map.colliders.push({ ...r, y0: b.y0, h, id: b.id, wall: true });
+    }
+    for (const g of gs) if (g.closed) { // v35: zamknięte skrzydła drzwi (zatrzymują postacie, auta i pociski)
+      const r = alongX ? { minX: g.c - g.w / 2, maxX: g.c + g.w / 2, minZ: fixed - T / 2, maxZ: fixed + T / 2 } : { minX: fixed - T / 2, maxX: fixed + T / 2, minZ: g.c - g.w / 2, maxZ: g.c + g.w / 2 };
+      map.colliders.push({ ...r, y0: b.y0, h, id: b.id, wall: true, door: true });
     }
     b.walls.push({ alongX, a0, a1, fixed, gaps: gs, h, kind, out });
   }
@@ -484,6 +489,7 @@ function buildMap() {
 
   // ---------- 9. cele napadów: lombard + sklepy w miastach, Orlen, Rotex ----------
   const SHOP_NAMES = ['Jubiler', 'Elektronika', 'Apteka', 'Kiosk', 'Butik', 'Sklep myśliwski', 'Monopolowy', 'Kantor', 'Sklep spożywczy', 'Zegarmistrz', 'Księgarnia', 'Salon gier'];
+  const SHOP_THEMES = { Jubiler: 'jeweler', Elektronika: 'electronics', Apteka: 'pharmacy', Kiosk: 'kiosk', Butik: 'boutique', 'Sklep myśliwski': 'hunting', Monopolowy: 'liquor', Kantor: 'exchange', 'Sklep spożywczy': 'grocery', Zegarmistrz: 'watches', Księgarnia: 'books', 'Salon gier': 'electronics' }; // v35
   let shopNameIdx = 0;
   for (const t of map.towns) {
     const cand = candidatesT.get(t.id).slice().sort((a, b) => hash01(a.id, 3) - hash01(b.id, 3));
@@ -499,7 +505,7 @@ function buildMap() {
       const type = placed === 0 ? 'pawn' : 'shop';
       const shopName = type === 'shop' ? SHOP_NAMES[shopNameIdx++ % SHOP_NAMES.length] : null;
       b.kind = type; b.h = Math.max(b.h, 6); b.roof = 'flat';
-      shopInterior(b, type);
+      shopInterior(b, type, type === 'pawn' ? 'pawn' : SHOP_THEMES[shopName] || 'grocery');
       const target = { id: map.targets.length, type, name: type === 'pawn' ? `Lombard (${t.name})` : `${shopName} (${t.name})`,
         shortName: type === 'pawn' ? 'LOMBARD' : shopName.toUpperCase(), townId: t.id, area: t.name, x: b.x + fx * 0.8, z: b.z + fz * 0.8, y: t.plateau, buildingId: b.id, face: [fx, fz], inside: true };
       map.targets.push(target); t.targets.push(target.id);
@@ -509,24 +515,26 @@ function buildMap() {
     if (placed < 2) throw new Error(`Miasto ${t.name}: za mało celów napadu (${placed}).`);
   }
   // Wnętrze sklepu: drzwi od ulicy, lada przy tylnej ścianie, regały / gabloty przy bokach.
-  function shopInterior(b, type) {
+  // v35: theme = branża (inny wystrój), regał za ladą, w szerszych sklepach dwie wyspy z towarem.
+  function shopInterior(b, type, theme) {
     const [fx, fz] = b.facing;
     const along = fx ? b.d : b.w, deep = fx ? b.w : b.d; // szerokość frontu / głębokość
     const tx = fz, tz = -fx; // kierunek wzdłuż frontu
     const at = (u, v) => ({ x: b.x + tx * u - fx * v, z: b.z + tz * u - fz * v }); // u: wzdłuż frontu, v: w głąb
     const box = (u, v, lu, lv, h, color, kind) => { const p = at(u, v); return { x: p.x, z: p.z, w: Math.abs(tx) * lu + Math.abs(fx) * lv, d: Math.abs(tz) * lu + Math.abs(fz) * lv, h, color, kind }; };
     const back = deep / 2 - WALL_T, side = along / 2 - WALL_T;
-    const furn = [box(0, back - 2.2, Math.min(along - 4, 6), 0.9, 1.05, type === 'pawn' ? 0x6b4f3a : 0x9ca3af, 'counter')];
-    const shelf = type === 'pawn' ? 0x8a6a4a : 0xd1d5db;
-    for (const s of [-1, 1]) furn.push(box(s * (side - 0.45), 0, 0.8, Math.max(2, deep - 6), type === 'pawn' ? 1.1 : 1.9, shelf, type === 'pawn' ? 'case' : 'shelf'));
-    makeEnterable(b, { doors: [{ side: [fx, fz], off: 0, w: 2.6 }], furn, ceil: 4.2, inner: type === 'pawn' ? 0xf1e4cf : 0xf3f4f6, floor: type === 'pawn' ? 0x9a7652 : 0xd6d3cd });
+    const low = ['pawn', 'jeweler', 'watches', 'exchange'].includes(theme); // niskie gabloty zamiast regałów
+    const furn = [box(0, back - 2.2, Math.min(along - 4, 6), 0.9, 1.05, 0x6b4f3a, 'counter'), box(0, back - 0.22, along - 2.4, 0.4, 2.5, 0x6b4f3a, 'backwall')];
+    for (const s of [-1, 1]) furn.push(box(s * (side - 0.45), 0, 0.8, Math.max(2, deep - 6), low ? 1.1 : 1.9, 0x8a6a4a, low ? 'case' : 'shelf'));
+    if (along >= 11 && deep >= 9.5) for (const s of [-1, 1]) furn.push(box(s * 2.15, -0.4, 1.0, 2.4, low ? 1.1 : 1.35, 0x8a6a4a, low ? 'case' : 'gondola'));
+    makeEnterable(b, { doors: [{ side: [fx, fz], off: 0, w: 2.6 }], furn, ceil: 4.2, inner: type === 'pawn' ? 0xe6d3b3 : 0xf3f4f6, floor: type === 'pawn' ? 0x9a7652 : 0xd6d3cd, theme });
   }
   // Orlen: sklepik stacji + wiata z dystrybutorami
   {
     const [fx, fz] = fuel.face;
     const b = addBuilding(null, fuel.x - fx * 14, fuel.z - fz * 14, 16, 10, 5, 0xf1f1f1, 'fuelShop', { y0: fuel.y, style: 'plaster', facing: [fx, fz] });
     map.props.push({ type: 'fuelCanopy', x: fuel.x + fx * 6, z: fuel.z + fz * 6, y: fuel.y, w: 22, d: 12, rot: fx ? Math.PI / 2 : 0 });
-    shopInterior(b, 'shop');
+    shopInterior(b, 'shop', 'fuel');
     const t = { id: map.targets.length, type: 'fuel', name: 'Orlen', shortName: 'ORLEN', townId: null, area: 'Orlen', x: b.x + fx * 0.8, z: b.z + fz * 0.8, y: fuel.y, buildingId: b.id, face: [fx, fz], inside: true };
     map.targets.push(t); fuel.targetId = t.id;
   }
@@ -541,7 +549,7 @@ function buildMap() {
       doors: [{ side: [fx, fz], off: 0, w: 2.6 }],
       parts: [{ a: [BR.u, BR.v], b: [x1, BR.v], gaps: [{ c: BR.door, w: BR.doorW }] }, { a: [BR.u, BR.v], b: [BR.u, z1] }],
       furn: R.storeFurn.map((f) => ({ x: (f.minX + f.maxX) / 2, z: (f.minZ + f.maxZ) / 2, w: f.maxX - f.minX, d: f.maxZ - f.minZ, h: f.h, color: f.color, kind: f.kind })),
-      ceil: 4.2, inner: 0xf3f4f6, floor: 0xd6d3cd,
+      ceil: 4.2, inner: 0xf3f4f6, floor: 0xd6d3cd, theme: 'rotex',
     });
     b.rotex = true;
     // kolizje sklepu „wiszą” nad piwnicą – nie blokują postaci 4 m niżej
@@ -608,10 +616,10 @@ function buildMap() {
       npc: { ...npcPos, yaw: Math.atan2(fx, fz) }, // NPC patrzy w stronę drzwi
       zone: at(shop.npc[0], shop.npc[1] - 2.4), // miejsce klienta przed ladą
       door: { x: pick.x + fx * (pick.w / 2 + 1.5), z: pick.z + fz * (pick.d / 2 + 1.5) },
-      displays: (shop.displays || []).map(([u, v, vid]) => ({ ...at(u, v), vid, yaw: Math.atan2(fx, fz) + 0.35 })),
+      displays: (shop.displays || []).map(([u, v, vid]) => ({ ...at(u, v), vid, yaw: Math.atan2(fx, fz) + 0.16 })),
     };
     pick.kind = shop.kind;
-    makeEnterable(pick, { doors: [{ side: [fx, fz], off: shop.doorOff || 0, w: shop.doorW || 2.8 }], furn: shop.furn, ceil: 4.6, inner: shop.inner, floor: shop.floor });
+    makeEnterable(pick, { doors: [{ side: [fx, fz], off: shop.doorOff || 0, w: shop.doorW || 2.8 }], furn: shop.furn, ceil: 4.6, inner: shop.inner, floor: shop.floor, theme: shop.kind });
     map.cityShops[key] = s;
     specials.push({ townId: t.id, x: pick.x, z: pick.z });
     return s;
@@ -629,13 +637,13 @@ function buildMap() {
     const cu = side - 2.4;
     const furn = [box(cu, back - 2.2, 3.6, 0.9, 1.05, 0x1f2937, 'counter')];
     const displays = [];
-    const room = side * 2 - 6.5; // miejsce na auta wystawowe (lewa część salonu)
-    const n = Math.max(1, Math.min(2, Math.floor(room / 5.2)));
-    for (let i = 0; i < n; i++) {
-      const u = -side + 3 + i * 5.4, v = Math.min(0.6, back - 5);
-      furn.push(box(u, v, 3.6, 5.2, 1.4, 0xd1d5db, 'podium'));
-      displays.push([u, v, i === 0 ? { police: 'p_gt', thieves: 't_shadow' } : { police: 'p_suv', thieves: 't_muscle' }]); // auto wystawowe – każdy widzi model swojej drużyny
-    }
+    // v35: zawsze dwa auta obok siebie – Lancer i Fiesta (każda drużyna widzi swoje wersje)
+    const cars = [{ police: 'p_lancer', thieves: 't_shadow' }, { police: 'p_fiesta', thieves: 't_fiesta' }];
+    cars.forEach((vid, i) => {
+      const u = -side + 2.25 + i * 4.1, v = Math.min(0.9, back - 3.6);
+      furn.push(box(u, v, 3.5, 5.2, 1.4, 0xd1d5db, 'podium'));
+      displays.push([u, v, vid]);
+    });
     furn.push(box(cu + 0.4, -deep / 2 + 2.2, 1.4, 1.4, 0.5, 0x9ca3af, 'table', { solid: false }));
     return { kind: 'carDealer', name: 'Salon pojazdów', short: 'SALON POJAZDÓW', npc: [cu, back - 1.2], doorOff: 0, doorW: 3.4, furn, displays, inner: 0xf3f4f6, floor: 0xcbd5e1 };
   });
@@ -673,7 +681,8 @@ function buildMap() {
     const G = { w: 10, d: 15, h: 7 };
     const gx = B.x0 + 1 + G.w / 2 + 2, gz = B.z0 + G.d / 2 + 0.5;
     const gb = addBuilding(t, gx, gz, G.w, G.d, G.h, 0x9aa3ad, 'truckGarage', { facing: [0, -1], roof: 'flat', style: 'industrial' });
-    makeEnterable(gb, { doors: [{ side: [0, -1], off: 0, w: 5.8, h: 4.6 }], ceil: 6.4, inner: 0xd9dde2, floor: 0x8b8f94 });
+    makeEnterable(gb, { doors: [{ side: [0, -1], off: 0, w: 5.8, h: 4.6 }], ceil: 6.4, inner: 0xd9dde2, floor: 0x8b8f94, theme: 'truckGarage',
+      furn: [{ x: gx - 4.3, z: gz + 1.5, w: 0.7, d: 5, h: 2.2, color: 0x4b5563, kind: 'rack' }, { x: gx + 4.25, z: gz + 2.5, w: 0.8, d: 3.6, h: 1, color: 0x7c5a3a, kind: 'workbench' }] });
     gb.garageDoor = { w: 5.8, h: 4.6 };
     const doorZ = gz - G.d / 2;
     // plac obok: hałda żwiru i szyld firmy
@@ -794,14 +803,25 @@ function buildMap() {
       parts.push({ ...seg(ax, az, bx, bz), kind: 'bars', h: 3.2 }, { ...seg(wx, wz, vx, vz), kind: 'inner', h: 4.6 });
       furn.push(fb(-6, -24.5, 3, 1.4, 0.8, 0x334155, 'desk'), fb(-1, -24.5, 3, 1.4, 0.8, 0x334155, 'desk'), fb(-20.4, -10, 1, 5, 1.9, 0x64748b, 'locker'));
       furn.push(fb(16, -25.6, 4, 1.2, 0.5, 0x6b7280, 'bench', false));
+      // v35: zbrojownia za kwatermistrzem, sala odpraw, kącik z kawą, filary
+      furn.push(fb(-15, -26.35, 9, 0.5, 2.4, 0x334155, 'gunrack'), fb(-20.6, -4.6, 1.2, 1.6, 2, 0x1e3a8a, 'vending'), fb(-13.5, -3.75, 4.4, 0.7, 1, 0xd6d3cd, 'coffee'), fb(-13.5, -9.6, 2.6, 1.3, 0.78, 0xb08a5a, 'meeting'));
+      for (const z of [-10.6, -8.6, -6.6]) for (const x of [10.2, 11.6, 13, 14.4]) furn.push(fb(x, z, 0.55, 0.55, 0.9, 0x1e3a8a, 'chair'));
+      furn.push(fb(18.4, -10.9, 0.8, 0.8, 1.15, 0x7c5a3a, 'lectern'));
+      for (const x of [-7.5, 7.2]) furn.push(fb(x, -13.2, 0.7, 0.7, 4.6, 0xdbe3ee, 'pillar'));
     } else {
       const S = BASE_LAYOUT.safe.b;
       furn.push(fb(S[0], S[1], S[2], S[3], 2.2, 0x52525b, 'vault'));
       furn.push(fb(-13, -10, 3.2, 1.4, 0.8, 0x7c2d12, 'sofa'), fb(-9.5, -10, 1.6, 1.6, 0.5, 0x4b3621, 'table'), fb(13.5, -8, 2, 2, 1.4, 0x8b6b3d, 'crate'), fb(13.5, -11, 2, 2, 1, 0x8b6b3d, 'crate'));
+      // v35: ściana z bronią za magazynierem, stół z planem napadu, bilard, stół do liczenia kasy, automat, bar
+      furn.push(fb(-9, -23.35, 7, 0.45, 2.4, 0x3f2d22, 'gunrack'), fb(1, -20.4, 3.4, 1.7, 0.85, 0x5b4636, 'planTable'), fb(7.6, -9.6, 1.6, 2.9, 0.85, 0x14532d, 'pool'), fb(14.6, -17, 1.2, 3.2, 0.85, 0x57534e, 'moneyTable'));
+      furn.push(fb(-15.2, -5.4, 0.8, 0.9, 1.8, 0x7c3aed, 'arcade'), fb(-15.1, -14.4, 1, 2.6, 1.05, 0x4b3621, 'bar'));
       b.safe = { ...fb(S[0], S[1], S[2], S[3], 2.2), zone: L2(...BASE_LAYOUT.safe.zone) };
     }
-    makeEnterable(main, { doors: [{ side: fwd, off: 0, w: 3.2 }], parts, furn, ceil: pol ? 4.6 : 4.2, inner: pol ? 0xe9eef5 : 0x8a7360, floor: pol ? 0xb8c0cc : 0x6b5847 });
-    b.mainId = main.id;
+    makeEnterable(main, { doors: [{ side: fwd, off: 0, w: 3.2, closed: true }], parts, furn, ceil: pol ? 4.6 : 4.2, inner: pol ? 0xe9eef5 : 0x8a7360, floor: pol ? 0xb8c0cc : 0x6b5847, theme: pol ? 'hq' : 'hideout' });
+    b.mainId = main.id; main.baseIndex = b.index;
+    // v35: do bazy wchodzi się przez zamknięte drzwi klawiszem [E] (server/systems/doors.js)
+    { const dz = BASE_LAYOUT.main[b.team][1] + BASE_LAYOUT.main[b.team][3] / 2;
+      b.door = { ...L2(0, dz), y: b.y, out: { ...L2(0, dz + 1.3), yaw: b.rot }, in: { ...L2(0, dz - 1.6), yaw: b.rot + Math.PI } }; }
     nb(b.garage.x, b.garage.z, b.garage.w, b.garage.d, 6, pol ? 0x8d99ae : 0x5a4a3a, 'garage', 'industrial', { facing: fwd });
     const [hw, hd] = BASE_LAYOUT.half, T = 0.8, g = BASE_LAYOUT.gateHalf;
     const wall = (lx, lz, w, d) => { const p = L2(lx, lz); nb(p.x, p.z, swap ? d : w, swap ? w : d, 2.4, pol ? 0xced4da : 0x6c584c, 'wall', 'stone'); };
@@ -1558,6 +1578,17 @@ export function areaAt(map, x, z) {
   for (const a of map.areas) {
     if (a.ellipse && Math.hypot((x - a.ellipse.x) / a.ellipse.rx, (z - a.ellipse.z) / a.ellipse.rz) < 1) return a.name;
     if (a.poly && pointInPoly(x, z, a.poly)) return a.name;
+  }
+  return null;
+}
+
+// v35: drzwi budynku bazy, przy których stoi punkt: { b, inside } albo null. inside = po wewnętrznej stronie.
+export const DOOR_R = 2.4;
+export function baseDoorNear(map, x, z, y = null) {
+  for (const b of map.allBases) {
+    const D = b.door; if (!D || (y != null && Math.abs(y - D.y) > 2)) continue;
+    const di = dist(x, z, D.in.x, D.in.z), dn = dist(x, z, D.out.x, D.out.z);
+    if (Math.min(di, dn) <= DOOR_R) return { b, inside: di < dn };
   }
   return null;
 }
