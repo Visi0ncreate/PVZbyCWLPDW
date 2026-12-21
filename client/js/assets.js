@@ -37,7 +37,7 @@ export function loadAssets(onProgress = () => {}) {
 // siatce, z kolorem i właściwościami (chropowatość, metal, świecenie) zapisanymi w wierzchołkach. Dzięki temu nowe,
 // dokładniejsze modele mają mniej wywołań rysowania niż stare.
 const LOOK = { LightBar: [0x1f3f8f, 0.35, 0.2, 0], // nazwa materiału -> [kolor (null = z modelu), chropowatość, metal, świecenie]
-  Glass: [0x141b21, 0.06, 0.55, 0], Chrome: [0xd4d9de, 0.16, 1, 0], Rim: [0xaab0b7, 0.3, 0.85, 0], Steel: [0x777d84, 0.42, 0.8, 0], Tire: [0x1a1b1d, 0.95, 0, 0], Dark: [0x191b1e, 0.62, 0.1, 0],
+  Glass: [0x141b21, 0.06, 0.55, 0], Chrome: [0xd4d9de, 0.16, 1, 0], Rim: [0xaab0b7, 0.3, 0.85, 0], DarkRim: [0x2b2e32, 0.5, 0.5, 0], Lens: [0x8f9aa3, 0.05, 0.4, 0], Steel: [0x777d84, 0.42, 0.8, 0], Tire: [0x1a1b1d, 0.95, 0, 0], Dark: [0x191b1e, 0.62, 0.1, 0],
   Interior: [0x26282d, 0.85, 0, 0], Seat: [0x1d1e21, 0.7, 0, 0], HeadLight: [0xdfe6ee, 0.08, 0.35, 0.25], TailLight: [0xb5121a, 0.2, 0.1, 0.4], Amber: [0xe58617, 0.25, 0.1, 0.25], Plate: [0xf0f0ec, 0.6, 0, 0], Grille: [0x15171a, 0.5, 0.3, 0],
 };
 const baseName = (m) => (m.name || '').replace(/\.\d+$/, '');

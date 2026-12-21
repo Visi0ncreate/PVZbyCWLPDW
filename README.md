@@ -126,8 +126,8 @@ tests/                    testy node:test
   rysowane w kodzie, bez plików z obrazkami), `buildings.js` (fasady, witryny, balkony, dachy), `street.js` (pasy, latarnie, ławki, przystanki,
   znaki), `nature.js` (drzewa z liśćmi, trawa). Rekwizyty uliczne nie mają kolizji, więc jazda i zasady gry się nie zmieniły.
 - **Pojazdy:** `node tools/cars/cars.mjs` (auta) i `node tools/cars/others.mjs` (motocykle, helikopter, łódź, samolot) zapisują modele do
-  `client/models/`. Lancer i Fiesta są w tym samym generatorze, zrobione na wzór
-  modeli Patryka (te same koła, długość i linia dachu; oryginały: `tools/lancer`, `tools/fiesta`).
+  `client/models/`. Lancer i Fiesta mają osobny generator `node tools/cars/photo.mjs`:
+  są odwzorowane ze zdjęć prawdziwych aut Patryka (czerwony Lancer X, czarna Fiesta), a tablice rejestracyjne są zmyślone.
 - **Broń:** `weapons.js`. **Cywile i NPC:** `people.js` (płeć, 6 strojów, fryzury, zarost, okulary, plecaki – losowane z numeru NPC),
   na dotychczasowym szkielecie i animacjach. **Policjant i złodziej** są budowani w tym samym pliku (`teamGeometry`)
   na szkielecie i animacjach z `police.glb` / `thief.glb`. Bez zmian zostały Artur i wywrotka.
