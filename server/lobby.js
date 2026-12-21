@@ -5,6 +5,9 @@ import { Game } from './game.js';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // bez 0/O/1/I
 const NAME_MAX = 16;
+// Sekretne kody testowe: wpisane jako „kod gry” tworzą prywatne lobby, w którym można zagrać samemu
+// (wystarczy 1 gracz w dowolnej drużynie). TEST2 dodatkowo daje 1 mln $ gotówki na start.
+export const TEST_CODES = { TEST1: { level: 1, startMoney: 0 }, TEST2: { level: 2, startMoney: 1_000_000 } };
 
 export function makeCode(len = CONFIG.codeLength) {
   const bytes = randomBytes(len);
@@ -31,6 +34,7 @@ export class LobbyManager {
   handle(conn, msg) {
     if (!msg || typeof msg.t !== 'string') return;
     if (msg.t === 'create') return this.create(conn, msg.name);
+    if (msg.t === 'join' && TEST_CODES[String(msg.code || '').toUpperCase().trim()]) return this.create(conn, msg.name, String(msg.code).toUpperCase().trim());
     if (msg.t === 'join') return this.join(conn, msg.code, msg.name);
     if (msg.t === 'resume') return this.resume(conn, msg.token);
     const ctx = conn.ctx;
@@ -52,11 +56,11 @@ export class LobbyManager {
     }
   }
 
-  create(conn, name) {
+  create(conn, name, testCode = null) {
     if (conn.ctx) this.leave(conn);
-    let code; do code = makeCode(); while (this.lobbies.has(code));
+    let code; do code = makeCode(); while (this.lobbies.has(code) || TEST_CODES[code]);
     const lobby = {
-      code, hostId: null, state: 'lobby', players: new Map(), game: null, loop: null, lastResult: null,
+      code, hostId: null, test: testCode ? TEST_CODES[testCode].level : 0, testMoney: testCode ? TEST_CODES[testCode].startMoney : 0, state: 'lobby', players: new Map(), game: null, loop: null, lastResult: null,
       settings: { lootThreshold: CONFIG.lootThreshold, roundMinutes: CONFIG.roundDurationSec / 60, allowMoneyTransfer: CONFIG.allowMoneyTransfer },
     };
     this.lobbies.set(code, lobby);
@@ -176,8 +180,13 @@ export class LobbyManager {
   validate(lobby) {
     const ps = [...lobby.players.values()].filter((p) => p.connected);
     const errors = [];
-    if (!ps.some((p) => p.team === TEAMS.POLICE)) errors.push('Potrzebny co najmniej 1 policjant.');
-    if (!ps.some((p) => p.team === TEAMS.THIEVES)) errors.push('Potrzebny co najmniej 1 złodziej.');
+    if (lobby.test) {
+      // tryb testowy: wystarczy jeden gracz w dowolnej drużynie
+      if (!ps.some((p) => p.team)) errors.push('Wybierz drużynę (🚓 policja albo 💰 złodzieje).');
+    } else {
+      if (!ps.some((p) => p.team === TEAMS.POLICE)) errors.push('Potrzebny co najmniej 1 policjant.');
+      if (!ps.some((p) => p.team === TEAMS.THIEVES)) errors.push('Potrzebny co najmniej 1 złodziej.');
+    }
     const un = ps.filter((p) => !p.team);
     if (un.length) errors.push(`Nieprzypisani gracze: ${un.map((p) => p.name).join(', ')}.`);
     return errors;
@@ -191,6 +200,10 @@ export class LobbyManager {
     for (const p of [...lobby.players.values()]) if (!p.connected) this.removePlayer(lobby, p.id);
     const s = lobby.settings;
     const config = { ...this.configOverrides, lootThreshold: s.lootThreshold, roundDurationSec: s.roundMinutes * 60, allowMoneyTransfer: s.allowMoneyTransfer };
+    if (lobby.test) {
+      config.testMode = true; // bez walkowera, gdy brak drugiej drużyny
+      if (lobby.testMoney) config.startMoney = { [TEAMS.POLICE]: lobby.testMoney, [TEAMS.THIEVES]: lobby.testMoney };
+    }
     lobby.game = new Game({
       players: [...lobby.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team })),
       config,
@@ -249,7 +262,7 @@ export class LobbyManager {
 
   broadcastLobby(lobby) {
     const base = {
-      t: 'lobby', code: lobby.code, hostId: lobby.hostId, state: lobby.state, settings: lobby.settings,
+      t: 'lobby', code: lobby.code, test: lobby.test, hostId: lobby.hostId, state: lobby.state, settings: lobby.settings,
       players: [...lobby.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, connected: p.connected })),
       errors: this.validate(lobby),
     };

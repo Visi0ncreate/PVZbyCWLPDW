@@ -276,8 +276,9 @@ export class Game {
     const police = conn.filter((p) => p.team === TEAMS.POLICE);
     // Walkower dopiero, gdy drużyna naprawdę zniknęła: wszyscy wyszli z lobby albo są rozłączeni dłużej niż
     // forfeitGraceSec. Wcześniej samo odświeżenie strony (F5) przez jedynego gracza drużyny kończyło rundę.
-    if (thieves.length === 0 && this.teamGone(TEAMS.THIEVES)) return this.end(TEAMS.POLICE, 'forfeit');
-    if (police.length === 0 && this.teamGone(TEAMS.POLICE)) return this.end(TEAMS.THIEVES, 'forfeit');
+    // tryb testowy (kody TEST1/TEST2): gra solo – brak drugiej drużyny nie kończy rundy
+    if (!this.cfg.testMode && thieves.length === 0 && this.teamGone(TEAMS.THIEVES)) return this.end(TEAMS.POLICE, 'forfeit');
+    if (!this.cfg.testMode && police.length === 0 && this.teamGone(TEAMS.POLICE)) return this.end(TEAMS.THIEVES, 'forfeit');
     if (thieves.length && thieves.every((p) => p.state === 'jailed')) return this.end(TEAMS.POLICE, 'all_jailed');
     if (this.elapsed >= this.cfg.roundDurationSec) {
       return this.end(this.teamBank >= this.cfg.lootThreshold ? TEAMS.THIEVES : TEAMS.POLICE, 'time');
