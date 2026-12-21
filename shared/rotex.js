@@ -52,27 +52,14 @@ const CELLAR_SOLID = [
   { u0: 0.4, u1: 2.6, v0: 5.2, v1: 6.4, h: 1.6, kind: 'crates' },
 ];
 const PALLET_SPOTS = [[-9.6, -4.6], [-6.6, -4.6], [-3.6, -4.6], [-9.6, 4.6], [-6.6, 4.6]];
-// Trasa ochroniarza: l = 0 sklep, 1 piwnica; w = postój (s) z rozglądaniem się latarką.
+// Trasa ochroniarza (cały czas w piwnicy): l = 1 piwnica; w = postój (s) z rozglądaniem się latarką.
 const GUARD_ROUTE = [
-  { u: 8.6, v: 5.2, l: 0, w: 1.5 },   // zaplecze, przy schodach
-  { u: 6.5, v: 4.9, l: 0, w: 0 },
-  { u: 6.5, v: 2.7, l: 0, w: 0 },     // drzwi zaplecza
-  { u: -9.6, v: 2.8, l: 0, w: 1.8 },
-  { u: -9.6, v: -3.1, l: 0, w: 1.6 },
-  { u: 4.2, v: -3.1, l: 0, w: 1.4 },  // przy kasie
-  { u: 3.6, v: 0, l: 0, w: 1.2 },
-  { u: -8.9, v: 0, l: 0, w: 1.4 },    // alejką między regałami
-  { u: 3.6, v: 0.05, l: 0, w: 0 },
-  { u: 6.5, v: 2.7, l: 0, w: 0 },
-  { u: 6.5, v: 4.9, l: 0, w: 0 },
-  { u: 8.6, v: 5.2, l: 0, w: 0.6 },
   { u: 9.6, v: 3.2, l: 1, w: 1.2 },   // piwnica, u stóp schodów
   { u: 6.6, v: 2.3, l: 1, w: 0 },
   { u: -10.3, v: 2.3, l: 1, w: 1.8 },
   { u: -10.3, v: -2.3, l: 1, w: 1.6 },
   { u: 6.9, v: -2.3, l: 1, w: 1.2 },
   { u: 8.0, v: 0, l: 1, w: 1.4 },     // przy windzie
-  { u: 9.6, v: 3.2, l: 1, w: 0.6 },
 ];
 
 // Buduje układ misji z budynku Rotexu (b – z map.buildings). Wszystko w układzie świata.
