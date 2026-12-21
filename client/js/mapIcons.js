@@ -1,6 +1,6 @@
 // v21: ikony mapy (pinezki) z obrazka Patryka – client/img/map/*.png (128×128, czubek pinezki na środku dolnej krawędzi).
 // pin() rysuje ikonę tak, że czubek wskazuje punkt (0, 0) bieżącej transformacji.
-const NAMES = ['baza', 'policja', 'fotoradar', 'misja', 'jubiler', 'maly-napad', 'sredni-napad'];
+const NAMES = ['baza', 'policja', 'fotoradar', 'misja', 'jubiler', 'maly-napad', 'sredni-napad', 'salon', 'sklep-bron', 'garaz']; // v24: + salon, sklep z bronią, garaż miejski
 const IMG = {};
 for (const n of NAMES) { const im = new Image(); im.src = `img/map/${n}.png`; IMG[n] = im; }
 

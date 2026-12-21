@@ -9,7 +9,7 @@ import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
 import { setMusicMood } from './music.js';
 import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt } from '/shared/map.js';
 import { stepFoot, stepVehicle, PLANE_CRASH } from '/shared/physics.js';
-import { VEHICLE_BY_ID, vehicleRadius, isAir, MISSION_BOAT, MISSION_PLANE } from '/shared/vehicles.js';
+import { VEHICLE_BY_ID, vehicleRadius, isAir, MISSION_BOAT, MISSION_PLANE, freeVehicleFor } from '/shared/vehicles.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { rayAabb, raySphere, rayCapsuleY, dist, wrapAngle } from '/shared/geom.js';
@@ -304,6 +304,11 @@ export class GameClient {
   onSnapshot(s) {
     // części wysyłane tylko po zmianie: brak klucza = bez zmian (bierzemy z poprzedniego snapshotu)
     const prev = this.snap;
+    // v24: bez poprzedniego snapshotu brakujące części nie mają skąd się wziąć – prosimy serwer o pełny stan
+    if (!prev && (DELTA_TOP.some((k) => !(k in s)) || DELTA_ME.some((k) => !(k in s.me)))) {
+      if (!this.resyncAsked || performance.now() - this.resyncAsked > 1000) { this.resyncAsked = performance.now(); this.net.send({ t: 'resync' }); }
+      return;
+    }
     if (prev) {
       for (const k of DELTA_TOP) if (!(k in s)) s[k] = prev[k];
       for (const k of DELTA_ME) if (!(k in s.me)) s.me[k] = prev.me[k];
@@ -622,6 +627,13 @@ export class GameClient {
     const CS = this.map.cityShops || {};
     if (CS.weapons && d(CS.weapons.npc) < this.setup.npcRadius) return { text: '[E] Rusznikarz – sklep z bronią', action: () => this.openShop('guns') };
     if (CS.vehicles && d(CS.vehicles.npc) < this.setup.npcRadius) return { text: '[E] Sprzedawca – salon pojazdów', action: () => this.openShop('vehicle') };
+    // v24: darmowy garaż miejski (obie drużyny) – stojąc tuż przy aucie, E dalej znaczy „wsiądź”
+    const cg = (this.map.cityGarages || []).find((c) => d(c.zone) < 7);
+    if (cg) {
+      const nv = this.nearestVehicle();
+      const atCar = nv && dist(this.me.x, this.me.z, nv.x, nv.z) < vehicleRadius(nv.def) + 2.2;
+      if (!atCar) return { text: `[E] Garaż miejski – darmowe auto (${freeVehicleFor(this.team).name})`, action: () => this.net.send({ t: 'cityCar' }) };
+    }
     const b = baseAt(this.map, this.team, this.me.x, this.me.z, 5);
     if (b) {
       if (d(b.npc) < this.setup.npcRadius) return { text: this.team === 'police' ? '[E] Kwatermistrz – wydawanie broni i sprzętu' : '[E] Magazynier – wydawanie broni', action: () => this.openShop('npc') };

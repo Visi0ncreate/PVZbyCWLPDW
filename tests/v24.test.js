@@ -1,0 +1,59 @@
+// v24: darmowe garaże miejskie (po jednym w każdym mieście, obie drużyny), ponowna synchronizacja snapshotu.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeGame } from './helpers.js';
+import { generateMap, heightAt, resolveCircle } from '../shared/map.js';
+import { freeVehicleFor } from '../shared/vehicles.js';
+
+const map = generateMap();
+
+test('mapa: jeden garaż miejski w każdym mieście, wolne miejsce na auto przed bramą', () => {
+  assert.equal(map.cityGarages.length, map.towns.length);
+  for (const t of map.towns) assert.equal(map.cityGarages.filter((c) => c.townId === t.id).length, 1, t.name);
+  for (const c of map.cityGarages) {
+    assert.equal(map.buildings[c.buildingId].kind, 'cityGarage');
+    assert.ok(!resolveCircle(map, c.car.x, c.car.z, 1.4, heightAt(map, c.car.x, c.car.z) + 0.5).hit, `${c.town}: auto nie stoi w ścianie`);
+    assert.ok(!resolveCircle(map, c.zone.x, c.zone.z, 0.5, heightAt(map, c.zone.x, c.zone.z) + 0.5).hit, `${c.town}: strefa przed bramą wolna`);
+  }
+});
+
+test('garaż miejski: obie drużyny biorą darmowe auto od razu, poprzednie znika', () => {
+  const ctx = makeGame({ thieves: 1, police: 1 });
+  const { game } = ctx;
+  for (const id of ['t0', 'c0']) {
+    const cg = game.map.cityGarages[id === 't0' ? 0 : 2];
+    const p = ctx.place(id, cg.zone.x, cg.zone.z);
+    game.handle(id, { t: 'cityCar' });
+    const v = game.vehicles.get(p.activeVehicle);
+    assert.ok(v, 'auto wydane');
+    assert.equal(v.def, freeVehicleFor(p.team).id);
+    assert.equal(v.owner, id);
+    assert.ok(game._inventory.hasItem(p, 'carKey'), 'kluczyki');
+    // drugi raz (po chwili, bez czekania na odnowienie) – stare auto znika, jest nowe
+    p.vehicleReadyAt = game.now + 999; // nawet po zniszczonym aucie
+    ctx.advance(3.5);
+    game.handle(id, { t: 'cityCar' });
+    assert.ok(!game.vehicles.has(v.id), 'poprzednie odstawione');
+    assert.ok(game.vehicles.get(p.activeVehicle), 'nowe auto');
+  }
+  // z daleka – nic
+  const p = ctx.P('t0'), before = p.activeVehicle;
+  ctx.place('t0', game.map.cityGarages[0].zone.x + 40, game.map.cityGarages[0].zone.z);
+  ctx.advance(3.5);
+  game.handle('t0', { t: 'cityCar' });
+  assert.equal(p.activeVehicle, before);
+});
+
+test('resync: klient bez poprzedniego snapshotu dostaje pełny stan', () => {
+  const ctx = makeGame({ thieves: 1, police: 1 });
+  const { game } = ctx;
+  game.players.get('t0').connected = true;
+  const last = () => ctx.msgs('t0', 's').at(-1);
+  game.broadcastSnapshots(); game.broadcastSnapshots();
+  assert.ok(!('h' in last()), 'normalnie tylko zmiany');
+  game.handle('t0', { t: 'resync' });
+  game.broadcastSnapshots();
+  const s = last();
+  for (const k of ['gi', 'cd', 'h']) assert.ok(k in s, `pełny snapshot: ${k}`);
+  for (const k of ['garage', 'inv']) assert.ok(k in s.me, `pełny snapshot: me.${k}`);
+});

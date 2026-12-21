@@ -105,6 +105,7 @@ export class Game {
     if (!p || this.ended || !msg || typeof msg.t !== 'string') return;
     switch (msg.t) {
       case 'st': return this.onState(p, msg);
+      case 'resync': p._sent = null; return; // v24: klient nie ma poprzedniego snapshotu – następny pełny
       case 'shoot': return combat.shoot(this, p, msg);
       case 'reload': return combat.startReload(this, p);
       case 'weapon': return combat.switchWeapon(this, p, msg.id);
@@ -130,6 +131,7 @@ export class Game {
       case 'lock': return vehicles.toggleLock(this, p);
       case 'buyVehicle': return economy.buyVehicle(this, p, msg.id);
       case 'spawnVehicle': return vehicles.spawnFromGarage(this, p, msg.id);
+      case 'cityCar': return vehicles.spawnFromCityGarage(this, p); // v24: darmowy garaż miejski
       case 'bail': return arrests.payBail(this, p, msg.target, msg.source === 'bank' ? 'bank' : 'cash');
       case 'transfer': return economy.transfer(this, p, msg.to, msg.amount);
       case 'mission': return msg.a === 'deliver' ? mission.deliver(this, p) : msg.a === 'start' ? mission.start(this, p) : undefined;

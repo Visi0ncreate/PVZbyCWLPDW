@@ -165,28 +165,36 @@ net.on('error', (m) => { $('menuError').textContent = m.text; toast(m.text); });
 net.on('info', (m) => toast(m.text));
 net.on('chat', (m) => toast(`${m.from}: ${m.text}`));
 net.on('lobby', renderLobby);
+// v24: wiadomości gry, które przyjdą w trakcie wczytywania (zanim powstanie GameClient), czekają w kolejce.
+// Wcześniej przepadały – a serwer wysyła niezmienione części snapshotu tylko raz, więc klient startował
+// bez nich (np. bez listy napadów), HUD rzucał błąd w każdej klatce i zamiast świata był szary ekran.
+let pending = null;
+const gameMsg = (type, fn) => net.on(type, (m) => { if (pending) pending.push([fn, m]); else if (app.game) fn(app.game, m); });
 net.on('gameStart', async (m) => {
-  if (app.game) app.game.dispose();
+  if (app.game) { app.game.dispose(); app.game = null; }
+  pending = [];
   show('game');
   showLoading(true);
   setLoad(assetsFrac * 0.7, 'Wczytywanie modeli');
   await assetsReady;
   setLoad(0.75, 'Budowanie wyspy');
   await new Promise((r) => setTimeout(r, 60)); // pozwól przeglądarce narysować ekran ładowania
-  app.game = new GameClient(net, m.setup, m.you);
+  try { app.game = new GameClient(net, m.setup, m.you); }
+  finally { const q = pending || []; pending = null; for (const [fn, msg] of q) if (app.game) try { fn(app.game, msg); } catch (e) { console.error(e); } }
   setLoad(1, 'Gotowe!');
   setMusicMood(1);
   await new Promise((r) => setTimeout(r, 250));
   showLoading(false);
 });
-net.on('s', (m) => app.game?.onSnapshot(m));
-net.on('tp', (m) => app.game?.onTeleport(m));
-net.on('seat', (m) => app.game?.onSeat(m));
-net.on('shot', (m) => app.game?.onShot(m));
-net.on('hit', (m) => app.game?.onHit(m));
-net.on('fx', (m) => app.game?.onFx(m));
-net.on('ev', (m) => { if (app.game) app.game.onEvent(m.ev); if (m.ev.kind === 'error' && !app.game) toast(m.ev.text); });
+gameMsg('s', (g, m) => g.onSnapshot(m));
+gameMsg('tp', (g, m) => g.onTeleport(m));
+gameMsg('seat', (g, m) => g.onSeat(m));
+gameMsg('shot', (g, m) => g.onShot(m));
+gameMsg('hit', (g, m) => g.onHit(m));
+gameMsg('fx', (g, m) => g.onFx(m));
+net.on('ev', (m) => { if (pending) pending.push([(g, mm) => g.onEvent(mm.ev), m]); else if (app.game) app.game.onEvent(m.ev); else if (m.ev.kind === 'error') toast(m.ev.text); });
 net.on('end', (m) => {
+  pending = null;
   if (app.game) { app.game.dispose(); app.game = null; }
   renderSummary(m.result);
 });
