@@ -354,7 +354,7 @@ export function blobShadow(w, d) {
 // ------------------------------------------------------------------ POJAZDY (modele z Blendera)
 const THIEF_PAINT = {
   t_rat: 0x9a3412, t_alley: 0x0f766e, t_viper: 0x18181b, t_ghost: 0x65a30d, t_chopper: 0x44403c, t_phantom: 0x6d28d9,
-  t_rusty: 0x8a5a33, t_getaway: 0x334155, t_muscle: 0x7f1d1d, t_heist: 0xd6d3d1, t_armored: 0x3f4f24, t_shadow: 0xb5121b, t_heli: 0x18181b,
+  t_rusty: 0x8a5a33, t_getaway: 0x334155, t_muscle: 0x7f1d1d, t_heist: 0xd6d3d1, t_armored: 0x3f4f24, t_shadow: 0xb5121b, t_fiesta: 0x0e1013, t_heli: 0x18181b,
 };
 const paintCache = new Map();
 function paintFor(def, base) {
@@ -366,6 +366,22 @@ function paintFor(def, base) {
     paintCache.set(key, m);
   }
   return paintCache.get(key);
+}
+
+// v28: wysokość i położenie (do przodu) dachu modeli bez własnej belki świetlnej
+const POLICE_ROOF = { lancer: [1.48, -0.25], fiesta: [1.46, -0.4] };
+function policeLightbar(u, y, z) {
+  const bar = new THREE.Group(); bar.name = 'Lightbar';
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.06, 0.22), new THREE.MeshStandardMaterial({ color: 0x1f2937, flatShading: true }));
+  base.position.y = 0.03; bar.add(base);
+  for (const red of [true, false]) {
+    const m = new THREE.MeshStandardMaterial({ color: red ? 0xdc2626 : 0x2563eb, emissive: red ? 0xff2020 : 0x2060ff, emissiveIntensity: 0.4, flatShading: true });
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.09, 0.18), m);
+    l.position.set(red ? -0.24 : 0.24, 0.1, 0); bar.add(l);
+    u.lights.push({ m, red });
+  }
+  bar.position.set(0, y, z);
+  return bar;
 }
 
 export function buildVehicle(def) {
@@ -401,6 +417,9 @@ export function buildVehicle(def) {
     }
   });
   for (const o of hide) o.visible = false;
+  // v28: Lancer i Fiesta od Patryka nie mają koguta – w policji dokładamy belkę świetlną na dachu.
+  const roof = police && !u.lights.length && POLICE_ROOF[def.body];
+  if (roof) body.add(policeLightbar(u, roof[0], roof[1]));
   if (u.tipper?.Load) u.tipper.Load.visible = false; // zamiast żwiru na pace leży Artur
   if (def.spotlight) {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
@@ -548,7 +567,7 @@ function animateBox(ch, dt, a) {
 
 const THIEF_COLORS = {
   t_rat: 0x9a3412, t_alley: 0x0f766e, t_viper: 0x111111, t_ghost: 0x65a30d, t_chopper: 0x44403c, t_phantom: 0x6d28d9,
-  t_rusty: 0x9c6b3f, t_getaway: 0x334155, t_muscle: 0x1c1917, t_heist: 0xd6d3d1, t_armored: 0x3f6212, t_shadow: 0x2e1065, t_heli: 0x111111,
+  t_rusty: 0x9c6b3f, t_getaway: 0x334155, t_muscle: 0x1c1917, t_heist: 0xd6d3d1, t_armored: 0x3f6212, t_shadow: 0x2e1065, t_fiesta: 0x0e1013, t_heli: 0x111111,
 };
 const POLICE_WHITE = 0xf1f5f9, POLICE_BLUE = 0x1d4ed8, GLASS = 0x7dd3fc, TIRE = 0x18181b;
 

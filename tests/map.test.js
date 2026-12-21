@@ -22,7 +22,7 @@ test('mapa: wszystkie lokacje z obrazka', () => {
   assert.equal(M.towns.filter((t) => t.size === 'city').length, 3, 'trzy duże strefy miejskie');
   const areas = M.areas.map((a) => a.name);
   for (const n of ['Policja', 'Baza #1', 'Baza #2', 'Baza #3', 'Orlen', 'Rotex',
-    'Bieździadka', 'Park Jasło', 'Kopaniny', 'Tatry']) assert.ok(areas.includes(n), n);
+    'Bieździadka', 'Krosno', 'Kopaniny', 'Tatry']) assert.ok(areas.includes(n), n);
   assert.ok(M.pois.lighthouse, 'latarnia');
   assert.ok(M.rivers.length >= 2, 'rzeki');
   assert.ok(M.bridges.length >= 5, `mosty: ${M.bridges.length}`);
@@ -80,12 +80,12 @@ test('mapa: komenda policji i 3 kryjówki złodziei z kompletnym wyposażeniem',
   }
 });
 
-test('pojazdy: 6 motocykli, 6 aut, 1 helikopter na drużynę, darmowe najtańsze auto', () => {
-  assert.equal(VEHICLES.length, 26);
+test('pojazdy: 6 motocykli, 8/7 aut, 1 helikopter na drużynę, darmowe najtańsze auto', () => {
+  assert.equal(VEHICLES.length, 29); // v28: + Lancer i Fiesta w policji, Fiesta u złodziei
   for (const team of ['police', 'thieves']) {
     const v = vehiclesForTeam(team);
     assert.equal(v.filter((x) => x.kind === 'moto').length, 6);
-    assert.equal(v.filter((x) => x.kind === 'car').length, 6);
+    assert.equal(v.filter((x) => x.kind === 'car').length, team === 'police' ? 8 : 7);
     assert.equal(v.filter((x) => x.kind === 'heli').length, 1);
     const free = freeVehicleFor(team);
     assert.equal(free.kind, 'car');

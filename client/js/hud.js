@@ -4,7 +4,7 @@ import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { VEHICLE_BY_ID, KMH } from '/shared/vehicles.js';
 import { heightAt, areaAt, pointInPoly } from '/shared/map.js';
 import { weaponIcon, itemIcon } from './icons.js';
-import { pin, waypoint } from './mapIcons.js';
+import { pin, waypoint, MISSION_PIN } from './mapIcons.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => '$' + Math.round(n).toLocaleString('pl-PL');
@@ -212,7 +212,7 @@ export class Hud {
       }
       if (team === 'thieves') {
         const [nx, ny] = P(MS.npc.x, MS.npc.z);
-        if (inView(nx, ny)) upright(nx, ny, () => pin(ctx, 'misja', PIN, { alpha: ms && !ms.st && !ms.cd ? 1 : 0.55 }));
+        if (inView(nx, ny)) upright(nx, ny, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: ms && !ms.st && !ms.cd ? 1 : 0.55 }));
       }
     }
     // v19: Ślusarz – etap morski (latarnia → pas startowy) i lot (pas → wieżowce w Jaśle)
@@ -257,7 +257,7 @@ export class Hud {
         if (ph === 2) at(m.volcano.x, m.volcano.z, () => waypoint(ctx, k, pol ? '#ef4444' : '#c084fc', now));
       }
       // wywrotka w Święcanach – zleceniodawca (ikona misji)
-      if (team === 'thieves' && vc && vc.st !== 2) at(VM.owner.x, VM.owner.z, () => pin(ctx, 'misja', PIN, { alpha: vc.st === 0 && !vm?.cd ? 1 : 0.55 }));
+      if (team === 'thieves' && vc && vc.st !== 2) at(VM.owner.x, VM.owner.z, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: vc.st === 0 && !vm?.cd ? 1 : 0.55 }));
       if (vc && vc.st === 1 && ph) { const [mx, my] = P(vc.x, vc.z); if (inView(mx, my)) { ctx.strokeStyle = team === 'police' ? '#ef4444' : '#c084fc'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(mx, my, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
     g.lysy?.drawMap(ctx, P, inView, upright, k, full, PIN); // v17: billboardy, willa Łysego, błotnista droga

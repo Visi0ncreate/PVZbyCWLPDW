@@ -7,6 +7,12 @@
 
 const V = (o) => Object.freeze({ offroad: 0.55, mass: 1, ...o });
 
+// v28 (Patryk): Lancer (dawny Shadow Supercar złodziei) jest teraz w obu drużynach, a obok niego Fiesta –
+// identyczne statystyki, inny model. Cena obniżona o 5 000 $ (65 000 → 60 000).
+const LANCER_STATS = { kind: 'car', price: 60000, maxSpeed: 215, accel: 11.5, handling: 0.68, hp: 180, seats: 2, mass: 1.1 };
+const LANCER_DESC = 'Mitsubishi Lancer X. Jedno z najszybszych aut na wyspie. Bardzo drogie.';
+const FIESTA_DESC = 'Ford Fiesta. Osiągi identyczne jak Lancer – różni się tylko wyglądem.';
+
 export const VEHICLES = [
   // ===== POLICJA – motocykle =====
   V({ id: 'p_scout',   team: 'police', kind: 'moto', name: 'Patrol Scout 125',   price: 4000,  maxSpeed: 95,  accel: 7.5, handling: 1.00, hp: 60,  seats: 1, mass: 0.3, body: 'moto_small', desc: 'Tani motor patrolowy. Bardzo zwrotny, ale wolny.' }),
@@ -22,6 +28,9 @@ export const VEHICLES = [
   V({ id: 'p_suv',     team: 'police', kind: 'car',  name: 'SUV Enforcer',       price: 30000, maxSpeed: 135, accel: 6.0, handling: 0.55, hp: 360, seats: 4, mass: 2.0, offroad: 0.85, body: 'suv', desc: 'Wytrzymały, ciężki. Idealny do blokad i taranowania.' }),
   V({ id: 'p_van',     team: 'police', kind: 'car',  name: 'Van Tactical',       price: 24000, maxSpeed: 115, accel: 4.5, handling: 0.45, hp: 320, seats: 8, mass: 2.2, body: 'van', desc: 'Duży, 8 miejsc. Przerzut całego oddziału.' }),
   V({ id: 'p_gt',      team: 'police', kind: 'car',  name: 'Interceptor GT',     price: 60000, maxSpeed: 200, accel: 10.5,handling: 0.66, hp: 220, seats: 2, mass: 1.2, body: 'super', desc: 'Najszybszy radiowóz. Bardzo drogi.' }),
+  // v28: Lancer i Fiesta – w obu drużynach, te same osiągi (różni je tylko wygląd)
+  V({ id: 'p_lancer',  ...LANCER_STATS, team: 'police', name: 'Lancer', body: 'lancer', desc: LANCER_DESC }),
+  V({ id: 'p_fiesta',  ...LANCER_STATS, team: 'police', name: 'Fiesta', body: 'fiesta', desc: FIESTA_DESC }),
   // ===== POLICJA – helikopter =====
   V({ id: 'p_heli',    team: 'police', kind: 'heli', name: 'Sky Sentinel',       price: 85000, maxSpeed: 165, accel: 6.0, handling: 0.60, hp: 220, seats: 2, mass: 1.5, offroad: 1, body: 'heli', spotlight: true, desc: 'Lekki helikopter obserwacyjny z reflektorem: podświetla złodziei na mapie całej policji. Brak uzbrojenia z miejsca.' }),
 
@@ -38,7 +47,8 @@ export const VEHICLES = [
   V({ id: 't_muscle',  team: 'thieves', kind: 'car',  name: 'Muscle Bandit',     price: 32000, maxSpeed: 185, accel: 10.0,handling: 0.48, hp: 200, seats: 2, mass: 1.4, body: 'muscle', desc: 'Mocne i szybkie na prostej, słabo skręca.' }),
   V({ id: 't_heist',   team: 'thieves', kind: 'car',  name: 'Heist Van',         price: 25000, maxSpeed: 112, accel: 4.5, handling: 0.45, hp: 300, seats: 8, mass: 2.2, body: 'van', desc: 'Duża pojemność, wolny. Dla całej ekipy.' }),
   V({ id: 't_armored', team: 'thieves', kind: 'car',  name: 'Armored Crook',     price: 40000, maxSpeed: 125, accel: 5.5, handling: 0.52, hp: 450, seats: 4, mass: 2.4, offroad: 0.75, body: 'armored', desc: 'Opancerzone i bardzo wytrzymałe, ale wolniejsze.' }),
-  V({ id: 't_shadow',  team: 'thieves', kind: 'car',  name: 'Shadow Supercar',   price: 65000, maxSpeed: 215, accel: 11.5,handling: 0.68, hp: 180, seats: 2, mass: 1.1, body: 'lancer', desc: 'Najszybsze auto złodziei. Bardzo drogie.' }),
+  V({ id: 't_shadow',  ...LANCER_STATS, team: 'thieves', name: 'Lancer', body: 'lancer', desc: LANCER_DESC }),
+  V({ id: 't_fiesta',  ...LANCER_STATS, team: 'thieves', name: 'Fiesta', body: 'fiesta', desc: FIESTA_DESC }),
   // ===== ZŁODZIEJE – helikopter =====
   V({ id: 't_heli',    team: 'thieves', kind: 'heli', name: 'Black Raven',       price: 90000, maxSpeed: 185, accel: 7.0, handling: 0.65, hp: 200, seats: 4, mass: 1.5, offroad: 1, body: 'heli', desc: 'Szybka ucieczka i przerzut 4-osobowej ekipy między miasteczkami.' }),
 ];

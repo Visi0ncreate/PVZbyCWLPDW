@@ -152,7 +152,7 @@ function buildMap() {
     }
     // wzgórze pod Szerzynami
     { const d2 = (x - mapleC[0]) ** 2 + (z - mapleC[1]) ** 2; h += 30 * Math.exp(-d2 / (2 * 190 * 190)); }
-    // Park Jasło: niecka z płytkimi rozlewiskami
+    // Krosno (dawniej Park Jasło): niecka z płytkimi rozlewiskami
     { const e = Math.hypot((x - map.swamp.x) / map.swamp.rx, (z - map.swamp.z) / map.swamp.rz);
       if (e < 1.25) h = lerp(0.3 + noise(x / 38 + 2, z / 38 - 4, 2) * 1.6, h, smoothstep(0.7, 1.25, e)); }
     return h;
