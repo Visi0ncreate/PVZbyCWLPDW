@@ -7,7 +7,7 @@ import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/examples
 globalThis.FileReader ??= class { readAsArrayBuffer(b) { b.arrayBuffer().then((r) => { this.result = r; this.onloadend?.(); }); } };
 export { THREE };
 
-const COL = { Paint: 0xb0b4b8, Glass: 0x10161c, Chrome: 0xc9ced4, Rim: 0x9aa0a7, Tire: 0x17181a, Dark: 0x1b1d20, Interior: 0x24262a, HeadLight: 0xf4f6ff, TailLight: 0xb3121a, Amber: 0xe88a1a, Plate: 0xf2f2ee, Steel: 0x6b7178, Seat: 0x202124, LightRed: 0xd01818, LightBlue: 0x1848d8, Livery: 0x1f4fa8 };
+const COL = { Paint: 0xb0b4b8, Glass: 0x10161c, Chrome: 0xc9ced4, Rim: 0x9aa0a7, DarkRim: 0x2b2e32, Grille: 0x3a3e43, Lens: 0x8f9aa3, Tire: 0x17181a, Dark: 0x1b1d20, Interior: 0x24262a, HeadLight: 0xf4f6ff, TailLight: 0xb3121a, Amber: 0xe88a1a, Plate: 0xf2f2ee, Steel: 0x6b7178, Seat: 0x202124, LightRed: 0xd01818, LightBlue: 0x1848d8, Livery: 0x1f4fa8 };
 export const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // gładka krzywa przez punkty [[x,y],...] (Hermite, bez przeregulowań)
 export function curve(pts) {
@@ -48,14 +48,14 @@ export class Model {
     const lathe = (mat, pr, sg = seg, cr = 32) => m.add(mat, new THREE.LatheGeometry(pr.map((p) => new THREE.Vector2(p[0], p[1])), sg).rotateZ(-Math.PI / 2), cr);
     lathe('Tire', [[ri, -h * 0.86], [r * 0.93, -h], [r * 0.985, -h * 0.8], [r, -h * 0.45], [r, h * 0.45], [r * 0.985, h * 0.8], [r * 0.93, h], [ri, h * 0.86]]);
     for (const q of [-0.28, 0.28]) lathe('Dark', [[r * 1.002, h * (q - 0.05)], [r * 1.002, h * (q + 0.05)]]);
-    lathe('Rim', s > 0 ? [[ri * 0.86, -h * 0.7], [ri * 0.9, h * 0.35], [ri * 1.01, h * 0.9], [ri * 1.03, h * 0.84]] : [[ri * 1.03, -h * 0.84], [ri * 1.01, -h * 0.9], [ri * 0.9, -h * 0.35], [ri * 0.86, h * 0.7]]);
+    const RM = style === 'star' ? 'DarkRim' : 'Rim'; lathe(RM, s > 0 ? [[ri * 0.86, -h * 0.7], [ri * 0.9, h * 0.35], [ri * 1.01, h * 0.9], [ri * 1.03, h * 0.84]] : [[ri * 1.03, -h * 0.84], [ri * 1.01, -h * 0.9], [ri * 0.9, -h * 0.35], [ri * 0.86, h * 0.7]]);
     const face = (q) => s * h * q;
     if (style === 'wire') { for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283; m.cyl('Chrome', 0.006, 0.006, ri * 0.95, 0, Math.cos(a) * ri * 0.47, Math.sin(a) * ri * 0.47, { rx: a, rz: (k % 2 ? 1 : -1) * 0.1, seg: 3, open: true }); } m.cyl('Rim', ri * 0.17, ri * 0.17, w * 0.8, 0, 0, 0, { rz: Math.PI / 2, seg: 10 }); }
     else {
       m.cyl('Steel', ri * 0.62, ri * 0.62, w * 0.12, face(0.05), 0, 0, { rz: Math.PI / 2, seg: 14 });
-      const n = { five: 5, multi: 9, steel: 6, truck: 6 }[style] || 5, sw = { five: 0.27, multi: 0.12, steel: 0.36, truck: 0.34 }[style] || 0.25;
-      for (let k = 0; k < n; k++) { const a = k / n * 6.283, p = [[ri * 0.12, sw * 0.5, 0.62], [ri * 0.92, sw * (style === 'five' ? 0.42 : 0.5), 0.8]], c = Math.cos(a), q = Math.sin(a), P = (rr, t, f) => [face(f), c * rr - q * t, q * rr + c * t]; const F = [], B = []; for (const [rr, t, f] of p) { F.push([P(rr, -t * ri * 0.5, f - 0.12), P(rr, -t * ri * 0.32, f), P(rr, t * ri * 0.32, f), P(rr, t * ri * 0.5, f - 0.12)]); B.push(0); } m.grid('Rim', F, { flip: s > 0, crease: 25 }); }
-      m.cyl('Rim', ri * 0.2, ri * 0.24, w * 0.12, face(0.62), 0, 0, { rz: -Math.PI / 2 * s, seg: 10 });
+      const n = { five: 5, multi: 9, steel: 6, truck: 6, star: 5, ten: 10 }[style] || 5, sw = { star: 0.58, ten: 0.3, five: 0.27, multi: 0.12, steel: 0.36, truck: 0.34 }[style] || 0.25;
+      for (let k = 0; k < n; k++) { const a = k / n * 6.283, p = [[ri * 0.12, sw * 0.5, 0.62], [ri * 0.92, sw * (style === 'five' ? 0.42 : 0.5), 0.8]], c = Math.cos(a), q = Math.sin(a), P = (rr, t, f) => [face(f), c * rr - q * t, q * rr + c * t]; const F = [], B = []; for (const [rr, t, f] of p) { F.push([P(rr, -t * ri * 0.5, f - 0.12), P(rr, -t * ri * 0.32, f), P(rr, t * ri * 0.32, f), P(rr, t * ri * 0.5, f - 0.12)]); B.push(0); } m.grid(RM, F, { flip: s > 0, crease: 25 }); }
+      m.cyl(RM, ri * 0.2, ri * 0.24, w * 0.12, face(0.62), 0, 0, { rz: -Math.PI / 2 * s, seg: 10 });
     }
     m.build(g);
   }

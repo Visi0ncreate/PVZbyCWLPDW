@@ -1,4 +1,4 @@
-// node tools/cars/cars.mjs → client/models/car_*.glb  (v31: nowe nadwozia; Lancer i Fiesta mają własne generatory)
+// node tools/cars/cars.mjs → client/models/car_*.glb  (v31: nowe nadwozia; Lancer i Fiesta powstają osobno w photo.mjs)
 // Nadwozie = powłoka dolna (zderzaki, boki z nadkolami, maska, klapa) + przeszklona kabina + detale jako łaty.
 import { Model, Shell, curve, lerp, clamp, THREE } from './lib.mjs';
 
@@ -14,7 +14,7 @@ const CARS = {
   armored: { zf: 2.56, zr: -2.6, w: 1.08, sill: 0.42, wx: 0.94, wr: 0.46, zA: 1.62, zB: -1.6, bow: 0.04, rf: 0.16, rr: 0.1, belt: [[-2.6, 1.34], [0.8, 1.34], [1.2, 1.28], [2.56, 1.16]], gh: { f0: 1.28, f1: 0.85, r1: -2.45, r0: -2.56, y: [[-2.6, 2.06], [0, 2.1], [0.9, 2.06]], wt: 0.9 }, pil: [-0.1, -1.2, -2.3], grille: 'bars', rims: 'truck', clad: true, bull: true, sharp: true },
 };
 function build(name, D) {
-  const m = new Model('car_' + name), belt = curve(D.belt), Ra = D.wr + (D.clad ? 0.1 : 0.065), H = (z) => belt(z);
+  const m = new Model('car_' + name); name = D.kind || name; const belt = curve(D.belt), Ra = D.wr + (D.clad ? 0.1 : 0.065), H = (z) => belt(z);
   const prof = D.sharp ? curve([[0, 0.965], [0.3, 1], [0.75, 1], [0.93, 0.985], [1, 0.95]]) : curve([[0, 0.93], [0.16, 0.975], [0.45, 1], [0.66, 0.992], [0.9, 0.965], [1, 0.9]]);
   const nose = D.sharp ? curve([[0, 0.05], [0.3, 0], [0.8, 0], [1, 0.05]]) : curve([[0, 0.12], [0.18, 0.015], [0.42, 0], [0.75, 0.05], [0.93, 0.13], [1, 0.24]]);
   const arch = (z) => { let y = 0; for (const c of [D.zA, D.zB]) { const d = Math.abs(z - c); if (d < Ra) y = Math.max(y, D.wr + Math.sqrt(Ra * Ra - d * d)); } return y; };
@@ -26,7 +26,7 @@ function build(name, D) {
   const K = 8, crown = D.sharp ? 0.015 : 0.05; m.grid('Paint', S.map((s) => { const [x, y, z] = low.at(s, 1); return Array.from({ length: K + 1 }, (_, i) => { const u = 1 - 2 * i / K; return [x * u, y + crown * (1 - u ** 4) * Math.min(1, x / 0.4), z]; }); }), { flip: true, crease: 34 });
   // podwozie i nadkola
   m.box('Dark', D.w * 1.5, 0.16, (D.zA - D.zB) - Ra * 2 - 0.02, 0, D.sill + 0.06, (D.zA + D.zB) / 2); m.box('Dark', D.w * 1.05, 0.2, D.zf - D.zr - 0.5, 0, D.sill + 0.12, (D.zf + D.zr) / 2);
-  for (const c of [D.zA, D.zB]) { const A = Array.from({ length: 13 }, (_, i) => { const a = lerp(-0.18, Math.PI + 0.18, i / 12); return [Math.cos(a) * Ra, Math.sin(a) * Ra]; }), xo = D.w * 0.985, xi = D.w - 0.42; m.grid('Dark', [xo, xi].map((x) => A.map(([z, y]) => [x, D.wr + y, c + z])), { flip: false, mirror: true }); m.grid('Dark', [A.map(([z, y]) => [xi, D.wr + y, c + z]), A.map(() => [xi, D.wr, c])], { flip: false, mirror: true });
+  for (const c of [D.zA, D.zB]) { const A = Array.from({ length: 13 }, (_, i) => { const a = lerp(-0.18, Math.PI + 0.18, i / 12); return [Math.cos(a) * Ra, Math.sin(a) * Ra]; }), xo = D.w * 0.985, xi = D.w - 0.42; m.grid('Dark', [xo, xi].map((x) => A.map(([z, y]) => [x, D.wr + y, c + z])), { out: (q) => [0, D.wr - q[1], c - q[2]], mirror: true }); m.grid('Dark', [A.map(([z, y]) => [xi, D.wr + y, c + z]), A.map(() => [xi, D.wr, c])], { out: [1, 0, 0], mirror: true });
     const lipM = D.clad ? 'Dark' : 'Paint', lw = D.clad ? 0.085 : 0.035, rows = [Ra - 0.012, Ra + 0.004, Ra + lw].map((r, q) => Array.from({ length: 17 }, (_, i) => { const a = lerp(0.02, Math.PI - 0.02, i / 16), z = c + Math.cos(a) * r, y = D.wr + Math.sin(a) * r, t = clamp((y - D.sill) / (H(z) - D.sill), 0, 1); return [D.w * prof(t) + [0.0, 0.022, 0.002][q], y, z]; })); m.grid(lipM, rows, { flip: true, mirror: true, crease: 50 }); }
   for (const [n, sx, z] of [['FL', -1, D.zA], ['FR', 1, D.zA], ['RL', -1, D.zB], ['RR', 1, D.zB]]) m.wheel('Wheel_' + n, sx * D.wx, D.wr, z, D.wr, D.clad ? 0.27 : 0.23, { style: D.rims, tire: D.clad ? 0.36 : 0.28 });
   // kabina: cała powłoka ze szkła, na niej słupki i dach w kolorze nadwozia
@@ -41,13 +41,13 @@ function build(name, D) {
   D.pil.forEach((z, i) => { const s = cab.sz(z), last = i === D.pil.length - 1, w = last && !D.panel ? (['hatch', 'coupe', 'super', 'muscle'].includes(name) ? 0.09 : 0.05) : 0.02; if (D.panel) cp('Paint', cab.sz(z), 3.02, 0, 1, 0.014, { ns: 5 }); else cp(last ? 'Paint' : 'Dark', s - w, last && ['sedan', 'hatch'].includes(name) ? s + w * 0.4 : last && ['coupe', 'super', 'muscle'].includes(name) ? 3.0 : s + w, 0, 1, 0.013); });
   // linie drzwi, klamki, listwy
   const lp = (mat, s0, s1, t0, t1, o, op) => low.patch(m, mat, s0, s1, t0, t1, o, op), sd = (z, t) => low.sz(z, t), line = (z, t0, t1) => lp('Dark', sd(z) - 0.0016, sd(z) + 0.0016, t0, t1, 0.003, { ns: 1, nt: 5, edge: false });
-  const doors = { hatch: [0.86, -0.32], sedan: [0.88, -0.32, -1.08], coupe: [0.72, -0.72], suv: [0.92, -0.12, -1.02], van: [1.22, 0.28, -1.1], super: [0.8, -0.62], muscle: [0.72, -0.66], armored: [0.95, -0.1, -1.05] }[name];
+  const doors = D.doors || { hatch: [0.86, -0.32], sedan: [0.88, -0.32, -1.08], coupe: [0.72, -0.72], suv: [0.92, -0.12, -1.02], van: [1.22, 0.28, -1.1], super: [0.8, -0.62], muscle: [0.72, -0.66], armored: [0.95, -0.1, -1.05] }[name];
   for (const z of doors) line(z, 0.12, 1); lp('Dark', sd(doors[0]), sd(doors[doors.length - 1]), 0.1, 0.115, 0.003, { edge: false, nt: 1 });
   for (let i = 1; i < doors.length; i++) { const z = doors[i] + 0.17; const p = low.at(sd(z), 0.8); m.box(D.sharp ? 'Dark' : 'Chrome', 0.03, 0.03, 0.16, p[0] + 0.012, p[1], z, { mirror: true, r: 0.008 }); }
   if (D.clad) lp('Dark', 1.0, 4.0, 0, 0.13, 0.012, { ns: 40, nt: 1 }); else lp('Dark', sd(D.zA - Ra - 0.02), sd(D.zB + Ra + 0.02), 0, 0.07, 0.012, { ns: 6, nt: 1 });
   if (D.panel) { lp('Dark', sd(-1.1), sd(-2.55), 0.93, 0.945, 0.006, { ns: 4, edge: false }); lp('Dark', sd(1.0), sd(-2.5), 0.42, 0.5, 0.012, { ns: 14 }); }
   // przód
-  const Lt = { hatch: [0.56, 0.86], sedan: [0.6, 0.86], coupe: [0.62, 0.86], suv: [0.66, 0.86], van: [0.58, 0.82], super: [0.62, 0.84], muscle: [0.58, 0.86], armored: [0.56, 0.78] }[name], fx = (x) => low.sfx(x, 0.6), w = D.w;
+  const Lt = D.light || { hatch: [0.56, 0.86], sedan: [0.6, 0.86], coupe: [0.62, 0.86], suv: [0.66, 0.86], van: [0.58, 0.82], super: [0.62, 0.84], muscle: [0.58, 0.86], armored: [0.56, 0.78] }[name], fx = (x) => low.sfx(x, 0.6), w = D.w;
   const wrap = D.sharp || D.grille === 'muscle' ? 0 : 1; const hs0 = fx(w * (D.grille === 'muscle' ? 0.6 : 0.58)), hs1 = wrap ? 1.78 : D.grille === 'muscle' ? fx(w * 0.86) : 1.02;
   if (D.grille === 'muscle') { lp('Dark', 0, 1.35, 0.5, 0.9, 0.008); for (const x of [0.58, 0.78]) { const p = low.at(fx(w * x), 0.7); m.cyl('Chrome', 0.1, 0.1, 0.05, p[0], p[1], p[2] - 0.0, { rx: Math.PI / 2, seg: 16, mirror: true }); m.cyl('HeadLight', 0.082, 0.082, 0.06, p[0], p[1], p[2] + 0.004, { rx: Math.PI / 2, seg: 16, mirror: true }); } for (const t of [0.6, 0.7, 0.8]) lp('Chrome', 0, fx(w * 0.46), t, t + 0.018, 0.018, { nt: 1 }); lp('Chrome', 0, 1.9, 0.33, 0.45, 0.035); }
   else { lp('Dark', hs0 - 0.03, hs1 + 0.025, Lt[0] - 0.02, Lt[1] + 0.016, 0.006, { slant: 0.04 }); lp('HeadLight', hs0, hs1, (u) => Lt[0] + 0.04 * (1 - u), Lt[1], 0.014, { slant: 0.04 }); lp('Dark', lerp(hs0, hs1, 0.42), lerp(hs0, hs1, 0.5), Lt[0] + 0.02, Lt[1], 0.018, { nt: 1 }); lp('Amber', hs1 - 0.1, hs1 + 0.02, Lt[0] + 0.02, Lt[1] - 0.05, 0.017, { nt: 1 }); }
@@ -57,7 +57,7 @@ function build(name, D) {
   lp('Plate', 0, fx(0.26), 0.36, 0.36 + 0.115 / (H(D.zf) - D.sill), 0.022, { nt: 1 });
   if (!D.clad) lp('Dark', 0, 1.6, -0.03, 0.03, 0.03, { nt: 1 }); // splitter
   // tył
-  const rx = (x) => low.srx(x, 0.7), rt = { hatch: [0.62, 0.93], sedan: [0.64, 0.88], coupe: [0.68, 0.86], suv: [0.62, 0.95], van: [0.5, 0.95], super: [0.66, 0.78], muscle: [0.62, 0.84], armored: [0.6, 0.86] }[name];
+  const rx = (x) => low.srx(x, 0.7), rt = D.tail || { hatch: [0.62, 0.93], sedan: [0.64, 0.88], coupe: [0.68, 0.86], suv: [0.62, 0.95], van: [0.5, 0.95], super: [0.66, 0.78], muscle: [0.62, 0.84], armored: [0.6, 0.86] }[name];
   const rs0 = D.sharp || D.panel ? rx(w * 0.93) : 3.45, rs1 = D.grille === 'muscle' ? rx(w * 0.2) : D.panel || D.sharp ? rx(w * 0.76) : name === 'super' ? 5 : rx(w * 0.52);
   lp('Dark', rs0 - 0.03, Math.min(5, rs1 + 0.04), rt[0] - 0.03, rt[1] + 0.025, 0.006); lp('TailLight', rs0, rs1, rt[0], rt[1], 0.014);
   if (D.grille === 'muscle') for (let i = 1; i < 6; i++) lp('Dark', lerp(rs0, rs1, i / 6) - 0.012, lerp(rs0, rs1, i / 6) + 0.012, rt[0], rt[1], 0.018, { nt: 1 });

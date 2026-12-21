@@ -24,7 +24,7 @@ export function buildRigCharacter(team, opts = {}) {
   if (body && opts.seed != null) {
     const tone = new THREE.Color(SKINS[Math.abs(Math.floor(opts.seed)) % SKINS.length]);
     const g = body.geometry.clone(), part = g.attributes.part, col = g.attributes.color.clone();
-    for (let i = 0; i < part.count; i++) if (part.getX(i) === 1) col.setXYZ(i, tone.r, tone.g, tone.b);
+    for (let i = 0; i < part.count; i++) { const k = part.getX(i); if (k === 1) col.setXYZ(i, tone.r, tone.g, tone.b); else if (k === 2) col.setXYZ(i, tone.r * 0.72, tone.g * 0.4, tone.b * 0.36); }
     g.setAttribute('color', col); body.geometry = g;
   }
   const mixer = new THREE.AnimationMixer(model);

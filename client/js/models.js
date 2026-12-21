@@ -239,22 +239,6 @@ function paintFor(def, base) {
   return paintCache.get(key);
 }
 
-// v28: wysokość i położenie (do przodu) dachu modeli bez własnej belki świetlnej
-const POLICE_ROOF = { lancer: [1.48, -0.25], fiesta: [1.46, -0.4] };
-function policeLightbar(u, y, z) {
-  const bar = new THREE.Group(); bar.name = 'Lightbar';
-  const base = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.06, 0.22), new THREE.MeshStandardMaterial({ color: 0x1f2937, flatShading: true }));
-  base.position.y = 0.03; bar.add(base);
-  for (const red of [true, false]) {
-    const m = new THREE.MeshStandardMaterial({ color: red ? 0xdc2626 : 0x2563eb, emissive: red ? 0xff2020 : 0x2060ff, emissiveIntensity: 0.4, flatShading: true });
-    const l = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.09, 0.18), m);
-    l.position.set(red ? -0.24 : 0.24, 0.1, 0); bar.add(l);
-    u.lights.push({ m, red });
-  }
-  bar.position.set(0, y, z);
-  return bar;
-}
-
 // Granatowy pas z napisem POLICJA i odblaskową szachownicą (motocykle – sam pas).
 const liveryCache = {};
 function liveryMaterial(text) {
@@ -303,9 +287,6 @@ export function buildVehicle(def) {
   });
   for (const o of hide) o.visible = false;
   if (police) body.traverse((o) => { if (o.isMesh && /^Livery/.test(o.name)) o.material = liveryMaterial(def.kind === 'car'); });
-  // v28: Lancer i Fiesta od Patryka nie mają koguta – w policji dokładamy belkę świetlną na dachu.
-  const roof = police && !u.lights.length && POLICE_ROOF[def.body];
-  if (roof) body.add(policeLightbar(u, roof[0], roof[1]));
   if (u.tipper?.Load) u.tipper.Load.visible = false; // zamiast żwiru na pace leży Artur
   if (def.spotlight) {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
