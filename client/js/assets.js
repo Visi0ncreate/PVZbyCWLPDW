@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { teamGeometry } from './people.js';
 
 export const ASSETS = { human: null, chars: {}, vehicles: {}, vehiclesFlat: {}, props: {}, ready: false };
 // v15: modele pojedynczych postaci/obiektów (bez szkieletu) – Artur od Patryka (chlopak_gruby.glb).
@@ -25,7 +26,7 @@ export function loadAssets(onProgress = () => {}) {
   let done = 0;
   promise = Promise.all(jobs.map(([key, url]) => loader.loadAsync(url).then((g) => {
     if (key === 'human') ASSETS.human = prepareHuman(g);
-    else if (key.startsWith('c:')) ASSETS.chars[key.slice(2)] = prepareRig(g);
+    else if (key.startsWith('c:')) ASSETS.chars[key.slice(2)] = prepareRig(g, key.slice(2));
     else if (key.startsWith('p:')) ASSETS.props[key.slice(2)] = g.scene;
     else { const k = key.slice(2), flat = PATRYK.has(k); ASSETS.vehiclesFlat[k] = optimizeVehicle(g.scene.clone(true), false, flat); ASSETS.vehicles[k] = optimizeVehicle(g.scene, true, flat); }
   }).catch((e) => console.warn('Nie wczytano modelu', url, e)).finally(() => onProgress(++done / jobs.length)))).then(() => { ASSETS.ready = true; return ASSETS; });
@@ -88,8 +89,8 @@ function optimizeVehicle(scene, movingParts = true, flat = false) {
   }
   return scene;
 }
-// Modele od Patryka (Lancer, Fiesta, wywrotka): geometria bez zmian, płaskie cieniowanie jak dotąd – tylko lakier i szyby odbijają niebo.
-const PATRYK = new Set(['lancer', 'fiesta', 'wywrotka']);
+// Wywrotka od Patryka: geometria bez zmian, płaskie cieniowanie jak dotąd – tylko lakier i szyby odbijają niebo.
+const PATRYK = new Set(['wywrotka']);
 
 // Człowiek: wszystkie części (skóra, włosy, koszula…) w jednej siatce z atrybutem "part",
 // kolory nadawane przez kolor wierzchołków – 1 wywołanie rysowania na postać.
@@ -135,26 +136,13 @@ function prepareHuman(g) {
 // Klipy dzielimy na nogi+tułów (":lower") i ręce (":arms"), żeby ręce mogły przeładowywać / bić
 // niezależnie od chodu.
 export const RIG_ARM_BONES = new Set(['UpperArm_L', 'LowerArm_L', 'Hand_L', 'UpperArm_R', 'LowerArm_R', 'Hand_R', 'Weapon_R']);
-function prepareRig(g) {
+function prepareRig(g, team) {
   const skinned = []; g.scene.traverse((o) => { if (o.isSkinnedMesh) skinned.push(o); });
-  let doubleSide = false;
-  const geoms = skinned.map((o) => {
-    const src = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    for (const k of Object.keys(src.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k)) src.deleteAttribute(k);
-    const n = src.attributes.position.count, col = new Float32Array(n * 3), c = o.material.color;
-    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
-    src.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    // "part" = indeks materiału (np. Skin), żeby móc zmieniać odcień skóry per gracz
-    src.setAttribute('part', new THREE.Float32BufferAttribute(new Float32Array(n).fill(o.material.name === 'Skin' ? 1 : 0), 1));
-    if (o.material.side === THREE.DoubleSide) doubleSide = true;
-    return src;
-  });
-  const merged = mergeGeometries(geoms, false);
-  const first = skinned[0];
-  const mesh = new THREE.SkinnedMesh(merged, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: doubleSide ? THREE.DoubleSide : THREE.FrontSide }));
+  const first = skinned[0], merged = teamGeometry(team, first.skeleton); // v31: nowy wygląd na szkielecie i animacjach z pliku
+  const mesh = new THREE.SkinnedMesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, side: THREE.DoubleSide }));
   mesh.name = 'RigBody';
   first.parent.add(mesh);
-  mesh.bind(first.skeleton, first.bindMatrix);
+  mesh.bind(first.skeleton, new THREE.Matrix4());
   for (const o of skinned) o.parent.remove(o);
   mesh.frustumCulled = false;
   const box = new THREE.Box3().setFromBufferAttribute(merged.attributes.position);
