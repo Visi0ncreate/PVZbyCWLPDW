@@ -203,7 +203,10 @@ export function exit(g, p, force = false) {
   let x = v.x - Math.cos(v.yaw) * off, z = v.z + Math.sin(v.yaw) * off;
   // v19: z łodzi – na najbliższy suchy ląd / pomost / pas startowy
   if (def.kind === 'boat') {
-    const spot = drySpot(g, v);
+    // v30: na stanowisku cumowania przy pasie – łódź cumuje, a gracz wychodzi od razu na pas startowy
+    const dock = g.map.mission?.dock, docked = dock && dist(v.x, v.z, dock.x, dock.z) <= dock.r + 1;
+    if (docked && !v.driver) Object.assign(v, { x: dock.x, z: dock.z, yaw: dock.yaw });
+    const spot = docked ? dock.out : drySpot(g, v);
     if (!spot && !force) {
       p.vehicleId = v.id; p.seat = v.occupants.indexOf(p.id);
       if (p.seat < 0) { const k = v.occupants.indexOf(null); v.occupants[k] = p.id; p.seat = k; }

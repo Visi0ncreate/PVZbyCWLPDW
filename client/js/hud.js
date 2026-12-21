@@ -220,9 +220,9 @@ export class Hud {
       const RW = MS.runway, rx0 = P(RW.x0, RW.z), rx1 = P(RW.x1, RW.z);
       ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 4 * k; ctx.beginPath(); ctx.moveTo(...rx0); ctx.lineTo(...rx1); ctx.stroke();
       const pol = team === 'police', guide = (pts) => { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 3 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(...P(q[0], q[1])) : ctx.moveTo(...P(q[0], q[1])))); ctx.stroke(); ctx.setLineDash([]); };
-      if (ms.sg === 2 && !pol) guide([[MS.boat.x, MS.boat.z], [MS.boat.x + 40, MS.boat.z - 300], [RW.x1 + 40, RW.z + 10]]);
+      if (ms.sg === 2 && !pol) guide([[MS.boat.x, MS.boat.z], [MS.boat.x + 40, MS.boat.z - 300], [MS.dock.x, MS.dock.z]]);
       if (ms.sg === 3 && !pol) { const t0 = MS.towers[MS.target ?? 0]; guide([[RW.x0, RW.z], [-520, -780], [-560, -200], [t0.x - 300, t0.z], [t0.x, t0.z]]); }
-      if (ms.sg === 2 && !pol) { const [bx, by] = P(MS.boat.x, MS.boat.z); if (inView(bx, by)) upright(bx, by, () => waypoint(ctx, k, '#f59e0b', now)); }
+      if (ms.sg === 2 && !pol) { const [bx, by] = P(MS.boat.x, MS.boat.z); if (inView(bx, by)) upright(bx, by, () => waypoint(ctx, k, '#f59e0b', now)); const [cx, cy] = P(MS.dock.x, MS.dock.z); if (inView(cx, cy)) upright(cx, cy, () => waypoint(ctx, k, '#22c55e', now)); }
       for (const id of [ms.bid, ms.pid]) { const vv = id != null ? g.vehicles.get(id) : null; if (!vv) continue; const [vx, vy] = P(vv.x, vv.z); if (inView(vx, vy)) { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
     // v19b: cel lądowania – wyższy wieżowiec (Wieża Zachodnia), zawsze zaznaczony dla złodziei
@@ -474,8 +474,8 @@ export class Hud {
       const prog = ms.sg === 3 ? 0.66 : boat && !boat.lk ? 0.4 : 0.2;
       this.css('missionFill', 'width', prog * 100 + '%'); this.css('missionMark', 'display', 'none');
       this.html('missionText', pol ? 'Złodzieje ukradli samolot z pasa na morzu i lecą nad Jasło. Zestrzel go albo czekaj na nich przy wieżowcach!'
-        : ms.sg === 2 ? `Łódź przy pomoście latarni – kłódka: <b>${need(boat, 3)}</b> · samolot na pasie startowym – zamek: <b>${need(plane, 10)}</b><br>Uderzaj łomem [LPM]. Płyń łodzią na pas startowy na morzu (na północ od wyspy).`
-        : 'Wyląduj na dachu <b>Wieży Zachodniej</b> – wyższego wieżowca w Jaśle (zielony słup, zielone kółko na mapie) – i zatrzymaj się. Niższa wieża się nie liczy. <b style="color:#fca5a5">Nie zahacz o żaden budynek!</b>');
+        : ms.sg === 2 ? `Łódź przy pomoście latarni – kłódka: <b>${need(boat, 3)}</b> · samolot na pasie startowym – zamek: <b>${need(plane, 10)}</b><br>Uderzaj łomem [LPM]. Płyń łodzią na pas startowy na morzu i zacumuj w zielonym kręgu ⚓ [E].`
+        : 'Przeleć nad dachem <b>Wieży Zachodniej</b> – wyższego wieżowca w Jaśle (zielony słup, zielone kółko na mapie) – a samolot sam zaparkuje. Niższa wieża się nie liczy. <b style="color:#fca5a5">Nie zahacz o żaden budynek!</b>');
     } else if (showM) {
       const pct = Math.round(ms.pr * 100), alertAt = Math.round((g.setup.missionAlertShare ?? 0.3) * 100);
       this.text('missionTitle', g.team === 'police' ? '🚨 PRZEMYT: BUS Z TAJNYM TOWAREM' : '🚐 ROBOTA DLA ŚLUSARZA: BUS DO LATARNI');

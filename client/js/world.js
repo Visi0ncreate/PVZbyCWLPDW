@@ -1537,6 +1537,13 @@ function seaRunway(p) {
   g.add(cyl(0.08, 0.08, 6, 0x9ca3af, p.x1 - 60, y + 3, p.z + W / 2 - 1.5, 6));
   const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.18, 2, 8).rotateZ(Math.PI / 2).translate(1, 0, 0), mat(0xf97316)); sock.position.set(p.x1 - 60, y + 5.8, p.z + W / 2 - 1.5); g.add(sock);
   const sign = textSprite('✈ PAS STARTOWY', { size: 40, color: '#f8fafc', bg: 'rgba(30,41,59,0.85)', scale: 1.4 }); sign.position.set(p.x1 - 40, y + 11, p.z - W / 2 + 3); g.add(sign);
+  // v30: stanowisko cumowania łodzi – zielony krąg na wodzie, drabinka, odbijacze i pachołki przy krawędzi pasa
+  const D = p.dock, edge = p.z + W / 2, green = mat(0x22c55e, { emissive: 0x0f5a2a });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(D.r - 4.5, 0.25, 6, 40).rotateX(Math.PI / 2), green); ring.position.set(D.x, 0.35, D.z); g.add(ring);
+  for (const dx of [-0.4, 0.4]) g.add(box(0.1, 3.4, 0.1, 0xfacc15, D.x + dx, y - 1.3, edge + 0.15));
+  for (let i = 0; i < 6; i++) g.add(box(0.8, 0.08, 0.1, 0xfacc15, D.x, y - 2.6 + i * 0.5, edge + 0.15));
+  for (const dx of [-4, 4]) { g.add(cyl(0.22, 0.26, 0.6, 0x3f3f46, D.x + dx, y + 0.3, edge - 0.7, 8)); g.add(box(0.8, 1.4, 0.35, 0x1f2937, D.x + dx, y - 1.2, edge + 0.18)); }
+  const dockSign = textSprite('⚓ CUMOWANIE ŁODZI', { size: 40, color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)', scale: 1.4 }); dockSign.position.set(D.x, y + 5, edge); g.add(dockSign);
   return g;
 }
 // v19: lądowisko na dachu wieżowca: żółta obwódka, białe koło i litera H.

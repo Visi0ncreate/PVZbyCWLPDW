@@ -296,6 +296,7 @@ tests/                    testy node:test
 - **Rozbicie:** uderzenie w budynek, teren albo za twarde lądowanie (lub na wodzie) = samolot wybucha, złodziej ginie i odradza się w losowej kryjówce, misja kończy się bez nagrody. Odszkodowanie można włączyć w `shared/config.js`: `planeCrashShare` (domyślnie 0, np. 0.34 = 34% celu).
 - **Paralotnia:** z paralotnią w ekwipunku zejście z krawędzi dachu = lot ślizgowy w dół. (Od v20 nie ma już schodów z dachu – patrz niżej.)
 - **v19b – tylko wyższa wieża:** nagroda jest wyłącznie za lądowanie na **Wieży Zachodniej (128 m)**. Jest zaznaczona na minimapie i mapie [M] zielonym kółkiem z 🛬 (`map.mission.target`). Na niższej wieży gra podpowiada, żeby lecieć na wyższą. Lądowanie liczy się też wtedy, gdy pilot wysiądzie, zanim samolot całkiem stanie.
+- **v30 – łatwiejszy finał:** wystarczy przelecieć nad Wieżą Zachodnią, a samolot sam parkuje na dachu (`planeAutoParkMargin` w `shared/config.js`). Przy pasie startowym jest miejsce do cumowania (zielony krąg ⚓): [E] cumuje łódź i stawia cię od razu na pasie obok samolotu.
 - **Sterowanie samolotem:** W/S gaz, A/D skręt, Spacja/Shift w górę, Ctrl/C w dół. Poniżej ok. 70 km/h samolot przepada (ostrzeżenie na liczniku).
 
 ### Nowości v20 – Napad na jubilera w Wieży Wschodniej
