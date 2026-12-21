@@ -6,7 +6,7 @@
 //   3. SEA: przy pomoście latarni cumuje łódź (kłódka – 3 uderzenia łomem), a na pasie startowym na morzu
 //      stoi samolot (10 uderzeń łomem); łodzią płynie się na pas,
 //   4. PLANE: po rozbiciu zamka samolotu policja dostaje zgłoszenie; trzeba wylądować na dachu jednego
-//      z dwóch wieżowców w Jaśle i zatrzymać się → 35% celu złodziei do sejfu + paralotnia dla załogi,
+//      z dwóch wieżowców w Jaśle (v30: wystarczy nadlecieć nad wyższy – samolot sam parkuje) → 35% celu złodziei do sejfu + paralotnia dla załogi,
 //   5. każde uderzenie samolotu w budynek / wodę = wybuch: załoga ginie i odradza się w losowej kryjówce,
 //      misja przepada (odszkodowanie tylko jeśli planeCrashShare > 0),
 //   6. potem przerwa do następnego zlecenia (także po porażce).
@@ -148,7 +148,7 @@ export function deliver(g, p) {
   const boat = spawn(g, MISSION_BOAT, def.boat, WATER_LEVEL, { locked: true, lockHits: 0 });
   const plane = spawn(g, MISSION_PLANE, def.plane, def.plane.y, { locked: true, lockHits: 0 });
   Object.assign(M, { stage: 'sea', boatId: boat.id, planeId: plane.id, emptySince: g.now });
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `Towar u celu. Przy pomoście latarni stoi łódź – rozbij kłódkę łomem (${MISSION_BOAT.lockHits} uderzenia) i płyń na pas startowy na morzu po samolot.`, ttl: 16 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `Towar u celu. Przy pomoście latarni stoi łódź – rozbij kłódkę łomem (${MISSION_BOAT.lockHits} uderzenia) i płyń na pas startowy na morzu po samolot. Zacumuj w kręgu ⚓ przy pasie.`, ttl: 16 });
 }
 
 // v19: uderzenie łomem w zamkniętą łódź / samolot z misji (wywoływane z combat.shoot).
@@ -171,7 +171,7 @@ export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
       g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} rozbił kłódkę – łódź jest wolna! Płyń na pas startowy na morzu (na północ od wyspy).`, ttl: 10 });
     } else {
       M.stage = 'plane'; M.planeAlerted = true; M.emptySince = g.now;
-      g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} otworzył samolot! Wyląduj na dachu jednego z dwóch wieżowców w Jaśle. Uważaj – każde uderzenie w budynek to wybuch!`, ttl: 16 });
+      g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} otworzył samolot! Leć nad Wieżę Zachodnią w Jaśle (zielony słup) – nad dachem samolot sam zaparkuje. Uważaj – każde uderzenie w budynek to wybuch!`, ttl: 16 });
       g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text: 'ZGŁOSZENIE: złodzieje kradną samolot z pasa startowego na morzu! Samolot widać na mapie [M].', x: v.x, z: v.z, ttl: 40 });
     }
     return true;
@@ -260,6 +260,12 @@ export function update(g, now) {
   }
   // stage 'plane'
   // samolot stoi na dachu – liczy się także, gdy pilot zdążył już wysiąść (wcześniej wtedy „nic się nie działo”)
+  // v30: wystarczy przelecieć nad Wieżą Zachodnią – samolot sam parkuje na środku dachu
+  const T = def.towers[def.target], reach = T.s / 2 + g.cfg.planeAutoParkMargin;
+  if (plane.driver && plane.y > T.y - 3 && Math.abs(plane.x - T.x) <= reach && Math.abs(plane.z - T.z) <= reach) {
+    Object.assign(plane, { x: T.x, y: T.y, z: T.z, speed: 0, pitch: 0, roll: 0 });
+    return landed(g, plane, T);
+  }
   const dk = deckAt(g.map, plane.x, plane.z);
   if (dk && dk.kind === 'roof' && Math.abs(plane.y - dk.y) < 0.6 && Math.abs(plane.speed || 0) < 1.2) {
     if (dk.tower === def.target) return landed(g, plane, def.towers[dk.tower]);

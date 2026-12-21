@@ -67,6 +67,7 @@ export const CONFIG = {
   missionStopReward: 15000,     // v24: policjant, który udaremnił misję złodziei (Ślusarz / Artur), dostaje tyle gotówki
   missionStopWindowSec: 120,    // v24: …jeśli w tym czasie przed porażką misji uderzył jej pojazd albo powalił złodzieja z misji
   windowOutSec: 2.5,            // v27: tyle sekund po strzale pasażer zostaje wychylony przez okno (widać go i można go trafić)
+  planeAutoParkMargin: 12,      // v30: samolot nad Wieżą Zachodnią (dach + tyle m wokół) sam parkuje na dachu
   planeCrashShare: 0,           // v19: odszkodowanie za rozbicie samolotu (część celu; 0 = brak – rozbicie kończy misję bez nagrody)
   missionSeaAbandonSec: 240,    // v19: łódź / samolot bez kierowcy i bez złodzieja w pobliżu (250 m) dłużej niż tyle = zlecenie przepada
   missionCooldownSec: 200,      // przerwa przed następnym zleceniem (po sukcesie lub porażce)

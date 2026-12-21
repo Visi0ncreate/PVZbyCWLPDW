@@ -139,6 +139,16 @@ test('misja: łódź – kłódka na 3 uderzenia łomem; z łodzi wysiada się n
   assert.equal(p.vehicleId, null);
   assert.equal(deckAt(game.map, p.x, p.z)?.kind, 'runway');
   assert.equal(p.y, R.y);
+  // v30: stanowisko cumowania – łódź cumuje, a gracz stoi na pasie obok samolotu
+  const D = game.map.mission.dock;
+  assert.ok(heightAt(game.map, D.x, D.z) < -1.5, 'stanowisko na głębokiej wodzie');
+  p.vehicleId = boat.id; p.seat = 0; boat.occupants[0] = p.id; boat.driver = p.id;
+  boat.x = D.x + D.r - 1; boat.z = D.z + 2;
+  game.handle('t0', { t: 'exit' });
+  assert.equal(p.vehicleId, null);
+  assert.deepEqual([p.x, p.y, p.z], [D.out.x, R.y, D.out.z]);
+  assert.deepEqual([boat.x, boat.z], [D.x, D.z]);
+  assert.equal(deckAt(game.map, p.x, p.z)?.kind, 'runway');
 });
 
 test('misja: samolot – 10 uderzeń łomem, zgłoszenie dla policji, lądowanie na wieżowcu = 35% celu + paralotnia', () => {
@@ -170,11 +180,12 @@ test('misja: samolot – 10 uderzeń łomem, zgłoszenie dla policji, lądowanie
   assert.ok(evs('t0', 'warn').some((e) => /niższy wieżowiec/.test(e.text)), 'podpowiedź: leć na wyższą');
   // a teraz Wieża Zachodnia (wyższa)
   const t = game.map.towers[0];
-  game.teleport(P('t0'), t.x, t.y + 20, t.z - 5, 0); plane.x = t.x; plane.z = t.z - 5; plane.y = t.y + 20;
-  send(t.x, t.y + 10, t.z - 3, 20);
-  assert.equal(game.mission.state, 'active', 'w locie jeszcze nic');
-  const crew = game.vehicles.get(plane.id).occupants.filter(Boolean).map((id) => P(id)), m0 = crew.map((q) => q.money);
-  send(t.x, t.y, t.z, 0);
+  game.teleport(P('t0'), t.x, t.y + 20, t.z - 38, 0); plane.x = t.x; plane.z = t.z - 38; plane.y = t.y + 20;
+  const crew = plane.occupants.filter(Boolean).map((id) => P(id)), m0 = crew.map((q) => q.money);
+  advance(0.1);
+  assert.equal(game.mission.state, 'active', 'obok wieży jeszcze nic');
+  send(t.x, t.y + 10, t.z - 25, 60);
+  // v30: sam przelot nad dachem (60 m/s, 10 m wyżej) wystarcza – samolot parkuje automatycznie
   advance(0.1);
   assert.equal(game.mission.state, 'idle');
   // v24: 35% celu jako gotówka załogi (po równo), sejf bez zmian
@@ -236,8 +247,7 @@ test('misja: pilot wysiadł na dachu, zanim samolot się zatrzymał – nagroda 
   const p = P('t0');
   game.teleport(p, t.x, t.y, t.z, 0); plane.x = t.x; plane.z = t.z; plane.y = t.y; plane.speed = 6; p.speed = 6;
   const money0 = p.money;
-  advance(0.05);
-  assert.equal(game.mission.state, 'active', 'jeszcze się toczy');
+  // v30: wysiada przed tickiem serwera (z kierowcą w środku samolot zaparkowałby sam)
   game.handle('t0', { t: 'exit' });
   advance(0.2);
   assert.equal(game.mission.state, 'idle');
