@@ -554,3 +554,7 @@ kbd { font-family: var(--disp); font-size: 15px; border-radius: 4px; }
 /* v34: na niskich ekranach (laptop) okna się przewijają – wcześniej ucinało górę i przycisk „Przyjmij zlecenie” */
 .lobby-panel, .menu-panel, .mission-panel, .bail-panel { max-height: 100vh; overflow-y: auto; box-sizing: border-box; }
 .mission-panel .row.end { position: sticky; bottom: -22px; margin-bottom: -22px; padding: 10px 0 22px; background: #0b0f18; }
+
+/* v35: ściemnienie przy przechodzeniu przez drzwi bazy */
+#doorFade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .32s ease-out; z-index: 5; }
+#doorFade.on { opacity: 1; transition: opacity .05s linear; }

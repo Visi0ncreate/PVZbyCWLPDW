@@ -141,12 +141,15 @@ test('bazy: z budynku da się wyjść do bramy, areszt jest w komendzie', () => 
     const main = M.buildings[b.mainId];
     assert.ok(main.enter, `${b.name}: budynek bez wnętrza`);
     assert.ok(Math.abs(b.npc.x - main.x) < main.w / 2 && Math.abs(b.npc.z - main.z) < main.d / 2, `${b.name}: NPC poza budynkiem`);
-    assert.ok(reachable(M, b.spawn, b.gateOut), `${b.name}: brak wyjścia`);
-    assert.ok(reachable(M, b.spawn, b.garage.zone), `${b.name}: garaż`);
+    // v35: drzwi są zamknięte – pokonuje się je klawiszem [E] (door.in ↔ door.out)
+    assert.ok(!reachable(M, b.spawn, b.door.out, 60), `${b.name}: przez zamknięte drzwi nie da się przejść`);
+    assert.ok(reachable(M, b.spawn, b.door.in), `${b.name}: dojście do drzwi od środka`);
+    assert.ok(reachable(M, b.door.out, b.gateOut), `${b.name}: brak wyjścia`);
+    assert.ok(reachable(M, b.door.out, b.garage.zone), `${b.name}: garaż`);
     if (b.safe) assert.ok(reachable(M, b.spawn, b.safe.zone), `${b.name}: sejf`);
   }
   const P = M.bases.police, hq = M.buildings[P.mainId];
   assert.ok(Math.abs(P.jail.x - hq.x) < hq.w / 2 && Math.abs(P.jail.z - hq.z) < hq.d / 2, 'cela w budynku komendy');
-  assert.ok(reachable(M, P.gateOut, P.jailDoor), 'drzwi aresztu osiągalne z zewnątrz');
+  assert.ok(reachable(M, P.door.in, P.jailDoor), 'drzwi aresztu osiągalne po wejściu do komendy');
   assert.ok(!reachable(M, { x: P.jail.x, z: P.jail.z }, P.jailDoor, 30), 'z celi nie da się wyjść');
 });

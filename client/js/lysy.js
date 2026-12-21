@@ -295,7 +295,7 @@ export class LysyClient {
     setCharacterWeapon(o, null); o.add(blobShadow(1, 1));
     o.scale.setScalar(0.935); // pół głowy niższy od zwykłej postaci
     o.position.set(n.x, n.y ?? heightAt(g.map, n.x, n.z), n.z); o.rotation.y = n.yaw;
-    const t1 = textSprite('👨‍🦲 Łysy', { size: 34, color: '#fca5a5', scale: 0.32 }); t1.position.y = 2.35; o.add(t1);
+    const t1 = textSprite('👨‍🦲 Łysy', { size: 34, color: '#fca5a5', scale: 0.32 }); t1.position.y = 2.65; o.add(t1);
     if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.23 }); t2.position.y = 2.1; o.add(t2); }
     g.scene.add(o); g.baseNpcs.push({ obj: o, b: { team: 'civ', npc: n } });
     this.npc = o;
