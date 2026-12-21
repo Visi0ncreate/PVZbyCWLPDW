@@ -27,6 +27,7 @@ import * as sfx from './audio.js';
 import { VolcanoClient } from './volcano.js';
 import { LysyClient } from './lysy.js';
 import { JewelerClient } from './jeweler.js';
+import { RotexClient } from './rotex.js';
 
 const SEND_HZ = 20;
 const $ = (id) => document.getElementById(id);
@@ -110,6 +111,7 @@ export class GameClient {
     this.volcano = new VolcanoClient(this);
     this.lysy = new LysyClient(this);
     this.jeweler = new JewelerClient(this); // v20: napad na jubilera w Wieży Wschodniej
+    this.rotex = new RotexClient(this); // v29: dostawa z Rotexu (piwnica, palety, ochroniarz)
     this.camFlash = new Map();
     this.tracerMat = new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9 });
     // pula smug pocisków (jedna geometria na smugę, pozycje nadpisywane)
@@ -376,8 +378,8 @@ export class GameClient {
     const sig = [me.money, me.disc, JSON.stringify(me.tune || {}), s.loot, me.garage.join(), Object.entries(me.w).map(([k, a]) => k + a[1]).join(), JSON.stringify(me.inv), me.vr, me.av, (me.bail || []).map((b) => b.id + b.amount + ':' + b.left).join()].join('|');
     if (sig !== this.shopSig) { this.shopSig = sig; this.shop.render(); this.shop.renderBail(); }
     if (!$('missionModal').classList.contains('hidden')) {
-      const ms = this.modalKind === 'volcano' ? { st: s.vm?.st, cd: me.vm?.cd } : this.modalKind === 'lysy' ? { st: s.ly?.st } : (me.ms || {}); const ms2 = `${this.modalKind}|${ms.st}|${ms.cd}`;
-      if (ms2 !== this.msSig) { this.msSig = ms2; if (this.modalKind === 'volcano') this.volcano.render(); else if (this.modalKind === 'lysy') this.lysy.render(); else this.renderMission(); }
+      const ms = this.modalKind === 'volcano' ? { st: s.vm?.st, cd: me.vm?.cd } : this.modalKind === 'lysy' ? { st: s.ly?.st } : this.modalKind === 'rotex' ? { st: s.rx?.st, cd: me.rx?.cd } : (me.ms || {}); const ms2 = `${this.modalKind}|${ms.st}|${ms.cd}`;
+      if (ms2 !== this.msSig) { this.msSig = ms2; if (this.modalKind === 'volcano') this.volcano.render(); else if (this.modalKind === 'lysy') this.lysy.render(); else if (this.modalKind === 'rotex') this.rotex.render(); else this.renderMission(); }
     }
     this.inv.render();
   }
@@ -440,6 +442,7 @@ export class GameClient {
     if (this.volcano.onFx(m)) return;
     if (this.lysy.onFx(m)) return;
     if (this.jeweler.onFx(m)) return;
+    if (this.rotex.onFx(m)) return;
     const d = dist(this.me.x, this.me.z, m.x, m.z);
     if (m.k === 'boom') {
       const y = m.y ?? heightAt(this.map, m.x, m.z);
@@ -618,10 +621,14 @@ export class GameClient {
     }
     const d = (z) => dist(this.me.x, this.me.z, z.x, z.z);
     // przedmiot na ziemi ma pierwszeństwo (inaczej nie dałoby się podnieść rzeczy wyrzuconej przy NPC)
+    if (this.rotex.carrying()) return this.rotex.context(); // v29: z wózkiem – odstaw / załaduj / winda
     const gi = this.nearestGroundItem();
     if (gi) return { text: `[E] Podnieś: ${ITEM_BY_ID[gi.it].name}${gi.q > 1 ? ' ×' + gi.q : ''}`, action: () => this.net.send({ t: 'pickup', id: gi.id }) };
+    // v29: Rotex – T. Fnęg, schody i winda do piwnicy, palety (z wózkiem paletowym – zawsze najpierw)
+    const rctx = this.rotex.context(); if (rctx && this.rotex.carrying()) return rctx;
     // v20: jubiler – schody, winda, skrzynki
     const jctx = this.jeweler.context(); if (jctx) return jctx;
+    if (rctx) return rctx;
     // v17: Łysy, drabina i pomost billboardu
     const lctx = this.lysy.context(); if (lctx) return lctx;
     // v15: właściciel wywrotki, Artur, tylna klapa wywrotki
@@ -708,7 +715,7 @@ export class GameClient {
   // ---------------------------------------------------------------- strzelanie
   tryShoot(now) {
     const me = this.snap?.me; const myP = this.players.get(this.myId);
-    if (!me || !myP || me.st !== 'alive' || this.shop.open || this.inv.open || me.stun > 0) return;
+    if (!me || !myP || me.st !== 'alive' || this.shop.open || this.inv.open || me.stun > 0 || this.rotex.carrying()) return; // v29: z wózkiem paletowym bez strzelania
     if (me.cur === 'medkit') {
       if (now - this.lastShotT < 1 || myP.v) return;
       this.lastShotT = now;
@@ -895,6 +902,8 @@ export class GameClient {
       } else {
         const px = this.me.x, pz = this.me.z;
         this.me.canGlide = this.canGlide();
+        this.me.pallet = this.rotex.carrying(); // v29: wózek paletowy – wolniej, bez skoku i kucania
+        if (this.me.pallet) this.crouched = false;
         const wasGlide = !!this.me.glide, wasFall = !!this.me.fall;
         stepFoot(this.me, inp, dt, this.map);
         if (this.me.glide && !wasGlide) sfx.playStep(true, 0.5);
@@ -982,7 +991,7 @@ export class GameClient {
       }
       const wid = isMe ? meS.cur : p.w;
       const w = WEAPON_BY_ID[wid];
-      setCharacterWeapon(p.obj, w ? w.model : ITEM_BY_ID[wid]?.model || null);
+      setCharacterWeapon(p.obj, this.rotex.carrierIds().has(p.id) ? null : w ? w.model : ITEM_BY_ID[wid]?.model || null); // v29: z wózkiem – ręce na dyszlu
       p.recoil = Math.max(0, (p.recoil || 0) - dt * 8);
       p.melee = Math.max(0, (p.melee || 0) - dt * 3);
       const reloadLeft = isMe ? this.reloadingUntil - now : (p.rl ? 1 : -1);
@@ -1083,6 +1092,7 @@ export class GameClient {
     this.volcano.update(dt, now);
     this.lysy.update(dt, now);
     this.jeweler.update(dt, now);
+    this.rotex.update(dt, now);
     // --- NPC (liczeni na serwerze, tu tylko rysowani) i efekty ---
     this.npcs.update(dt, this.camera.position, now);
     this.updateEffects(dt, now);

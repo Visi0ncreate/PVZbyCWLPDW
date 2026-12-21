@@ -10,6 +10,7 @@ import { clamp, lerp, dist, pointSegDist } from './geom.js';
 import * as JW from './jeweler.js';
 import * as L from './island.js';
 import { PLINTH } from './lysy.js';
+import * as RX from './rotex.js';
 
 export const ROAD_WIDTH = 12;
 export const STREET_WIDTH = 11;
@@ -113,6 +114,7 @@ function buildMap() {
   const map = {
     seed: 7, half, towns: [], roads: [], buildings: [], targets: [], cameras: [], trees: [], farms: [], fields: [], fences: [], props: [],
     bases: {}, thiefBases: [], colliders: [], sidewalks: [], bridges: [], flats: [], areas: [], pois: {},
+    cellars: [], // v29: piwnice (Rotex) – heightAt z podpowiedzią y zwraca ich podłogę
     decks: [], // v19: płaskie, wysokie powierzchnie, po których się chodzi i ląduje (dachy wieżowców, pas startowy na morzu)
   };
   map.noise = noise;
@@ -528,13 +530,44 @@ function buildMap() {
     const t = { id: map.targets.length, type: 'fuel', name: 'Orlen', shortName: 'ORLEN', townId: null, area: 'Orlen', x: b.x + fx * 0.8, z: b.z + fz * 0.8, y: fuel.y, buildingId: b.id, face: [fx, fz], inside: true };
     map.targets.push(t); fuel.targetId = t.id;
   }
-  // Rotex: duży sklep wielobranżowy
+  // Rotex: duży sklep wielobranżowy. v29: już nie cel napadu – misja „Dostawa z Rotexu” (shared/rotex.js):
+  // zaplecze ze schodami do piwnicy, piwnica z paletami pod sklepem, winda towarowa na rampę za sklepem.
   {
     const [fx, fz] = store.face;
     const b = addBuilding(null, store.x - fx * 6, store.z - fz * 6, 24, 14, 7, 0xc8553d, 'store', { y0: store.y, style: 'brick', facing: [fx, fz] });
-    shopInterior(b, 'shop');
-    const t = { id: map.targets.length, type: 'store', name: 'Rotex', shortName: 'ROTEX', townId: null, area: 'Rotex', x: b.x + fx * 1.2, z: b.z + fz * 1.2, y: store.y, buildingId: b.id, face: [fx, fz], inside: true };
-    map.targets.push(t); store.targetId = t.id;
+    const R = RX.buildRotexLayout(b), y = b.y0;
+    const BR = R.backroom, x1 = b.x + b.w / 2 - WALL_T, z1 = b.z + b.d / 2 - WALL_T;
+    makeEnterable(b, {
+      doors: [{ side: [fx, fz], off: 0, w: 2.6 }],
+      parts: [{ a: [BR.u, BR.v], b: [x1, BR.v], gaps: [{ c: BR.door, w: BR.doorW }] }, { a: [BR.u, BR.v], b: [BR.u, z1] }],
+      furn: R.storeFurn.map((f) => ({ x: (f.minX + f.maxX) / 2, z: (f.minZ + f.maxZ) / 2, w: f.maxX - f.minX, d: f.maxZ - f.minZ, h: f.h, color: f.color, kind: f.kind })),
+      ceil: 4.2, inner: 0xf3f4f6, floor: 0xd6d3cd,
+    });
+    b.rotex = true;
+    // kolizje sklepu „wiszą” nad piwnicą – nie blokują postaci 4 m niżej
+    for (const c of map.colliders) if (c.id === b.id) c.floating = true;
+    const C = R.cellar, T = 0.4, cy = R.cy, H = RX.CELLAR_H;
+    const col = (r) => map.colliders.push({ id: -29, rotex: true, ...r });
+    // ściany piwnicy, strop (pod posadzką sklepu), regał, schody, szyb windy, skrzynki
+    col({ minX: C.minX - T, maxX: C.maxX + T, minZ: C.minZ - T, maxZ: C.minZ, y0: cy, h: H, wall: true });
+    col({ minX: C.minX - T, maxX: C.maxX + T, minZ: C.maxZ, maxZ: C.maxZ + T, y0: cy, h: H, wall: true });
+    col({ minX: C.minX - T, maxX: C.minX, minZ: C.minZ, maxZ: C.maxZ, y0: cy, h: H, wall: true });
+    col({ minX: C.maxX, maxX: C.maxX + T, minZ: C.minZ, maxZ: C.maxZ, y0: cy, h: H, wall: true });
+    col({ minX: C.minX - T, maxX: C.maxX + T, minZ: C.minZ - T, maxZ: C.maxZ + T, y0: C.ceil, h: y - C.ceil - 0.02, slab: true, wall: true, floating: true });
+    for (const s of R.solid) col({ minX: s.minX, maxX: s.maxX, minZ: s.minZ, maxZ: s.maxZ, y0: s.y0, h: s.h, furn: s.kind !== 'stairs' && s.kind !== 'lift', wall: s.kind === 'stairs' || s.kind === 'lift', kind: s.kind });
+    // budka windy towarowej przy wschodniej ścianie (na zewnątrz)
+    const L0 = R.lift;
+    map.colliders.push({ minX: L0.x - L0.w / 2, maxX: L0.x + L0.w / 2, minZ: L0.z - L0.d / 2, maxZ: L0.z + L0.d / 2, y0: y, h: L0.h, id: -29, rotex: true, wall: true, kind: 'liftBox' });
+    map.cellars.push({ minX: C.minX - T, maxX: C.maxX + T, minZ: C.minZ - T, maxZ: C.maxZ + T, y: cy, top: y });
+    // trasa dostawczaka: rampa → parking przed sklepem → droga (island.js) → przez Święcany → Simon w Gamracie
+    const pts = [[R.van.x, R.van.z], [R.van.x, R.van.z - 12], ...L.ROTEX_ROUTE.map((q) => L.px(...q))];
+    const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]));
+    const [sx, sz] = L.px(...L.SIMON.c), [dx, dz] = L.px(...L.SIMON.drop);
+    R.route = { route: pts, cum, length: cum[cum.length - 1] };
+    R.via = L.ROTEX_VIA;
+    R.simon = { x: sx, z: sz, yaw: Math.atan2(dx - sx, dz - sz) };
+    R.drop = { x: dx, z: dz, r: 7 };
+    map.rotex = R;
   }
 
   // ---------- 9b. sklepy w miastach (v13): sklep z bronią w Skołyszynie, salon pojazdów w Jaśle ----------
@@ -1382,6 +1415,12 @@ export function heightAt(map, x, z, yHint) {
       const L = q.levels;
       for (let i = L.length - 1; i >= 0; i--) if (L[i] <= yHint + 0.8) { if (L[i] > h) h = L[i]; break; }
     } else if (q.y > h) h = q.y;
+  }
+  // v29: piwnica pod Rotexem – postać poniżej posadzki sklepu stoi na podłodze piwnicy (pod terenem)
+  const cl = map.cellars;
+  if (cl && yHint != null) for (let k = 0; k < cl.length; k++) {
+    const q = cl[k];
+    if (x >= q.minX && x <= q.maxX && z >= q.minZ && z <= q.maxZ && yHint < q.top - 1.5) return q.y;
   }
   return h;
 }

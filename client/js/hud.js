@@ -262,6 +262,7 @@ export class Hud {
     }
     g.lysy?.drawMap(ctx, P, inView, upright, k, full, PIN); // v17: billboardy, willa Łysego, błotnista droga
     g.jeweler?.drawMap(ctx, P, inView, upright, k, full, now, PIN); // v20: jubiler w Wieży Wschodniej
+    g.rotex?.drawMap(ctx, P, inView, upright, k, full, now, PIN); // v29: dostawa z Rotexu – T. Fnęg, trasa, Simon
     this.markers = this.markers.filter((mk) => mk.until > now);
     for (const mk of this.markers) {
       const [x, y] = P(mk.x, mk.z);
@@ -448,7 +449,7 @@ export class Hud {
     // napad
     const myHeist = s.h.find((h) => h.by === g.myId);
     const myBreak = s.bo && (s.bo.by === g.myId || g.team === 'thieves') ? s.bo : null;
-    const lyBar = !myHeist && !myBreak ? g.lysy?.bar() : null; // v17: wieszanie / zrywanie plakatu
+    const lyBar = !myHeist && !myBreak ? g.lysy?.bar() || g.rotex?.bar() : null; // v29: + „ochroniarz cię widzi” // v17: wieszanie / zrywanie plakatu
     this.cls('heistBox', 'hidden', !myHeist && !myBreak && !lyBar);
     if (lyBar) { this.text('heistTitle', lyBar.title); this.css('heistFill', 'width', lyBar.pr * 100 + '%'); this.text('heistText', lyBar.text); }
     if (myHeist) {
@@ -501,7 +502,7 @@ export class Hud {
               : at === 'ground' ? '<b style="color:#fca5a5">Artur leży na ziemi!</b> Podnieś go [E], zanim zrobi to policja.' : '');
     }
     // v17: panel misji „Na kopaninach” (gdy nie trwa inna misja)
-    const lp = !boxOn ? g.lysy?.panel() || g.jeweler?.panel() : null; // v20: panel napadu na jubilera
+    const lp = !boxOn ? g.rotex?.panel() || g.lysy?.panel() || g.jeweler?.panel() : null; // v29: + dostawa z Rotexu // v20: panel napadu na jubilera
     if (lp) {
       boxOn = true;
       this.text('missionTitle', lp.title); this.css('missionFill', 'width', Math.round(lp.pct * 100) + '%'); this.css('missionMark', 'display', 'none');

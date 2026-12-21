@@ -462,9 +462,10 @@ test('apteczka leczy 50 HP i znika z ekwipunku', () => {
   assert.equal(game._inventory.hasItem(th, 'medkit'), false);
 });
 
-test('napad na Orlen i Rotex daje łup z ich zakresu', () => {
+test('napad na Orlen daje łup z jego zakresu (v29: Rotex to już misja, nie napad)', () => {
   const { game, advance, place, P } = makeGame();
-  for (const [type, range] of [['fuel', game.cfg.lootFuel], ['store', game.cfg.lootStore]]) {
+  assert.equal(game.map.targets.some((x) => x.type === 'store'), false);
+  for (const [type, range] of [['fuel', game.cfg.lootFuel]]) {
     const t = game.map.targets.find((x) => x.type === type);
     const th = P('t0'); th.money = 0;
     place('t0', t.x, t.z);

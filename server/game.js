@@ -20,6 +20,8 @@ import * as mission from './systems/mission.js';
 import * as volcano from './systems/volcano.js';
 import * as lysy from './systems/lysy.js';
 import * as jeweler from './systems/jeweler.js';
+import * as rotex from './systems/rotex.js';
+import { PALLET_SPEED } from '../shared/rotex.js';
 
 export class Game {
   /**
@@ -59,11 +61,12 @@ export class Game {
     this.result = null;
     this.events = []; // log (przydaje się w testach)
     // referencje między systemami (unikamy cyklicznych importów)
-    this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory; this._mission = mission; this._jeweler = jeweler; this._economy = economy;
+    this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory; this._mission = mission; this._jeweler = jeweler; this._economy = economy; this._rotex = rotex;
     mission.initMission(this);
     volcano.initVolcano(this);
     lysy.initLysy(this);
     jeweler.initJeweler(this);
+    rotex.initRotex(this); // v29: misja „Dostawa z Rotexu”
     for (const p of players) this.addPlayer(p);
   }
 
@@ -138,6 +141,7 @@ export class Game {
       case 'bail': return arrests.payBail(this, p, msg.target, msg.source === 'bank' ? 'bank' : 'cash');
       case 'transfer': return economy.transfer(this, p, msg.to, msg.amount);
       case 'mission': return msg.a === 'deliver' ? mission.deliver(this, p) : msg.a === 'start' ? mission.start(this, p) : undefined;
+      case 'rotex': return msg.a === 'accept' ? rotex.accept(this, p) : msg.a === 'stairs' ? rotex.stairs(this, p) : msg.a === 'lift' ? rotex.lift(this, p) : msg.a === 'grab' ? rotex.grab(this, p, msg.i | 0) : msg.a === 'load' ? rotex.load(this, p) : undefined; // v29
       case 'jw': return jeweler.use(this, p); // v20: schody / winda w wieżowcu jubilera
       case 'tip': return volcano.tip(this, p);
       case 'lysy': return msg.a === 'accept' ? lysy.accept(this, p) : msg.a === 'climb' ? lysy.climb(this, p) : msg.a === 'hang' ? lysy.hang(this, p) : undefined;
@@ -172,7 +176,7 @@ export class Game {
     if (!veh && lysy.onMove(this, p, m)) return; // v17: drabina / pomost billboardu
     const def = veh ? vehicles.defOf(veh) : null; // v25: z tuningiem silnika
     const dt = Math.max(0.05, now - p.lastMoveAt);
-    const maxD = vehicles.plausibleSpeed(def) * dt + 2.5;
+    const maxD = (!veh && p.pallet != null ? PALLET_SPEED * 1.5 : vehicles.plausibleSpeed(def)) * dt + 2.5; // v29: z wózkiem paletowym wolniej
     const d = dist(p.x, p.z, m.x, m.z);
     const lim = this.map.half;
     if (d > maxD || Math.abs(m.x) > lim || Math.abs(m.z) > lim) {
@@ -194,7 +198,8 @@ export class Game {
     } else {
       // skok i kucanie (pieszo): wysokość skoku ograniczona fizyką, kucanie zmniejsza sylwetkę
       p.jh = Number.isFinite(m.jh) ? Math.min(MAX_JUMP_H, Math.max(0, m.jh)) : 0;
-      p.crouch = !!m.cr && p.jh === 0;
+      if (p.pallet != null) p.jh = 0; // v29: z wózkiem paletowym bez skoków i kucania
+      p.crouch = !!m.cr && p.jh === 0 && p.pallet == null;
       // v19: lot na paralotni (v20: albo jednorazowej lotni) – wysokość od klienta, ale tylko w dół (nie da się nią wznosić)
       const wasGlide = p.glide, para = inventory.hasItem(p, 'paraglider');
       p.glide = !!m.gl && (para || inventory.hasItem(p, 'hangglider')) && m.y > ground + 0.2;
@@ -245,6 +250,7 @@ export class Game {
     volcano.update(this, now, dt);
     lysy.update(this, now);
     jeweler.update(this, now);
+    rotex.update(this, now);
     this.stepNpcs(dt, now);
     this.updateChase(now);
     this.updateBaseIntruders(now);
@@ -441,6 +447,7 @@ export class Game {
       vm: volcano.snapshotCommon(this),
       ly: lysy.snapshotCommon(this),
       jw: jeweler.snapshotCommon(this),
+      rx: rotex.snapshotCommon(this), // v29: ochroniarz, palety, stan dostawy z Rotexu
       cd: Object.fromEntries([...this.targetReadyAt].filter(([, t]) => t > now).map(([k, t]) => [k, Math.ceil(t - now)])),
     };
   }
@@ -450,9 +457,9 @@ export class Game {
     for (const [id, a] of Object.entries(p.weapons)) w[id] = [a.mag, WEAPON_BY_ID[id].infiniteReserve ? -1 : a.reserve];
     const team = [...this.players.values()].filter((q) => q.team === p.team);
     // pojazdy: tylko w pobliżu gracza (oraz własnej drużyny / własne / z misji – potrzebne na minimapie i w HUD)
-    const R2 = VEHICLE_SEND_RANGE * VEHICLE_SEND_RANGE, ms = this.mission, tid = this.volcano?.truckId;
+    const R2 = VEHICLE_SEND_RANGE * VEHICLE_SEND_RANGE, ms = this.mission, tid = this.volcano?.truckId, rvid = this.rotex?.vanId;
     const v = common.v.filter((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < R2 || q.own === p.id || q.id === p.vehicleId ||
-      VEHICLE_BY_ID[q.d]?.team === p.team || q.id === ms?.vanId || q.id === ms?.boatId || q.id === ms?.planeId || q.id === tid);
+      VEHICLE_BY_ID[q.d]?.team === p.team || q.id === ms?.vanId || q.id === ms?.boatId || q.id === ms?.planeId || q.id === tid || q.id === rvid);
     return {
       t: 's', ...common, v,
       n: this.npcs.snapshot(p.x, p.z, ((p._snapN = (p._snapN || 0) + 1) & 1) === 0),
@@ -463,7 +470,7 @@ export class Game {
         dl: p.state === 'downed' ? Math.max(0, Math.ceil(p.downedAt + (p.team === TEAMS.THIEVES ? this.cfg.thiefDownedSec : this.cfg.policeDownedSec) - this.now)) : 0,
         inv: inventory.snapshotInv(p), home: p.homeBase,
         jl: p.state === 'jailed' ? (p.jailUntil ? Math.max(0, Math.ceil(p.jailUntil - this.now)) : -1) : 0,
-        eb: this.enemyBaseAccess(p), ms: mission.snapshot(this, p), vm: volcano.snapshot(this, p), ly: lysy.snapshot(this, p), lt: lysy.copCanClaim(this, p) ? 1 : undefined,
+        eb: this.enemyBaseAccess(p), ms: mission.snapshot(this, p), vm: volcano.snapshot(this, p), ly: lysy.snapshot(this, p), rx: rotex.snapshot(this, p), lt: lysy.copCanClaim(this, p) ? 1 : undefined,
         disc: p.team === TEAMS.THIEVES && this.thiefDiscount ? this.thiefDiscount : undefined,
         seq: p.tpSeq, salaryIn: p.team === TEAMS.POLICE ? Math.max(0, Math.ceil(this.nextSalaryAt - this.now)) : undefined,
         bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q), left: q.jailUntil ? Math.max(0, Math.ceil(q.jailUntil - this.now)) : -1 })) : undefined,
@@ -494,6 +501,7 @@ export class Game {
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,
       missionReward: Math.round(c.lootThreshold * c.missionRewardShare), missionRewardShare: c.missionRewardShare, planeCrashShare: c.planeCrashShare, missionCooldownSec: c.missionCooldownSec, missionAlertShare: c.missionAlertShare,
       volcanoReward: Math.round(c.lootThreshold * c.volcanoRewardShare), volcanoDiscount: c.volcanoDiscount, tipSec: c.tipSec,
+      rotexReward: Math.round(c.lootThreshold * c.rotexRewardShare), rotexSilentBonus: c.rotexSilentBonus, // v29
       lysyReward: Math.round(c.lootThreshold * c.lysyRewardShare), missionStopReward: c.missionStopReward, lysyHangSec: c.lysyHangSec, lysyTearSec: c.lysyTearSec,
       jewelerCrateValue: c.jewelerCrateValue, jewelerCrateHits: c.jewelerCrateHits, jewelerLaserDamage: c.jewelerLaserDamage, jewelerRestockSec: c.jewelerRestockSec, fallDeathHeight: c.fallDeathHeight,
       breakoutSec: c.breakoutSec, breakoutRadius: c.breakoutRadius, lockpickFactor: c.lockpickFactor,
