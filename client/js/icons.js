@@ -71,8 +71,9 @@ export class Preview {
     this.obj = null; this.running = false;
   }
   show(kind, def) {
-    if (this.current === kind + def.id) { if (!this.running) { this.running = true; this.loop(); } return; }
-    this.current = kind + def.id;
+    const key = kind + def.id + ':' + (def.paint ?? ''); // v25: podgląd z lakierem z tuningu
+    if (this.current === key) { if (!this.running) { this.running = true; this.loop(); } return; }
+    this.current = key;
     if (this.obj) this.scene.remove(this.obj);
     this.obj = kind === 'vehicle' ? buildVehicle(def) : buildWeapon(def.model);
     if (kind === 'weapon') { this.obj.scale.setScalar(4); this.obj.position.y = 1; }

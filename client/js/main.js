@@ -148,10 +148,45 @@ function renderSummary(r) {
   $('reason').textContent = REASONS[r.reason] + (r.reason === 'time' ? ` Sejf złodziei ${money(bank)} ${bank >= r.threshold ? '≥' : '<'} próg ${money(r.threshold)}.` : '');
   const mm = Math.floor(r.durationSec / 60), ss = String(r.durationSec % 60).padStart(2, '0');
   $('sumStats').innerHTML = `<div><b>${money(bank)}</b>w sejfie złodziei (ukradziono ${money(r.totalLoot)}, przejęła policja ${money(r.lostLoot || 0)})</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)${r.missions ? ` · ${r.missions} ${plural(r.missions, 'zlecenie', 'zlecenia', 'zleceń')} Ślusarza` : ''}</div><div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji, ${r.breakouts || 0} odbić, ${r.eliminations || 0} eliminacji)</div><div><b>${mm}:${ss}</b>czas rundy · ${r.cameraFlashes} fotoradarów</div>`;
-  $('bestPlayer').innerHTML = r.best && r.best.score > 0 ? `🏆 Najlepszy gracz: <b>${esc(r.best.name)}</b> (${r.best.team === 'police' ? 'policja' : 'złodzieje'}) – ${r.best.score} pkt` : '';
-  $('sumTable').innerHTML = '<tr><th>Gracz</th><th>Drużyna</th><th>Łup</th><th>Do sejfu</th><th>Napady</th><th>Zatrzymania</th><th>Powalenia</th><th>Punkty</th></tr>' +
-    r.players.map((p) => `<tr><td>${esc(p.name)}${p.connected ? '' : ' <span class="muted">(rozł.)</span>'}</td><td class="${p.team === 'police' ? 'pol' : 'thf'}">${p.team === 'police' ? 'Policja' : 'Złodzieje'}</td><td>${p.team === 'thieves' ? money(p.stolen) : '–'}</td><td>${p.team === 'thieves' ? money(p.deposited || 0) : '–'}</td><td>${p.team === 'thieves' ? p.heists : '–'}</td><td>${p.team === 'police' ? p.arrests : '–'}</td><td>${p.downs}</td><td><b>${p.score}</b></td></tr>`).join('');
+  renderRanking(r);
   show('summary');
+}
+
+// v25: ranking po rundzie – MVP, MVP drużyn, wyróżnienia i tabela z miejscami.
+const TEAM_PL = { police: 'Policja', thieves: 'Złodzieje' };
+const MEDAL = ['🥇', '🥈', '🥉'];
+function renderRanking(r) {
+  const players = r.players || [];
+  players.forEach((p, i) => { if (p.place == null) p.place = i + 1; }); // starszy serwer – bez miejsc
+  const mvp = r.best && r.best.score > 0 ? r.best : null;
+  const me = players.find((p) => p.id === app.pid);
+  const tm = (t) => `<span class="${t === 'police' ? 'pol' : 'thf'}">${TEAM_PL[t]}</span>`;
+  // MVP rundy + najlepsi w drużynach
+  const teamMvp = ['thieves', 'police'].map((t) => players.find((p) => p.id === r.mvp?.[t])).filter((p) => p && p.id !== mvp?.id);
+  $('bestPlayer').innerHTML = mvp ? `<div class="mvp-main"><span class="mvp-badge">MVP</span><div><div class="mvp-name">${esc(mvp.name)}${mvp.id === app.pid ? ' <small>(ty)</small>' : ''}</div>
+      <div class="muted">${tm(mvp.team)} · ${mvp.score} pkt · ${mvpLine(mvp)}</div></div></div>` +
+    (teamMvp.length ? `<div class="mvp-teams">${teamMvp.map((p) => `<div class="mvp-team ${p.team}">⭐ MVP ${p.team === 'police' ? 'policji' : 'złodziei'}: <b>${esc(p.name)}</b> · ${p.score} pkt</div>`).join('')}</div>` : '')
+    : '<div class="muted">Nikt nie zdobył punktów w tej rundzie.</div>';
+  // moje miejsce
+  const mine = me ? `<div class="my-place">Twoje miejsce: <b>${MEDAL[me.place - 1] || ''} ${me.place}.</b> z ${players.length} · <b>${me.score}</b> pkt${me.place === 1 ? ' – brawo!' : ''}</div>` : '';
+  // wyróżnienia
+  const aw = (r.awards || []).map((a) => `<div class="award ${a.pid === app.pid ? 'me' : ''}"><div class="aw-ic">${a.icon}</div><div><div class="aw-t">${esc(a.title)}</div>
+      <div class="aw-n ${a.team === 'police' ? 'pol' : 'thf'}">${esc(a.name)}</div><div class="muted">${a.unit === 'money' ? money(a.value) : a.value} · ${esc(a.desc)}</div></div></div>`).join('');
+  $('sumAwards').innerHTML = mine + (aw ? `<h3>Wyróżnienia</h3><div class="awards">${aw}</div>` : '');
+  // tabela
+  const act = (p) => p.team === 'thieves'
+    ? `${p.heists} ${plural(p.heists, 'napad', 'napady', 'napadów')}${p.missions ? ` · ${p.missions} ${plural(p.missions, 'zlecenie', 'zlecenia', 'zleceń')}` : ''}${p.breakouts ? ` · ${p.breakouts} odb.` : ''}`
+    : `${p.arrests} ${plural(p.arrests, 'zatrzymanie', 'zatrzymania', 'zatrzymań')}${p.elims ? ` · ${p.elims} elim.` : ''}${p.stops ? ` · ${p.stops} udaremn.` : ''}`;
+  $('sumTable').innerHTML = '<tr><th>#</th><th>Gracz</th><th>Drużyna</th><th>Kasa</th><th>Akcje</th><th>Powalenia</th><th>Padł</th><th>Punkty</th></tr>' +
+    players.map((p) => `<tr class="${p.id === app.pid ? 'me' : ''} ${p.place <= 3 && p.score > 0 ? 'top' : ''}"><td class="plc">${p.score > 0 && MEDAL[p.place - 1] ? MEDAL[p.place - 1] : p.place}</td>
+      <td>${esc(p.name)}${p.id === mvp?.id ? ' <span class="mvp-tag">MVP</span>' : ''}${p.connected ? '' : ' <span class="muted">(rozł.)</span>'}</td><td>${tm(p.team)}</td>
+      <td title="${p.team === 'thieves' ? 'ukradzione / wpłacone do sejfu' : 'przejęte od złodziei'}">${p.team === 'thieves' ? `${money(p.stolen)}<span class="muted"> / ${money(p.deposited || 0)}</span>` : money(p.seized || 0)}</td>
+      <td>${act(p)}</td><td>${p.downs}</td><td>${(p.timesDowned || 0) + (p.jailed ? ` <span class="muted">· ${p.jailed}× areszt</span>` : '')}</td><td><b>${p.score}</b></td></tr>`).join('');
+}
+function mvpLine(p) {
+  return p.team === 'thieves'
+    ? `ukradł ${money(p.stolen)}, ${p.heists} ${plural(p.heists, 'napad', 'napady', 'napadów')}${p.missions ? `, ${p.missions} ${plural(p.missions, 'zlecenie', 'zlecenia', 'zleceń')}` : ''}`
+    : `${p.arrests} ${plural(p.arrests, 'zatrzymanie', 'zatrzymania', 'zatrzymań')}, przejął ${money(p.seized || 0)}`;
 }
 $('backLobbyBtn').onclick = () => net.send({ t: 'backToLobby' });
 

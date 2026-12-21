@@ -49,7 +49,7 @@ export function payStopper(g, key, name, cop = null) {
   if (!cop && rec && g.now - rec.at <= g.cfg.missionStopWindowSec) cop = g.players.get(rec.pid);
   const pay = g.cfg.missionStopReward || 0;
   if (!cop || cop.team !== TEAMS.POLICE || pay <= 0) return null;
-  cop.money += pay;
+  cop.money += pay; cop.stops = (cop.stops || 0) + 1; // v25: ranking
   g.notifyPlayer(cop, { kind: 'loot', text: `Udaremniłeś misję „${name}”! Nagroda: +${fmt(pay)}.`, ttl: 10 });
   g.notifyTeam(TEAMS.POLICE, { kind: 'info', text: `${cop.name} udaremnił misję złodziei „${name}” (+${fmt(pay)}).` });
   return cop;
@@ -115,7 +115,7 @@ function finish(g, ok, why, crew = []) {
     const thieves = crew.filter((q) => q && q.team === TEAMS.THIEVES);
     const payees = thieves.length ? thieves : [g.players.get(M.by)].filter(Boolean);
     const each = payees.length ? Math.floor(reward / payees.length) : 0;
-    for (const q of payees) { q.money += each; q.stolen += each; g.notifyPlayer(q, { kind: 'loot', text: `Ślusarz płaci: +${fmt(each)} gotówki dla ciebie.` }); }
+    for (const q of payees) { q.money += each; q.stolen += each; q.missions = (q.missions || 0) + 1; g.notifyPlayer(q, { kind: 'loot', text: `Ślusarz płaci: +${fmt(each)} gotówki dla ciebie.` }); }
     g.stats.missions = (g.stats.missions || 0) + 1;
     g.stats.totalLoot += each * payees.length;
     g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Samolot wylądował na dachu ${why}! ${fmt(reward)} gotówki dla załogi (${payees.map((q) => q.name).join(', ')}) i paralotnie.`, ttl: 14 });

@@ -2,11 +2,12 @@
 //  • 'guns'    – sklep z bronią w Skołyszynie (kupno broni na rundę, apteczki, wytrych, magazynki),
 //  • 'vehicle' – salon pojazdów w Jaśle (tylko modele własnej drużyny; pojazd trafia do garażu),
 //  • 'npc'     – kwatermistrz / magazynier w bazie: wydaje kupioną broń (też po śmierci), magazynki, sprzęt policji,
-//  • 'garage'  – garaż w bazie (wyjmij), 'safe' – sejf drużyny. Kaucja i przelewy [B].
+//  • 'garage'  – garaż w bazie (wyjmij + v25: tuning silnika / pancerza / lakieru), 'safe' – sejf drużyny. Kaucja i przelewy [B].
 import { magPrice, WEAPON_BY_ID, weaponsForTeam } from '/shared/weapons.js';
 import { ITEM_BY_ID, POLICE_FREE_GEAR, GUN_SHOP_STOCK } from '/shared/items.js';
 import { vehiclesForTeam, VEHICLE_BY_ID, LIMITED_VEHICLES } from '/shared/vehicles.js';
 import { vehicleIcon, itemIcon, Preview } from './icons.js';
+import { tunedDef, normTune, tunePrice, tunable, ENGINE_LEVELS, ARMOR_LEVELS, PAINTS, MAX_LEVEL } from '/shared/tuning.js';
 import { money, esc } from './hud.js';
 
 const $ = (id) => document.getElementById(id);
@@ -31,6 +32,7 @@ export class Shop {
     $('shop').classList.remove('hidden');
     const team = this.g.team;
     $('shop').classList.toggle('safe-mode', mode === 'safe');
+    $('shop').classList.toggle('garage-mode', mode === 'garage'); // v25: niższy podgląd – miejsce na tuning
     const CS = this.g.map.cityShops || {};
     $('shopTitle').textContent = mode === 'npc' ? (team === 'police' ? '🛡 Kwatermistrz – wydawanie broni i sprzętu' : '🎭 Magazynier – wydawanie broni')
       : mode === 'guns' ? `🔫 Sklep z bronią – ${CS.weapons?.town || ''}` : mode === 'vehicle' ? `🚗 Salon pojazdów – ${CS.vehicles?.town || ''}` : mode === 'safe' ? '💰 Sejf drużyny' : '🔧 Garaż';
@@ -133,16 +135,19 @@ export class Shop {
     $('ammo5Btn') && ($('ammo5Btn').onclick = () => this.g.net.send({ t: 'buyAmmo', id: w.id, n: 5 }));
   }
 
-  renderVehicle(v, me) {
+  renderVehicle(v0, me) {
+    const owned = me.garage.includes(v0.id);
+    const tn = normTune(me.tune?.[v0.id]), canTune = owned && this.mode === 'garage' && tunable(v0);
+    const v = owned ? tunedDef(v0, tn) : v0; // v25: w garażu – parametry i lakier po tuningu
     this.preview.show('vehicle', v);
-    const owned = me.garage.includes(v.id);
     const stat = (label, val, max, txt) => `<div class="stat"><span>${label}</span><div class="bar"><div style="width:${Math.min(100, (val / max) * 100)}%"></div></div><span>${txt}</span></div>`;
     const canSpawn = owned && !this.g.driving && me.vr === 0;
+    const plus = (a, b) => (a !== b ? ` <b class="tn-up">+${Math.round((a / b - 1) * 100)}%</b>` : '');
     $('shopInfo').innerHTML = `<h3>${esc(v.name)}</h3><p class="muted">${esc(v.desc)}</p>
-      ${stat('Prędkość max', v.maxSpeed, 220, `${v.maxSpeed} km/h`)}
-      ${stat('Przyspieszenie', v.accel, 12, v.accel.toFixed(1))}
+      ${stat('Prędkość max', v.maxSpeed, 260, `${v.maxSpeed} km/h${plus(v.maxSpeed, v0.maxSpeed)}`)}
+      ${stat('Przyspieszenie', v.accel, 16, v.accel.toFixed(1) + plus(v.accel, v0.accel))}
       ${stat('Prowadzenie', v.handling, 1, Math.round(v.handling * 100) + '%')}
-      ${stat('Wytrzymałość', v.hp, 450, v.hp)}
+      ${stat('Wytrzymałość', v.hp, 700, v.hp + plus(v.hp, v0.hp))}
       ${stat('Miejsca', v.seats, 8, v.seats)}
       ${stat('Teren', v.offroad, 1, Math.round(v.offroad * 100) + '%')}
       <div class="row">
@@ -151,9 +156,31 @@ export class Shop {
         ${owned && this.mode === 'vehicle' ? `<button class="btn ghost" disabled>✔ Masz go w garażu ${this.g.team === 'police' ? 'komendy' : 'bazy'}</button>` : ''}
       </div>
       ${owned && me.av && this.mode === 'garage' ? '<p class="muted">Wyjęcie nowego pojazdu odstawia poprzedni do garażu.</p>' : ''}
+      ${canTune ? this.tuningHtml(tn, me) : ''}
       ${this.mode === 'vehicle' ? `<p class="muted">Model ${this.g.team === 'police' ? 'policyjny – tylko dla policji' : 'złodziejski – tylko dla złodziei'}. Kupiony pojazd trafia do garażu w ${this.g.team === 'police' ? 'komendzie' : 'kryjówce'} i jest twój do końca rundy.</p>` : ''}`;
     $('buyBtn') && ($('buyBtn').onclick = () => this.g.net.send({ t: 'buyVehicle', id: v.id }));
     $('spawnBtn') && ($('spawnBtn').onclick = () => { this.g.net.send({ t: 'spawnVehicle', id: v.id }); this.close(); });
+    $('shopInfo').querySelectorAll('[data-tune]').forEach((b) => b.onclick = () => this.g.net.send({ t: 'tune', id: v0.id, part: b.dataset.tune, v: +(b.dataset.v || 0) }));
+  }
+
+  // v25: tuning w garażu bazy – silnik i pancerz (3 poziomy, kupowane po kolei) oraz lakier.
+  tuningHtml(tn, me) {
+    const pips = (lv) => `<span class="tn-pips">${[1, 2, 3].map((i) => `<i class="${i <= lv ? 'on' : ''}"></i>`).join('')}</span>`;
+    const part = (key, label, lv, levels, effect) => {
+      const base = tunePrice(tn, key), pr = base == null ? null : this.pr(base);
+      return `<div class="tn-row"><span class="tn-lbl">${label}</span>${pips(lv)}<span class="tn-eff">${lv ? effect(levels[lv - 1]) : 'seryjny'}</span>
+        ${lv >= MAX_LEVEL ? '<button class="btn small ghost" disabled>MAX</button>'
+          : `<button class="btn small green" data-tune="${key}" ${me.money < pr ? 'disabled' : ''}>Poz. ${lv + 1} · ${money(pr)}</button>`}</div>`;
+    };
+    const paintPr = this.pr(tunePrice({ ...tn, c: 0 }, 'c', 1) ?? 0);
+    const sw = PAINTS.map((p, i) => `<button class="tn-sw ${i === tn.c ? 'sel' : ''} ${i ? '' : 'factory'}" data-tune="c" data-v="${i}" title="${esc(p.name)}${i ? ' · ' + money(paintPr) : ' · za darmo'}"
+      style="${p.hex != null ? `background:#${p.hex.toString(16).padStart(6, '0')}` : ''}" ${i === tn.c || (i && me.money < paintPr) ? 'disabled' : ''}>${i ? '' : 'F'}</button>`).join('');
+    return `<div class="tuning"><h4>🔧 Tuning</h4>
+      ${part('e', 'Silnik', tn.e, ENGINE_LEVELS, (l) => `+${Math.round((l.speed - 1) * 100)}% prędkości, +${Math.round((l.accel - 1) * 100)}% przysp.`)}
+      ${part('a', 'Pancerz', tn.a, ARMOR_LEVELS, (l) => `+${Math.round((l.hp - 1) * 100)}% HP, −${Math.round((1 - l.bullet) * 100)}% od kul`)}
+      <div class="tn-row"><span class="tn-lbl">Lakier</span><span class="tn-eff">${esc(PAINTS[tn.c].name)}</span></div>
+      <div class="tn-paints">${sw}</div>
+      <p class="muted">Tuning zostaje w tym modelu do końca rundy – także po wybuchu auta. Pojazd wyjęty z garażu zmienia się od razu. Płacisz gotówką przy sobie (lakier ${money(paintPr)}, powrót do fabrycznego za darmo).</p></div>`;
   }
 
   // --- sejf drużyny złodziei ---

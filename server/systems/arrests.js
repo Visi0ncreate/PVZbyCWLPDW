@@ -72,7 +72,7 @@ export function arrest(g, thief, cop) {
   if (thief.vehicleId) g._vehicles.exit(g, thief, true);
   const s = settle(g, thief, cop, g.cfg.arrestCashShare, hv, g.cfg.heistArrestShare) || { seized: 0, reward: 0 };
   const bonus = g.cfg.arrestBaseReward || 0;
-  cop.money += bonus; cop.arrests++;
+  cop.money += bonus; cop.arrests++; thief.jailedTimes = (thief.jailedTimes || 0) + 1;
   const unlimited = !!g.cfg.jailUnlimited;
   const sentence = sentenceFor(g, s.seized);
   thief.state = 'jailed'; thief.jailedAt = g.now; thief.jailUntil = unlimited ? 0 : g.now + sentence;
@@ -95,6 +95,7 @@ export function eliminate(g, thief, killer, why) {
   g._heists.cancelFor(g, thief, 'downed');
   const s = settle(g, thief, cop, g.cfg.killCashShare, hv, g.cfg.heistKillShare) || { seized: 0, reward: 0 };
   g.stats.eliminations++;
+  if (cop && cop.team === TEAMS.POLICE) cop.elims = (cop.elims || 0) + 1; // v25: ranking
   if (cop && cop.team === TEAMS.POLICE) {
     g.notifyPlayer(cop, { kind: 'arrest', text: `Wyeliminowano: ${thief.name}. Przejęto ${fmt(s.seized)}, ${rewardText(g, s, g.cfg.killCashShare, g.cfg.heistKillShare)}.` });
   }

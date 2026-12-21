@@ -312,6 +312,14 @@ tests/                    testy node:test
 - **v23 – nowe auto i nieruchome lasery:** najdroższe auto złodziei (Shadow Supercar, 215 km/h) ma teraz model Lancera X od Patryka (`tools/lancer/lancer.js`, eksport: `node tools/lancer/export.mjs` → `client/models/car_lancer.glb`, karoseria `lancer`, czerwony lakier). Radiowóz Interceptor GT zostaje przy starym modelu. U jubilera **nie ma już ruchomych laserów**: zostały niskie wiązki (przeskocz), wysokie (kucnij) i nieruchome ściany laserów na pół korytarza (obejdź wolną stroną, ustawione slalomem).
 - Ustawienia w `shared/config.js`: `jewelerCrateValue`, `jewelerCrateHits`, `jewelerLaserDamage`, `jewelerRestockSec`, `fallDeathHeight`.
 
+### Nowości v25 – tuning w bazach i ranking rundy
+- **Tuning** w garażu każdej bazy (komenda policji i 3 kryjówki złodziei): w menu garażu [E] wybierz pojazd z garażu i kup
+  - **Silnik** – 3 poziomy: +7 / +14 / +22% prędkości max i +12 / +25 / +40% przyspieszenia ($6 000 / $12 000 / $22 000),
+  - **Pancerz** – 3 poziomy: +20 / +45 / +75% wytrzymałości i −15 / −30 / −45% obrażeń od kul ($5 000 / $10 000 / $18 000),
+  - **Lakier** – 13 kolorów po $1 500, powrót do fabrycznego za darmo.
+  Tuning należy do gracza i modelu, zostaje do końca rundy (też po wybuchu auta) i działa od razu na wyjętym pojeździe. Płaci się gotówką przy sobie; złodzieje mają zniżkę po wulkanie. Ceny i mnożniki: `shared/tuning.js`.
+- **Ranking na koniec rundy**: MVP rundy, MVP każdej drużyny, „Twoje miejsce”, wyróżnienia (Król łupu, Skarbnik, Mistrz skoku, Fachowiec, Wyzwoliciel, Szeryf, Łowca nagród, Psuj zabawy, Snajper, Mechanik) i tabela z miejscami 🥇🥈🥉. Punkty liczą teraz też zlecenia złodziei (+40) oraz eliminacje (+50) i udaremnione misje (+60) policji.
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |
