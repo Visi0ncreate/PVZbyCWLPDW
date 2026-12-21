@@ -382,7 +382,7 @@ export class Hud {
     // drużyna (z licznikiem odsiadki)
     const left = new Map((mm.bail || []).map((b) => [b.id, b.left]));
     this.html('hudTeam', [...g.players.values()].filter((p) => p.team === g.team).map((p) =>
-      `<div class="${p.st === 'jailed' ? 'jail' : p.st === 'downed' ? 'down' : p.stn ? 'stun' : ''}">${esc(g.names.get(p.id) || '?')}${p.id === g.myId ? ' (ty)' : ''}${p.st === 'jailed' ? ` – ARESZT ${left.has(p.id) ? left.get(p.id) + ' s' : ''}` : p.st === 'downed' ? ' – powalony' : p.stn ? ' – taser' : ''}</div>`).join(''));
+      `<div class="${p.st === 'jailed' ? 'jail' : p.st === 'downed' ? 'down' : p.stn ? 'stun' : ''}">${esc(g.names.get(p.id) || '?')}${p.id === g.myId ? ' (ty)' : ''}${p.st === 'jailed' ? ` – ARESZT ${left.get(p.id) > 0 ? left.get(p.id) + ' s' : ''}` : p.st === 'downed' ? ' – powalony' : p.stn ? ' – taser' : ''}</div>`).join(''));
     // HP
     this.css('hpFill', 'width', Math.max(0, mm.hp) + '%');
     this.text('hpText', `${Math.round(mm.hp)}`);

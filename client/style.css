@@ -538,3 +538,19 @@ kbd { font-family: var(--disp); font-size: 15px; border-radius: 4px; }
 #sumTable td.plc { width: 36px; text-align: center; }
 .mvp-tag { background: var(--gold); color: #1f2937; border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 700; }
 #shop.garage-mode #shopPreview { height: 150px; }
+
+/* v34: czat w grze i w lobby */
+#chatBox { position: absolute; left: 14px; bottom: 262px; width: 360px; display: flex; flex-direction: column; gap: 6px; }
+#chatLog { display: flex; flex-direction: column; gap: 3px; }
+#chatLog div { align-self: flex-start; max-width: 100%; padding: 4px 10px; background: rgba(8,11,18,.72); color: #f1f5f9; font-size: 14px; overflow-wrap: anywhere; transition: opacity .4s; }
+#chatBox.closed #chatLog div.old { opacity: 0; }
+#chatInput { width: 100%; box-sizing: border-box; pointer-events: auto; border-left: 4px solid #e2e8f0; }
+#chatBox.to-team #chatInput { border-left-color: var(--team, #facc15); }
+#chatBox.closed #chatInput { display: none; }
+.lobby-chat { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+#lobbyChatLog { max-height: 110px; overflow-y: auto; font-size: 14px; overflow-wrap: anywhere; }
+.lobby-chat .row { margin: 0; } .lobby-chat input { flex: 1; min-width: 0; }
+@media (max-height: 800px) { #chatLog div:nth-last-child(n+5) { display: none; } } /* na niskim ekranie nie zasłania panelu misji */
+/* v34: na niskich ekranach (laptop) okna się przewijają – wcześniej ucinało górę i przycisk „Przyjmij zlecenie” */
+.lobby-panel, .menu-panel, .mission-panel, .bail-panel { max-height: 100vh; overflow-y: auto; box-sizing: border-box; }
+.mission-panel .row.end { position: sticky; bottom: -22px; margin-bottom: -22px; padding: 10px 0 22px; background: #0b0f18; }

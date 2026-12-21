@@ -3,6 +3,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { CONFIG, TEAMS } from '../shared/config.js';
 import { Game } from './game.js';
 
+const CHAT_BURST = 4, CHAT_PER_SEC = 0.7; // v34: ochrona czatu przed zalewaniem
+
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // bez 0/O/1/I
 const NAME_MAX = 16;
 // Sekretne kody testowe: wpisane jako „kod gry” tworzą prywatne lobby, w którym można zagrać samemu
@@ -50,7 +52,7 @@ export class LobbyManager {
       case 'backToLobby': return this.backToLobby(lobby, me);
       case 'kick': return this.kick(lobby, me, msg.pid);
       case 'leave': return this.leave(conn);
-      case 'chat': return this.chat(lobby, me, msg.text);
+      case 'chat': return this.chat(lobby, me, msg.text, !!msg.team);
       default:
         if (lobby.state === 'game' && lobby.game) lobby.game.handle(me.id, msg);
     }
@@ -76,6 +78,7 @@ export class LobbyManager {
     if (!lobby) return conn.send({ t: 'error', text: `Nie ma lobby o kodzie ${code}.` });
     if (lobby.state !== 'lobby') return conn.send({ t: 'error', text: 'Gra w tym lobby już trwa. Poczekaj na koniec rundy.' });
     if (lobby.players.size >= CONFIG.maxPlayers) return conn.send({ t: 'error', text: 'Lobby jest pełne.' });
+    if (conn.ctx?.code === code && lobby.players.has(conn.ctx.pid)) return lobby; // v34: już tu jest – wyjście zamknęłoby puste lobby
     if (conn.ctx) this.leave(conn);
     this.addPlayer(lobby, conn, name);
     this.broadcastLobby(lobby);
@@ -218,10 +221,15 @@ export class LobbyManager {
       lobby.loop = setInterval(() => {
         const g = lobby.game;
         if (!g) return;
-        g.tick();
-        // snapshoty rzadziej niż ticki logiki (domyślnie 15/s, klient interpoluje ruch)
-        acc += 1 / this.tickRate;
-        if (!g.ended && acc >= every - 1e-6) { acc = Math.min(acc - every, every); g.broadcastSnapshots(); }
+        // v34: błąd w jednej rundzie nie może wyłączyć serwera ani pozostałych lobby
+        try {
+          g.tick();
+          // snapshoty rzadziej niż ticki logiki (domyślnie 15/s, klient interpoluje ruch)
+          acc += 1 / this.tickRate;
+          if (!g.ended && acc >= every - 1e-6) { acc = Math.min(acc - every, every); g.broadcastSnapshots(); }
+        } catch (e) {
+          if (!(lobby.errorAt > Date.now() - 5000)) { lobby.errorAt = Date.now(); console.error(`Błąd w pętli gry (lobby ${lobby.code})`, e); }
+        }
       }, ms);
     }
     this.broadcastLobby(lobby);
@@ -250,10 +258,16 @@ export class LobbyManager {
     this.removePlayer(lobby, pid);
   }
 
-  chat(lobby, me, text) {
+  // team = true: tylko do swojej drużyny (w trakcie rundy)
+  chat(lobby, me, text, team = false) {
     const t = String(text || '').replace(/[<>]/g, '').trim().slice(0, 140);
     if (!t) return;
-    for (const p of lobby.players.values()) p.conn?.send({ t: 'chat', from: me.name, team: me.team, text: t });
+    const now = Date.now();
+    me.chatBudget = Math.min(CHAT_BURST, (me.chatBudget ?? CHAT_BURST) + ((now - (me.chatAt || now)) / 1000) * CHAT_PER_SEC); me.chatAt = now;
+    if (me.chatBudget < 1) return me.conn?.send({ t: 'info', text: 'Piszesz za szybko – poczekaj chwilę.' });
+    me.chatBudget--;
+    const only = team && lobby.state === 'game' && me.team ? me.team : null;
+    for (const p of lobby.players.values()) if (!only || p.team === only) p.conn?.send({ t: 'chat', from: me.name, team: me.team, text: t, only: only ? 1 : 0 });
   }
 
   sendLobbyEvent(lobby, text) {

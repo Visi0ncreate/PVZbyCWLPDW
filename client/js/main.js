@@ -6,6 +6,7 @@ import { esc, money } from './hud.js';
 import { loadAssets } from './assets.js';
 import { initAudio } from './audio.js';
 import { startMusic, setMusicMood } from './music.js';
+import { Chat } from './chat.js';
 import { initSettingsUI, openSettings } from './settingsUI.js';
 
 // ---------------- ekran wczytywania (v14): pierścień z procentami, etap i porady
@@ -53,7 +54,10 @@ setMusicMood(0);
 
 const $ = (id) => document.getElementById(id);
 const net = new Net();
+let pending = null; // wiadomości gry czekające na koniec wczytywania (patrz niżej)
+let loadNo = 0;     // numer wczytywania – nowsze (albo koniec rundy) unieważnia poprzednie
 const app = { pid: null, code: null, lobby: null, game: null };
+const chat = app.chat = new Chat(net);
 window.__pvz = app; // pomocne przy debugowaniu w konsoli
 
 function show(screen) {
@@ -88,7 +92,26 @@ $('copyCode').onclick = () => {
   const link = `${location.origin}/?code=${app.code}`;
   navigator.clipboard?.writeText(link).then(() => toast('Skopiowano link z kodem: ' + link), () => toast('Kod: ' + app.code));
 };
-$('leaveBtn').onclick = () => { net.send({ t: 'leave' }); net.forget(); app.code = null; show('menu'); };
+const leave = () => { net.send({ t: 'leave' }); net.forget(); toMenu(); };
+$('leaveBtn').onclick = leave;
+// v34: wyjście z trwającej rundy (menu gry [Esc]) – drugie kliknięcie potwierdza
+let leaveArmed = null;
+const disarmLeave = () => { clearTimeout(leaveArmed); leaveArmed = null; $('pmLeave').textContent = '🚪 Wyjdź z gry'; };
+$('pmLeave').onclick = () => {
+  if (leaveArmed) { disarmLeave(); leave(); return; }
+  $('pmLeave').textContent = 'Na pewno? Kliknij jeszcze raz';
+  leaveArmed = setTimeout(disarmLeave, 4000);
+};
+// Ctrl+W w helikopterze (opadanie + do przodu) albo przypadkowe F5 zamykały grę bez pytania
+window.addEventListener('beforeunload', (e) => { if (app.game) { e.preventDefault(); e.returnValue = ''; } });
+
+// Koniec gry po stronie przeglądarki: sprząta świat 3D i przerywa trwające wczytywanie.
+function endGame() {
+  loadNo++; pending = null; disarmLeave();
+  showLoading(false); chat.close();
+  if (app.game) { const g = app.game; app.game = null; g.dispose(); }
+}
+function toMenu(text) { endGame(); chat.clear(); app.code = null; app.lobby = null; show('menu'); if (text) toast(text, 6000); }
 $('startBtn').onclick = () => net.send({ t: 'start' });
 const sendSettings = () => net.send({ t: 'settings', settings: { lootThreshold: +$('setLoot').value, roundMinutes: +$('setMin').value, allowMoneyTransfer: $('setTransfer').checked } });
 for (const id of ['setLoot', 'setMin', 'setTransfer']) $(id).addEventListener('change', sendSettings);
@@ -125,8 +148,8 @@ function renderLobby(l) {
   // podsumowanie: przycisk tylko dla hosta
   $('backLobbyBtn').classList.toggle('hidden', !isHost);
   $('waitHost').textContent = isHost ? '' : 'Host może wrócić do lobby.';
-  if (l.state === 'lobby' && !app.game) show('lobby');
-  if (l.state === 'lobby' && document.getElementById('summary').classList.contains('active')) show('lobby');
+  // v34: także po powrocie z zerwanego łącza, gdy runda już się skończyła (wcześniej zostawał zamrożony świat)
+  if (l.state === 'lobby') { if (app.game || pending) endGame(); show('lobby'); }
 }
 
 // ---------------- podsumowanie
@@ -147,7 +170,7 @@ function renderSummary(r) {
   const bank = r.teamBank ?? r.totalLoot;
   $('reason').textContent = REASONS[r.reason] + (r.reason === 'time' ? ` Sejf złodziei ${money(bank)} ${bank >= r.threshold ? '≥' : '<'} próg ${money(r.threshold)}.` : '');
   const mm = Math.floor(r.durationSec / 60), ss = String(r.durationSec % 60).padStart(2, '0');
-  $('sumStats').innerHTML = `<div><b>${money(bank)}</b>w sejfie złodziei (ukradziono ${money(r.totalLoot)}, przejęła policja ${money(r.lostLoot || 0)})</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)${r.missions ? ` · ${r.missions} ${plural(r.missions, 'zlecenie', 'zlecenia', 'zleceń')} Ślusarza` : ''}</div><div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji, ${r.breakouts || 0} odbić, ${r.eliminations || 0} eliminacji)</div><div><b>${mm}:${ss}</b>czas rundy · ${r.cameraFlashes} fotoradarów</div>`;
+  $('sumStats').innerHTML = `<div><b>${money(bank)}</b>w sejfie złodziei (ukradziono ${money(r.totalLoot)}, przejęła policja ${money(r.lostLoot || 0)})</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)${r.missions ? ` · ${r.missions} ${plural(r.missions, 'zlecenie', 'zlecenia', 'zleceń')}` : ''}</div><div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji, ${r.breakouts || 0} odbić, ${r.eliminations || 0} eliminacji)</div><div><b>${mm}:${ss}</b>czas rundy · ${r.cameraFlashes} fotoradarów</div>`;
   renderRanking(r);
   show('summary');
 }
@@ -168,7 +191,7 @@ function renderRanking(r) {
     (teamMvp.length ? `<div class="mvp-teams">${teamMvp.map((p) => `<div class="mvp-team ${p.team}">⭐ MVP ${p.team === 'police' ? 'policji' : 'złodziei'}: <b>${esc(p.name)}</b> · ${p.score} pkt</div>`).join('')}</div>` : '')
     : '<div class="muted">Nikt nie zdobył punktów w tej rundzie.</div>';
   // moje miejsce
-  const mine = me ? `<div class="my-place">Twoje miejsce: <b>${MEDAL[me.place - 1] || ''} ${me.place}.</b> z ${players.length} · <b>${me.score}</b> pkt${me.place === 1 ? ' – brawo!' : ''}</div>` : '';
+  const mine = me ? `<div class="my-place">Twoje miejsce: <b>${(me.score > 0 && MEDAL[me.place - 1]) || ''} ${me.place}.</b> z ${players.length} · <b>${me.score}</b> pkt${me.place === 1 && me.score > 0 ? ' – brawo!' : ''}</div>` : '';
   // wyróżnienia
   const aw = (r.awards || []).map((a) => `<div class="award ${a.pid === app.pid ? 'me' : ''}"><div class="aw-ic">${a.icon}</div><div><div class="aw-t">${esc(a.title)}</div>
       <div class="aw-n ${a.team === 'police' ? 'pol' : 'thf'}">${esc(a.name)}</div><div class="muted">${a.unit === 'money' ? money(a.value) : a.value} · ${esc(a.desc)}</div></div></div>`).join('');
@@ -194,32 +217,41 @@ $('backLobbyBtn').onclick = () => net.send({ t: 'backToLobby' });
 net.on('_open', () => $('conn').classList.add('hidden'));
 net.on('_close', () => $('conn').classList.remove('hidden'));
 net.on('welcome', (m) => { app.pid = m.pid; app.code = m.code; $('menuError').textContent = ''; if (!m.resumed) show('lobby'); });
-net.on('resumeFailed', () => show('menu'));
-net.on('kicked', () => { toast('Host usunął cię z lobby.'); show('menu'); });
+net.on('resumeFailed', () => toMenu(app.code ? 'Tej gry już nie ma na serwerze. Utwórz nowe lobby albo dołącz do innego.' : ''));
+net.on('kicked', () => toMenu('Host usunął cię z lobby.'));
 net.on('error', (m) => { $('menuError').textContent = m.text; toast(m.text); });
 net.on('info', (m) => toast(m.text));
-net.on('chat', (m) => toast(`${m.from}: ${m.text}`));
+net.on('chat', (m) => chat.add(m));
 net.on('lobby', renderLobby);
 // v24: wiadomości gry, które przyjdą w trakcie wczytywania (zanim powstanie GameClient), czekają w kolejce.
 // Wcześniej przepadały – a serwer wysyła niezmienione części snapshotu tylko raz, więc klient startował
 // bez nich (np. bez listy napadów), HUD rzucał błąd w każdej klatce i zamiast świata był szary ekran.
-let pending = null;
 const gameMsg = (type, fn) => net.on(type, (m) => { if (pending) pending.push([fn, m]); else if (app.game) fn(app.game, m); });
 net.on('gameStart', async (m) => {
-  if (app.game) { app.game.dispose(); app.game = null; }
+  // v34: ta sama runda po zerwaniu łącza – świat zostaje, serwer dośle pełny stan
+  if (app.game && m.setup.gid && app.game.setup.gid === m.setup.gid) { app.game.onReconnect(m.setup); return; }
+  endGame();
+  const no = loadNo;
   pending = [];
   show('game');
   showLoading(true);
   setLoad(assetsFrac * 0.7, 'Wczytywanie modeli');
   await assetsReady;
+  if (no !== loadNo) return;
   setLoad(0.75, 'Budowanie wyspy');
   await new Promise((r) => setTimeout(r, 60)); // pozwól przeglądarce narysować ekran ładowania
-  try { app.game = new GameClient(net, m.setup, m.you); }
-  finally { const q = pending || []; pending = null; for (const [fn, msg] of q) if (app.game) try { fn(app.game, msg); } catch (e) { console.error(e); } }
+  if (no !== loadNo) return;
+  try { app.game = new GameClient(net, m.setup, m.you); app.game.chat = chat; }
+  catch (e) {
+    console.error(e); leave();
+    toast('Nie udało się uruchomić grafiki 3D. Włącz w przeglądarce akcelerację sprzętową (WebGL) albo użyj innej przeglądarki.', 12000);
+    return;
+  }
+  { const q = pending || []; pending = null; for (const [fn, msg] of q) if (app.game) try { fn(app.game, msg); } catch (e) { console.error(e); } }
   setLoad(1, 'Gotowe!');
   setMusicMood(1);
   await new Promise((r) => setTimeout(r, 250));
-  showLoading(false);
+  if (no === loadNo) showLoading(false);
 });
 gameMsg('s', (g, m) => g.onSnapshot(m));
 gameMsg('tp', (g, m) => g.onTeleport(m));
@@ -229,8 +261,7 @@ gameMsg('hit', (g, m) => g.onHit(m));
 gameMsg('fx', (g, m) => g.onFx(m));
 net.on('ev', (m) => { if (pending) pending.push([(g, mm) => g.onEvent(mm.ev), m]); else if (app.game) app.game.onEvent(m.ev); else if (m.ev.kind === 'error') toast(m.ev.text); });
 net.on('end', (m) => {
-  pending = null;
-  if (app.game) { app.game.dispose(); app.game = null; }
+  endGame();
   renderSummary(m.result);
 });
 net.connect();

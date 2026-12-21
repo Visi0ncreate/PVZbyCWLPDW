@@ -96,6 +96,7 @@ export function start(g, p) {
   if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: 'Robota dla Ślusarza już trwa.' });
   if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Następne zlecenie za ${Math.ceil(M.readyAt - g.now)} s.` });
   // bus w hangarze (jeśli coś tam stoi, i tak go stawiamy – hangar jest pusty poza misją)
+  if (g.missionStop) delete g.missionStop.mission; // v34: stary „strzał” policjanta nie liczy się do nowej roboty
   const vp = def.van;
   const v = spawn(g, MISSION_VAN, vp, heightAt(g.map, vp.x, vp.z));
   Object.assign(M, { state: 'active', stage: 'van', no: M.no + 1, by: p.id, vanId: v.id, boatId: null, planeId: null, startedAt: g.now, s: 0,
@@ -186,7 +187,6 @@ function landed(g, v, tower) {
   if (!occ.length) occ = [...g.players.values()].filter((q) => q.team === TEAMS.THIEVES && q.state === 'alive' && !q.vehicleId && deckAt(g.map, q.x, q.z)?.tower === tower.i && q.y > tower.y - 1);
   const { x, y, z } = v;
   for (const q of occ) {
-    q.missions = (q.missions || 0) + 1;
     if (q.team === TEAMS.THIEVES && !g._inventory.hasItem(q, 'paraglider') && !g._inventory.addItem(q, 'paraglider', 1)) {
       g._inventory.dropAt?.(g, 'paraglider', 1, x, y, z);
       g.notifyPlayer(q, { kind: 'info', text: 'Brak miejsca w ekwipunku – paralotnia leży na dachu obok samolotu.' });
@@ -204,6 +204,7 @@ export function planeDeath(g, q) {
   if (q.team !== TEAMS.THIEVES) return g._combat.respawnAtBase(g, q, 'Samolot się rozbił. Wracasz do komendy.');
   const bases = g.map.thiefBases, b = bases[Math.min(bases.length - 1, Math.floor(g.random() * bases.length))];
   g._heists.cancelFor(g, q, 'downed');
+  g.releaseCarried(q);
   q.state = 'alive'; q.hp = g.cfg.playerHp; q.stunnedUntil = 0; q.downedBy = null; q.life++; q.glide = false;
   g.teleport(q, b.spawn.x + (g.random() - 0.5) * 6, null, b.spawn.z + (g.random() - 0.5) * 6, b.facing);
   g.notifyPlayer(q, { kind: 'downed', text: `Samolot się rozbił i wybuchł! Zginąłeś – odradzasz się w kryjówce ${b.name}.`, ttl: 10 });

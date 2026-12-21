@@ -91,3 +91,7 @@ export function compassFromVec(vx, vz) {
   return COMPASS[idx];
 }
 export const COMPASS_PL = { N: 'północ', NE: 'północny wschód', E: 'wschód', SE: 'południowy wschód', S: 'południe', SW: 'południowy zachód', W: 'zachód', NW: 'północny zachód' };
+
+// v34: czy dwie postacie / rzeczy są na tym samym poziomie (piętra wieżowca, piwnica, pomost billboardu)
+export const LEVEL_DY = 2.5;
+export const sameFloor = (a, b) => a.y == null || b.y == null || Math.abs(a.y - b.y) <= LEVEL_DY;

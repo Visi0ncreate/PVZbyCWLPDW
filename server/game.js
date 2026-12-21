@@ -6,6 +6,7 @@ import { STARTER_ITEMS, starterOwned } from '../shared/items.js';
 import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
 import { packTune } from '../shared/tuning.js';
+import { randomUUID } from 'node:crypto';
 import { dist } from '../shared/geom.js';
 import { NpcSim } from '../shared/npcsim.js';
 import { MAX_JUMP_H, PLANE_MAX_ALT } from '../shared/physics.js';
@@ -23,6 +24,10 @@ import * as jeweler from './systems/jeweler.js';
 import * as rotex from './systems/rotex.js';
 import { PALLET_SPEED } from '../shared/rotex.js';
 
+// v34: czego nie robi się sparaliżowanym (taser). Ruch, jazdę i strzelanie blokują osobne sprawdzenia.
+const STUN_BLOCKED = new Set(['interact', 'enter', 'drop', 'pickup', 'deposit', 'withdraw', 'claimGear', 'issue', 'buyItem', 'buyWeapon', 'buyAmmo',
+  'buyVehicle', 'tune', 'spawnVehicle', 'cityCar', 'mission', 'rotex', 'jw', 'lysy', 'volcano', 'tip', 'lock']);
+
 export class Game {
   /**
    * @param {object} o
@@ -34,6 +39,7 @@ export class Game {
    */
   constructor({ players, send, config = {}, clock, random, onEnd }) {
     this.cfg = { ...CONFIG, ...config };
+    this.gid = randomUUID().slice(0, 8); // v34: numer rundy – po zerwaniu łącza klient wie, że to ta sama gra
     this.send = send;
     this.clock = clock || (() => performance.now() / 1000);
     this.random = random || Math.random;
@@ -107,6 +113,7 @@ export class Game {
   handle(pid, msg) {
     const p = this.players.get(pid);
     if (!p || this.ended || !msg || typeof msg.t !== 'string') return;
+    if (p.state === 'alive' && p.stunnedUntil > this.now && STUN_BLOCKED.has(msg.t)) return;
     switch (msg.t) {
       case 'st': return this.onState(p, msg);
       case 'resync': p._sent = null; return; // v24: klient nie ma poprzedniego snapshotu – następny pełny
@@ -286,7 +293,10 @@ export class Game {
     // tryb testowy (kody TEST1/TEST2): gra solo – brak drugiej drużyny nie kończy rundy
     if (!this.cfg.testMode && thieves.length === 0 && this.teamGone(TEAMS.THIEVES)) return this.end(TEAMS.POLICE, 'forfeit');
     if (!this.cfg.testMode && police.length === 0 && this.teamGone(TEAMS.POLICE)) return this.end(TEAMS.THIEVES, 'forfeit');
-    if (thieves.length && thieves.every((p) => p.state === 'jailed')) return this.end(TEAMS.POLICE, 'all_jailed');
+    // v34: wolny złodziej, któremu właśnie zerwało łącze (np. odświeżył stronę), ma czas na powrót
+    const grace = this.cfg.forfeitGraceSec ?? 0;
+    const back = [...this.players.values()].some((p) => p.team === TEAMS.THIEVES && !p.connected && !p.left && p.state !== 'jailed' && this.now - (p.disconnectedAt || 0) < grace);
+    if (thieves.length && !back && thieves.every((p) => p.state === 'jailed')) return this.end(TEAMS.POLICE, 'all_jailed');
     if (this.elapsed >= this.cfg.roundDurationSec) {
       return this.end(this.teamBank >= this.cfg.lootThreshold ? TEAMS.THIEVES : TEAMS.POLICE, 'time');
     }
@@ -337,6 +347,9 @@ export class Game {
     p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.tpSeq++; p.lastMoveAt = this.now; p.speed = 0; p.jh = 0; p.crouch = false; p.glide = false; p.fall = false; p.fallTop = null;
     this.send(p.id, { t: 'tp', x, y, z, yaw, seq: p.tpSeq });
   }
+
+  // v34: gracz znika z miejsca (śmierć, areszt) – Artur i paleta z Rotexu zostają tam, gdzie stał
+  releaseCarried(p) { volcano.releaseCarrier(this, p); rotex.releaseCarrier(this, p); }
 
   notify(filter, ev) {
     const e = { ...ev, at: Math.round(this.elapsed) };
@@ -495,7 +508,7 @@ export class Game {
   publicSetup() {
     const c = this.cfg;
     return {
-      roundDurationSec: c.roundDurationSec, lootThreshold: c.lootThreshold, heistDurationSec: c.heistDurationSec,
+      gid: this.gid, roundDurationSec: c.roundDurationSec, lootThreshold: c.lootThreshold, heistDurationSec: c.heistDurationSec,
       heistRadius: c.heistRadius, cameraSpeedLimitKmh: c.cameraSpeedLimitKmh, allowMoneyTransfer: c.allowMoneyTransfer,
       cuffRange: c.cuffRange, taserStunSec: c.taserStunSec, policeSalary: c.policeSalary, policeSalaryIntervalSec: c.policeSalaryIntervalSec, cuffHpThreshold: c.cuffHpThreshold, bailShare: c.bailShare, bailMin: c.bailMin, bailOfThreshold: c.bailOfThreshold, jailUnlimited: c.jailUnlimited,
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,

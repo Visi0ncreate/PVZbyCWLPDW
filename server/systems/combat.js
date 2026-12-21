@@ -50,6 +50,7 @@ export function update(g, now) {
 
 // Policja wraca do komendy, złodziej do NAJBLIŻSZEJ kryjówki (od miejsca, gdzie padł).
 export function respawnAtBase(g, p, text) {
+  g.releaseCarried(p);
   const b = p.team === TEAMS.POLICE ? g.map.bases.police : nearestBase(g.map, p.team, p.x, p.z);
   p.state = 'alive'; p.hp = g.cfg.playerHp;
   p.stunnedUntil = 0; p.downedBy = null; p.life++;
@@ -107,7 +108,7 @@ export function shoot(g, p, m) {
   if (p.team === TEAMS.THIEVES && w.id !== 'crowbar') p.flaggedUntil = Math.max(p.flaggedUntil, now + 10);
   if (w.id === 'crowbar' && !veh && !g._jeweler?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range)) g._mission?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range); // v19: kłódka łodzi / zamek samolotu, v20: skrzynki jubilera
 
-  const tracers = [];
+  const tracers = [], fell = new Set(); // v34: fell – powaleni tym strzałem (reszta śrutu ich nie dobija)
   for (let i = 0; i < w.pellets; i++) {
     let ddx = dx, ddy = dy, ddz = dz;
     // celowanie z przybliżeniem (PPM) zmniejsza rozrzut o 60% (śrut ze strzelby tylko o 25%)
@@ -126,7 +127,11 @@ export function shoot(g, p, m) {
         g._heists.cancelFor(g, hit.player, 'stunned');
         g.notifyPlayer(hit.player, { kind: 'downed', text: `Taser! Jesteś sparaliżowany przez ${g.cfg.taserStunSec} s.` });
       }
-      applyDamage(g, hit.player, w.damage, p.id, { weapon: w });
+      if (!fell.has(hit.player)) {
+        const up = hit.player.state === 'alive';
+        applyDamage(g, hit.player, w.damage, p.id, { weapon: w });
+        if (up && hit.player.state === 'downed') fell.add(hit.player);
+      }
       g.send(p.id, { t: 'hit', pid: hit.player.id });
     } else if (hit.vehicle) {
       g._vehicles.damageVehicle(g, hit.vehicle, w.damage * (g.cfg.bulletVehicleDamage ?? 0.8) * bulletFactor(hit.vehicle.tune), p.id); // v25: pancerz z tuningu

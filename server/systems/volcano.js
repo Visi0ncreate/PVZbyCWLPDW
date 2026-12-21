@@ -51,9 +51,9 @@ function mamHome(g) {
   const s = vm(g).artur, M = g.volcano;
   Object.assign(M.mam, { at: 'shed', pid: null, x: s.x, y: s.y, z: s.z, yaw: s.yaw, since: g.now });
 }
-function mamToGround(g, x, z, yaw = 0) {
+function mamToGround(g, x, z, yaw = 0, yHint = undefined) {
   const M = g.volcano;
-  Object.assign(M.mam, { at: 'ground', pid: null, x, y: heightAt(g.map, x, z), z, yaw, since: g.now });
+  Object.assign(M.mam, { at: 'ground', pid: null, x, y: heightAt(g.map, x, z, yHint), z, yaw, since: g.now });
 }
 function takeItem(g, p) {
   if (!p) return;
@@ -64,9 +64,11 @@ function takeItem(g, p) {
 function dropCarried(g, why) {
   const M = g.volcano, m = M.mam, p = g.players.get(m.pid);
   takeItem(g, p);
-  mamToGround(g, m.x, m.z, m.yaw);
+  mamToGround(g, m.x, m.z, m.yaw, m.y);
   if (why) g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `Artur spadł na ziemię (${why}). Podnieś go [E]!`, x: m.x, z: m.z });
 }
+
+export function releaseCarrier(g, p) { const m = g.volcano?.mam; if (m && m.at === 'carried' && m.pid === p.id) dropCarried(g, `${p.name} go upuścił`); }
 
 export function nearOwner(g, p) { const o = vm(g).owner; return dist(p.x, p.z, o.x, o.z) <= OWNER_R; }
 export function nearArtur(g, p) { const m = g.volcano.mam; return dist(p.x, p.z, m.x, m.z) <= ARTUR_R; }
@@ -80,6 +82,7 @@ export function accept(g, p) {
   if (M.state === 'done') return g.notifyPlayer(p, { kind: 'error', text: 'Właściciel wywrotki: „Artur już nam nie przeszkodzi. Dzięki!”' });
   if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: 'Wywrotka jest już wydana – zlecenie trwa.' });
   if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Właściciel szuka kluczyków. Wróć za ${Math.ceil(M.readyAt - g.now)} s.` });
+  if (g.missionStop) delete g.missionStop.volcano; // v34: stary „strzał” policjanta nie liczy się do nowej misji
   let v = truckOf(g);
   if (!v) v = spawnTruck(g);
   v.locked = false;
@@ -224,7 +227,7 @@ export function update(g, now, dt = 0.05) {
     const p = g.players.get(m.pid);
     if (!p || !p.connected) dropCarried(g, 'niosący się rozłączył');
     else if (p.state !== 'alive') dropCarried(g, p.state === 'jailed' ? `${p.name} został zatrzymany` : `${p.name} został powalony`);
-    else if (!g._inventory.hasItem(p, 'artur')) mamToGround(g, p.x, p.z, p.yaw);
+    else if (!g._inventory.hasItem(p, 'artur')) mamToGround(g, p.x, p.z, p.yaw, p.y);
     else { m.x = p.x; m.y = p.y; m.z = p.z; m.yaw = p.yaw; }
   } else if (m.at === 'bed') {
     if (!v) mamToGround(g, m.x, m.z, m.yaw);

@@ -195,7 +195,7 @@ export class Shop {
         <input id="safeAmt" type="number" min="1" step="500" value="1000"><button class="btn" id="depAmt">Wpłać</button><button class="btn ghost" id="wdAmt">Wypłać</button></div>
       <p class="muted">Za zakupy w sklepach płacisz gotówką przy sobie – wypłać ją z sejfu, jeśli potrzebujesz.</p></div>`;
     const list = me.bail || [];
-    $('shopInfo').innerHTML = `<h3>⛓ Koledzy w areszcie</h3>` + (list.length ? list.map((b) => `<div class="bail-row"><span>${esc(g.names.get(b.id) || b.name)} · zostało ${b.left} s</span>
+    $('shopInfo').innerHTML = `<h3>⛓ Koledzy w areszcie</h3>` + (list.length ? list.map((b) => `<div class="bail-row"><span>${esc(g.names.get(b.id) || b.name)} · ${b.left < 0 ? 'bez limitu czasu' : `zostało ${b.left} s`}</span>
       <button class="btn small" data-bail="${b.id}" data-src="bank" ${bank < b.amount ? 'disabled' : ''}>Kaucja z sejfu ${money(b.amount)}</button></div>`).join('')
       : '<p class="muted">Nikt nie siedzi. Odbić kolegę możesz też siłą: stań przy drzwiach aresztu w komendzie i naciśnij [E].</p>');
     $('shopInfo').querySelectorAll('[data-bail]').forEach((b) => b.onclick = () => g.net.send({ t: 'bail', target: b.dataset.bail, source: b.dataset.src }));
