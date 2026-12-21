@@ -9,7 +9,7 @@ import * as SH from '/shared/lysy.js';
 import { textSprite } from './world.js';
 import { buildCharacter, setCharacterWeapon, blobShadow, buildVehicle, box, cyl, mat, bake } from './models.js';
 import * as sfx from './audio.js';
-import { pin } from './mapIcons.js';
+import { pin, MISSION_PIN } from './mapIcons.js';
 
 const $ = (id) => document.getElementById(id);
 const NPC_R = 3.2; // jak w server/systems/lysy.js
@@ -376,7 +376,8 @@ export class LysyClient {
     }
     const n = LY.npc;
     if (dist(me.x, me.z, n.x, n.z) < NPC_R) {
-      if (!thief) return { text: '👨‍🦲 Łysy: „Panie władzo, ja tu tylko podpisy pod kandydaturą zbieram”.' };
+      if (!thief) return g.snap?.me?.lt ? { text: '[E] Łysy – odbierz traktor za powstrzymanie jego ludzi', action: () => g.net.send({ t: 'lysy', a: 'accept' }) } // v27
+        : { text: '👨‍🦲 Łysy: „Panie władzo, ja tu tylko podpisy pod kandydaturą zbieram”.' };
       if (lc.st === 2) return { text: '[E] Łysy – odbierz nagrodę i „furę marzeń”', action: () => g.net.send({ t: 'lysy', a: 'accept' }) };
       if (lc.st === 3) return { text: '👨‍🦲 Łysy: „Jak tam traktorek? Głosujcie na Łysego!”' };
       return { text: '[E] Łysy – zlecenie „Na kopaninach”', action: () => this.open() };
@@ -441,6 +442,7 @@ export class LysyClient {
       const r = 3.2 * k; ctx.globalAlpha = active ? 1 : 0.55; ctx.fillStyle = this.posted(b.i) ? '#22c55e' : '#f59e0b'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2 * k;
       ctx.fillRect(-r, -r, r * 2, r * 2); ctx.strokeRect(-r, -r, r * 2, r * 2); ctx.globalAlpha = 1;
     });
-    if (g.team === 'thieves') at(LY.npc.x, LY.npc.z, () => pin(ctx, 'misja', PIN, { alpha: lc.st === 0 || lc.st === 2 ? 1 : 0.6 }));
+    if (g.team === 'thieves') at(LY.npc.x, LY.npc.z, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: lc.st === 0 || lc.st === 2 ? 1 : 0.6 }));
+    else if (g.snap?.me?.lt) at(LY.npc.x, LY.npc.z, () => pin(ctx, 'misja', PIN * MISSION_PIN)); // v27: policjant może odebrać traktor
   }
 }

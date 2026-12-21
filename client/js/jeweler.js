@@ -8,7 +8,7 @@ import * as JW from '/shared/jeweler.js';
 import { textSprite } from './world.js';
 import { box, bake } from './models.js';
 import * as sfx from './audio.js';
-import { pin } from './mapIcons.js';
+import { pin, JEWELER_PIN } from './mapIcons.js';
 
 const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
 const EMO = { diamonds: '💎', gold: '🥇', watches: '⌚', rings: '💍', pearls: '⚪', necklaces: '📿' };
@@ -349,7 +349,7 @@ export class JewelerClient {
     const al = !!this.st?.al;
     upright(x, y, () => {
       if (al) { ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(0, 0, (9 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); }
-      pin(ctx, 'jubiler', PIN * 1.2); // v21: ikona z obrazka (napis JUBILER już na niej)
+      pin(ctx, 'jubiler', PIN * JEWELER_PIN); // v21: ikona z obrazka (napis JUBILER już na niej)
     });
   }
 }

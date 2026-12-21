@@ -14,6 +14,7 @@ import { TEAMS } from '../../shared/config.js';
 import { MISSION_VAN, MISSION_BOAT, MISSION_PLANE, VEHICLE_BY_ID, vehicleRadius } from '../../shared/vehicles.js';
 import { dist, raySphere } from '../../shared/geom.js';
 import { heightAt, deckAt, WATER_LEVEL } from '../../shared/map.js';
+import { noteThiefStopped as lysyStopped } from './lysy.js';
 
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
 const STAGE_NO = { van: 1, sea: 2, plane: 3 };
@@ -41,6 +42,7 @@ export function noteThiefDowned(g, q, cop) {
   if (vk) noteStop(g, vk, cop);
   if (g.mission?.state === 'active' && g.mission.by === q.id) noteStop(g, 'mission', cop);
   if (g.volcano?.state === 'active' && (g.volcano.by === q.id || g.volcano.mam?.pid === q.id)) noteStop(g, 'volcano', cop);
+  lysyStopped(g, q, cop); // v27: misja Łysego – policjant dostanie traktor
 }
 export function missionKeyOfVehicle(v) { return v ? STOP_KEY[v.def] || null : null; }
 export function payStopper(g, key, name, cop = null) {

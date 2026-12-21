@@ -7,6 +7,12 @@
 
 const V = (o) => Object.freeze({ offroad: 0.55, mass: 1, ...o });
 
+// v28 (Patryk): Lancer (dawny Shadow Supercar złodziei) jest teraz w obu drużynach, a obok niego Fiesta –
+// identyczne statystyki, inny model. Cena obniżona o 5 000 $ (65 000 → 60 000).
+const LANCER_STATS = { kind: 'car', price: 60000, maxSpeed: 215, accel: 11.5, handling: 0.68, hp: 180, seats: 2, mass: 1.1 };
+const LANCER_DESC = 'Mitsubishi Lancer X. Jedno z najszybszych aut na wyspie. Bardzo drogie.';
+const FIESTA_DESC = 'Ford Fiesta. Osiągi identyczne jak Lancer – różni się tylko wyglądem.';
+
 export const VEHICLES = [
   // ===== POLICJA – motocykle =====
   V({ id: 'p_scout',   team: 'police', kind: 'moto', name: 'Patrol Scout 125',   price: 4000,  maxSpeed: 95,  accel: 7.5, handling: 1.00, hp: 60,  seats: 1, mass: 0.3, body: 'moto_small', desc: 'Tani motor patrolowy. Bardzo zwrotny, ale wolny.' }),
@@ -22,6 +28,9 @@ export const VEHICLES = [
   V({ id: 'p_suv',     team: 'police', kind: 'car',  name: 'SUV Enforcer',       price: 30000, maxSpeed: 135, accel: 6.0, handling: 0.55, hp: 360, seats: 4, mass: 2.0, offroad: 0.85, body: 'suv', desc: 'Wytrzymały, ciężki. Idealny do blokad i taranowania.' }),
   V({ id: 'p_van',     team: 'police', kind: 'car',  name: 'Van Tactical',       price: 24000, maxSpeed: 115, accel: 4.5, handling: 0.45, hp: 320, seats: 8, mass: 2.2, body: 'van', desc: 'Duży, 8 miejsc. Przerzut całego oddziału.' }),
   V({ id: 'p_gt',      team: 'police', kind: 'car',  name: 'Interceptor GT',     price: 60000, maxSpeed: 200, accel: 10.5,handling: 0.66, hp: 220, seats: 2, mass: 1.2, body: 'super', desc: 'Najszybszy radiowóz. Bardzo drogi.' }),
+  // v28: Lancer i Fiesta – w obu drużynach, te same osiągi (różni je tylko wygląd)
+  V({ id: 'p_lancer',  ...LANCER_STATS, team: 'police', name: 'Lancer', body: 'lancer', desc: LANCER_DESC }),
+  V({ id: 'p_fiesta',  ...LANCER_STATS, team: 'police', name: 'Fiesta', body: 'fiesta', desc: FIESTA_DESC }),
   // ===== POLICJA – helikopter =====
   V({ id: 'p_heli',    team: 'police', kind: 'heli', name: 'Sky Sentinel',       price: 85000, maxSpeed: 165, accel: 6.0, handling: 0.60, hp: 220, seats: 2, mass: 1.5, offroad: 1, body: 'heli', spotlight: true, desc: 'Lekki helikopter obserwacyjny z reflektorem: podświetla złodziei na mapie całej policji. Brak uzbrojenia z miejsca.' }),
 
@@ -38,7 +47,8 @@ export const VEHICLES = [
   V({ id: 't_muscle',  team: 'thieves', kind: 'car',  name: 'Muscle Bandit',     price: 32000, maxSpeed: 185, accel: 10.0,handling: 0.48, hp: 200, seats: 2, mass: 1.4, body: 'muscle', desc: 'Mocne i szybkie na prostej, słabo skręca.' }),
   V({ id: 't_heist',   team: 'thieves', kind: 'car',  name: 'Heist Van',         price: 25000, maxSpeed: 112, accel: 4.5, handling: 0.45, hp: 300, seats: 8, mass: 2.2, body: 'van', desc: 'Duża pojemność, wolny. Dla całej ekipy.' }),
   V({ id: 't_armored', team: 'thieves', kind: 'car',  name: 'Armored Crook',     price: 40000, maxSpeed: 125, accel: 5.5, handling: 0.52, hp: 450, seats: 4, mass: 2.4, offroad: 0.75, body: 'armored', desc: 'Opancerzone i bardzo wytrzymałe, ale wolniejsze.' }),
-  V({ id: 't_shadow',  team: 'thieves', kind: 'car',  name: 'Shadow Supercar',   price: 65000, maxSpeed: 215, accel: 11.5,handling: 0.68, hp: 180, seats: 2, mass: 1.1, body: 'lancer', desc: 'Najszybsze auto złodziei. Bardzo drogie.' }),
+  V({ id: 't_shadow',  ...LANCER_STATS, team: 'thieves', name: 'Lancer', body: 'lancer', desc: LANCER_DESC }),
+  V({ id: 't_fiesta',  ...LANCER_STATS, team: 'thieves', name: 'Fiesta', body: 'fiesta', desc: FIESTA_DESC }),
   // ===== ZŁODZIEJE – helikopter =====
   V({ id: 't_heli',    team: 'thieves', kind: 'heli', name: 'Black Raven',       price: 90000, maxSpeed: 185, accel: 7.0, handling: 0.65, hp: 200, seats: 4, mass: 1.5, offroad: 1, body: 'heli', desc: 'Szybka ucieczka i przerzut 4-osobowej ekipy między miasteczkami.' }),
 ];
@@ -57,7 +67,11 @@ export const MISSION_TRUCK = V({ id: 'm_truck', team: 'thieves', kind: 'car', na
 // Nie ma go w salonie: dostaje go do garażu złodziej, który odbierze nagrodę u Łysego. v24: 140 km/h, w terenie 130.
 export const LIMITED_TRACTOR = V({ id: 'l_ursus', team: 'thieves', kind: 'car', name: 'Ursus C-330 (limitowany)', price: null, limited: true, paint: 0xc62828,
   maxSpeed: 140, accel: 7.5, handling: 0.66, hp: 260, seats: 1, mass: 1.9, offroad: 130 / 140, body: 'ursus', open: true, desc: 'Prezent od Łysego. Legenda polskich pól, podrasowana do 140 km/h (w terenie 130). Terenowy, ciężki, nie do zdobycia w salonie.' });
-export const LIMITED_VEHICLES = [LIMITED_TRACTOR];
+// v27: policyjna wersja traktora – dostaje ją policjant, który powstrzymał złodziei w misji Łysego
+// (zerwał plakat albo powalił / skuł złodzieja, który ją robił) i potem zgłosił się do Łysego w willi.
+export const LIMITED_TRACTOR_POLICE = V({ id: 'l_ursus_p', team: 'police', kind: 'car', name: 'Ursus C-330 (policyjny)', price: null, limited: true, paint: 0x1d4ed8,
+  maxSpeed: 140, accel: 7.5, handling: 0.66, hp: 260, seats: 1, mass: 1.9, offroad: 130 / 140, body: 'ursus', open: true, desc: 'Łysy oddał go policji „w ramach współpracy”. Ten sam Ursus C-330 – 140 km/h (w terenie 130), terenowy i ciężki.' });
+export const LIMITED_VEHICLES = [LIMITED_TRACTOR, LIMITED_TRACTOR_POLICE];
 
 // v19: misja Ślusarza. Łódź motorowa przy pomoście latarni (kłódka: 3 uderzenia łomem) i mały samolot
 // na pasie startowym na morzu (10 uderzeń łomem). Pływa się tylko po głębokiej wodzie, a samolot wznosi się
@@ -78,6 +92,32 @@ export function freeVehicleFor(team) {
 }
 
 // Promień kolizji / trafienia pojazdu (m) wg typu.
+// v27: strzelanie pasażera przez okno. Działa w zamkniętych pojazdach (auto, helikopter, łódź) – na motocyklu
+// i w traktorze bez kabiny pasażer i tak siedzi na wierzchu. Kierowca (miejsce 0) nie strzela.
+// Miejsca: 0 = kierowca (lewa strona), 1 = prawy przód, 2 = lewy tył, 3 = prawy tył, 4… dalej do tyłu.
+export const canWindowShoot = (def, seat) => !!def && seat > 0 && !def.open && (def.kind === 'car' || def.kind === 'heli' || def.kind === 'boat');
+// Okno miejsca w układzie pojazdu: side (+1 = prawa burta), r = odległość okna od osi, f = do przodu, y = wysokość ramion nad v.y.
+export function windowSeat(def, seat) {
+  const big = def.body === 'van' || def.body === 'armored' || def.body === 'wywrotka';
+  const side = seat % 2 === 1 ? 1 : -1, row = Math.floor(seat / 2);
+  if (def.kind === 'heli') return { side, r: 1.15, f: 0.4 - row * 1.0, y: 1.55 };
+  if (def.kind === 'boat') return { side, r: 1.0, f: 0.2 - row * 1.1, y: 1.45 };
+  return { side, r: big ? 1.12 : 0.92, f: 0.12 - row * (big ? 1.15 : 0.85), y: big ? 1.75 : 1.25 };
+}
+// Pozycja ramion pasażera wychylonego przez okno (świat). Prawa strona pojazdu = (−cos yaw, sin yaw).
+export function windowPos(v, def, seat, out = 0.25) {
+  const w = windowSeat(def, seat), sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), k = w.side * (w.r + out);
+  return { x: v.x + sy * w.f - cy * k, y: v.y + w.y, z: v.z + cy * w.f + sy * k, side: w.side };
+}
+// Czy kierunek strzału (dx, dz) wychodzi przez okno tej burty (nie przez dach / środek auta): kąt od kierunku
+// „na zewnątrz” najwyżej WINDOW_ARC.
+export const WINDOW_ARC = 1.45; // ~83°
+export function windowAimOk(v, side, dx, dz) {
+  const ox = -Math.cos(v.yaw) * side, oz = Math.sin(v.yaw) * side, l = Math.hypot(dx, dz);
+  if (l < 1e-6) return false;
+  return (ox * dx + oz * dz) / l >= Math.cos(WINDOW_ARC);
+}
+
 export function vehicleRadius(def) {
   if (def.kind === 'moto') return 1.1;
   if (def.kind === 'heli') return 3.2;

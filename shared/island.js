@@ -41,7 +41,7 @@ export const MOUNTAINS = {
 // rim = wysokość krawędzi krateru (m), lava = poziom jeziora lawy, r = promień krateru (m), R = promień stożka (m),
 // slope = nachylenie zboczy stożka (spadek m na m).
 export const VOLCANO = { name: 'Wulkan', c: [176, 108], rim: 166, lava: 140, r: 32, R: 215, slope: 0.6 };
-export const SWAMP = { name: 'Park Jasło', c: [330, 508], r: [165, 84] };
+export const SWAMP = { name: 'Krosno', c: [330, 508], r: [165, 84] };
 export const FOREST = { name: 'Kopaniny', area: [[792, 52], [1050, 52], [1062, 175], [940, 182], [805, 182]] };
 export const PALMS = { area: [[1150, 470], [1290, 470], [1300, 640], [1240, 690], [1180, 640]] }; // palmy na południowym wschodzie
 

@@ -152,7 +152,7 @@ function buildMap() {
     }
     // wzgórze pod Szerzynami
     { const d2 = (x - mapleC[0]) ** 2 + (z - mapleC[1]) ** 2; h += 30 * Math.exp(-d2 / (2 * 190 * 190)); }
-    // Park Jasło: niecka z płytkimi rozlewiskami
+    // Krosno (dawniej Park Jasło): niecka z płytkimi rozlewiskami
     { const e = Math.hypot((x - map.swamp.x) / map.swamp.rx, (z - map.swamp.z) / map.swamp.rz);
       if (e < 1.25) h = lerp(0.3 + noise(x / 38 + 2, z / 38 - 4, 2) * 1.6, h, smoothstep(0.7, 1.25, e)); }
     return h;
@@ -380,6 +380,13 @@ function buildMap() {
       }
     }
   }
+  // v27: specjalne miejsca w miastach (napady, sklepy, garaże, billboardy Łysego, wieżowce) trzymamy z dala od siebie,
+  // żeby nie stały jedno na drugim i żeby ich pinezki na mapie się nie nakładały. Próbujemy po kolei coraz mniejszych odstępów.
+  const SPECIAL_SEP = [110, 90, 70, 55, 45];
+  const specials = [];
+  lysyBlocks.forEach((B) => B && specials.push({ townId: B.t.id, x: B.bx + BLOCK / 2, z: B.bz + BLOCK / 2 }));
+  towerBlocks.forEach((B) => B && specials.push({ townId: B.t.id, x: B.bx + BLOCK / 2, z: B.bz + BLOCK / 2 }));
+  const spaced = (townId, x, z, sep) => specials.every((q) => q.townId !== townId || dist(q.x, q.z, x, z) >= sep);
   // v19: dwa najwyższe wieżowce Jasła – po jednym na kwartał, płaski dach z lądowiskiem (deck)
   map.towers = L.JASLO_TOWERS.map((def, i) => {
     const B = towerBlocks[i];
@@ -480,9 +487,10 @@ function buildMap() {
     const cand = candidatesT.get(t.id).slice().sort((a, b) => hash01(a.id, 3) - hash01(b.id, 3));
     const want = t.size === 'city' ? 4 : 2;
     let placed = 0;
-    for (const b of cand) {
+    const taken = new Set();
+    for (const sep of SPECIAL_SEP) for (const b of cand) {
       if (placed >= want) break;
-      if (map.targets.some((o) => o.townId === t.id && dist(o.x, o.z, b.x, b.z) < 45)) continue;
+      if (taken.has(b) || !spaced(t.id, b.x, b.z, sep)) continue; // v27: z dala od innych specjalnych miejsc
       const [fx, fz] = b.facing;
       const zx = b.x + fx * (b.w / 2 + 3.2), zz = b.z + fz * (b.d / 2 + 3.2);
       if (resolveCircleRaw(map.colliders, zx, zz, 0.6) || hitsHighway(zx, zz, -4)) continue;
@@ -494,6 +502,7 @@ function buildMap() {
         shortName: type === 'pawn' ? 'LOMBARD' : shopName.toUpperCase(), townId: t.id, area: t.name, x: b.x + fx * 0.8, z: b.z + fz * 0.8, y: t.plateau, buildingId: b.id, face: [fx, fz], inside: true };
       map.targets.push(target); t.targets.push(target.id);
       placed++;
+      specials.push({ townId: t.id, x: b.x, z: b.z }); taken.add(b);
     }
     if (placed < 2) throw new Error(`Miasto ${t.name}: za mało celów napadu (${placed}).`);
   }
@@ -535,15 +544,21 @@ function buildMap() {
   function placeCityShop(key, townName, prefPx, minFront, build) {
     const t = map.towns.find((q) => q.name === townName);
     const [px0, pz0] = L.px(...prefPx);
-    const free = (b) => b.kind === 'house' && !b.enter && !map.targets.some((o) => dist(o.x, o.z, b.x, b.z) < 24);
+    const free0 = (b) => b.kind === 'house' && !b.enter && !map.targets.some((o) => dist(o.x, o.z, b.x, b.z) < 24);
     const front = (b) => (b.facing[0] ? b.d : b.w);
     const ok = (b) => {
       const [fx, fz] = b.facing, zx = b.x + fx * (b.w / 2 + 3.2), zz = b.z + fz * (b.d / 2 + 3.2);
       return !resolveCircleRaw(map.colliders, zx, zz, 0.6) && !hitsHighway(zx, zz, -4);
     };
-    const cand = candidatesT.get(t.id).filter((b) => free(b) && ok(b));
-    const pick = cand.filter((b) => front(b) >= minFront).sort((a, b) => dist(a.x, a.z, px0, pz0) - dist(b.x, b.z, px0, pz0))[0]
-      || cand.sort((a, b) => front(b) - front(a))[0];
+    const all = candidatesT.get(t.id).filter((b) => free0(b) && ok(b));
+    // v27: najbliżej punktu z mapy Patryka, ale z odstępem od innych specjalnych miejsc w mieście
+    let pick = null;
+    for (const sep of SPECIAL_SEP) {
+      const cand = all.filter((b) => spaced(t.id, b.x, b.z, sep));
+      pick = cand.filter((b) => front(b) >= minFront).sort((a, b) => dist(a.x, a.z, px0, pz0) - dist(b.x, b.z, px0, pz0))[0];
+      if (pick) break;
+    }
+    pick = pick || all.sort((a, b) => front(b) - front(a))[0];
     if (!pick) throw new Error(`${townName}: brak budynku na sklep ${key}`);
     pick.h = Math.max(pick.h, 7); pick.roof = 'flat';
     const [fx, fz] = pick.facing;
@@ -565,6 +580,7 @@ function buildMap() {
     pick.kind = shop.kind;
     makeEnterable(pick, { doors: [{ side: [fx, fz], off: shop.doorOff || 0, w: shop.doorW || 2.8 }], furn: shop.furn, ceil: 4.6, inner: shop.inner, floor: shop.floor });
     map.cityShops[key] = s;
+    specials.push({ townId: t.id, x: pick.x, z: pick.z });
     return s;
   }
   // Sklep z bronią – Skołyszyn (na mapie: południowa część miasta, przy drodze krajowej)
@@ -599,9 +615,11 @@ function buildMap() {
     const front = (b) => (b.facing[0] ? b.d : b.w);
     const spot = (b, k) => { const [fx, fz] = b.facing; return { x: b.x + fx * (b.w / 2 + k), z: b.z + fz * (b.d / 2 + k) }; };
     const clear = (b) => [3.2, 6.5].every((k) => { const q = spot(b, k); return !resolveCircleRaw(map.colliders, q.x, q.z, k > 4 ? 1.6 : 0.6) && !hitsHighway(q.x, q.z, -4); });
-    const cand = candidatesT.get(t.id).filter((b) => b.kind === 'house' && !b.enter && !used(b) && front(b) >= 8 && clear(b));
-    // jak najbliżej środka miasta, żeby łatwo trafić
-    const pick = cand.sort((a, b) => dist(a.x, a.z, t.x, t.z) - dist(b.x, b.z, t.x, t.z))[0];
+    const all = candidatesT.get(t.id).filter((b) => b.kind === 'house' && !b.enter && !used(b) && front(b) >= 8 && clear(b));
+    // jak najbliżej środka miasta, żeby łatwo trafić – ale z odstępem od innych specjalnych miejsc (v27)
+    let pick = null;
+    for (const sep of SPECIAL_SEP) { pick = all.filter((b) => spaced(t.id, b.x, b.z, sep)).sort((a, b) => dist(a.x, a.z, t.x, t.z) - dist(b.x, b.z, t.x, t.z))[0]; if (pick) break; }
+    pick = pick || all.sort((a, b) => dist(a.x, a.z, t.x, t.z) - dist(b.x, b.z, t.x, t.z))[0];
     if (!pick) throw new Error(`${t.name}: brak budynku na garaż miejski`);
     const [fx, fz] = pick.facing;
     pick.kind = 'cityGarage'; pick.style = 'industrial'; pick.roof = 'flat'; pick.h = Math.min(Math.max(pick.h, 5), 6); pick.color = 0x9aa3ad;
@@ -609,6 +627,7 @@ function buildMap() {
     const zone = spot(pick, 2.6), car = spot(pick, 6.5);
     map.cityGarages.push({ id: map.cityGarages.length, town: t.name, townId: t.id, buildingId: pick.id, x: pick.x, z: pick.z, y: t.plateau, face: [fx, fz],
       zone, car: { ...car, yaw: Math.atan2(fz, -fx) }, door: { w: Math.min(front(pick) - 2, 5.6), h: 3.8 } });
+    specials.push({ townId: t.id, x: pick.x, z: pick.z });
   }
 
   // ---------- 9c. v15: misja „Artur do wulkanu” – garaż z wywrotką (Święcany), szopa (Bieździadka) ----------

@@ -1,6 +1,6 @@
 // Walka: strzały hitscan liczone na serwerze, obrażenia, przeładowanie, powalenie.
 import { WEAPON_BY_ID, maxReserve } from '../../shared/weapons.js';
-import { VEHICLE_BY_ID, vehicleRadius } from '../../shared/vehicles.js';
+import { VEHICLE_BY_ID, vehicleRadius, canWindowShoot, windowSeat, windowPos, windowAimOk } from '../../shared/vehicles.js';
 import { bulletFactor } from '../../shared/tuning.js';
 import { raySphere, rayAabb, rayCapsuleY, dist } from '../../shared/geom.js';
 import { collidersInBox, terrainBlocks, nearestBase } from '../../shared/map.js';
@@ -85,6 +85,10 @@ export function shoot(g, p, m) {
   const veh = p.vehicleId ? g.vehicles.get(p.vehicleId) : null;
   if (veh && veh.driver === p.id) return;           // kierowca nie strzela
   if (veh && w.melee) return;                       // z pojazdu tylko broń palna
+  // v27: pasażer zamkniętego pojazdu strzela przez okno swojej burty
+  const vdef = veh ? VEHICLE_BY_ID[veh.def] : null, seat = veh ? veh.occupants.indexOf(p.id) : -1;
+  const win = veh && canWindowShoot(vdef, seat);
+  if (win && !windowAimOk(veh, windowSeat(vdef, seat).side, +m.dx, +m.dz)) return;
   if (now - p.lastShot < w.fireInterval * 0.85) return;
   if (p.reloadUntil > now) return;
   if (!w.melee && a.mag <= 0) return;
@@ -97,6 +101,7 @@ export function shoot(g, p, m) {
   if (dist(ox, oz, p.x, p.z) > (veh ? 6 : 3) || Math.abs(oy - (p.y + 1.4)) > 4) return;
 
   p.lastShot = now;
+  if (win) { p.windowUntil = now + (g.cfg.windowOutSec ?? 2.5); p.yaw = Math.atan2(dx, dz); } // wychylony przez okno – widać go i można go trafić; tułów w stronę celu
   if (!w.melee) a.mag--;
   if (p.team === TEAMS.THIEVES && w.id !== 'crowbar') p.flaggedUntil = Math.max(p.flaggedUntil, now + 10);
   if (w.id === 'crowbar' && !veh && !g._jeweler?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range)) g._mission?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range); // v19: kłódka łodzi / zamek samolotu, v20: skrzynki jubilera
@@ -134,11 +139,20 @@ export function shoot(g, p, m) {
 // Najbliższe trafienie: wrogi gracz, wrogi pojazd albo budynek (blokuje).
 export function raycast(g, p, ox, oy, oz, dx, dy, dz, range) {
   let best = null;
+  const winHits = []; // v27: pasażerowie wychyleni przez okno
   for (const q of g.players.values()) {
     if (q.team === p.team || !q.connected || q.state === 'jailed') continue;
     if (q.vehicleId) {
-      const v = g.vehicles.get(q.vehicleId);
-      if (v && VEHICLE_BY_ID[v.def].kind !== 'moto') continue; // w aucie/heli chroni karoseria
+      const v = g.vehicles.get(q.vehicleId), def = v && VEHICLE_BY_ID[v.def];
+      if (v && def.kind !== 'moto' && !def.open) {
+        // w aucie/heli chroni karoseria – chyba że pasażer wychyla się przez okno (v27): wtedy trafić można tułów w oknie
+        const seat = v.occupants.indexOf(q.id);
+        if (!(q.windowUntil > g.now) || !canWindowShoot(def, seat)) continue;
+        const wp = windowPos(v, def, seat, 0.2);
+        const t = rayCapsuleY(ox, oy, oz, dx, dy, dz, wp.x, wp.y - 0.35, wp.y + 0.45, wp.z, g.cfg.hitBoxR * 0.75);
+        if (t >= 0 && t <= range) { winHits.push({ t, player: q, vid: v.id }); if (!best || t < best.t) best = { t, player: q }; }
+        continue;
+      }
     }
     const cr = q.crouch && !q.vehicleId;
     const y0 = q.y + (q.vehicleId ? 0.4 : 0);
@@ -152,6 +166,8 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range) {
     const t = raySphere(ox, oy, oz, dx, dy, dz, v.x, v.y + (def.kind === 'heli' ? 2 : 0.9), v.z, r);
     if (t >= 0 && t <= range && (!best || t < best.t)) best = { t, vehicle: v };
   }
+  // v27: kula, która trafia w auto tuż przy wychylonym pasażerze, trafia pasażera (karoseria go nie zasłania)
+  if (best?.vehicle) { const w = winHits.find((h) => h.vid === best.vehicle.id && h.t <= best.t + 2.5); if (w) best = { t: w.t, player: w.player }; }
   const maxT = best ? best.t : range;
   const ex = ox + dx * maxT, ez = oz + dz * maxT;
   for (const c of collidersInBox(g.map, Math.min(ox, ex), Math.min(oz, ez), Math.max(ox, ex), Math.max(oz, ez))) {

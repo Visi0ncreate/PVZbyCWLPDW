@@ -63,7 +63,7 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 | Esc | zamknij sklep / uwolnij kursor |
 
 ### Zasady w skrócie
-* **Mapa:** wyspa z rysunku – Skołyszyn, Jasło i Gamrat (trzy duże miasta), Szerzyny (na wzgórzu) i Święcany, komenda policji, 3 kryjówki złodziei, Orlen, Rotex, Bieździadka, Park Jasło, Kopaniny, góry Tatry, latarnia morska na wysepce, dwie rzeki z mostami i sieć dróg. Głęboka woda zatrzymuje pieszych i pojazdy.
+* **Mapa:** wyspa z rysunku – Skołyszyn, Jasło i Gamrat (trzy duże miasta), Szerzyny (na wzgórzu) i Święcany, komenda policji, 3 kryjówki złodziei, Orlen, Rotex, Bieździadka, Krosno, Kopaniny, góry Tatry, latarnia morska na wysepce, dwie rzeki z mostami i sieć dróg. Głęboka woda zatrzymuje pieszych i pojazdy.
 * **Napad:** złodziej z łomem w ręku staje w żółtym kole przed lombardem / sklepem / Orlen / Rotex i wciska E. Musi wytrwać **20 s** w strefie (z **wytrychem** w ekwipunku 14 s). Wyjście ze strefy, schowanie łomu, wejście do pojazdu, powalenie albo zatrzymanie = koniec bez nagrody. Po **5 s** policja dostaje alarm. Cooldown obiektu **3 min**. Lombard $6 000–9 000, sklep $1 500–2 500, Orlen $3 500–5 000, Rotex $4 500–6 500.
 * **Gotówka przy sobie vs sejf drużyny:** łup trafia do prywatnej gotówki złodzieja i jest **niezabezpieczony**. W każdej z 3 kryjówek stoi **sejf** [E] – wpłata przenosi pieniądze na **jedno wspólne konto drużyny**, gdzie są bezpieczne. Z sejfu można też wypłacić gotówkę (np. na zakupy w sklepach). O wygranej po czasie decyduje stan sejfu.
 * **Eliminacja (30%):** złodziej powalony i **dobity bronią palną** przez policję albo taki, który się wykrwawi (25 s), traci całą gotówkę przy sobie; policjant, który go powalił/dobił, dostaje **30%**. Złodziej odradza się w najbliższej kryjówce.
@@ -319,6 +319,19 @@ tests/                    testy node:test
   - **Lakier** – 13 kolorów po $1 500, powrót do fabrycznego za darmo.
   Tuning należy do gracza i modelu, zostaje do końca rundy (też po wybuchu auta) i działa od razu na wyjętym pojeździe. Płaci się gotówką przy sobie; złodzieje mają zniżkę po wulkanie. Ceny i mnożniki: `shared/tuning.js`.
 - **Ranking na koniec rundy**: MVP rundy, MVP każdej drużyny, „Twoje miejsce”, wyróżnienia (Król łupu, Skarbnik, Mistrz skoku, Fachowiec, Wyzwoliciel, Szeryf, Łowca nagród, Psuj zabawy, Snajper, Mechanik) i tabela z miejscami 🥇🥈🥉. Punkty liczą teraz też zlecenia złodziei (+40) oraz eliminacje (+50) i udaremnione misje (+60) policji.
+
+### Nowości v27 – traktor dla policji, strzelanie przez okno, czytelniejsza mapa
+- **Policyjny Ursus C-330** – policjant, który powstrzyma ludzi Łysego w misji z plakatami (zerwie plakat albo powali / skuje złodzieja, który ją robi), jedzie do willi w Kopaninach i odbiera u Łysego [E] traktor (raz na rundę). Traktor trafia do garażu: wyjeżdża się nim z garażu komendy i można go tuningować jak każde auto. Willa pokazuje się wtedy policjantowi na mapie.
+- **Strzelanie przez okno** – pasażer zamkniętego pojazdu (auto, helikopter, łódź) strzela przez okno swojej strony (miejsca: 2 = prawy przód, 3 = lewy tył, 4 = prawy tył…). PPM = celowanie z kamerą nad ramieniem. Wychylony pasażer jest widoczny dla innych i można go trafić (`windowOutSec` w `shared/config.js`). Kierowca nadal nie strzela.
+- **Mapa** – większe pinezki na minimapie, trochę większe ikony małych i średnich napadów na dużej mapie.
+- **Specjalne miejsca w miastach** (napady, sklepy, garaże miejskie, billboardy Łysego, wieżowce) są teraz rozstawione co najmniej ~90 m od siebie, więc nie stoją jedno na drugim i ich ikony się nie nakładają.
+
+### Nowości v28 – Fiesta, Lancer w obu drużynach, Krosno
+
+- **Fiesta** (model Patryka, `tools/fiesta/fiesta.js` → `node tools/fiesta/export.mjs` → `client/models/car_fiesta.glb`) w salonie obu drużyn. Statystyki identyczne jak Lancer – różni się tylko wyglądem.
+- **Lancer** (dawny „Shadow Supercar” złodziei) jest teraz też w policji. Lancer i Fiesta kosztują **60 000 $** (było 65 000 $). Policyjne wersje są białe i dostają koguta na dachu.
+- Bagna „Park Jasło” nazywają się teraz **Krosno**.
+- Ikona misji na mapie i minimapie ma tę samą wielkość co ikona jubilera (`MISSION_PIN` / `JEWELER_PIN` w `client/js/mapIcons.js`).
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 

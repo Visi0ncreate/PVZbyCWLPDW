@@ -9,6 +9,7 @@ import { TEAMS } from '../../shared/config.js';
 import { VEHICLE_BY_ID } from '../../shared/vehicles.js';
 import { heightAt } from '../../shared/map.js';
 import { hasItem } from './inventory.js';
+import { noteThiefStopped as lysyStopped } from './lysy.js';
 
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
 
@@ -67,6 +68,7 @@ export function tryCuff(g, cop) {
 
 export function arrest(g, thief, cop) {
   if (thief.state === 'jailed') return;
+  lysyStopped(g, thief, cop); // v27: skuty złodziej z misji Łysego → policjant dostanie traktor
   const hv = g._heists.activeHeistValue(g, thief);
   g._heists.cancelFor(g, thief, 'arrested');
   if (thief.vehicleId) g._vehicles.exit(g, thief, true);
