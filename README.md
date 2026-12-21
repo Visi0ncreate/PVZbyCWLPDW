@@ -1,6 +1,6 @@
 # PVZ – Policja vs Złodzieje
 
-Multiplayerowa gra low-poly w przeglądarce: **Three.js + Node.js + WebSocket + HTML**.
+Multiplayerowa gra w przeglądarce: **Three.js + Node.js + WebSocket + HTML**.
 Dwie drużyny: złodzieje okradają lombardy i sklepy w miasteczkach, policja ich ściga, zatrzymuje i zamyka w areszcie. Runda trwa do 30 minut.
 
 **Wersja 2:** postacie i pojazdy z Blendera (szkielet + animacje), teren z górami i wzgórzami (jedno miasto stoi na górce), większe miasta z dzielnicami i zwartą zabudową, farmy, lasy, drzewa z liści, tekstury budynków i dróg, NPC (przechodnie i ruch uliczny), lepsza fizyka jazdy (poślizg, zawieszenie, nachylenie terenu), nowy HUD, taser i kajdanki w wyposażeniu policji, przestawiona ekonomia.
@@ -121,11 +121,14 @@ tests/                    testy node:test
 
 ---
 
-### Grafika (styl low-poly, v4)
-- Wszystkie tekstury są minimalistyczne: płaskie, jednolite kolory bez szumu (`client/js/textures.js`).
-- Budynki: jednolite ściany w kolorze budynku, szary cokół, kolorowe dachy, osobna nakładka okien
-  (jasnoniebieskie szyby, ramy zależne od stylu). Teren, drzewa (stożki/ikosaedry), pojazdy i postacie
-  mają płaskie cieniowanie (`flatShading`), więc widać fasetki jak w modelach low-poly.
+### Grafika (v31 – nowa oprawa)
+- **Wygląd świata:** `sky.js` (niebo, słońce, chmury, odbicia), `materials.js` + `textures.js` (cegła, tynk, dachówka, asfalt – wszystko
+  rysowane w kodzie, bez plików z obrazkami), `buildings.js` (fasady, witryny, balkony, dachy), `street.js` (pasy, latarnie, ławki, przystanki,
+  znaki), `nature.js` (drzewa z liśćmi, trawa). Rekwizyty uliczne nie mają kolizji, więc jazda i zasady gry się nie zmieniły.
+- **Pojazdy:** `node tools/cars/cars.mjs` (auta) i `node tools/cars/others.mjs` (motocykle, helikopter, łódź, samolot) zapisują modele do
+  `client/models/`. **Lancer i Fiesta to nadal modele Patryka** – ich geometria jest nietknięta.
+- **Broń:** `weapons.js`. **Cywile i NPC:** `people.js` (płeć, 6 strojów, fryzury, zarost, okulary, plecaki – losowane z numeru NPC),
+  na dotychczasowym szkielecie i animacjach. Modele policjanta, złodzieja i Artura zostały bez zmian.
 - Policjant: jasnoniebieska koszula, granatowe spodnie, czapka z odznaką, okulary, wąsy, krawat, pas.
   Złodziej: czarna bluza z kapturem i suwakiem, czarna maska, rękawiczki, ciemnozielone spodnie.
 - Oświetlenie: światło nieba (półsfera) + słońce widoczne na niebie (ok. 45°) z prawdziwymi cieniami

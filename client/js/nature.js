@@ -61,7 +61,7 @@ const TRUNK = { birch: 0xd9d6cc, pine: 0x5c4433, palm: 0x8c6d4a, dead: 0x5f554a,
 const TH = { birch: 6.2, pine: 7.4, palm: 7.2, dead: 4.6, oak: 4.6 }, TR = { birch: 0.16, pine: 0.26, palm: 0.2, dead: 0.22, oak: 0.34 };
 // kępy: [x, y, z, promień, spłaszczenie]
 const BLOBS = { oak: [[0, 5.2, 0, 2.5, 0.82], [1.7, 5.3, 0.7, 1.7, 0.85], [-1.6, 5.0, -0.9, 1.7, 0.85], [-0.3, 6.7, 0.7, 1.6, 0.85], [0.5, 4.9, -1.9, 1.5, 0.85]], birch: [[0, 7.2, 0, 1.45, 1.35], [0.65, 5.7, 0.3, 1.25, 1.1], [-0.6, 5.4, -0.35, 1.15, 1.1], [0, 8.7, 0.1, 0.95, 1.2]] };
-const LEAF = { oak: 0x74914a, birch: 0x98a758, pine: 0x4a6a48 };
+const LEAF = { oak: 0x74914a, birch: 0x98a758, pine: 0x587a50 };
 function trunk(type, seg = 7) {
   const th = TH[type], tr = TR[type], parts = [finish(new THREE.CylinderGeometry(tr * 0.45, tr, th, seg, 3, true).translate(0, th / 2 - 0.3, 0), TRUNK[type], { bottom: 0.72 })];
   if (type === 'oak' && seg > 5) for (const [rz, ry] of [[0.8, 0.3], [-0.75, 1.4], [0.7, 2.6]]) parts.push(finish(new THREE.CylinderGeometry(0.07, 0.16, 2.4, 5, 1, true).translate(0, 1.2, 0).applyMatrix4(M.makeRotationFromEuler(new THREE.Euler(0, ry, rz))).translate(0, 3.1, 0), TRUNK.oak));
@@ -73,13 +73,13 @@ function nearGeo(type) {
   if (BLOBS[type]) {
     const list = BLOBS[type], ys = list.map((b) => b[1]), lo = Math.min(...ys) - 2, hi = Math.max(...ys) + 1.6, C = new THREE.Vector3(0, (lo + hi) / 2, 0);
     for (const [bx, by, bz, r, sy] of list) {
-      parts.push(finish(new THREE.IcosahedronGeometry(r * 0.74, 1).scale(1, sy, 1).translate(bx, by, bz), LEAF[type], { y0: lo, y1: hi, bottom: 0.22, top: 0.55, normalC: C }));
+      parts.push(finish(new THREE.IcosahedronGeometry(r * 0.74, 1).scale(1, sy, 1).translate(bx, by, bz), LEAF[type], { y0: lo, y1: hi, bottom: 0.46, top: 0.82, normalC: C }));
       const n = Math.round(r * (type === 'birch' ? 11 : 9));
       for (let k = 0; k < n; k++) {
         const u = 1 - 2 * (k + 0.5) / n, a = k * 2.39996, q = Math.sqrt(1 - u * u); V.set(Math.cos(a) * q, u, Math.sin(a) * q);
         Q.setFromUnitVectors(UPV, V.clone().add(new THREE.Vector3(R(-0.6, 0.6), R(-0.5, 0.5), R(-0.6, 0.6))).normalize()); Q.multiply(new THREE.Quaternion().setFromAxisAngle(UPV, R(0, 6.28)));
         const s = r * R(1.05, 1.45); const g = card(s, s, false).applyMatrix4(M.compose(new THREE.Vector3(bx + V.x * r * 0.8, by + V.y * r * 0.8 * sy, bz + V.z * r * 0.8), Q, O)); g.userData.keepUv = true;
-        parts.push(finish(g, LEAF[type], { y0: lo, y1: hi, bottom: 0.5, top: 1.18, normalC: C }));
+        parts.push(finish(g, LEAF[type], { y0: lo, y1: hi, bottom: 0.68, top: 1.2, normalC: C }));
       }
     }
   } else if (type === 'pine') {
@@ -90,7 +90,7 @@ function nearGeo(type) {
       for (let k = 0; k < n; k++) {
         const a = k / n * 6.2832 + j * 0.7 + R(-0.15, 0.15), g = card(len * 0.95, len * 1.12, true).translate(0, len * 0.56, 0); g.userData.keepUv = true;
         g.applyMatrix4(M.makeRotationFromEuler(new THREE.Euler(Math.PI / 2 + 0.3 + (1 - t) * 0.22, 0, 0))).applyMatrix4(M.makeRotationY(a)).translate(0, y + 0.45, 0);
-        parts.push(finish(g, LEAF.pine, { y0: 0.5, y1: 8.5, bottom: 0.6, top: 1.25, normalC: C }));
+        parts.push(finish(g, LEAF.pine, { y0: 0.5, y1: 8.5, bottom: 0.72, top: 1.3, normalC: C }));
       }
     }
     for (const a of [0, 1.57]) { const g = card(0.9, 1.6, true).translate(0, 8.0, 0).applyMatrix4(M.makeRotationY(a)); g.userData.keepUv = true; parts.push(finish(g, LEAF.pine, { bottom: 1.1, top: 1.25, normalC: C })); }

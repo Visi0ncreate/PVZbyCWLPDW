@@ -40,7 +40,8 @@ export function buildStreets(root, map) {
   const marks = new Geo(), blocks = map.sidewalks, W = C(0xe6e4dc);
   const at = new Map(blocks.map((s) => [`${Math.round(s.x0)}:${Math.round(s.z0)}`, s])), nb = (s, dx, dz) => at.get(`${Math.round(s.x0 + dx * 52)}:${Math.round(s.z0 + dz * 52)}`);
   const hwy = map.roadLines.map((l) => l.pts), nearHwy = (x, z, d = 11) => hwy.some((pts) => pts.some((b, i) => { if (!i) return false; const a = pts[i - 1], vx = b[0] - a[0], vz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / (vx * vx + vz * vz || 1))); return Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t) < d; }));
-  const busy = (x, z, r) => map.buildings.some((b) => b.facing && Math.abs(x - b.x - b.facing[0] * (b.w / 2 + 2)) < r + (b.facing[0] ? 2 : 2.2) && Math.abs(z - b.z - b.facing[1] * (b.d / 2 + 2)) < r + (b.facing[1] ? 2 : 2.2)); // nie zastawiamy wejść
+  const special = [...map.targets, ...Object.values(map.cityShops || {})].filter((t) => t.face).map((t) => { const b = map.buildings[t.buildingId], [fx, fz] = t.face; return [b.x + fx * (b.w / 2 + 3), b.z + fz * (b.d / 2 + 3), fx ? 4.5 : b.w / 2 + 1, fx ? b.d / 2 + 1 : 4.5]; }); // witryny sklepów i celów napadów zostają odsłonięte
+  const busy = (x, z, r) => special.some(([sx, sz, w, d]) => Math.abs(x - sx) < w + r && Math.abs(z - sz) < d + r) || map.buildings.some((b) => b.facing && Math.abs(x - b.x - b.facing[0] * (b.w / 2 + 2)) < r + (b.facing[0] ? 2 : 2.2) && Math.abs(z - b.z - b.facing[1] * (b.d / 2 + 2)) < r + (b.facing[1] ? 2 : 2.2)); // nie zastawiamy wejść
   const rect = (x0, x1, z0, z1, y) => marks.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], Z4, W);
   blocks.forEach((s, id) => {
     const t = map.towns[s.town], type = t.districts.find((d) => Math.abs((s.x0 + s.x1) / 2 - d.cx) <= d.hw && Math.abs((s.z0 + s.z1) / 2 - d.cz) <= d.hd)?.type || 'downtown', y = s.y + 0.055, top = s.y + 0.16, G = 11;

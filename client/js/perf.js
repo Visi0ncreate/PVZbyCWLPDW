@@ -9,7 +9,7 @@ import * as THREE from 'three';
 export const PRESETS = {
   high: {
     pixelRatio: 1.5, shadows: true, shadowSize: 2048, shadowRange: 90, ao: true, grade: true,
-    fogNear: 420, fogFar: 1500, viewDist: 1500, cropDist: 900, treeLod: 150, propDist: 1500, detailDist: 330, grass: 1, detail: true, samples: 4, bloom: true, env: 1,
+    fogNear: 420, fogFar: 1500, viewDist: 1500, cropDist: 900, treeLod: 120, propDist: 1500, detailDist: 330, grass: 1, detail: true, samples: 4, bloom: true, env: 1,
     pedDist: 170, carDist: 480, particles: 1,
   },
   medium: {

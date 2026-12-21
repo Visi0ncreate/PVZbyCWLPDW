@@ -5,7 +5,7 @@ import { buildVehicle, buildWeapon } from './models.js';
 import { makeEnvironment } from './sky.js';
 import { ITEM_BY_ID } from '/shared/items.js';
 
-let renderer, scene, camera;
+let renderer, scene, camera, rim;
 const cache = new Map();
 
 function setup() {
@@ -16,6 +16,7 @@ function setup() {
   scene.environment = makeEnvironment(renderer).texture; scene.environmentIntensity = 0.8;
   scene.add(new THREE.HemisphereLight(0xffffff, 0x556070, 1.5));
   const d = new THREE.DirectionalLight(0xfff2de, 2.4); d.position.set(3, 5, 4); scene.add(d);
+  rim = new THREE.DirectionalLight(0xdce8ff, 7); rim.position.set(-1, 2.5, 5); rim.visible = false; scene.add(rim); // tylko broń: ciemna stal ma być czytelna na ciemnym tle
   camera = new THREE.PerspectiveCamera(30, 160 / 110, 0.05, 100);
 }
 
@@ -49,8 +50,10 @@ export function weaponIcon(w) {
   obj.rotation.y = -Math.PI / 2 + 0.25; obj.rotation.z = 0.1;
   scene.add(obj); frame(obj);
   camera.position.set(camera.position.x * 0.2, camera.position.y, camera.position.z);
-  const bb = new THREE.Box3().setFromObject(obj); camera.lookAt(bb.getCenter(new THREE.Vector3()));
+  const c = new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3()); camera.lookAt(c);
+  camera.position.lerp(c, 0.14); rim.visible = true; scene.environmentIntensity = 2.2;
   renderer.render(scene, camera);
+  rim.visible = false; scene.environmentIntensity = 0.8;
   const url = renderer.domElement.toDataURL();
   scene.remove(obj);
   cache.set(key, url);

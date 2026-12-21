@@ -240,6 +240,14 @@ export function signAtlas() {
     return toTex(c, { repeat: false });
   });
 }
+export function fuelPriceTexture() { // pylon stacji: logo i ceny paliw
+  return memo('fuelPrices', () => {
+    const [c, x] = canvas(256, 512); x.fillStyle = '#c8161d'; x.fillRect(0, 0, 256, 150); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 78px Rajdhani, system-ui, sans-serif'; x.fillText('ORLEN', 128, 82);
+    x.fillStyle = '#f2f2ef'; x.fillRect(0, 150, 256, 362);
+    [['95', '6,29', '#2f8f3a'], ['98', '6,99', '#1f5fa8'], ['ON', '6,45', '#1b1b1b'], ['LPG', '2,89', '#d08a12']].forEach(([n, v, k], i) => { const y = 164 + i * 86; x.fillStyle = k; x.fillRect(12, y, 84, 70); x.fillStyle = '#fff'; x.font = '700 44px Rajdhani, system-ui, sans-serif'; x.fillText(n, 54, y + 38); x.fillStyle = '#15181b'; x.fillRect(104, y, 140, 70); x.fillStyle = '#ffcf4a'; x.font = '700 56px Rajdhani, system-ui, sans-serif'; x.fillText(v, 174, y + 38); });
+    return toTex(c, { repeat: false });
+  });
+}
 export function doorTexture() {
   return memo('door', () => {
     const [c, ctx] = canvas(128, 256);
@@ -283,8 +291,8 @@ function asphaltBase(x, w, h, base = 92) {
   for (let k = 0; k < 5; k++) { x.fillStyle = `rgba(20,20,24,${R(0.02, 0.05)})`; x.beginPath(); x.ellipse(R(0, w), R(0, h), R(12, w * 0.16), R(8, h * 0.08), R(0, 3), 0, 7); x.fill(); }
 }
 function cracks(x, w, h, n) {
-  x.strokeStyle = 'rgba(18,18,20,0.55)';
-  for (let k = 0; k < n; k++) { x.lineWidth = R(1, 2.2); let px = R(0, w), py = R(h * 0.1, h * 0.9); x.beginPath(); x.moveTo(px, py); for (let q = 0; q < 7; q++) { px += R(-26, 26); py += R(-14, 14); x.lineTo(px, py); } x.stroke(); }
+  x.strokeStyle = 'rgba(28,28,31,0.32)';
+  for (let k = 0; k < n; k++) { x.lineWidth = R(0.7, 1.4); let px = R(w * 0.2, w * 0.8), py = R(h * 0.2, h * 0.8), a = R(0, 6.28); x.beginPath(); x.moveTo(px, py); for (let q = 0; q < 9; q++) { a += R(-0.45, 0.45); px += Math.cos(a) * R(7, 15); py += Math.sin(a) * R(7, 15); x.lineTo(px, py); } x.stroke(); }
 }
 export function asphaltTexture() { return memo('asphalt', () => { const [c, x] = canvas(512); asphaltBase(x, 512, 512, 112); cracks(x, 512, 512, 4); return toTex(c); }); }
 // Szosa: u = w poprzek (0..1), v = wzdłuż (1 kafel = 12 m). Białe linie jak na polskich drogach, ślady kół, spękania.

@@ -74,7 +74,7 @@ export function buildWorld(map, myTeam) {
     const [fx, fz] = tg.face || [0, 1];
     const bg = { pawn: 'rgba(160,110,0,0.9)', fuel: 'rgba(200,40,40,0.92)', store: 'rgba(30,80,160,0.92)' }[tg.type] || 'rgba(20,110,50,0.9)';
     const label = textSprite(tg.shortName, { size: 40, bg, scale: tg.townId == null ? 2 : 1.4 });
-    label.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + (tg.townId == null ? 5.6 : 4.3), b.z + fz * (b.d / 2 + 0.6)); root.add(label);
+    label.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + (tg.townId == null ? 5.6 : 4.3), b.z + fz * (b.d / 2 + 0.6)); root.add(signBoard(label, fx, fz, (fx ? b.d : b.w) * 0.94));
     const icon = textSprite({ pawn: '💍', fuel: '⛽', store: '🏪' }[tg.type] || '🛒', { size: 44, bg: null, scale: 1.4 }); icon.position.set(b.x, b.y0 + b.h + 3, b.z); root.add(icon);
     const ring = new THREE.Mesh(new THREE.RingGeometry((map.heistRadius || 7) - 0.6, map.heistRadius || 7, 40), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.6, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(tg.x, (tg.y ?? 0) + 0.2, tg.z);
@@ -87,7 +87,7 @@ export function buildWorld(map, myTeam) {
     const [fx, fz] = cs.face;
     const gun = cs.key === 'weapons', bg = gun ? 'rgba(127,29,29,0.92)' : 'rgba(30,64,175,0.92)';
     const label = textSprite(cs.short, { size: 40, bg, scale: 1.4 });
-    label.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + 4.6, b.z + fz * (b.d / 2 + 0.6)); root.add(label);
+    label.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + 4.6, b.z + fz * (b.d / 2 + 0.6)); root.add(signBoard(label, fx, fz, (fx ? b.d : b.w) * 0.94));
     const icon = textSprite(gun ? '🔫' : '🚗', { size: 44, bg: null, scale: 2.2 }); icon.position.set(b.x, b.y0 + b.h + 4, b.z); root.add(icon);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.7 }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(cs.zone.x, b.y0 + 0.24, cs.zone.z); root.add(ring);
@@ -755,6 +755,14 @@ function buildFarmland(root, map, hAt) {
   }
 }
 
+// v31: napis (sprite) → tablica przykręcona do elewacji, żeby ściana nie ucinała tekstu przy patrzeniu z boku
+function signBoard(sprite, fx, fz, maxW) {
+  const k = Math.min(1, maxW / sprite.scale.x), g = new THREE.Group(), w = sprite.scale.x * k, h = sprite.scale.y * k; g.position.copy(sprite.position); g.rotation.y = Math.atan2(fx, fz);
+  const back = box(w * 0.99, h * 0.94, 0.16, 0x23272c, 0, 0, -0.1), front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: sprite.material.map, transparent: true, depthWrite: false })); front.position.z = 0.0;
+  for (const s of [-1, 1]) g.add(box(0.08, 0.08, 0.55, 0x23272c, s * w * 0.36, 0, -0.38));
+  g.add(back, front); return g;
+}
+
 // ------------------------------------------------------------------ rekwizyty
 function buildProps(root0, map) {
   const root = new THREE.Group();
@@ -766,16 +774,21 @@ function buildProps(root0, map) {
       g.add(cyl(0.93, 0.93, 0.6, 0xb91c1c, 0, p.h - 0.4, 0, 10));
       g.position.set(p.x, p.y, p.z); root.add(g);
     } else if (p.type === 'fuelCanopy') {
-      const g = new THREE.Group();
-      const w = p.w, d = p.d;
-      g.add(box(w, 0.8, d, 0xf5f5f5, 0, 5.6, 0));
-      g.add(box(w + 0.1, 0.35, d + 0.1, 0xdc2626, 0, 5.2, 0));
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.4, 5.2, 0.4, 0xd4d4d8, sx * (w / 2 - 1.5), 2.6, sz * (d / 2 - 1.5)));
-      for (const sx of [-1, 0, 1]) { g.add(box(0.9, 1.6, 0.6, 0x374151, sx * 6, 0.8, 0)); g.add(box(0.7, 0.3, 0.62, 0x22c55e, sx * 6, 1.4, 0)); }
-      g.add(box(w - 2, 0.25, 1.2, 0x9ca3af, 0, 0.12, 0));
+      const g = new THREE.Group(), w = p.w, d = p.d, RED = 0xc8161d, GREY = 0x8d949b;
+      g.add(box(w, 0.75, d, 0xf2f2ef, 0, 5.65, 0)); g.add(box(w + 0.12, 0.3, d + 0.12, RED, 0, 5.45, 0)); g.add(box(w - 0.6, 0.06, d - 0.6, 0xd9dcdf, 0, 5.26, 0));
+      for (const sx of [-1, 0, 1]) for (const sz of [-1, 1]) g.add(new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.7).translate(sx * 6, 5.22, sz * 3), new THREE.MeshBasicMaterial({ color: 0xfff8e2 }))); // oprawy pod zadaszeniem
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { g.add(box(0.42, 5.3, 0.42, 0xe3e5e7, sx * (w / 2 - 1.5), 2.65, sz * (d / 2 - 1.5))); g.add(box(0.5, 1.1, 0.5, RED, sx * (w / 2 - 1.5), 0.55, sz * (d / 2 - 1.5))); }
+      g.add(box(w - 2, 0.2, 1.5, 0xb9bcbf, 0, 0.1, 0)); g.add(box(w - 1.9, 0.1, 1.6, 0xe0b32a, 0, 0.05, 0));
+      for (const sx of [-1, 0, 1]) { // dystrybutory z ekranem, kranówkami i wężami + słupki ochronne
+        const x = sx * 6; g.add(box(1.0, 1.75, 0.55, 0xeceeef, x, 1.05, 0)); g.add(box(1.04, 0.36, 0.6, RED, x, 2.05, 0)); g.add(box(1.02, 0.25, 0.58, 0x2b3036, x, 0.3, 0));
+        for (const s of [-1, 1]) { g.add(box(0.56, 0.36, 0.03, 0x1b2a33, x, 1.6, s * 0.285)); g.add(box(0.4, 0.1, 0.02, 0x9fe3b0, x, 1.65, s * 0.305)); [0x2f8f3a, 0x1b1b1b, 0xd9a514].forEach((c, k) => { g.add(box(0.13, 0.26, 0.09, c, x - 0.28 + k * 0.28, 1.12, s * 0.31)); g.add(cyl(0.018, 0.018, 0.8, 0x151515, x - 0.28 + k * 0.28, 0.66, s * 0.36, 5)); }); }
+        for (const s of [-1, 1]) g.add(cyl(0.07, 0.07, 1, 0xe0b32a, x + s * 1.1, 0.6, 0, 8));
+      }
       g.rotation.y = p.rot || 0; g.position.set(p.x, p.y, p.z); root.add(g);
-      const sign = new THREE.Group(); sign.add(cyl(0.2, 0.2, 8, 0x9ca3af, 0, 4, 0)); sign.add(box(3, 2.2, 0.3, 0xdc2626, 0, 8.4, 0));
-      sign.position.set(p.x + 16, p.y, p.z + 10); root.add(sign);
+      // pylon z logo i cenami (dwustronny)
+      const sign = new THREE.Group(); for (const s of [-1, 1]) sign.add(box(0.28, 8.6, 0.28, GREY, s * 1.35, 4.3, 0)); sign.add(box(3, 6, 0.36, 0xf2f2ef, 0, 6.4, 0));
+      for (const s of [Math.PI / 4, Math.PI * 1.25]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 5.9), new THREE.MeshLambertMaterial({ map: TX.fuelPriceTexture() })); m.position.set(p.x + 16 + Math.sin(s) * 0.23, p.y + 6.4, p.z + 10 + Math.cos(s) * 0.23); m.rotation.y = s; root0.add(m); } // poza bake(): ma teksturę
+      sign.position.set(p.x + 16, p.y, p.z + 10); sign.rotation.y = Math.PI / 4; root.add(sign);
     } else if (p.type === 'windmill') {
       const g = new THREE.Group();
       g.add(cyl(0.35, 0.6, p.h, 0xd4d4d8, 0, p.h / 2, 0, 8));
