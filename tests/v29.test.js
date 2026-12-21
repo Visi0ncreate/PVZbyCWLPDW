@@ -28,15 +28,15 @@ test('mapa: Rotex nie jest celem napadu, ma piwnicę pod sklepem i zaplecze', ()
   assert.equal(resolveCircle(map, R.b.x - 3, R.b.z, 0.45, R.cy + 0.5).hit, true, 'regał w piwnicy');
 });
 
-test('mapa: ochroniarz chodzi po sklepie i piwnicy, nie wchodzi w ściany', () => {
+test('mapa: ochroniarz cały czas w piwnicy, widoczny, nie wchodzi w ściany', () => {
   let store = 0, cellar = 0;
   for (let t = 0; t < R.guard.period; t += 0.25) {
     const p = guardPose(R, t);
-    if (p.hidden) continue;
+    assert.ok(!p.hidden, `t=${t}`);
     if (p.l) cellar++; else store++;
     assert.equal(resolveCircle(map, p.x, p.z, 0.35, p.y + 0.5).hit, false, `t=${t}`);
   }
-  assert.ok(store > 40 && cellar > 40, `${store} / ${cellar}`);
+  assert.ok(store === 0 && cellar > 100, `${store} / ${cellar}`);
 });
 
 test('mapa: trasa dostawy biegnie przez Święcany i kończy się u Simona w Gamracie', () => {
