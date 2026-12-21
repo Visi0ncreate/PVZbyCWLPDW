@@ -79,6 +79,7 @@ const R = Math.random;
 const FIRE0 = C(0xffd166), FIRE1 = C(0xd9381e), SPARK0 = C(0xfff1a8), SPARK1 = C(0xff7a1a), MUZ0 = C(0xfff3b0), MUZ1 = C(0xff9f1c);
 const BOOM0 = C(0xfff0a0), BOOM1 = C(0xc2410c), DEBRIS = [0.08, 0.08, 0.08];
 const TIRE0 = [0.92, 0.92, 0.92], TIRE1 = [0.85, 0.85, 0.85];
+const WATER = [0.78, 0.84, 0.9];
 const COLS = new Map();
 const colorOf = (hex) => { let c = COLS.get(hex); if (!c) COLS.set(hex, (c = C(hex))); return c; };
 
@@ -144,6 +145,9 @@ export class Effects {
       1 + R() * 0.6, 1.2, 0, size * 0.6, size * 2, a, 0.1, 0.3, c, c));
   }
   tireSmoke(x, y, z) { this.part(this.soft, this.o(x, y + 0.3, z, (R() - 0.5), 0.6 + R() * 0.5, (R() - 0.5), 1.4 + R() * 0.6, 1, 0, 1, 3.6, 0.32, 0.1, 0.35, TIRE0, TIRE1)); }
+  // v36: rozprysk kropli na ziemi i woda spod kół
+  splash(x, y, z) { this.part(this.soft, this.o(x, y + 0.04, z, 0, 0.5, 0, 0.16 + R() * 0.08, 0, 4, 0.05, 0.2, 0.4, 0.05, 0.3, WATER, WATER)); }
+  spray(x, y, z, vx, vz) { this.part(this.soft, this.o(x, y + 0.2, z, vx * 0.35 + (R() - 0.5) * 1.6, 0.8 + R() * 0.8, vz * 0.35 + (R() - 0.5) * 1.6, 0.5 + R() * 0.3, 1.6, 1.5, 0.5, 2, 0.16, 0.1, 0.25, WATER, WATER)); }
   muzzle(x, y, z) { this.part(this.glow, this.o(x, y, z, 0, 0, 0, 0.06, 0, 0, 0.9, 0.4, 1, 0.05, 0.4, MUZ0, MUZ1), true); }
   impact(x, y, z) {
     this.dust(x, y, z, { n: 3, size: 0.7, col: 0xb8b0a0, a: 0.5, spread: 0.2 });

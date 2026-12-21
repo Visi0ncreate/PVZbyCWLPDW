@@ -9,6 +9,7 @@ import * as TX from './textures.js';
 import { Geo, WHITE } from './geo.js';
 import { lam, worldNoise } from './materials.js';
 import { buildSky, SUN_DIR } from './sky.js';
+import { RAIN } from './rain.js';
 import { buildBuildings } from './buildings.js';
 import { buildStreets } from './street.js';
 import { buildTrees, buildGrass, swayShader, TREE_LOD, CAM_POS } from './nature.js';
@@ -92,9 +93,9 @@ export function buildWorld(map, myTeam) {
     }
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(cg.door.w + 1.2, 0.5, 0.12), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
     stripe.position.set(fr.x, b.y0 + cg.door.h + 0.45, fr.z); stripe.rotation.y = yaw; root.add(stripe);
-    const label = boardSprite('Garaż · darmowe auto', { color: '#991b1b', scale: 0.62 });
+    const label = boardSprite('Garaż · twoje auta', { color: '#991b1b', scale: 0.62 });
     label.position.set(fr.x + fx * 0.5, b.y0 + cg.door.h + 1.5, fr.z + fz * 0.5); root.add(signBoard(label, fx, fz, (fx ? b.d : b.w) * 0.94));
-    const icon = placeSign('Garaż', { icon: 'garaz', sub: 'DARMOWE AUTO', accent: '#ff6b5e', scale: 2.6 }); icon.position.set(b.x, b.y0 + b.h + 2.8, b.z); root.add(icon);
+    const icon = placeSign('Garaż', { icon: 'garaz', sub: 'TWOJE AUTA', accent: '#ff6b5e', scale: 2.6 }); icon.position.set(b.x, b.y0 + b.h + 2.8, b.z); root.add(icon);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.75 }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(cg.zone.x, b.y0 + 0.24, cg.zone.z); root.add(ring);
   }
@@ -270,10 +271,10 @@ function buildWater(root, map) {
   const dt = new THREE.DataTexture(dep, n, n, THREE.RedFormat); dt.minFilter = dt.magFilter = THREE.LinearFilter; dt.unpackAlignment = 1; dt.needsUpdate = true;
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { time: { value: 0 }, uDepth: { value: dt }, uNoise: { value: TX.noiseTexture() }, uSunD: { value: SUN_DIR } });
+    Object.assign(sh.uniforms, { time: { value: 0 }, uDepth: { value: dt }, uNoise: { value: TX.noiseTexture() }, uSunD: { value: SUN_DIR }, uRain: RAIN });
     mat.userData.sh = sh;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;').replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform float time; uniform sampler2D uDepth, uNoise; uniform vec3 uSunD; vec3 wV; vec3 wN; float wF;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform float time; uniform sampler2D uDepth, uNoise; uniform vec3 uSunD; uniform float uRain; vec3 wV; vec3 wN; float wF;')
       .replace('#include <color_fragment>', `
       vec2 w = vWPos.xz; float dist = length(vWPos - cameraPosition);
       vec2 du = (w + ${H.toFixed(1)}) / ${(2 * H).toFixed(1)};
@@ -292,9 +293,10 @@ function buildWater(root, map) {
       .replace('#include <opaque_fragment>', `
       vec3 rd = reflect(-wV, wN); rd.y = abs(rd.y);
       vec3 skyC = mix(vec3(0.63, 0.74, 0.81), vec3(0.11, 0.29, 0.62), smoothstep(0.0, 0.75, rd.y));
+      skyC = mix(skyC, vec3(0.30, 0.34, 0.37), uRain * 0.85); // v36: w deszczu odbija się szare niebo
       outgoingLight = mix(outgoingLight, skyC, wF * 0.9);
       float sp = max(dot(rd, uSunD), 0.0);
-      outgoingLight += vec3(1.0, 0.86, 0.62) * (pow(sp, 420.0) * 7.0 + pow(sp, 40.0) * 0.16);
+      outgoingLight += vec3(1.0, 0.86, 0.62) * (pow(sp, 420.0) * 7.0 + pow(sp, 40.0) * 0.16) * (1.0 - uRain);
       #include <opaque_fragment>`);
   };
   const water = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), mat);
@@ -687,12 +689,12 @@ function buildRoads(root, map, hAt) {
   }
   const add = (g, m) => { if (g.empty) return; const mesh = new THREE.Mesh(g.build(), m); mesh.receiveShadow = true; root.add(mesh); };
   const polyOff = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
-  add(hw, worldNoise(lam({ map: TX.highwayTexture(), ...polyOff, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), { amp: 0.22 }));
-  add(junc, worldNoise(lam({ map: TX.highwayTexture(true), ...polyOff, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), { amp: 0.22 }));
+  add(hw, worldNoise(lam({ map: TX.highwayTexture(), ...polyOff, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), { amp: 0.22, wet: true }));
+  add(junc, worldNoise(lam({ map: TX.highwayTexture(true), ...polyOff, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), { amp: 0.22, wet: true }));
   add(edge, lam({ map: TX.highwayTexture(), ...polyOff, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
   add(shoulder, worldNoise(lam({ map: TX.gravelTexture(), ...polyOff }), { amp: 0.3 }));
-  add(streets, worldNoise(lam({ map: TX.asphaltTexture() }), { amp: 0.25 }));
-  add(paving, worldNoise(lam({ map: TX.pavingTexture() }), { amp: 0.2 }));
+  add(streets, worldNoise(lam({ map: TX.asphaltTexture() }), { amp: 0.25, wet: true }));
+  add(paving, worldNoise(lam({ map: TX.pavingTexture() }), { amp: 0.2, wet: true }));
   add(lawn, worldNoise(lam({ map: TX.grassTexture() }), { amp: 0.5, scale: 23 }));
   add(curb, lam({ color: 0xffffff }));
   return bridgeRuns;

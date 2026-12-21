@@ -178,6 +178,22 @@ export function playStep(hard = true, vol = 1) {
   const g = ctx.createGain(); g.gain.value = 0.16 * vol; src.connect(f).connect(g).connect(sfxBus); src.start();
 }
 
+// v36: deszcz – jasny szum (krople) + niski pomruk; pod dachem ciszej i głucho.
+let rainN = null;
+export function setRain(vol, sheltered = false) {
+  if (!ctx) return;
+  if (!rainN && vol > 0.01) {
+    const src = ctx.createBufferSource(); src.buffer = loopNoise(); src.loop = true; src.playbackRate.value = 0.83;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 350;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200;
+    const g = ctx.createGain(); g.gain.value = 0;
+    src.connect(hp).connect(lp).connect(g).connect(ambBus); src.start(); rainN = { g, lp };
+  }
+  if (!rainN) return;
+  rainN.g.gain.setTargetAtTime(Math.min(1, vol) * (sheltered ? 0.045 : 0.09), ctx.currentTime, 0.4);
+  rainN.lp.frequency.setTargetAtTime(sheltered ? 900 : 5200, ctx.currentTime, 0.2);
+}
+
 // Tło: delikatny wiatr (filtrowany szum, którego głośność powoli faluje).
 let wind = null;
 export function setAmbient(vol) {

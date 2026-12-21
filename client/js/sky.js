@@ -2,13 +2,14 @@
 // dla materiałów PBR – szyb, karoserii, broni i wody.
 import * as THREE from 'three';
 import { noiseTexture } from './textures.js';
+import { RAIN, RAIN_HORIZON } from './rain.js';
 
 export const SUN_DIR = new THREE.Vector3(0.6, 0.62, 0.46).normalize();
 export const HORIZON = 0xcfdfe8; // kolor mgły = kolor nieba na horyzoncie (bez widocznej granicy)
 export const SKY_TIME = { value: 0 };
 
 const FRAG = `
-uniform vec3 uSun, uHorizon; uniform sampler2D uNoise; uniform float uTime, uClouds; varying vec3 vDir;
+uniform vec3 uSun, uHorizon; uniform sampler2D uNoise; uniform float uTime, uClouds, uRain; uniform vec3 uRainCol; varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir); float h = max(d.y, 0.0), s = max(dot(d, uSun), 0.0);
   vec3 col = mix(uHorizon, vec3(0.30, 0.56, 0.86), smoothstep(0.0, 0.34, h));
@@ -27,13 +28,19 @@ void main() {
     col = mix(col, cc, cl * 0.9);
   }
   col += vec3(1.0, 0.86, 0.62) * (pow(s, 90.0) * 0.45 + pow(s, 900.0) * 1.6 + smoothstep(0.99955, 0.9998, s) * 9.0 * (1.0 - cl * 0.8));
+  if (uRain > 0.0) { // v36: zachmurzone niebo w deszczu
+    vec2 rp = d.xz / (h + 0.2) * 0.11 + vec2(uTime * 0.004, uTime * 0.0015);
+    float rc = texture2D(uNoise, rp).r * 0.7 + texture2D(uNoise, rp * 2.9).b * 0.3;
+    vec3 rain = uRainCol * mix(1.0, 0.50 + 0.55 * rc, smoothstep(0.0, 0.30, h));
+    col = mix(col, rain, uRain);
+  }
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 function skyMaterial(clouds) {
   return new THREE.ShaderMaterial({
-    uniforms: { uSun: { value: SUN_DIR }, uHorizon: { value: new THREE.Color(HORIZON) }, uNoise: { value: noiseTexture() }, uTime: SKY_TIME, uClouds: { value: clouds ? 1 : 0 } },
+    uniforms: { uSun: { value: SUN_DIR }, uHorizon: { value: new THREE.Color(HORIZON) }, uNoise: { value: noiseTexture() }, uTime: SKY_TIME, uClouds: { value: clouds ? 1 : 0 }, uRain: clouds ? RAIN : { value: 0 }, uRainCol: { value: new THREE.Color(RAIN_HORIZON) } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
   });

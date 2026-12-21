@@ -130,18 +130,24 @@ export function spawnFromGarage(g, p, defId) {
   return v;
 }
 
-// v24: darmowy garaż miejski (po jednym w każdym mieście, obie drużyny). Wydaje najtańsze (darmowe) auto
-// drużyny gracza – bez czekania po zniszczeniu poprzedniego. Jak w bazie: poprzedni pojazd wraca do garażu.
+// v24/v36: garaż miejski (po jednym w każdym mieście, obie drużyny). Wydaje dowolne auto lub motocykl z garażu
+// gracza – z jego tuningiem, ale tuningować tu nie można (tylko w bazie). Darmowe auto drużyny jest bez czekania
+// po zniszczeniu poprzedniego; kupione – jak w bazie. Poprzedni pojazd wraca do garażu. Helikopter tylko w bazie.
 export const CITY_GARAGE_R = 7;
 export function cityGarageNear(g, x, z, r = CITY_GARAGE_R) {
   return (g.map.cityGarages || []).find((c) => dist(x, z, c.zone.x, c.zone.z) < r) || null;
 }
-export function spawnFromCityGarage(g, p) {
+export function spawnFromCityGarage(g, p, defId) {
   if (p.state !== 'alive' || p.vehicleId) return;
   const cg = cityGarageNear(g, p.x, p.z, CITY_GARAGE_R + 2);
   if (!cg) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do bramy garażu miejskiego.' });
   if ((p.cityCarAt || 0) > g.now - 3) return;
-  const tuneNow = tuneOf(p, freeVehicleFor(p.team).id), def = tunedDef(freeVehicleFor(p.team), tuneNow); // v25: z tuningiem gracza
+  const free = freeVehicleFor(p.team), def0 = defId == null ? free : VEHICLE_BY_ID[defId];
+  if (!def0 || def0.team !== p.team) return;
+  if (!p.garage.has(def0.id)) return g.notifyPlayer(p, { kind: 'error', text: 'Nie masz tego pojazdu – kup go w salonie.' });
+  if (def0.kind !== 'car' && def0.kind !== 'moto') return g.notifyPlayer(p, { kind: 'error', text: 'Helikopter wyjmiesz tylko w swojej bazie.' });
+  if (def0 !== free && p.vehicleReadyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Pojazd będzie gotowy za ${Math.ceil(p.vehicleReadyAt - g.now)} s.` });
+  const tuneNow = tuneOf(p, def0.id), def = tunedDef(def0, tuneNow); // v25: z tuningiem gracza
   // miejsce na ulicy przed bramą – jeśli zajęte, kawałek dalej wzdłuż ulicy
   const ax = Math.sin(cg.car.yaw), az = Math.cos(cg.car.yaw);
   let pos = null;
@@ -160,7 +166,7 @@ export function spawnFromCityGarage(g, p) {
   g.vehicles.set(v.id, v);
   p.activeVehicle = v.id;
   giveKey(g, p);
-  g.notifyPlayer(p, { kind: 'info', text: `Garaż miejski (${cg.town}): ${def.name} czeka przed bramą. Za darmo!` });
+  g.notifyPlayer(p, { kind: 'info', text: `Garaż miejski (${cg.town}): ${def.name} czeka przed bramą.` });
   return v;
 }
 

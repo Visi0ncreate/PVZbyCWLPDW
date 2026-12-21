@@ -2,6 +2,7 @@
 // nakładki okien; szyby odbijają niebo, a każde okno ma inne wnętrze (rolety, firanki, ciemniejszy pokój).
 import * as THREE from 'three';
 import { noiseTexture } from './textures.js';
+import { RAIN } from './rain.js';
 
 export const lam = (opts) => new THREE.MeshLambertMaterial({ vertexColors: true, ...opts });
 export const std = (opts) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, ...opts });
@@ -26,16 +27,25 @@ export function facadeMaterial(maps, { rooms = true, cols = 1 } = {}) {
   return m;
 }
 
+// wet (v36): w deszczu nawierzchnia ciemnieje i odbija szare niebo, najmocniej w kałużach.
 // Domieszka szumu w układzie świata – duże płaskie powierzchnie (asfalt, chodniki, trawniki) przestają się powtarzać.
-export function worldNoise(mat, { amp = 0.35, scale = 34 } = {}) {
+export function worldNoise(mat, { amp = 0.35, scale = 34, wet = false } = {}) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uNoise = { value: noiseTexture() };
+    if (wet) sh.uniforms.uRain = RAIN;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vNp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvNp = (modelMatrix * vec4(position, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vNp; uniform sampler2D uNoise;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vNp; uniform sampler2D uNoise;' + (wet ? ' uniform float uRain;' : ''))
       .replace('#include <color_fragment>', `#include <color_fragment>
-      diffuseColor.rgb *= 1.0 + ${amp.toFixed(3)} * (texture2D(uNoise, vNp / ${scale.toFixed(1)}).r + texture2D(uNoise, vNp / ${(scale * 4.3).toFixed(1)}).b - 1.0);`);
+      diffuseColor.rgb *= 1.0 + ${amp.toFixed(3)} * (texture2D(uNoise, vNp / ${scale.toFixed(1)}).r + texture2D(uNoise, vNp / ${(scale * 4.3).toFixed(1)}).b - 1.0);${wet ? '\n      diffuseColor.rgb *= 1.0 - 0.42 * uRain;' : ''}`);
+    if (wet) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      if (uRain > 0.0) {
+        float wf = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
+        float pud = smoothstep(0.52, 0.66, texture2D(uNoise, vNp / 11.0).r);
+        outgoingLight = mix(outgoingLight, vec3(0.34, 0.39, 0.43), uRain * (wf * (0.45 + 0.4 * pud) + 0.10 * pud));
+      }
+      #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => `wn${amp}:${scale}`;
+  mat.customProgramCacheKey = () => `wn${amp}:${scale}:${wet}`;
   return mat;
 }
 

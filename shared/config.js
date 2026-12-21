@@ -111,6 +111,10 @@ export const CONFIG = {
   spotlightRadius: 28,
   spotlightMinAltitude: 8,
 
+  // --- Pogoda (v36) ---
+  rainEverySec: 600,      // co tyle sekund rundy zaczyna padać deszcz (0 = nigdy)
+  rainDurationSec: 120,   // tyle trwa; śliskość dróg: WET w shared/weather.js
+
   // --- Pojazdy ---
   vehicleRespawnCooldownSec: 20,
   bulletVehicleDamage: 0.3, // v9: pojazd dostaje 30% obrażeń broni (było 80%) – auta dużo odporniejsze na strzały
