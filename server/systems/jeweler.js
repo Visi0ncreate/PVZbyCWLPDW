@@ -100,6 +100,19 @@ export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
   return true;
 }
 
+// v24: lądowanie na lotni = koniec napadu na jubilera. Złodziej zostaje z gotówką, którą zebrał
+// (ile skrzynek, tyle $), a łup przestaje się liczyć jako „trwający napad” (nagroda policji jak za zwykłą gotówkę).
+export function landed(g, p) {
+  if (p.team !== TEAMS.THIEVES) return;
+  const got = Math.max(0, Math.min(p.jwLoot || 0, Math.floor(p.money || 0)));
+  p.jwLoot = 0;
+  if (!got) return;
+  g.stats.jewelerEscapes = (g.stats.jewelerEscapes || 0) + 1;
+  g.notifyPlayer(p, { kind: 'missionDone', text: `Napad na jubilera zakończony! Uciekłeś z łupem ${fmt(got)} (${Math.round(got / g.cfg.jewelerCrateValue)} skrzynek). Zanieś gotówkę do sejfu!`, ttl: 12 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'teamLoot', text: `${p.name} uciekł od jubilera na lotni z łupem ${fmt(got)}.` });
+  g.notifyTeam(TEAMS.POLICE, { kind: 'heistEnd', text: `Złodziej uciekł z Wieży Wschodniej na lotni z łupem ${fmt(got)}!`, x: p.x, z: p.z });
+}
+
 export function update(g, now) {
   const JJ = J(g), M = g.jeweler;
   if (!JJ) return;

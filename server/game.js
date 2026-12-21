@@ -208,6 +208,7 @@ export class Game {
       if (wasGlide && !p.glide && !para && inventory.useOne(p, 'hangglider')) {
         if (p.cur === 'hangglider') p.cur = null;
         this.notifyPlayer(p, { kind: 'info', text: 'Wylądowałeś – jednorazowa lotnia zużyta.' });
+        jeweler.landed(this, p); // v24: lądowanie kończy napad na jubilera z tym, co złodziej zebrał
       }
       if (!p.glide && !p.fall && isSea(this.map, p.x, p.z)) return combat.accidentDeath(this, p, 'sea'); // v20: skok z wyspy do morza
       this.enforceBases(p, prev);
