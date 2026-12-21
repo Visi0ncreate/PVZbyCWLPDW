@@ -2,8 +2,10 @@
 // przodem w +Z, środek przy ziemi. Materiały są współdzielone (cache), żeby było lekko.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { personMesh, HAIR_STYLES, OUTFITS } from './people.js';
+import { weaponMesh } from './weapons.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ASSETS, HUMAN_PARTS } from './assets.js';
+import { ASSETS } from './assets.js';
 import { buildRigCharacter, animateRig, setRigWeapon } from './rig.js';
 
 const matCache = new Map();
@@ -35,49 +37,13 @@ export function cyl(rt, rb, h, color, x = 0, y = 0, z = 0, seg = 8, m) {
 }
 
 // ------------------------------------------------------------------ BRONIE
-const GUN = 0x34373d, STEEL = 0xa3aab3, WOOD = 0x8f5a2c; // płaskie kolory jak w broni low-poly
+const GUN = 0x34373d;
 export function buildWeapon(model) {
   const g = new THREE.Group();
   const add = (m) => (g.add(m), m);
-  switch (model) {
-    case 'pistol':
-      add(box(0.05, 0.07, 0.2, GUN, 0, 0.03, 0.06)); add(box(0.045, 0.12, 0.06, GUN, 0, -0.04, -0.01)); break;
-    case 'revolver':
-      add(box(0.04, 0.04, 0.22, STEEL, 0, 0.04, 0.1)); add(cyl(0.035, 0.035, 0.06, STEEL, 0, 0.03, 0.0, 8).rotateX(Math.PI / 2));
-      add(box(0.045, 0.12, 0.05, WOOD, 0, -0.04, -0.04)); break;
-    case 'taser':
-      add(box(0.05, 0.08, 0.17, 0xfacc15, 0, 0.03, 0.05)); add(box(0.04, 0.11, 0.05, 0x111111, 0, -0.05, -0.02));
-      add(box(0.045, 0.03, 0.03, 0x111111, 0, 0.03, 0.15)); break;
-    case 'baton':
-      add(cyl(0.018, 0.022, 0.55, 0x111111, 0, 0, 0.22).rotateX(Math.PI / 2)); add(box(0.08, 0.04, 0.04, STEEL, 0.07, -0.03, -0.02)); break;
-    case 'crowbar':
-      add(box(0.03, 0.03, 0.62, 0xb22222, 0, 0, 0.26)); add(box(0.03, 0.1, 0.03, 0xb22222, 0, 0.05, 0.56)); break;
-    case 'shotgun':
-      add(box(0.06, 0.06, 0.7, GUN, 0, 0.03, 0.25)); add(box(0.05, 0.05, 0.3, WOOD, 0, -0.01, 0.25));
-      add(box(0.05, 0.12, 0.25, WOOD, 0, -0.04, -0.18)); break;
-    case 'sawnoff':
-      add(box(0.09, 0.05, 0.36, STEEL, 0, 0.03, 0.14)); add(box(0.06, 0.12, 0.18, WOOD, 0, -0.04, -0.08)); break;
-    case 'smg':
-      add(box(0.06, 0.09, 0.34, GUN, 0, 0.03, 0.1)); add(box(0.04, 0.16, 0.05, GUN, 0, -0.08, 0.12)); add(box(0.045, 0.1, 0.05, GUN, 0, -0.05, -0.02)); break;
-    case 'rifle':
-      add(box(0.06, 0.1, 0.55, GUN, 0, 0.03, 0.2)); add(box(0.04, 0.17, 0.07, GUN, 0, -0.08, 0.22)); add(box(0.05, 0.1, 0.22, GUN, 0, 0.0, -0.17));
-      add(box(0.02, 0.02, 0.25, GUN, 0, 0.04, 0.58)); add(box(0.03, 0.04, 0.1, 0x444444, 0, 0.1, 0.18)); break;
-    case 'sniper':
-      add(box(0.06, 0.09, 0.7, 0x3b4a32, 0, 0.03, 0.2)); add(box(0.022, 0.022, 0.5, GUN, 0, 0.05, 0.75));
-      add(cyl(0.035, 0.035, 0.3, GUN, 0, 0.13, 0.2).rotateX(Math.PI / 2)); add(box(0.06, 0.12, 0.25, 0x3b4a32, 0, -0.03, -0.22)); break;
-    case 'cuffs': {
-      for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.009, 6, 16), mat(0xc0c4c8)); r.position.set(sx * 0.055, 0, 0.06); r.rotation.y = Math.PI / 2; add(r); }
-      add(box(0.06, 0.012, 0.012, 0x9ca3af, 0, 0, 0.06)); break;
-    }
-    case 'medkit':
-      add(box(0.2, 0.14, 0.09, 0xf5f5f5, 0, 0, 0.06)); add(box(0.1, 0.03, 0.095, 0xdc2626, 0, 0, 0.06)); add(box(0.03, 0.1, 0.095, 0xdc2626, 0, 0, 0.06));
-      add(box(0.06, 0.02, 0.02, 0x6b7280, 0, 0.08, 0.06)); break;
-    case 'key': // kluczyki: pilot + grot
-      add(box(0.035, 0.016, 0.06, 0x111827, 0, 0, 0.02)); add(box(0.02, 0.018, 0.012, 0xdc2626, 0, 0.009, 0.03));
-      add(box(0.012, 0.006, 0.07, 0xc0c4c8, 0, 0, 0.085)); add(new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.003, 5, 10), mat(0xc0c4c8))).position.set(0, 0, -0.02); break;
-    case 'lockpick':
-      add(box(0.012, 0.012, 0.2, STEEL, 0, 0, 0.08)); add(box(0.012, 0.012, 0.2, STEEL, 0.02, 0.005, 0.08)); add(box(0.03, 0.05, 0.06, 0x7c2d12, 0.01, 0, -0.03));
-      add(box(0.012, 0.03, 0.012, STEEL, 0, 0.015, 0.18)); break;
+  const mesh = weaponMesh(model); // v31: weapons.js
+  if (mesh) add(mesh);
+  else switch (model) {
     case 'paraglider': // v19: zwinięta paralotnia (plecak + pomarańczowa czasza)
       add(box(0.12, 0.16, 0.08, 0x1f2937, 0, 0, 0)); add(box(0.13, 0.07, 0.09, 0xf97316, 0, 0.1, 0)); add(box(0.02, 0.12, 0.02, 0x111111, 0.05, -0.02, 0.05)); break;
     case 'hangglider': // v20: złożona lotnia (rurki + zwinięte żółto-czerwone skrzydło)
@@ -107,8 +73,10 @@ const TEAM_LOOK = {
 };
 const SKINS = [0xe9c1a0, 0xd9a882, 0xc68b62, 0x9c6b4a, 0x70482f, 0xf0cfb4];
 const HAIRS = [0x1b120c, 0x3a2617, 0x6b4a2b, 0xa58050, 0x2a2a2a, 0x8a8a8a];
-const SHIRTS = [0xb91c1c, 0x2563eb, 0x16a34a, 0xf59e0b, 0xe5e7eb, 0x7c3aed, 0x0f766e, 0x9f1239, 0x334155, 0xd97706];
-const PANTS = [0x1e293b, 0x374151, 0x3b4a63, 0x57534e, 0x78350f, 0x111827];
+const SHIRTS = [0x9f2f2c, 0x33598f, 0x3f7a52, 0xc99a3a, 0xdcdcd6, 0x5e4a86, 0x2f706b, 0x8a3b52, 0x3b4754, 0xb9693a, 0x7d8a70, 0x20262e];
+const SUITS = [0x23272f, 0x2b3650, 0x4a4742, 0x3a2f2a];
+const ACCENTS = [0xb23a34, 0x2f5f9e, 0xd8b04a, 0x2c2f35, 0xe4e1d8, 0x4c7a55, 0x7a5236];
+const PANTS = [0x2a3950, 0x3a3f47, 0x44597a, 0x6b6156, 0x7a5a3c, 0x1d2129, 0x8a8371];
 export const HUMAN_SIT_PELVIS = 0.62; // wysokość miednicy w pozie siedzącej (dopasowanie do siodła)
 
 // Postacie i pojazdy rzucają prawdziwe cienie od słońca.
@@ -136,16 +104,6 @@ export function bake(group) {
   return out;
 }
 
-function rigidAttach(bone, obj, worldPos) {
-  obj = bake(obj);
-  // dołącz obiekt do kości tak, by w pozie spoczynkowej miał orientację modelu (przód +Z)
-  bone.updateWorldMatrix(true, false);
-  const q = new THREE.Quaternion(); bone.getWorldQuaternion(q);
-  obj.quaternion.copy(q.invert());
-  obj.position.copy(bone.worldToLocal(worldPos.clone()));
-  bone.add(obj);
-}
-
 export function buildCharacter(team, opts = {}) {
   // gracze i NPC drużyn: nowe modele policjanta i złodzieja (gdy wczytane)
   if (ASSETS.chars[team]) return buildRigCharacter(team, opts);
@@ -156,103 +114,16 @@ export function buildCharacter(team, opts = {}) {
   root.add(model);
   let seed = opts.seed ?? Math.floor(Math.random() * 1e6);
   const pick = (arr) => arr[(seed = (seed * 16807) % 2147483647) % arr.length];
-  const look = opts.look || TEAM_LOOK[team] || { Shirt: pick(SHIRTS), Pants: pick(PANTS), Shoes: pick([0x1b1b1b, 0x5b3a22, 0xe5e7eb]) };
-  const colors = { Skin: pick(SKINS), Hair: pick(HAIRS), ...look };
-  model.traverse((o) => {
-    if (!o.isMesh) return;
-    if (o.name === 'HumanBody' && o.geometry.attributes.part) {
-      // własna kopia kolorów (geometria pozycji/kości współdzielona)
-      const part = o.geometry.attributes.part, n = part.count, col = new Float32Array(n * 3), c = new THREE.Color();
-      const pc = HUMAN_PARTS.map((k) => new THREE.Color(colors[k] ?? 0x888888));
-      for (let i = 0; i < n; i++) { c.copy(pc[part.getX(i)]); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
-      const g = o.geometry.clone(); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); o.geometry = g;
-      return;
-    }
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    const cloned = mats.map((m) => { const c = m.clone(); const k = m.name.replace(/\.\d+$/, ''); if (colors[k] != null) c.color.setHex(colors[k]); c.roughness = 0.85; c.metalness = 0; return c; });
-    o.material = Array.isArray(o.material) ? cloned : cloned[0];
-  });
+  // v31: wariant postaci (płeć, ubranie, fryzura, dodatki) i kolory z seeda; opts.spec / opts.look nadpisują wybrane cechy
+  const o = opts.spec || {}, sex = o.sex || (TEAM_LOOK[team] || opts.bald || opts.look ? 'm' : pick(['m', 'f', 'm', 'f', 'm'])), outfit = o.outfit || pick(OUTFITS[sex]);
+  const spec = { sex, outfit, hair: opts.bald ? 'bald' : o.hair || pick(HAIR_STYLES[sex]), beard: opts.bald ? 'goatee' : o.beard ?? (sex === 'm' ? pick(['', 'full', '', '', 'goatee']) : ''), glasses: o.glasses ?? pick([0, 0, 1, 0, 0]), pack: o.pack ?? (outfit === 'suit' || outfit === 'dress' ? 0 : pick([0, 0, 0, 1])) };
+  const colors = { Skin: pick(SKINS), Hair: pick(HAIRS), Iris: pick([0x4a2f1a, 0x3f6b8c, 0x4d6b3a, 0x2a1c12]), Accent: pick(ACCENTS), Shirt: pick(outfit === 'suit' ? SUITS : SHIRTS), Pants: pick(PANTS), Shoes: pick([0x1f1f22, 0x5b3a22, 0xd9dade, 0x7c2d2d, 0x2b4468]), ...(TEAM_LOOK[team] || {}), ...(opts.look || {}) };
+  if (outfit === 'suit' && opts.look?.Pants == null) colors.Pants = colors.Shirt;
+  if (opts.bald) colors.Hair = 0xc2410c; // Łysy: łysa głowa i ruda kozia bródka bez wąsów
+  const old = model.getObjectByName('HumanBody'); if (old) old.removeFromParent();
   model.updateMatrixWorld(true);
-  const bone = (n) => model.getObjectByName(n);
-  const head = bone('head'), chest = bone('chest'), handR = bone('handR'), top = bone('headtop');
-  const headTopW = top ? top.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, 1.78, 0);
-  const headTopY = Math.max(1.78, headTopW.y + 0.1); // kość 'headtop' leży ~10 cm pod czubkiem włosów
-  // akcesoria drużyn
-  const hips = bone('spine') || bone('Bone');
-  if (team === 'police' && head && chest) {
-    // czapka: niebieska z czarnym otokiem, daszkiem i żółtą odznaką
-    const cap = new THREE.Group();
-    cap.add(cyl(0.122, 0.112, 0.09, 0x2f5fb8, 0, 0.005, 0, 10));
-    cap.add(cyl(0.118, 0.118, 0.03, 0x111827, 0, -0.04, 0, 10));
-    const brim = box(0.2, 0.016, 0.1, 0x111827, 0, -0.05, 0.11); brim.rotation.x = 0.15; cap.add(brim);
-    cap.add(box(0.045, 0.045, 0.012, 0xfacc15, 0, 0.005, 0.12));
-    rigidAttach(head, cap, new THREE.Vector3(0, headTopY - 0.015, 0.005));
-    // okulary przeciwsłoneczne i wąsy
-    const face = new THREE.Group();
-    face.add(box(0.068, 0.036, 0.02, 0x111111, -0.038, 0, 0)); face.add(box(0.068, 0.036, 0.02, 0x111111, 0.038, 0, 0));
-    face.add(box(0.17, 0.012, 0.012, 0x111111, 0, 0.012, -0.004));
-    face.add(box(0.075, 0.018, 0.018, 0x3a2617, 0, -0.058, -0.012));
-    rigidAttach(head, face, new THREE.Vector3(0, headTopY - 0.105, 0.092));
-    // krawat i odznaka na piersi
-    const tie = new THREE.Group();
-    tie.add(box(0.04, 0.035, 0.02, 0x111111, 0, 0.12, 0));
-    tie.add(box(0.034, 0.22, 0.014, 0x111111, 0, -0.01, 0));
-    tie.add(box(0.05, 0.055, 0.014, 0xfacc15, -0.065, 0.06, -0.006));
-    rigidAttach(chest, tie, new THREE.Vector3(0, 1.235, 0.088));
-    if (hips) { // czarny pas z mosiężną klamrą
-      const belt = new THREE.Group();
-      const ring = cyl(1, 1, 0.045, 0x111111, 0, 0, 0, 8); ring.scale.set(0.168, 1, 0.093); belt.add(ring);
-      belt.add(box(0.05, 0.04, 0.012, 0xd4a017, 0, 0, 0.095));
-      rigidAttach(hips, belt, new THREE.Vector3(0, 0.95, 0));
-    }
-  } else if (team === 'thieves' && head && chest && opts.balaclava) {
-    // paser w kryjówce: czarna kominiarka zakrywająca całą głowę, tylko szpara na oczy
-    const bal = new THREE.Group();
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.128, 16, 12), mat(0x0a0a0c)); dome.scale.set(1, 1.18, 1.05); bal.add(dome);
-    bal.add(box(0.15, 0.03, 0.02, colors.Skin, 0, 0.035, 0.125));
-    bal.add(box(0.025, 0.012, 0.012, 0x111111, -0.035, 0.035, 0.137)); bal.add(box(0.025, 0.012, 0.012, 0x111111, 0.035, 0.035, 0.137));
-    bal.add(box(0.06, 0.012, 0.012, 0x27272a, 0, -0.07, 0.13));
-    rigidAttach(head, bal, new THREE.Vector3(0, headTopY - 0.13, 0.01));
-    const vest = new THREE.Group();
-    vest.add(box(0.34, 0.36, 0.23, 0x1f2937, 0, 0, 0));
-    vest.add(box(0.1, 0.08, 0.02, 0x374151, -0.08, -0.08, 0.12)); vest.add(box(0.1, 0.08, 0.02, 0x374151, 0.08, -0.08, 0.12));
-    rigidAttach(chest, vest, new THREE.Vector3(0, 1.3, 0.0));
-  } else if (team === 'thieves' && head && chest) {
-    // kaptur (otwarty z przodu), czarna maska na dolnej części twarzy, suwak bluzy, rękawiczki
-    const hood = new THREE.Group();
-    hood.add(new THREE.Mesh(new THREE.SphereGeometry(0.14, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.38), mat(0x1c1c20))); // wierzch kaptura
-    hood.add(new THREE.Mesh(new THREE.SphereGeometry(0.14, 9, 6, Math.PI / 2 + 0.95, Math.PI * 2 - 1.9, Math.PI * 0.38, Math.PI * 0.34), mat(0x1c1c20))); // boki, otwarte z przodu
-    hood.scale.set(1.08, 1.12, 1.1);
-    rigidAttach(head, hood, new THREE.Vector3(0, headTopY - 0.13, -0.012));
-    const mask = new THREE.Group();
-    mask.add(box(0.17, 0.11, 0.06, 0x0c0c0e, 0, 0, 0)); mask.add(box(0.1, 0.05, 0.06, 0x0c0c0e, 0, -0.07, -0.01));
-    rigidAttach(head, mask, new THREE.Vector3(0, headTopY - 0.195, 0.06));
-    const zip = new THREE.Group();
-    zip.add(box(0.014, 0.4, 0.02, 0x9ca3af, 0, 0, 0)); zip.add(box(0.11, 0.07, 0.02, 0x2a2a2f, 0, -0.17, 0.004)); // suwak + kieszeń
-    rigidAttach(chest, zip, new THREE.Vector3(0, 1.17, 0.08));
-    for (const hb of [handR, bone('handL')]) {
-      if (!hb) continue;
-      const glove = new THREE.Group(); glove.add(box(0.075, 0.07, 0.085, 0x111111, 0, 0, 0));
-      rigidAttach(hb, glove, hb.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, -0.035, 0)));
-    }
-    const pack = new THREE.Group();
-    pack.add(box(0.28, 0.34, 0.14, 0x2f3a24, 0, 0, 0)); pack.add(box(0.24, 0.11, 0.03, 0x26301d, 0, -0.08, 0.08));
-    pack.add(box(0.08, 0.06, 0.02, 0xd4a017, 0, 0.12, 0.08)); // $
-    rigidAttach(chest, pack, new THREE.Vector3(0, 1.28, -0.19));
-  }
-  // v17: Łysy – łysa głowa (włosy w kolorze skóry + błyszcząca kopuła), ruda kozia bródka bez wąsów
-  if (opts.bald && head) {
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), new THREE.MeshLambertMaterial({ color: colors.Skin, emissive: 0x1a0f08 }));
-    dome.scale.set(1, 0.78, 1.06);
-    rigidAttach(head, dome, new THREE.Vector3(0, headTopY - 0.115, -0.004));
-    const shine = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff1e0, transparent: true, opacity: 0.55 }));
-    shine.scale.set(1.4, 0.35, 1); rigidAttach(head, shine, new THREE.Vector3(0.03, headTopY - 0.035, 0.03));
-    const beard = new THREE.Group(), RED = 0xc2410c;
-    beard.add(box(0.062, 0.05, 0.035, RED, 0, 0, 0));                    // bródka na brodzie
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.075, 6), mat(RED)); tip.rotation.x = Math.PI; tip.position.set(0, -0.055, 0.004); beard.add(tip); // kozi szpic
-    beard.add(box(0.024, 0.03, 0.02, 0xb45309, 0, 0.036, 0.008));         // paseczek pod dolną wargą (bez wąsów)
-    rigidAttach(head, beard, new THREE.Vector3(0, headTopY - 0.225, 0.088));
-  }
+  personMesh(model, spec, colors);
+  const handR = model.getObjectByName('handR'), headTopY = 1.8;
   // mocowanie broni: orientacja liczona w pozie "aim", żeby lufa patrzyła przed siebie
   const mixer = new THREE.AnimationMixer(model);
   const mount = new THREE.Group();
@@ -362,7 +233,7 @@ function paintFor(def, base) {
   if (!paintCache.has(key)) {
     const m = base.clone();
     m.color.setHex(def.paint ?? (def.team === 'police' ? 0xf4f6f8 : THIEF_PAINT[def.id] || 0x666666));
-    m.metalness = def.id === 't_rusty' ? 0.05 : 0.45; m.roughness = def.id === 't_rusty' ? 0.85 : 0.32;
+    if (def.id === 't_rusty') { m.metalness = 0.05; m.roughness = 0.8; m.clearcoat = 0.1; }
     paintCache.set(key, m);
   }
   return paintCache.get(key);
@@ -382,6 +253,20 @@ function policeLightbar(u, y, z) {
   }
   bar.position.set(0, y, z);
   return bar;
+}
+
+// Granatowy pas z napisem POLICJA i odblaskową szachownicą (motocykle – sam pas).
+const liveryCache = {};
+function liveryMaterial(text) {
+  if (liveryCache[text]) return liveryCache[text];
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 128; const x = c.getContext('2d');
+  x.fillStyle = '#17479e'; x.fillRect(0, 0, 1024, 128); x.fillStyle = '#e9f0f8'; x.fillRect(0, 0, 1024, 9); x.fillRect(0, 119, 1024, 9);
+  if (text) {
+    for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) if ((i + j) % 2) for (const o of [0, 1024 - 9 * 34]) x.fillRect(o + i * 34, 13 + j * 34, 34, 34);
+    x.fillStyle = '#17479e'; x.fillRect(306, 9, 412, 110); x.fillStyle = '#fff'; x.font = '700 104px Rajdhani, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('POLICJA', 512, 68, 390);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.shared = true;
+  return (liveryCache[text] = new THREE.MeshStandardMaterial({ name: 'Livery', map: t, roughness: 0.35, metalness: 0.1 }));
 }
 
 export function buildVehicle(def) {
@@ -417,6 +302,7 @@ export function buildVehicle(def) {
     }
   });
   for (const o of hide) o.visible = false;
+  if (police) body.traverse((o) => { if (o.isMesh && /^Livery/.test(o.name)) o.material = liveryMaterial(def.kind === 'car'); });
   // v28: Lancer i Fiesta od Patryka nie mają koguta – w policji dokładamy belkę świetlną na dachu.
   const roof = police && !u.lights.length && POLICE_ROOF[def.body];
   if (roof) body.add(policeLightbar(u, roof[0], roof[1]));
@@ -654,15 +540,15 @@ function buildMoto(u, def, color, police) {
   b.add(box(0.22, 0.22, cfg.L * 0.6, 0x27272a, 0, y, 0));                       // rama/silnik
   b.add(box(0.3, cfg.tank, 0.5, color, 0, y + 0.25, 0.15));                      // bak
   b.add(box(0.28, 0.1, 0.6, 0x111111, 0, y + 0.22, -0.35));                      // siodło
-  b.add(box(0.05, 0.05, 0.6, STEEL, 0, y + (cfg.chop ? 0.5 : 0.35), fz - 0.1).rotateX(cfg.chop ? 0.9 : 0.4)); // widelec
-  b.add(box(0.7, 0.04, 0.04, STEEL, 0, y + (cfg.chop ? 0.75 : 0.55), fz - 0.25)); // kierownica
+  b.add(box(0.05, 0.05, 0.6, 0x9ca3af, 0, y + (cfg.chop ? 0.5 : 0.35), fz - 0.1).rotateX(cfg.chop ? 0.9 : 0.4)); // widelec
+  b.add(box(0.7, 0.04, 0.04, 0x9ca3af, 0, y + (cfg.chop ? 0.75 : 0.55), fz - 0.25)); // kierownica
   if (cfg.fair) b.add(box(0.4, 0.4, 0.3, color, 0, y + 0.35, fz - 0.15));
   if (cfg.bags) { b.add(box(0.18, 0.3, 0.45, police ? POLICE_WHITE : 0x3f2a1e, -0.25, y + 0.05, rz + 0.25)); b.add(box(0.18, 0.3, 0.45, police ? POLICE_WHITE : 0x3f2a1e, 0.25, y + 0.05, rz + 0.25)); }
   if (police) {
     b.add(box(0.31, 0.1, 0.51, POLICE_BLUE, 0, y + 0.25, 0.15));
     const red = box(0.08, 0.08, 0.08, 0, -0.12, y + 0.75, rz + 0.1, new THREE.MeshBasicMaterial({ color: 0x7f1d1d }));
     const blue = box(0.08, 0.08, 0.08, 0, 0.12, y + 0.75, rz + 0.1, new THREE.MeshBasicMaterial({ color: 0x1e3a8a }));
-    b.add(box(0.03, 0.5, 0.03, STEEL, 0, y + 0.5, rz + 0.1)); b.add(red, blue); u.lights.push(red, blue);
+    b.add(box(0.03, 0.5, 0.03, 0x9ca3af, 0, y + 0.5, rz + 0.1)); b.add(red, blue); u.lights.push(red, blue);
   }
   b.add(box(0.12, 0.08, 0.05, 0xfff7cc, 0, y + 0.45, fz + 0.05, mat(0xfff7cc, { emissive: 0x666633 })));
   u.seatY = y + 0.25;
@@ -786,7 +672,16 @@ export function buildUrsus(def) {
 
 // ------------------------------------------------------------------ v19: łódź motorowa i samolot (misja Ślusarza)
 // Przód w +Z, środek przy linii wody / ziemi.
+const LOCK = (x, y, z, ry = 0) => { const l = box(0.25, 0.3, 0.1, 0xfacc15, x, y, z, mat(0xfacc15, { emissive: 0x332200 })); l.rotation.y = ry; return l; }; // kłódka
+function buildFromGlb(def, extra, paint, lock) { // łódź i samolot z plików GLB (v31)
+  const g = new THREE.Group(), body = ASSETS.vehicles[def.body].clone(true); g.add(body);
+  const u = { glb: true, body, wheels: [], frontWheels: [], lights: [], rotor: null, tail: null, spot: null, ...extra };
+  body.traverse((o) => { if (o.name === 'Prop') u.prop = o; if (o.isMesh && o.material.name === 'Paint') o.material = paintFor({ ...def, paint: def.paint ?? paint }, o.material); });
+  body.add(lock); u.padlock = lock; if (def.kind === 'plane') { u.shadow = blobShadow(11, 9); g.add(u.shadow); } else u.shadow = null;
+  g.userData = u; castShadows(g); return g;
+}
 export function buildSpeedboat(def) {
+  if (ASSETS.vehicles.speedboat) return buildFromGlb(def, { seatY: 1.0, seatZ: -0.6, boat: true }, 0xf4f6f8, LOCK(0, 1.05, 3.6));
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const WHITE = def.paint || 0xf8fafc, NAVY = 0x1e3a5f, RED = 0xb91c1c, WOOD = 0x9a6b3c;
   const u = { glb: true, body, wheels: [], frontWheels: [], lights: [], rotor: null, tail: null, spot: null, seatY: 1.0, seatZ: -0.6, boat: true };
@@ -811,6 +706,7 @@ export function buildSpeedboat(def) {
 }
 
 export function buildPlane(def) {
+  if (ASSETS.vehicles.plane) return buildFromGlb(def, { seatY: 1.2, seatZ: 0.6, plane: true }, 0xf4f6f8, LOCK(0.7, 1.15, 1.2, Math.PI / 2));
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const WHITE = def.paint || 0xf1f5f9, BLUE = 0x1d4ed8, RED = 0xdc2626, DARK = 0x1f2937;
   const u = { glb: true, body, wheels: [], frontWheels: [], lights: [], rotor: null, tail: null, spot: null, seatY: 1.2, seatZ: 0.6, plane: true };

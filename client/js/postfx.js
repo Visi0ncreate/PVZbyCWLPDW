@@ -1,6 +1,6 @@
 // Efekty obrazu (postprocessing) i ustawienie jakości grafiki (presety w perf.js).
-//   wysoka  – cienie 2048 (±90 m), cieniowanie otoczenia (GTAO), korekcja kolorów + winieta, rozdzielczość do 1,5×
-//   średnia – cienie 1024 (±65 m), korekcja kolorów + winieta, rozdzielczość do 1,25×
+//   wysoka  – cienie 2048 (±90 m), cieniowanie otoczenia (GTAO), poświata, wygładzanie krawędzi ×4, korekcja kolorów, rozdzielczość do 1,5×
+//   średnia – cienie 1024 (±65 m), wygładzanie krawędzi ×2, korekcja kolorów, rozdzielczość do 1,25×
 //   niska   – bez cieni i efektów, rozdzielczość 0,85× (dla słabszych komputerów)
 // Efekty obrazu można też wyłączyć osobno (Ustawienia → Obraz) – wtedy obraz idzie prosto na ekran.
 import * as THREE from 'three';
@@ -8,6 +8,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 export { QUALITY, QUALITY_PL, getQuality, getQualityMode, setQualityMode } from './perf.js';
@@ -15,7 +16,7 @@ import { presetFor, gfxFlags } from './perf.js';
 
 // Lekka korekcja kolorów w stylu low-poly: trochę więcej nasycenia i kontrastu + delikatna winieta.
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, saturation: { value: 1.12 }, contrast: { value: 1.05 }, vignette: { value: 0.22 } },
+  uniforms: { tDiffuse: { value: null }, saturation: { value: 1.08 }, contrast: { value: 1.06 }, vignette: { value: 0.12 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `uniform sampler2D tDiffuse; uniform float saturation, contrast, vignette; varying vec2 vUv;
     void main(){
@@ -62,7 +63,9 @@ export class PostFX {
     this.composer?.dispose(); this.composer = null; this.ao = null;
     if (!F.postfx || (!P.ao && !P.grade)) return;
     // wyjście kompozytora robi mapowanie tonów, więc renderer rysuje do bufora bez niego
-    const c = this.composer = new EffectComposer(r);
+    const pr = r.getPixelRatio();
+    const c = this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: P.samples }));
+    c.setPixelRatio(pr); c.setSize(w, h);
     c.addPass(new RenderPass(this.scene, this.camera));
     if (P.ao) {
       const ao = this.ao = new SoftAOPass(this.scene, this.camera, w, h);
@@ -70,6 +73,7 @@ export class PostFX {
       ao.blendIntensity = 0.85;
       c.addPass(ao);
     }
+    if (P.bloom) c.addPass(new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.22, 0.5, 1.15)); // poświata słońca, świateł i odblasków
     c.addPass(new OutputPass());
     if (P.grade) c.addPass(new ShaderPass(GradeShader));
   }

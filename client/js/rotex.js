@@ -73,7 +73,7 @@ export class RotexClient {
       return { root, jack };
     });
     // ochroniarz z latarką
-    const o = buildCharacter('civ', { seed: 4242, look: { Shirt: 0x1f2937, Pants: 0x111827, Shoes: 0x111111, Hair: 0x1c1917 } });
+    const o = buildCharacter('civ', { seed: 4242, look: { Shirt: 0x1f2937, Pants: 0x111827, Shoes: 0x111111, Hair: 0x1c1917, Accent: 0x1b2430 }, spec: { outfit: 'jacket', hair: 'cap', beard: '', glasses: 0, pack: 0 } });
     setCharacterWeapon(o, null); o.add(blobShadow(0.9, 0.9));
     const lamp = cyl(0.04, 0.05, 0.26, 0x111827, 0.22, 1.12, 0.32); lamp.rotation.x = Math.PI / 2; o.add(lamp);
     const beam = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3.2, 16, 1, true).translate(0, -1.6, 0).rotateX(-Math.PI / 2),
@@ -167,17 +167,17 @@ export class RotexClient {
 
   buildNpcs() {
     const g = this.g, R = this.R;
-    const mk = (n, seed, look, name, color) => {
-      const o = buildCharacter('civ', { seed, look }); setCharacterWeapon(o, null); o.add(blobShadow(1, 1));
+    const mk = (n, seed, look, name, color, spec) => {
+      const o = buildCharacter('civ', { seed, look, spec }); setCharacterWeapon(o, null); o.add(blobShadow(1, 1));
       o.position.set(n.x, n.y ?? heightAt(g.map, n.x, n.z), n.z); o.rotation.y = n.yaw;
       const t1 = textSprite(name, { size: 30, color, scale: 0.26 }); t1.position.y = 2.3; o.add(t1);
       g.scene.add(o); g.baseNpcs.push({ obj: o, b: { team: 'civ', npc: n } });
       return o;
     };
-    const f = mk(R.fneg, 2929, { Shirt: 0xc8553d, Pants: 0x1f2937, Shoes: 0x111111, Hair: 0x57534e }, '📋 T. Fnęg (kierownik zmiany)', '#fecaca');
+    const f = mk(R.fneg, 2929, { Shirt: 0xc8553d, Pants: 0x1f2937, Shoes: 0x111111, Hair: 0x57534e }, '📋 T. Fnęg (kierownik zmiany)', '#fecaca', { outfit: 'shirt', hair: 'side', beard: '', glasses: 1, pack: 0 });
     if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.05; f.add(t2); }
     const s = R.simon;
-    mk({ x: s.x, z: s.z, yaw: s.yaw }, 7331, { Shirt: 0x111111, Pants: 0x374151, Shoes: 0xe5e7eb, Hair: 0x0c0a09 }, '🕶 Simon kicked', '#bbf7d0');
+    mk({ x: s.x, z: s.z, yaw: s.yaw }, 7331, { Shirt: 0x111111, Pants: 0x374151, Shoes: 0xe5e7eb, Hair: 0x0c0a09 }, '🕶 Simon kicked', '#bbf7d0', { outfit: 'hoodie', hair: 'beanie', beard: 'goatee', glasses: 0, pack: 0 });
   }
 
   // ---------------------------------------------------------------- stan z serwera
