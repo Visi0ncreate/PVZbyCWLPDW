@@ -63,6 +63,9 @@ export const CONFIG = {
 
   // --- Misja: robota dla Ślusarza (v11 przewóz busem + v19 łódź, samolot, lądowanie na wieżowcu) ---
   missionRewardShare: 0.35,     // v19: nagroda za lądowanie na dachu wieżowca = 35% celu złodziei (lootThreshold) + paralotnia
+                                //   v24: jako GOTÓWKA załogi samolotu (dzielona po równo), nie do sejfu – nie liczy się do celu
+  missionStopReward: 15000,     // v24: policjant, który udaremnił misję złodziei (Ślusarz / Artur), dostaje tyle gotówki
+  missionStopWindowSec: 120,    // v24: …jeśli w tym czasie przed porażką misji uderzył jej pojazd albo powalił złodzieja z misji
   planeCrashShare: 0,           // v19: odszkodowanie za rozbicie samolotu (część celu; 0 = brak – rozbicie kończy misję bez nagrody)
   missionSeaAbandonSec: 240,    // v19: łódź / samolot bez kierowcy i bez złodzieja w pobliżu (250 m) dłużej niż tyle = zlecenie przepada
   missionCooldownSec: 200,      // przerwa przed następnym zleceniem (po sukcesie lub porażce)
@@ -71,14 +74,14 @@ export const CONFIG = {
   missionMinRouteShare: 0.9,    // tyle trasy trzeba przejechać, żeby oddać bus
   missionAbandonSec: 180,       // bus bez kierowcy dłużej niż tyle = zlecenie przepada
   // v15: misja „Artur do wulkanu” (Święcany → Bieździadka → wulkan w Tatrach)
-  volcanoReward: 25000,         // do sejfu złodziei
+  volcanoRewardShare: 0.25,     // v24: 25% celu złodziei do sejfu (było $25 000)
   volcanoDiscount: 0.2,         // −20% na wszystkie zakupy złodziei do końca rundy
   volcanoCooldownSec: 150,      // po porażce: tyle sekund, zanim właściciel znów da wywrotkę
   volcanoAbandonSec: 240,       // wywrotka bez kierowcy (a Artur nie w drodze) dłużej niż tyle = porażka
   volcanoGroundSec: 150,        // Artur leżący na ziemi tyle sekund wraca do szopy
   tipSec: 3,                    // pełne podniesienie paki
   // v17: misja „Na kopaninach” (willa Łysego → plakaty w 5 miastach → powrót do Łysego)
-  lysyReward: 25000,            // do sejfu złodziei
+  lysyRewardShare: 0.2,         // v24: 20% celu złodziei do sejfu (było $25 000)
   lysyHangSec: 10,              // wieszanie jednego plakatu
   lysyTearSec: 4,               // policjant zrywa plakat
   // v20: napad na jubilera w Wieży Wschodniej (Jasło): 24 skrzynki na 1. i 2. piętrze, lasery na 3. i 4., lotnia na dachu

@@ -173,11 +173,14 @@ test('misja: samolot – 10 uderzeń łomem, zgłoszenie dla policji, lądowanie
   game.teleport(P('t0'), t.x, t.y + 20, t.z - 5, 0); plane.x = t.x; plane.z = t.z - 5; plane.y = t.y + 20;
   send(t.x, t.y + 10, t.z - 3, 20);
   assert.equal(game.mission.state, 'active', 'w locie jeszcze nic');
+  const crew = game.vehicles.get(plane.id).occupants.filter(Boolean).map((id) => P(id)), m0 = crew.map((q) => q.money);
   send(t.x, t.y, t.z, 0);
   advance(0.1);
   assert.equal(game.mission.state, 'idle');
-  assert.equal(game.teamBank, Math.round(game.cfg.lootThreshold * 0.35));
-  assert.equal(game.teamBank, 35000);
+  // v24: 35% celu jako gotówka załogi (po równo), sejf bez zmian
+  assert.equal(game.teamBank, 0);
+  assert.equal(crew.reduce((a, q, i) => a + q.money - m0[i], 0), Math.round(game.cfg.lootThreshold * 0.35));
+  for (const [i, q] of crew.entries()) assert.equal(q.money - m0[i], Math.floor(35000 / crew.length));
   assert.ok(!game.vehicles.has(plane.id));
   for (const id of ['t0', 't1']) {
     const p = P(id);
@@ -232,11 +235,12 @@ test('misja: pilot wysiadł na dachu, zanim samolot się zatrzymał – nagroda 
   const t = game.map.towers[game.map.mission.target];
   const p = P('t0');
   game.teleport(p, t.x, t.y, t.z, 0); plane.x = t.x; plane.z = t.z; plane.y = t.y; plane.speed = 6; p.speed = 6;
+  const money0 = p.money;
   advance(0.05);
   assert.equal(game.mission.state, 'active', 'jeszcze się toczy');
   game.handle('t0', { t: 'exit' });
   advance(0.2);
   assert.equal(game.mission.state, 'idle');
-  assert.equal(game.teamBank, 35000);
+  assert.equal(p.money - money0, 35000, 'v24: gotówka dla pilota');
   assert.ok(p.inv.some((e) => e && e.id === 'paraglider'), 'paralotnia dla pilota, który już wysiadł');
 });

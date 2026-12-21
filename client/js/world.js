@@ -129,6 +129,26 @@ export function buildWorld(map, myTeam) {
     ring.rotation.x = -Math.PI / 2; ring.position.set(cs.zone.x, b.y0 + 0.24, cs.zone.z); root.add(ring);
   }
 
+  // v24: darmowe garaże miejskie – brama rolowana, szyld, ikona na dachu, krąg przed bramą
+  for (const cg of map.cityGarages || []) {
+    const b = map.buildings[cg.buildingId];
+    const [fx, fz] = cg.face, yaw = Math.atan2(fx, fz);
+    const fr = { x: b.x + fx * (b.w / 2 + 0.06), z: b.z + fz * (b.d / 2 + 0.06) };
+    const door = new THREE.Mesh(new THREE.BoxGeometry(cg.door.w, cg.door.h, 0.1), new THREE.MeshLambertMaterial({ color: 0x6b7280, flatShading: true }));
+    door.position.set(fr.x, b.y0 + cg.door.h / 2, fr.z); door.rotation.y = yaw; root.add(door);
+    for (let i = 1; i < 8; i++) { // poziome listwy bramy
+      const l = new THREE.Mesh(new THREE.BoxGeometry(cg.door.w, 0.06, 0.04), new THREE.MeshLambertMaterial({ color: 0x4b5563 }));
+      l.position.set(fr.x + fx * 0.06, b.y0 + (cg.door.h * i) / 8, fr.z + fz * 0.06); l.rotation.y = yaw; root.add(l);
+    }
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(cg.door.w + 1.2, 0.5, 0.12), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
+    stripe.position.set(fr.x, b.y0 + cg.door.h + 0.45, fr.z); stripe.rotation.y = yaw; root.add(stripe);
+    const label = textSprite('GARAŻ – DARMOWE AUTO', { size: 40, bg: 'rgba(153,27,27,0.92)', scale: 0.9 });
+    label.position.set(fr.x + fx * 0.6, b.y0 + cg.door.h + 1.6, fr.z + fz * 0.6); root.add(label);
+    const icon = textSprite('🔧', { size: 44, bg: null, scale: 2.2 }); icon.position.set(b.x, b.y0 + b.h + 4, b.z); root.add(icon);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.75 }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(cg.zone.x, b.y0 + 0.24, cg.zone.z); root.add(ring);
+  }
+
   // Fotoradary
   const camLights = new Map();
   for (const c of map.cameras) {

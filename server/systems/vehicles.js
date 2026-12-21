@@ -1,5 +1,5 @@
 // Pojazdy: garaż, wyjmowanie, wsiadanie/wysiadanie, uszkodzenia, taranowanie.
-import { VEHICLE_BY_ID, vehicleRadius } from '../../shared/vehicles.js';
+import { VEHICLE_BY_ID, vehicleRadius, freeVehicleFor } from '../../shared/vehicles.js';
 import { maxPlausibleSpeed } from '../../shared/physics.js';
 import { dist } from '../../shared/geom.js';
 import { heightAt, baseAt, nearestBase, deckAt, resolveCircle } from '../../shared/map.js';
@@ -68,6 +68,40 @@ export function spawnFromGarage(g, p, defId) {
   p.activeVehicle = v.id;
   giveKey(g, p);
   g.notifyPlayer(p, { kind: 'info', text: `${def.name} czeka na ${def.kind === 'heli' ? 'lądowisku' : 'stanowisku przed garażem'}.` });
+  return v;
+}
+
+// v24: darmowy garaż miejski (po jednym w każdym mieście, obie drużyny). Wydaje najtańsze (darmowe) auto
+// drużyny gracza – bez czekania po zniszczeniu poprzedniego. Jak w bazie: poprzedni pojazd wraca do garażu.
+export const CITY_GARAGE_R = 7;
+export function cityGarageNear(g, x, z, r = CITY_GARAGE_R) {
+  return (g.map.cityGarages || []).find((c) => dist(x, z, c.zone.x, c.zone.z) < r) || null;
+}
+export function spawnFromCityGarage(g, p) {
+  if (p.state !== 'alive' || p.vehicleId) return;
+  const cg = cityGarageNear(g, p.x, p.z, CITY_GARAGE_R + 2);
+  if (!cg) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do bramy garażu miejskiego.' });
+  if ((p.cityCarAt || 0) > g.now - 3) return;
+  const def = freeVehicleFor(p.team);
+  // miejsce na ulicy przed bramą – jeśli zajęte, kawałek dalej wzdłuż ulicy
+  const ax = Math.sin(cg.car.yaw), az = Math.cos(cg.car.yaw);
+  let pos = null;
+  for (const o of [0, 7, -7, 14, -14]) {
+    const q = { x: cg.car.x + ax * o, z: cg.car.z + az * o };
+    if (![...g.vehicles.values()].some((v) => dist(v.x, v.z, q.x, q.z) < 4)) { pos = q; break; }
+  }
+  if (!pos) return g.notifyPlayer(p, { kind: 'error', text: 'Ulica przed garażem jest zastawiona – odjedź autami i spróbuj znowu.' });
+  if (p.activeVehicle) despawn(g, p.activeVehicle);
+  p.cityCarAt = g.now;
+  const v = {
+    id: g.nextVehicleId++, def: def.id, team: p.team, owner: p.id,
+    x: pos.x, y: heightAt(g.map, pos.x, pos.z), z: pos.z, yaw: cg.car.yaw, speed: 0, lean: 0, pitch: 0, roll: 0,
+    hp: def.hp, driver: null, occupants: new Array(def.seats).fill(null), siren: false, locked: false, city: true,
+  };
+  g.vehicles.set(v.id, v);
+  p.activeVehicle = v.id;
+  giveKey(g, p);
+  g.notifyPlayer(p, { kind: 'info', text: `Garaż miejski (${cg.town}): ${def.name} czeka przed bramą. Za darmo!` });
   return v;
 }
 
@@ -183,6 +217,9 @@ export function horn(g, p) {
 
 export function damageVehicle(g, v, amount, by) {
   if (amount <= 0 || !g.vehicles.has(v.id)) return;
+  const byP = by && typeof by === 'object' ? by : by != null ? g.players.get(by) : null;
+  const mk = g._mission?.missionKeyOfVehicle(v);
+  if (mk && byP) g._mission.noteStop(g, mk, byP); // v24: policjant uderzył pojazd misji złodziei
   v.hp -= amount;
   if (v.hp <= 0) destroy(g, v, by);
 }

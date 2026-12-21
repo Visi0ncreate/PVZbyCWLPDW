@@ -591,6 +591,26 @@ function buildMap() {
     return { kind: 'carDealer', name: 'Salon pojazdów', short: 'SALON POJAZDÓW', npc: [cu, back - 1.2], doorOff: 0, doorW: 3.4, furn, displays, inner: 0xf3f4f6, floor: 0xcbd5e1 };
   });
 
+  // ---------- 9b2. v24: darmowe garaże miejskie – po jednym w każdym mieście, dla obu drużyn ----------
+  // [E] przy bramie: darmowe auto swojej drużyny (najtańsze z garażu), bez czekania. Stoi na ulicy przed bramą.
+  map.cityGarages = [];
+  for (const t of map.towns) {
+    const used = (b) => map.targets.some((o) => dist(o.x, o.z, b.x, b.z) < 24) || Object.values(map.cityShops).some((c) => dist(c.x, c.z, b.x, b.z) < 30);
+    const front = (b) => (b.facing[0] ? b.d : b.w);
+    const spot = (b, k) => { const [fx, fz] = b.facing; return { x: b.x + fx * (b.w / 2 + k), z: b.z + fz * (b.d / 2 + k) }; };
+    const clear = (b) => [3.2, 6.5].every((k) => { const q = spot(b, k); return !resolveCircleRaw(map.colliders, q.x, q.z, k > 4 ? 1.6 : 0.6) && !hitsHighway(q.x, q.z, -4); });
+    const cand = candidatesT.get(t.id).filter((b) => b.kind === 'house' && !b.enter && !used(b) && front(b) >= 8 && clear(b));
+    // jak najbliżej środka miasta, żeby łatwo trafić
+    const pick = cand.sort((a, b) => dist(a.x, a.z, t.x, t.z) - dist(b.x, b.z, t.x, t.z))[0];
+    if (!pick) throw new Error(`${t.name}: brak budynku na garaż miejski`);
+    const [fx, fz] = pick.facing;
+    pick.kind = 'cityGarage'; pick.style = 'industrial'; pick.roof = 'flat'; pick.h = Math.min(Math.max(pick.h, 5), 6); pick.color = 0x9aa3ad;
+    const coll = map.colliders.find((c) => c.id === pick.id); if (coll) coll.h = pick.h;
+    const zone = spot(pick, 2.6), car = spot(pick, 6.5);
+    map.cityGarages.push({ id: map.cityGarages.length, town: t.name, townId: t.id, buildingId: pick.id, x: pick.x, z: pick.z, y: t.plateau, face: [fx, fz],
+      zone, car: { ...car, yaw: Math.atan2(fz, -fx) }, door: { w: Math.min(front(pick) - 2, 5.6), h: 3.8 } });
+  }
+
   // ---------- 9c. v15: misja „Artur do wulkanu” – garaż z wywrotką (Święcany), szopa (Bieździadka) ----------
   buildVolcanoMission();
   function buildVolcanoMission() {

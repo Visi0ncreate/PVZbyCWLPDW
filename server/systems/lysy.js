@@ -6,7 +6,7 @@
 //      Policja dostaje cynk, gdy złodziej wjedzie do miasta z niewywieszonym plakatem, i przy każdym wieszaniu.
 //      Policjant może wejść na pomost i zerwać plakat (4 s) – trzeba go powiesić jeszcze raz.
 //   3. Po 5 plakatach – powrót do Łysego: $25 000 do sejfu i „fura marzeń”, czyli traktor Ursus C-330
-//      (150 km/h) do garażu złodzieja, który odebrał nagrodę (stoi od razu przed willą).
+//      (140 km/h, w terenie 130) do garażu złodzieja, który odebrał nagrodę (stoi od razu przed willą).
 import { TEAMS } from '../../shared/config.js';
 import { LIMITED_TRACTOR } from '../../shared/vehicles.js';
 import { dist } from '../../shared/geom.js';
@@ -43,7 +43,7 @@ export function accept(g, p) {
 
 function finish(g, p) {
   const M = g.lysy, LY = L(g);
-  const reward = g.cfg.lysyReward;
+  const reward = Math.round(g.cfg.lootThreshold * g.cfg.lysyRewardShare); // v24: 20% celu
   M.state = 'done';
   g.teamBank += reward;
   g.stats.deposited += reward;
@@ -61,7 +61,7 @@ function finish(g, p) {
   p.activeVehicle = v.id;
   g._vehicles.giveKey(g, p);
   g.fx({ k: 'lysyGift', x: t.x, z: t.z, vid: v.id, by: p.id });
-  g.notifyPlayer(p, { kind: 'missionDone', text: `Łysy: „Obiecałem furę marzeń? No to proszę – Ursus C-330! Legenda polskich pól, podrasowana do 150 na godzinę. Lepszej fury w tym powiecie nie ma!” ${fmt(reward)} trafia do sejfu, traktor stoi przed willą i czeka w twoim garażu.`, ttl: 18 });
+  g.notifyPlayer(p, { kind: 'missionDone', text: `Łysy: „Obiecałem furę marzeń? No to proszę – Ursus C-330! Legenda polskich pól, podrasowana do 140 na godzinę. Lepszej fury w tym powiecie nie ma!” ${fmt(reward)} trafia do sejfu, traktor stoi przed willą i czeka w twoim garażu.`, ttl: 18 });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Misja „Na kopaninach” zaliczona! ${fmt(reward)} do sejfu, a ${p.name} dostał od Łysego… traktor.`, ttl: 12 });
   g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: 'Plakaty Łysego wiszą w całym powiecie – złodzieje zgarnęli nagrodę.' });
   return true;

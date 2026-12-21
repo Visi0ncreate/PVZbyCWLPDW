@@ -105,6 +105,7 @@ export class Game {
     if (!p || this.ended || !msg || typeof msg.t !== 'string') return;
     switch (msg.t) {
       case 'st': return this.onState(p, msg);
+      case 'resync': p._sent = null; return; // v24: klient nie ma poprzedniego snapshotu – następny pełny
       case 'shoot': return combat.shoot(this, p, msg);
       case 'reload': return combat.startReload(this, p);
       case 'weapon': return combat.switchWeapon(this, p, msg.id);
@@ -130,6 +131,7 @@ export class Game {
       case 'lock': return vehicles.toggleLock(this, p);
       case 'buyVehicle': return economy.buyVehicle(this, p, msg.id);
       case 'spawnVehicle': return vehicles.spawnFromGarage(this, p, msg.id);
+      case 'cityCar': return vehicles.spawnFromCityGarage(this, p); // v24: darmowy garaż miejski
       case 'bail': return arrests.payBail(this, p, msg.target, msg.source === 'bank' ? 'bank' : 'cash');
       case 'transfer': return economy.transfer(this, p, msg.to, msg.amount);
       case 'mission': return msg.a === 'deliver' ? mission.deliver(this, p) : msg.a === 'start' ? mission.start(this, p) : undefined;
@@ -206,6 +208,7 @@ export class Game {
       if (wasGlide && !p.glide && !para && inventory.useOne(p, 'hangglider')) {
         if (p.cur === 'hangglider') p.cur = null;
         this.notifyPlayer(p, { kind: 'info', text: 'Wylądowałeś – jednorazowa lotnia zużyta.' });
+        jeweler.landed(this, p); // v24: lądowanie kończy napad na jubilera z tym, co złodziej zebrał
       }
       if (!p.glide && !p.fall && isSea(this.map, p.x, p.z)) return combat.accidentDeath(this, p, 'sea'); // v20: skok z wyspy do morza
       this.enforceBases(p, prev);
@@ -480,8 +483,8 @@ export class Game {
       cuffRange: c.cuffRange, taserStunSec: c.taserStunSec, policeSalary: c.policeSalary, policeSalaryIntervalSec: c.policeSalaryIntervalSec, cuffHpThreshold: c.cuffHpThreshold, bailShare: c.bailShare, bailMin: c.bailMin, bailOfThreshold: c.bailOfThreshold, jailUnlimited: c.jailUnlimited,
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,
       missionReward: Math.round(c.lootThreshold * c.missionRewardShare), missionRewardShare: c.missionRewardShare, planeCrashShare: c.planeCrashShare, missionCooldownSec: c.missionCooldownSec, missionAlertShare: c.missionAlertShare,
-      volcanoReward: c.volcanoReward, volcanoDiscount: c.volcanoDiscount, tipSec: c.tipSec,
-      lysyReward: c.lysyReward, lysyHangSec: c.lysyHangSec, lysyTearSec: c.lysyTearSec,
+      volcanoReward: Math.round(c.lootThreshold * c.volcanoRewardShare), volcanoDiscount: c.volcanoDiscount, tipSec: c.tipSec,
+      lysyReward: Math.round(c.lootThreshold * c.lysyRewardShare), missionStopReward: c.missionStopReward, lysyHangSec: c.lysyHangSec, lysyTearSec: c.lysyTearSec,
       jewelerCrateValue: c.jewelerCrateValue, jewelerCrateHits: c.jewelerCrateHits, jewelerLaserDamage: c.jewelerLaserDamage, jewelerRestockSec: c.jewelerRestockSec, fallDeathHeight: c.fallDeathHeight,
       breakoutSec: c.breakoutSec, breakoutRadius: c.breakoutRadius, lockpickFactor: c.lockpickFactor,
       players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team })),

@@ -12,6 +12,7 @@ import { TEAMS } from '../../shared/config.js';
 import { MISSION_TRUCK, VEHICLE_BY_ID } from '../../shared/vehicles.js';
 import { dist } from '../../shared/geom.js';
 import { heightAt } from '../../shared/map.js';
+import { payStopper } from './mission.js';
 
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
 export const OWNER_R = 3.2;      // rozmowa z właścicielem
@@ -102,7 +103,7 @@ export function take(g, p) {
   } else if (!nearArtur(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do Artura.' });
   if (p.team === TEAMS.POLICE) {
     if (m.at === 'shed') return g.notifyPlayer(p, { kind: 'info', text: 'Artur jest bezpieczny w swojej szopie.' });
-    fail(g, `policjant ${p.name} uratował Artura`);
+    fail(g, `policjant ${p.name} uratował Artura`, p);
     g.notifyPlayer(p, { kind: 'missionDone', text: 'Uratowałeś Artura – odprowadzony do szopy.' });
     return true;
   }
@@ -150,7 +151,7 @@ function syncBed(g, v) {
   m.x = v.x - fx * 0.6; m.z = v.z - fz * 0.6; m.y = v.y + 1.6; m.yaw = v.yaw;
 }
 
-function fail(g, why) {
+function fail(g, why, cop = null) {
   const M = g.volcano;
   if (M.state !== 'active') return false;
   const wasAlerted = M.alerted;
@@ -163,12 +164,13 @@ function fail(g, why) {
   g.stats.volcanoFailed = (g.stats.volcanoFailed || 0) + 1;
   g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `Misja „Artur do wulkanu” nieudana: ${why}. Właściciel wywrotki da nową za ${g.cfg.volcanoCooldownSec} s.` });
   if (wasAlerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: `Porwanie Artura udaremnione: ${why}.` });
+  payStopper(g, 'volcano', 'Artur do wulkanu', cop); // v24: 15k dla policjanta, który to zrobił
   return true;
 }
 
 function succeed(g, v, from) {
   const M = g.volcano, c = vm(g).crater;
-  const reward = g.cfg.volcanoReward;
+  const reward = Math.round(g.cfg.lootThreshold * g.cfg.volcanoRewardShare); // v24: 25% celu
   M.state = 'done'; M.phase = 0;
   // punkt w lawie po stronie wywrotki (łuk lotu liczy klient z efektu 'artur')
   const dx = from.x - c.x, dz = from.z - c.z, d = Math.hypot(dx, dz) || 1, k = Math.min(d, c.r * 0.35) / d;

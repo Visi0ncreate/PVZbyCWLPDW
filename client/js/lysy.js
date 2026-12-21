@@ -402,7 +402,7 @@ export class LysyClient {
     else if (lc.st === 2) status = 'Wszystko wisi! Zamknij okno i odbierz nagrodę [E].';
     else if (lc.st === 1) status = 'Ktoś z twojej drużyny już rozwiesza plakaty.';
     else { status = 'Łysy czeka na odpowiedź. Bierzesz?'; can = true; }
-    $('missionBody').innerHTML = `<p class="mission-quote">„Słuchaj, wybory za pasem, a ja potrzebuję, żeby cały powiat zobaczył moją łysinę. Rozwieś mi plakaty w pięciu miastach. Zrobisz to porządnie – dostaniesz furę, o jakiej ci się nie śniło. Czerwona jak Ferrari, 150 na liczniku, limitowana, a w całym powiecie drugiej takiej nie ma. Słowo Łysego!”</p>
+    $('missionBody').innerHTML = `<p class="mission-quote">„Słuchaj, wybory za pasem, a ja potrzebuję, żeby cały powiat zobaczył moją łysinę. Rozwieś mi plakaty w pięciu miastach. Zrobisz to porządnie – dostaniesz furę, o jakiej ci się nie śniło. Czerwona jak Ferrari, 140 na liczniku, limitowana, a w całym powiecie drugiej takiej nie ma. Słowo Łysego!”</p>
       <ul class="mission-list"><li>🪧 Billboardy: <b>Jasło, Święcany, Gamrat, Szerzyny, Skołyszyn</b> – na placu w każdym mieście (zielone promienie, mapa [M])</li>
       <li>🪜 <b>[E]</b> u stóp drabiny – wejście na pomost, <b>[E]</b> przy tablicy – wieszanie plakatu (${S.lysyHangSec ?? 10} s, nie schodź z pomostu)</li>
       <li>🚨 Policja dostaje cynk, gdy wjedziesz do miasta z billboardem, i przy każdym wieszaniu – może wejść na pomost i zerwać plakat</li>

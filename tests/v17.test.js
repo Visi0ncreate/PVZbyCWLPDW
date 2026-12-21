@@ -36,9 +36,10 @@ test('mapa: willa w gąszczu Kopanin, błotna droga, billboardy na placach 5 mia
   }
 });
 
-test('traktor: limitowany, 150 km/h, nie do kupienia w salonie', () => {
+test('traktor: limitowany, 140 km/h (teren 130), nie do kupienia w salonie', () => {
   const t = VEHICLE_BY_ID.l_ursus;
-  assert.equal(t.maxSpeed, 150);
+  assert.equal(t.maxSpeed, 140);
+  assert.equal(Math.round(t.maxSpeed * t.offroad), 130);
   assert.ok(t.limited && t.price == null);
   assert.ok(!vehiclesForTeam('thieves').some((v) => v.id === 'l_ursus'));
 });
@@ -56,7 +57,7 @@ function climbUp(ctx, pid, b) {
   for (let k = 0; k < 20; k++) { game.clock.t += 0.05; game.handle(pid, { t: 'st', seq: p.tpSeq, x: p.x + (c.x - p.x) * 0.3, y: p.y, z: p.z + (c.z - p.z) * 0.3, yaw: 0 }); }
 }
 
-test('misja: Łysy → 5 plakatów (10 s, cynki dla policji) → nagroda $25 000 + traktor', () => {
+test('misja: Łysy → 5 plakatów (10 s, cynki dla policji) → nagroda 20% celu + traktor', () => {
   const ctx = makeGame();
   const { game, P, evs, advance, place } = ctx;
   place('c0', LY.npc.x, LY.npc.z + 1); game.handle('c0', { t: 'lysy', a: 'accept' });
@@ -91,7 +92,7 @@ test('misja: Łysy → 5 plakatów (10 s, cynki dla policji) → nagroda $25 000
   assert.equal(game.lysy.state, 'return');
   place('t0', LY.npc.x, LY.npc.z + 1); game.handle('t0', { t: 'lysy', a: 'accept' });
   assert.equal(game.lysy.state, 'done');
-  assert.equal(game.teamBank - bank0, 25000);
+  assert.equal(game.teamBank - bank0, 20000);
   assert.ok(P('t0').garage.has('l_ursus'), 'traktor w garażu');
   const tr = [...game.vehicles.values()].find((v) => v.def === 'l_ursus');
   assert.ok(tr && tr.owner === 't0' && Math.hypot(tr.x - LY.tractor.x, tr.z - LY.tractor.z) < 1, 'traktor stoi przed willą');
