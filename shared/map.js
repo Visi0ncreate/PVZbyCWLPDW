@@ -1102,7 +1102,16 @@ function buildHeight(map) {
     return lerp(lerp(data[j * n + i], data[j * n + i + 1], u), lerp(data[(j + 1) * n + i], data[(j + 1) * n + i + 1], u), v);
   };
   // 3. profile dróg: próbki co 6 m, wygładzone, z ograniczeniem nachylenia
-  const STEP = 6;
+  // Dwa przebiegi: najpierw każda droga osobno, potem wspólna wysokość we wszystkich skrzyżowaniach
+  // (wcześniej drogi schodziły się na różnych wysokościach i na skrzyżowaniach powstawały progi).
+  const STEP = 6, nodeKey = (p) => `${Math.round(p[0] * 2)}:${Math.round(p[1] * 2)}`;
+  let nodeY = null;
+  for (let round = 0; round < 2; round++) {
+  if (round) {
+    const at = new Map();
+    for (const rl of map.roadLines) rl.pts.forEach((p, i) => { const k = nodeKey(p); if (!at.has(k)) at.set(k, []); at.get(k).push(rl.profileAt(rl.cum[i])); });
+    nodeY = new Map([...at].filter(([, v]) => v.length > 1).map(([k, v]) => [k, v.reduce((a, b) => a + b, 0) / v.length]));
+  }
   for (const rl of map.roadLines) {
     const cum = [0];
     for (let i = 1; i < rl.pts.length; i++) cum.push(cum[i - 1] + dist(rl.pts[i - 1][0], rl.pts[i - 1][1], rl.pts[i][0], rl.pts[i][1]));
@@ -1121,6 +1130,10 @@ function buildHeight(map) {
         if (vi >= 0) { pin[0] = o.profileAt(o.cum[vi]); break; }
       }
     }
+    if (nodeY) rl.pts.forEach((p, i) => {
+      const y = nodeY.get(nodeKey(p)), k = Math.min(ns - 2, Math.floor(cum[i] / STEP));
+      if (y != null) for (const q of [k, k + 1]) if (pin[q] == null || (rl.mountain && q === 0)) pin[q] = y;
+    });
     for (let pass = 0; pass < 4; pass++) prof = prof.map((v, k) => { if (pin[k] != null) return pin[k]; let s = 0, c = 0; for (let q = -4; q <= 4; q++) { const kk = k + q; if (kk >= 0 && kk < ns) { s += prof[kk]; c++; } } return s / c; });
     const GR = rl.maxGrade || 0.12; // v15: droga górska ma własny limit
     for (let pass = 0; pass < 6; pass++) { // nachylenie max ~12%
@@ -1129,6 +1142,7 @@ function buildHeight(map) {
     }
     rl.cum = cum; rl.total = total;
     rl.profileAt = (s) => { const f = clamp(s / STEP, 0, ns - 1.001); const k = Math.floor(f); return lerp(prof[k], prof[k + 1], f - k); };
+  }
   }
   // 4. rasteryzacja dróg: najbliższa droga dla każdej komórki
   const dBest = new Float32Array(n * n).fill(1e9), hBest = new Float32Array(n * n), rBest = new Float32Array(n * n);

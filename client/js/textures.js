@@ -296,10 +296,11 @@ function cracks(x, w, h, n) {
 }
 export function asphaltTexture() { return memo('asphalt', () => { const [c, x] = canvas(512); asphaltBase(x, 512, 512, 112); cracks(x, 512, 512, 4); return toTex(c); }); }
 // Szosa: u = w poprzek (0..1), v = wzdłuż (1 kafel = 12 m). Białe linie jak na polskich drogach, ślady kół, spękania.
-export function highwayTexture() {
-  return memo('highway', () => {
+export function highwayTexture(plain = false) { // plain – ten sam asfalt bez linii i kolein (skrzyżowania)
+  return memo(plain ? 'highwayPlain' : 'highway', () => {
     const W = 1024, H = 1024, [c, x] = canvas(W, H);
     asphaltBase(x, W, H, 106);
+    if (plain) { x.fillStyle = 'rgba(24,24,28,0.04)'; x.fillRect(0, 0, W, H); cracks(x, W, H, 7); return toTex(c, { aniso: 16 }); }
     for (const u of [0.17, 0.33, 0.67, 0.83]) { const g = x.createLinearGradient((u - 0.055) * W, 0, (u + 0.055) * W, 0); g.addColorStop(0, 'rgba(24,24,28,0)'); g.addColorStop(0.5, 'rgba(24,24,28,0.13)'); g.addColorStop(1, 'rgba(24,24,28,0)'); x.fillStyle = g; x.fillRect((u - 0.055) * W, 0, 0.11 * W, H); }
     cracks(x, W, H, 7);
     const line = (px, py, w, h) => { x.fillStyle = '#eceae2'; x.fillRect(px, py, w, h); for (let k = 0; k < w * h / 70; k++) { x.fillStyle = `rgba(80,80,84,${R(0.15, 0.55)})`; x.fillRect(px + R(0, w), py + R(0, h), R(1, 4), R(1, 4)); } };
