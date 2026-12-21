@@ -1,0 +1,92 @@
+// v31: wyposażenie ulic – oznakowanie poziome (osie jezdni, pasy dla pieszych), latarnie, sygnalizacja, ławki,
+// kosze, hydranty, słupki, przystanki, znaki i słupki prowadzące przy szosach. Wyłącznie wygląd: rekwizyty stoją na
+// skraju chodnika i nie mają kolizji (tak jak dotychczasowe latarnie), więc nie zmieniają jazdy ani zasad gry.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { heightAt } from '/shared/map.js';
+import { Geo, WHITE, Z4, hb } from './geo.js';
+import { lam } from './materials.js';
+
+const C = (h) => new THREE.Color(h);
+function P(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  const g = (geo.index ? geo.toNonIndexed() : geo).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)); g.deleteAttribute('uv');
+  const c = C(color), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
+}
+const B = (w, h, d) => new THREE.BoxGeometry(w, h, d), Cy = (a, b, h, s = 8) => new THREE.CylinderGeometry(a, b, h, s), M = (l) => mergeGeometries(l, false);
+const IRON = 0x2b3036, STEEL = 0x8b9299, LIT = 0xfff2cf;
+// Latarnia: smukły słup z wysięgnikiem i oprawą LED (przód = +Z)
+export function lampParts(h = 7, arm = 1.9) {
+  const l = [P(Cy(0.15, 0.19, 0.7), IRON, 0, 0.35, 0), P(Cy(0.055, 0.1, h), IRON, 0, h / 2, 0)];
+  for (let k = 0; k < 4; k++) { const a = k / 4, b = (k + 1) / 4, y = (t) => h + Math.sin(t * 1.35) * 0.5, z = (t) => t * arm; const len = Math.hypot(z(b) - z(a), y(b) - y(a)); l.push(P(B(0.075, 0.075, len + 0.03), IRON, 0, (y(a) + y(b)) / 2, (z(a) + z(b)) / 2, -Math.atan2(y(b) - y(a), z(b) - z(a)))); }
+  l.push(P(B(0.3, 0.09, 0.8), IRON, 0, h + 0.5, arm + 0.25), P(B(0.24, 0.03, 0.66), LIT, 0, h + 0.445, arm + 0.25)); return M(l);
+}
+const MODELS = {
+  lamp: () => lampParts(6.4, 1.7),
+  bench: () => M([...[-0.18, 0, 0.18].map((z) => P(B(1.7, 0.05, 0.14), 0x8a5a34, 0, 0.45, z)), ...[0.62, 0.8].map((y) => P(B(1.7, 0.13, 0.04), 0x8a5a34, 0, y, -0.27 - (y - 0.6) * 0.2, -0.15)), ...[-0.7, 0.7].flatMap((x) => [P(B(0.06, 0.45, 0.44), IRON, x, 0.22, 0), P(B(0.06, 0.5, 0.06), IRON, x, 0.68, -0.29, -0.15)])]),
+  bin: () => M([P(Cy(0.24, 0.2, 0.75, 10), 0x2f4a3d, 0, 0.42, 0), P(Cy(0.27, 0.27, 0.08, 10), IRON, 0, 0.83, 0), P(Cy(0.12, 0.12, 0.05, 8), 0x111111, 0, 0.88, 0)]),
+  hydrant: () => M([P(Cy(0.13, 0.15, 0.6, 9), 0xb3261e, 0, 0.3, 0), P(new THREE.SphereGeometry(0.14, 9, 5, 0, 6.3, 0, 1.6), 0xb3261e, 0, 0.6, 0), P(Cy(0.06, 0.06, 0.42, 7), 0xd9d9d9, 0, 0.42, 0, 0, 0, 1.57), P(Cy(0.18, 0.18, 0.06, 9), 0x7d1a14, 0, 0.03, 0)]),
+  bollard: () => M([P(Cy(0.07, 0.08, 0.9, 8), IRON, 0, 0.45, 0), P(Cy(0.075, 0.075, 0.1, 8), 0xe8e8e8, 0, 0.74, 0), P(new THREE.SphereGeometry(0.08, 8, 5), IRON, 0, 0.92, 0)]),
+  planter: () => M([P(B(1.5, 0.5, 0.6), 0x8f8a80, 0, 0.25, 0), P(B(1.36, 0.06, 0.46), 0x3b2b1e, 0, 0.5, 0), ...[-0.5, -0.17, 0.17, 0.5].map((x, i) => P(new THREE.IcosahedronGeometry(0.24, 1), [0x4f7a34, 0x5f8a3c, 0x46702f, 0x5a8238][i], x, 0.66, 0)), ...[-0.55, -0.3, 0, 0.28, 0.52].map((x, i) => P(new THREE.IcosahedronGeometry(0.07, 0), [0xd9485f, 0xf0c23c, 0xd9485f, 0xf2efe6, 0xf0c23c][i], x, 0.88, (i % 2) * 0.16 - 0.08))]),
+  signal: () => M([P(Cy(0.07, 0.1, 3.6), IRON, 0, 1.8, 0), P(B(0.34, 0.95, 0.24), 0x1c2024, 0, 3.4, 0.16), ...[[0xd62d20, 0.3], [0x4a3a10, 0], [0x123d1e, -0.3]].flatMap(([c, y]) => [P(Cy(0.105, 0.105, 0.05, 12), c, 0, 3.4 + y, 0.29, 1.57), P(B(0.26, 0.03, 0.16), 0x1c2024, 0, 3.52 + y, 0.35)]), P(B(0.26, 0.5, 0.18), 0x1c2024, 0.22, 2.3, 0), P(B(0.02, 0.16, 0.12), 0xd62d20, 0.36, 2.42, 0)]),
+  zebraSign: () => M([P(Cy(0.035, 0.035, 2.7, 6), STEEL, 0, 1.35, 0), P(B(0.62, 0.62, 0.03), 0x1d5fa8, 0, 2.5, 0.05), P(new THREE.ConeGeometry(0.24, 0.42, 3).scale(1, 1, 0.05), 0xffffff, 0, 2.47, 0.08), P(B(0.1, 0.18, 0.02), 0x1b1b1b, 0, 2.43, 0.1)]),
+  stop: () => M([...[-1.6, 1.6].map((x) => P(B(0.09, 2.5, 0.09), IRON, x, 1.25, -0.5)), P(B(3.6, 0.09, 1.7), IRON, 0, 2.52, 0), P(B(3.3, 0.05, 1.5), 0xc9ced3, 0, 2.6, 0), P(B(3.1, 1.75, 0.03), 0xa9c0cc, 0, 1.45, -0.55), P(B(0.04, 1.75, 1), 0xa9c0cc, -1.6, 1.45, 0), P(B(2.2, 0.06, 0.36), 0x8a5a34, 0.2, 0.46, -0.3), ...[-0.7, 1.1].map((x) => P(B(0.06, 0.45, 0.3), IRON, x, 0.22, -0.3)), P(Cy(0.03, 0.03, 2.8, 6), STEEL, 2.2, 1.4, 0.3), P(B(0.5, 0.5, 0.03), 0xf2c230, 2.2, 2.6, 0.33)]),
+  delineator: () => M([P(B(0.12, 0.95, 0.09), 0xf2f2ee, 0, 0.47, 0), P(B(0.125, 0.2, 0.095), 0x1b1b1b, 0, 0.78, 0), P(B(0.07, 0.13, 0.1), 0xd9391f, 0, 0.78, 0)]),
+  curve: () => M([P(Cy(0.035, 0.035, 2.5, 6), STEEL, 0, 1.25, 0), P(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 3).rotateX(Math.PI / 2), 0xc8261c, 0, 2.35, 0.04), P(new THREE.CylinderGeometry(0.31, 0.31, 0.03, 3).rotateX(Math.PI / 2), 0xf3cf3a, 0, 2.35, 0.055), P(B(0.06, 0.2, 0.02), 0x151515, 0, 2.38, 0.075), P(B(0.06, 0.05, 0.02), 0x151515, 0, 2.22, 0.075)]),
+  limit: () => M([P(Cy(0.035, 0.035, 2.5, 6), STEEL, 0, 1.25, 0), P(Cy(0.36, 0.36, 0.03, 20), 0xc8261c, 0, 2.3, 0.04, 1.57), P(Cy(0.27, 0.27, 0.03, 20), 0xf5f5f2, 0, 2.3, 0.055, 1.57), ...[[-0.09, 1], [0.09, 0]].flatMap(([x, k]) => [P(B(0.12, 0.035, 0.02), 0x151515, x, 2.4, 0.075), P(B(0.12, 0.035, 0.02), 0x151515, x, 2.2, 0.075), P(B(0.035, 0.22, 0.02), 0x151515, x + 0.045, 2.3, 0.075), P(B(0.035, k ? 0.1 : 0.22, 0.02), 0x151515, x - 0.045, k ? 2.35 : 2.3, 0.075)])]),
+};
+
+export function buildStreets(root, map) {
+  const put = {}; const add = (k, x, y, z, yaw = 0) => (put[k] ||= []).push(x, y, z, yaw);
+  const marks = new Geo(), blocks = map.sidewalks, W = C(0xe6e4dc);
+  const at = new Map(blocks.map((s) => [`${Math.round(s.x0)}:${Math.round(s.z0)}`, s])), nb = (s, dx, dz) => at.get(`${Math.round(s.x0 + dx * 52)}:${Math.round(s.z0 + dz * 52)}`);
+  const hwy = map.roadLines.map((l) => l.pts), nearHwy = (x, z, d = 11) => hwy.some((pts) => pts.some((b, i) => { if (!i) return false; const a = pts[i - 1], vx = b[0] - a[0], vz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / (vx * vx + vz * vz || 1))); return Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t) < d; }));
+  const special = [...map.targets, ...Object.values(map.cityShops || {})].filter((t) => t.face).map((t) => { const b = map.buildings[t.buildingId], [fx, fz] = t.face; return [b.x + fx * (b.w / 2 + 3), b.z + fz * (b.d / 2 + 3), fx ? 4.5 : b.w / 2 + 1, fx ? b.d / 2 + 1 : 4.5]; }); // witryny sklepów i celów napadów zostają odsłonięte
+  const busy = (x, z, r) => special.some(([sx, sz, w, d]) => Math.abs(x - sx) < w + r && Math.abs(z - sz) < d + r) || map.buildings.some((b) => b.facing && Math.abs(x - b.x - b.facing[0] * (b.w / 2 + 2)) < r + (b.facing[0] ? 2 : 2.2) && Math.abs(z - b.z - b.facing[1] * (b.d / 2 + 2)) < r + (b.facing[1] ? 2 : 2.2)); // nie zastawiamy wejść
+  const rect = (x0, x1, z0, z1, y) => marks.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], Z4, W);
+  blocks.forEach((s, id) => {
+    const t = map.towns[s.town], type = t.districts.find((d) => Math.abs((s.x0 + s.x1) / 2 - d.cx) <= d.hw && Math.abs((s.z0 + s.z1) / 2 - d.cz) <= d.hd)?.type || 'downtown', y = s.y + 0.055, top = s.y + 0.16, G = 11;
+    for (const ax of [0, 1]) { // ulica na prawo (oś X) i poniżej (oś Z) kwartału
+      const n = nb(s, ax ? 0 : 1, ax ? 1 : 0); if (!n) continue;
+      const a0 = ax ? s.x0 : s.z0, a1 = ax ? s.x1 : s.z1, c0 = ax ? s.z1 : s.x1, R = (p0, p1, q0, q1) => (ax ? rect(p0, p1, q0, q1, y) : rect(q0, q1, p0, p1, y)), clear = (p) => !nearHwy(ax ? p : c0 + G / 2, ax ? c0 + G / 2 : p);
+      for (let p = a0 + 7; p < a1 - 8; p += 6) if (clear(p + 1.5)) R(p, p + 3, c0 + G / 2 - 0.07, c0 + G / 2 + 0.07); // oś jezdni
+      for (const e of [a0 + 1.2, a1 - 4.2]) { if (!clear(e + 1.5)) continue; for (let q = c0 + 0.6; q < c0 + G - 0.5; q += 1.05) R(e, e + 3, q, q + 0.52); } // pasy
+      for (const [e, side] of [[a0 + 5.1, 0], [a1 - 5.5, 1]]) if (clear(e)) R(e, e + 0.35, side ? c0 + 0.4 : c0 + G / 2 + 0.2, side ? c0 + G / 2 - 0.2 : c0 + G - 0.4); // linia zatrzymania
+    }
+    const m = 0.7, E = [[0, 1], [1, 0], [0, -1], [-1, 0]]; // krawędzie kwartału, przód rekwizytu do ulicy
+    E.forEach(([ex, ez], k) => {
+      const spot = (f, inset = m) => { const u = s.x0 + (s.x1 - s.x0) * f, v = s.z0 + (s.z1 - s.z0) * f; return ex ? [ex > 0 ? s.x1 - inset : s.x0 + inset, v] : [u, ez > 0 ? s.z1 - inset : s.z0 + inset]; }, yaw = Math.atan2(ex, ez), h = (q) => hb(id * 4 + k, q);
+      const place = (key, f, inset, r, yw = yaw) => { const [x, z] = spot(f, inset); if (nearHwy(x, z, 9.5) || (r && busy(x, z, r))) return; add(key, x, top, z, yw); };
+      place('lamp', 0.3, 0.6, 0.5); if (type === 'downtown') place('lamp', 0.78, 0.6, 0.5);
+      if (type === 'downtown') {
+        if (h(1) < 0.6) place('bench', 0.42, 1.0, 1); if (h(2) < 0.65) place('bin', 0.47, 0.8, 0.4); if (h(3) < 0.5) place('planter', 0.6, 0.9, 1);
+        if (h(4) < 0.3) place('hydrant', 0.2, 0.7, 0.4); if (h(5) < 0.12) place('stop', 0.68, 1.5, 2.4);
+        for (const f of [0.03, 0.97]) place('bollard', f, 0.55, 0);
+        if (h(6) < 0.5) place('signal', 0.115, 0.6, 0, yaw + Math.PI / 2);
+      } else { if (h(1) < 0.16) place('bench', 0.42, 1.0, 1); if (h(2) < 0.22) place('bin', 0.5, 0.8, 0.4); if (h(4) < 0.14) place('hydrant', 0.2, 0.7, 0.4); if (h(6) < 0.45) place('zebraSign', 0.12, 0.6, 0, yaw + Math.PI / 2); if (h(5) < 0.05) place('stop', 0.68, 1.5, 2.4); }
+    });
+  });
+  // szosy: słupki prowadzące co 50 m, znaki ostrzegawcze przed zakrętami, ograniczenia prędkości
+  const inTown = (x, z) => map.towns.some((t) => x > t.minX - 12 && x < t.maxX + 12 && z > t.minZ - 12 && z < t.maxZ + 12), inBase = (x, z) => map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + 10 && Math.abs(z - b.z) < b.halfD + 10);
+  const onBridge = (x, z) => map.bridges.some((b) => x > b.minX - 6 && x < b.maxX + 6 && z > b.minZ - 6 && z < b.maxZ + 6), H = (x, z) => heightAt(map, x, z);
+  hwy.forEach((pts, li) => {
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
+      const side = (d, o, key, yaw) => { const x = ax + dx * d - dz * o, z = az + dz * d + dx * o; if (inTown(x, z) || inBase(x, z) || onBridge(x, z) || hwy.some((q, qi) => qi !== li && nearLine(q, x, z) < 9)) return; add(key, x, H(x, z), z, yaw); };
+      for (let d = 25; d < L - 20; d += 50) for (const o of [-7.3, 7.3]) side(d, o, 'delineator', Math.atan2(dx, dz));
+      if (i < pts.length - 1) { const [cx, cz] = pts[i + 1], l2 = Math.hypot(cx - bx, cz - bz), th = Math.acos(Math.max(-1, Math.min(1, (dx * (cx - bx) + dz * (cz - bz)) / l2))); if (th > 0.6 && L > 90) side(L - 55, 8.4, 'curve', Math.atan2(-dx, -dz)); }
+      if (L > 170) side(70, 8.4, 'limit', Math.atan2(-dx, -dz));
+    }
+  });
+  if (!marks.empty) { const mm = new THREE.Mesh(marks.build(), lam({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); mm.receiveShadow = true; mm.userData.noAO = true; root.add(mm); }
+  const lampList = map.props.filter((p) => p.type === 'lamp');
+  for (const p of lampList) add('roadLamp', p.x, p.y, p.z, p.rot || 0);
+  MODELS.roadLamp = () => lampParts(7.6, 2.2);
+  const mtl = lam(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
+  for (const [k, a] of Object.entries(put)) {
+    const im = new THREE.InstancedMesh(MODELS[k](), mtl, a.length / 4);
+    for (let i = 0; i < a.length / 4; i++) im.setMatrixAt(i, m4.compose(v.set(a[i * 4], a[i * 4 + 1], a[i * 4 + 2]), q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, a[i * 4 + 3]), one));
+    im.castShadow = im.receiveShadow = true; im.userData.cull = 'detail'; im.computeBoundingSphere(); root.add(im);
+  }
+  void WHITE;
+}
+function nearLine(pts, x, z) { let m = 1e9; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], vx = b[0] - a[0], vz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / (vx * vx + vz * vz || 1))); m = Math.min(m, Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t)); } return m; }

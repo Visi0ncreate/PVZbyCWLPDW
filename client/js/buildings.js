@@ -1,0 +1,396 @@
+// v31: budynki. Fasady z materiałów PBR (textures.js → facadeMaps), partery ze sklepami, dachy z okapem i dachówką,
+// gzymsy, pilastry, balkony, markizy, szyldy, kominy, okna dachowe, panele słoneczne i urządzenia na dachach.
+// Bryły i kolizje są te same co wcześniej (dane z shared/map.js) – zmienia się tylko wygląd.
+import * as THREE from 'three';
+import { WALL_T, DOOR_H } from '/shared/map.js';
+import { box, cyl, bake } from './models.js';
+import * as TX from './textures.js';
+import { Geo, WHITE, TILE, Z4, gbox, cbox, slab, hb } from './geo.js';
+import { lam, std, facadeMaterial } from './materials.js';
+
+const ROOF_COLORS = { // stonowane kolory dachówek, papy i blachy
+  brick: [0x8c3b2c, 0x6f3227, 0x4d5259], plaster: [0xa8492f, 0x8a3a28, 0x5a4a42, 0x9c5a33, 0x4a5058], wood: [0x5f4030, 0x47524a, 0x7a4a2c],
+  stone: [0x4c5563, 0x3f4650, 0x5d6874], office: [0x565b61], industrial: [0x8b9198],
+};
+const TRIMS = [0xf1eee7, 0x8f3d30, 0x3a424c, 0xb99a6c, 0x2f6b64, 0xc9b06a, 0xe6e6e2, 0x2b3f63];
+const PLINTH = new THREE.Color(0x77756f), ROOF_TOP = new THREE.Color(0x8f9296), PROP_GREY = new THREE.Color(0xb9bec4), DARK = new THREE.Color(0x2f3237), SOFFIT = new THREE.Color(0xe7e1d5), PANEL = new THREE.Color(0x101c33), GLASSC = new THREE.Color(0x28404f);
+function facadeStyle(b) {
+  if (b.kind === 'wall') return 'wall';
+  if (b.kind === 'hall' || b.kind === 'garage' || b.style === 'industrial') return 'industrial';
+  if (b.kind === 'barn') return 'wood';
+  return b.style || 'plaster';
+}
+const matCache = new Map();
+function facade(style, variant) {
+  const k = style + variant;
+  if (!matCache.has(k)) matCache.set(k, facadeMaterial(TX.facadeMaps(style, variant), { rooms: style !== 'wall' }));
+  return matCache.get(k);
+}
+// Naturalniejsze kolory ścian: jaskrawe barwy z danych mapy są przygaszane i rozjaśniane.
+function wallColor(b, style, out) {
+  out.setHex(b.color); const hsl = {}; out.getHSL(hsl, THREE.SRGBColorSpace);
+  const L = { office: [0.62, 0.86], plaster: [0.72, 0.9], brick: [0.42, 0.62], wood: [0.5, 0.8], industrial: [0.6, 0.82], stone: [0.55, 0.75], wall: [0.6, 0.75] }[style] || [0.6, 0.85];
+  return out.setHSL(hsl.h, Math.min(hsl.s, style === 'brick' ? 0.5 : style === 'office' ? 0.14 : 0.42), L[0] + (L[1] - L[0]) * hsl.l, THREE.SRGBColorSpace);
+}
+const SIDES = (x0, x1, z0, z1) => [[x0, z1, x1, z1, 0, 1], [x1, z1, x1, z0, 1, 0], [x1, z0, x0, z0, 0, -1], [x0, z0, x0, z1, -1, 0]];
+
+export function buildBuildings(root, map) {
+  const walls = new Map(); // "styl:wariant" albo "g:rodzaj parteru" -> Geo
+  const tiles = new Geo(), sheet = new Geo(), flatG = new Geo(), doors = new Geo(), gables = new Map(), plinth = new Geo(), deco = new Geo(), gloss = new Geo(), signs = new Geo(), awn = new Geo();
+  const G = (key) => { if (!walls.has(key)) walls.set(key, new Geo()); return walls.get(key); };
+  const col = new THREE.Color(), rc = new THREE.Color(), enterables = [];
+  const districtOf = (b) => { const t = map.towns[b.townId]; const d = t?.districts.find((q) => Math.abs(b.x - q.cx) <= q.hw && Math.abs(b.z - q.cz) <= q.hd); return d?.type; };
+  for (const b of map.buildings) {
+    if (b.enter) { enterables.push(buildEnterable(root, map, b)); continue; }
+    const style = facadeStyle(b), R = (k) => hb(b.id, k), tc = new THREE.Color(TRIMS[Math.floor(R(2) * TRIMS.length)]);
+    wallColor(b, style, col);
+    const house = b.kind === 'house' || b.kind === 'farmhouse', flat = b.roof !== 'gable';
+    const balconies = house && b.facing && flat && b.h >= 6.4 && (style === 'plaster' || style === 'brick') && R(4) < 0.55;
+    const variant = style === 'office' ? Math.floor(R(1) * 3) : house && style !== 'industrial' ? Math.floor(R(1) * 4) : 0;
+    const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
+    const yb = b.y0 - (b.townId == null ? 1.5 : 0.05), yt = b.y0 + b.h;
+    const floors = b.kind === 'wall' ? 1 : Math.max(1, Math.round(b.h / TILE.h)), fh = b.h / floors;
+    const front = b.kind === 'pawn' ? 'pawn' : ['shop', 'store', 'fuelShop'].includes(b.kind) ? 'shop' : null;
+    const town = house && b.facing && floors >= 2 && style !== 'wood' && districtOf(b) === 'downtown';
+    const ground = front || (town ? (style === 'office' && R(40) < 0.6 ? 'lobby' : 'shop' + Math.floor(R(41) * 3)) : null);
+    const W = G(`${style}:${balconies ? 2 : variant}`);
+    for (const [ax, az, bx, bz, fx, fz] of SIDES(x0, x1, z0, z1)) {
+      const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / TILE.w)), tile = { w: len / n, h: fh };
+      const isFront = b.facing && fx === b.facing[0] && fz === b.facing[1];
+      if (ground && isFront && len > 5) {
+        const ng = Math.max(1, Math.round(len / 8));
+        G('g:' + ground).wall(ax, az, bx, bz, b.y0 - 0.05, b.y0 + fh, col, { vBase: b.y0, tile: { w: len / ng, h: fh } });
+        if (floors > 1) W.wall(ax, az, bx, bz, b.y0 + fh, yt, col, { vBase: b.y0, tile });
+        const ux = (bx - ax) / len, uz = (bz - az) / len, P = (a, o, y) => [ax + ux * a + fx * o, y, az + uz * a + fz * o];
+        // gzyms nad parterem, szyld i markiza
+        cboxAlong(deco, P(len / 2, 0.12, 0), ux, len, 0.3, b.y0 + fh - 0.16, 0.22, ground === 'lobby' ? PROP_GREY : tc);
+        if (ground !== 'lobby') for (let k = 0; k < ng; k++) {
+          const a0 = (len / ng) * k, sw = len / ng, c = a0 + sw / 2, y = b.y0 + fh * 0.915, sh = fh * 0.075;
+          if (!front) { const q = Math.floor(hb(b.id, 50 + k) * 16), u0 = (q % 2) / 2, v1 = 1 - Math.floor(q / 2) / 8, hw = Math.min(1.9, sw * 0.24); signs.quad(P(c - hw, 0.06, y - sh * 1.9), P(c + hw, 0.06, y - sh * 1.9), P(c + hw, 0.06, y + sh * 1.1), P(c - hw, 0.06, y + sh * 1.1), [fx, 0, fz], [[u0, v1 - 1 / 8], [u0 + 0.5, v1 - 1 / 8], [u0 + 0.5, v1], [u0, v1]], WHITE); }
+          if (hb(b.id, 60 + k) < 0.6 || front) for (const m of [0.195, 0.805]) { // pasiaste markizy nad witrynami
+            const w0 = c - sw / 2 + sw * m - sw * 0.19, wd = sw * 0.38, st = 6, yh = b.y0 + fh * 0.83;
+            for (let i = 0; i < st; i++) { const p0 = w0 + wd * i / st, p1 = w0 + wd * (i + 1) / st, cc = i % 2 ? WHITE : tc; slab(awn, awn, [P(p0, 1.15, yh - 0.55), P(p1, 1.15, yh - 0.55), P(p1, 0.05, yh), P(p0, 0.05, yh)], Z4, cc, cc, 0.04); awn.quad(P(p0, 1.15, yh - 0.77), P(p1, 1.15, yh - 0.77), P(p1, 1.15, yh - 0.55), P(p0, 1.15, yh - 0.55), [fx, 0, fz], Z4, cc); }
+          }
+        }
+      } else {
+        W.wall(ax, az, bx, bz, yb, yt, col, { vBase: b.y0, tile });
+        // drzwi na granicy dwóch kafli (między oknami)
+        if (isFront && b.kind !== 'wall' && b.kind !== 'hall' && len > 3) {
+          const a = tile.w * Math.max(n > 1 ? 1 : 0.5, Math.round(n / 2)), ux = (bx - ax) / len, uz = (bz - az) / len, P = (q, o, y) => [ax + ux * q + fx * o, y, az + uz * q + fz * o], hw = 0.6, y = b.y0 + 0.16;
+          doors.quad(P(a - hw, 0.07, y), P(a + hw, 0.07, y), P(a + hw, 0.07, y + 2.3), P(a - hw, 0.07, y + 2.3), [fx, 0, fz], [[0, 0], [1, 0], [1, 1], [0, 1]], WHITE);
+          for (const q of [-hw - 0.08, hw + 0.08]) cboxAlong(deco, P(a + q, 0.06, 0), ux, 0.16, 0.2, y, 2.38, SOFFIT);
+          cboxAlong(deco, P(a, 0.06, 0), ux, 1.52, 0.2, y + 2.3, 0.16, SOFFIT); cboxAlong(deco, P(a, 0.5, 0), ux, 1.9, 1.0, b.y0, 0.16, PLINTH);
+          if (house) { const yh = y + 2.95; slab(deco, deco, [P(a - 1.05, 1.15, yh - 0.3), P(a + 1.05, 1.15, yh - 0.3), P(a + 1.05, 0.02, yh), P(a - 1.05, 0.02, yh)], Z4, tc, SOFFIT, 0.09); }
+        }
+      }
+    }
+    if (b.kind !== 'wall' && b.kind !== 'hall') { // cokół
+      const o = 0.07, yp = b.y0 + 0.5;
+      for (const [ax, az, bx, bz, fx, fz] of SIDES(x0 - o, x1 + o, z0 - o, z1 + o)) { if (ground && fx === b.facing[0] && fz === b.facing[1]) continue; plinth.wall(ax, az, bx, bz, yb, yp, PLINTH); plinth.quad([ax, yp, az], [bx, yp, bz], [bx - fx * o, yp, bz - fz * o], [ax - fx * o, yp, az - fz * o], [0, 1, 0], Z4, PLINTH); }
+    }
+    const rcols = ROOF_COLORS[style] || ROOF_COLORS.plaster;
+    rc.setHex(rcols[b.id % rcols.length]);
+    if (flat) flatRoof(b, { style, house, col, tc, x0, x1, z0, z1, yt, floors, fh, W, R, deco, flatG, gloss, sheet });
+    else if (R(21) < 0.4 && Math.abs(b.w - b.d) < Math.min(b.w, b.d) * 0.9 && b.kind !== 'barn') hipRoof(tiles, deco, b, x0, x1, z0, z1, yt, rc);
+    else gableRoof(b, { col, rc: rc.clone(), x0, x1, z0, z1, yt, R, roof: b.kind === 'barn' ? sheet : tiles, deco, gloss, wall: (() => { if (!gables.has(style)) gables.set(style, new Geo()); return gables.get(style); })() });
+    // narożniki (boniowanie / listwy)
+    if (house && (style === 'brick' || style === 'plaster' || style === 'wood') && R(25) < 0.6) {
+      const c = style === 'wood' ? SOFFIT : style === 'brick' ? new THREE.Color(0xcfc8bb) : tc, o = 0.07, w = style === 'wood' ? 0.2 : 0.42;
+      for (const [px, sx] of [[x0, 1], [x1, -1]]) for (const [pz, sz] of [[z0, 1], [z1, -1]]) gbox(deco, Math.min(px - sx * o, px + sx * w), Math.max(px - sx * o, px + sx * w), ground ? b.y0 + fh : b.y0, yt, Math.min(pz - sz * o, pz + sz * w), Math.max(pz - sz * o, pz + sz * w), c);
+    }
+    if (balconies) { // balkony dokładnie pod oknami frontu
+      const [fx, fz] = b.facing, [ax, az, bx, bz] = SIDES(x0, x1, z0, z1).find((s) => s[4] === fx && s[5] === fz), len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / TILE.w)), ux = (bx - ax) / len, uz = (bz - az) / len;
+      const rail = R(23) < 0.5 ? DARK : tc;
+      for (let f = 1; f < floors; f++) for (let i = 0; i < n; i++) {
+        if (hb(b.id, 70 + i) < 0.25) continue;
+        const a = (i + 0.5) * len / n, y = b.y0 + f * fh, P = (q, o) => [ax + ux * q + fx * o, 0, az + uz * q + fz * o];
+        cboxAlong(deco, P(a, 0.6), ux, 2.8, 1.2, y - 0.08, 0.16, SOFFIT, true);
+        cboxAlong(deco, P(a, 1.16), ux, 2.8, 0.06, y + 0.98, 0.07, rail); cboxAlong(deco, P(a, 1.16), ux, 2.8, 0.04, y + 0.14, 0.05, rail);
+        for (const e of [-1.37, 1.37]) { cboxAlong(deco, P(a + e, 0.6), ux, 0.05, 1.16, y + 0.98, 0.07, rail); }
+        if (R(26) < 0.5) for (let k = -6; k <= 6; k++) cboxAlong(deco, P(a + k * 0.228, 1.16), ux, 0.035, 0.035, y + 0.1, 0.9, rail);
+        else { cboxAlong(gloss, P(a, 1.16), ux, 2.7, 0.03, y + 0.2, 0.76, GLASSC); }
+        if (hb(b.id, 90 + i * 7 + f) < 0.35) { cboxAlong(deco, P(a, 1.27), ux, 1.6, 0.22, y + 0.72, 0.2, new THREE.Color(0x6b4a34)); for (let k = -3; k <= 3; k++) cboxAlong(deco, P(a + k * 0.22, 1.27), ux, 0.17, 0.2, y + 0.92, 0.16, new THREE.Color([0xb8324a, 0x3f7a36, 0xd9a036, 0x4c8a3f][(k + 7 + i) % 4])); } // skrzynki z kwiatami
+      }
+    }
+  }
+  const solid = (geo, m, cast = true) => { if (geo.empty) return; const mesh = new THREE.Mesh(geo.build(), m); mesh.castShadow = cast; mesh.receiveShadow = true; root.add(mesh); return mesh; };
+  const overlay = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
+  for (const [key, geo] of walls) {
+    const [s, v] = key.split(':');
+    solid(geo, s === 'g' ? facadeMaterial(TX.groundMaps(v), { rooms: false }) : facade(s, +v));
+  }
+  const rt = TX.roofTileMaps();
+  solid(tiles, std({ map: rt.map, normalMap: rt.normal, roughness: 0.8 }));
+  solid(sheet, facade('industrial', 1));
+  solid(flatG, lam({ map: TX.roofFlatTexture() }));
+  for (const [s, g] of gables) solid(g, facade(s === 'stone' || s === 'brick' ? 'gable-' + s : 'gable-' + s, 0));
+  solid(plinth, lam()); solid(deco, lam());
+  solid(gloss, std({ roughness: 0.12, metalness: 0.75 }), false);
+  solid(awn, lam({ side: THREE.DoubleSide }));
+  if (!signs.empty) root.add(new THREE.Mesh(signs.build(), lam({ map: TX.signAtlas(), ...overlay })));
+  if (!doors.empty) root.add(new THREE.Mesh(doors.build(), lam({ map: TX.doorTexture(), ...overlay })));
+  return enterables;
+}
+// klocek ustawiony wzdłuż ściany: środek P (x,z), kierunek ux (1/0 – wzdłuż X albo Z), L – długość, T – grubość
+function cboxAlong(geo, P, ux, L, T, y, h, c, bottom = false) { const ax = Math.abs(ux) > 0.5; cbox(geo, P[0], y, P[2], ax ? L : T, h, ax ? T : L, c, bottom); }
+
+// ------------------------------------------------------------------ dachy
+function flatRoof(b, { style, house, col, tc, x0, x1, z0, z1, yt, floors, fh, W, R, deco, flatG, gloss, sheet }) {
+  if (b.kind === 'wall') { gbox(deco, x0 - 0.08, x1 + 0.08, yt - 0.02, yt + 0.16, z0 - 0.08, z1 + 0.08, new THREE.Color(0xa9a59c)); return; }
+  const para = 0.6, S = 6, uvq = (a0, a1, b0, b1) => [[a0 / S, b1 / S], [a1 / S, b1 / S], [a1 / S, b0 / S], [a0 / S, b0 / S]];
+  flatG.quad([x0, yt, z1], [x1, yt, z1], [x1, yt, z0], [x0, yt, z0], [0, 1, 0], uvq(x0, x1, z0, z1), ROOF_TOP);
+  // attyka z obróbką blacharską i gzymsem (dwa uskoki)
+  const band = (o, i, ya, yh, c) => { gbox(deco, x0 - o, x1 + o, ya, yh, z1 - i, z1 + o, c, true); gbox(deco, x0 - o, x1 + o, ya, yh, z0 - o, z0 + i, c, true); gbox(deco, x0 - o, x0 + i, ya, yh, z0 + i, z1 - i, c, true); gbox(deco, x1 - i, x1 + o, ya, yh, z0 + i, z1 - i, c, true); };
+  const metal = style === 'industrial', wallc = metal || style === 'office' ? col : tc;
+  band(0.02, 0.25, yt - 0.02, yt + para, wallc.clone().lerp(WHITE, 0.1));
+  if (b.kind === 'tower') { // v19: wieżowiec z lądowiskiem – pilastry i gzyms, dach pusty (lądowisko: prop roofPad)
+    band(0.3, 0.25, yt, yt + para, tc);
+    for (let y = b.y0 + fh * 5; y < yt - 4; y += fh * 5) gbox(deco, x0 - 0.12, x1 + 0.12, y - 0.25, y + 0.25, z0 - 0.12, z1 + 0.12, tc);
+    for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) gbox(deco, px - 0.6, px + 0.6, b.y0, yt, pz - 0.6, pz + 0.6, tc);
+    return;
+  }
+  if (!metal) { band(0.32, 0.25, yt + para - 0.2, yt + para, SOFFIT); if (style !== 'office') band(0.18, 0.1, yt - 0.12, yt + 0.06, SOFFIT); } else band(0.1, 0.25, yt + para - 0.12, yt + para, PROP_GREY);
+  if (house && style !== 'office' && style !== 'wood' && R(6) < 0.5) for (let f = 1; f < floors; f++) { const y = b.y0 + f * fh; gbox(deco, x0 - 0.07, x1 + 0.07, y - 0.1, y + 0.08, z0 - 0.07, z1 + 0.07, SOFFIT, true); }
+  let top = yt, sx0 = x0, sx1 = x1, sz0 = z0, sz1 = z1;
+  if (b.h >= 12 && b.kind !== 'hall' && R(7) < 0.45) { // cofnięta kondygnacja
+    const k = 0.16 + R(8) * 0.1, nf = 1 + Math.floor(R(9) * 2), hh = fh * nf;
+    sx0 = x0 + b.w * k; sx1 = x1 - b.w * k; sz0 = z0 + b.d * k; sz1 = z1 - b.d * k;
+    for (const [ax, az, bx, bz] of SIDES(sx0, sx1, sz0, sz1)) { const len = Math.hypot(bx - ax, bz - az); W.wall(ax, az, bx, bz, yt, yt + hh, col, { vBase: yt, tile: { w: len / Math.max(1, Math.round(len / TILE.w)), h: fh } }); }
+    top = yt + hh; flatG.quad([sx0, top, sz1], [sx1, top, sz1], [sx1, top, sz0], [sx0, top, sz0], [0, 1, 0], uvq(sx0, sx1, sz0, sz1), ROOF_TOP);
+    gbox(deco, sx0 - 0.3, sx1 + 0.3, top - 0.12, top + 0.12, sz0 - 0.3, sz1 + 0.3, SOFFIT, true);
+    top += 0.12;
+  }
+  const cx = (sx0 + sx1) / 2, cz = (sz0 + sz1) / 2, rw = (sx1 - sx0) / 2 - 1.4, rd = (sz1 - sz0) / 2 - 1.4;
+  if (rw < 0.8 || rd < 0.8) return;
+  if (metal) { // hala: świetliki i wentylatory
+    for (let x = sx0 + 3; x < sx1 - 3; x += 6) { cbox(deco, x, top, cz, 1.7, 0.4, rd * 1.5, PROP_GREY); cbox(gloss, x, top + 0.4, cz, 1.5, 0.08, rd * 1.46, GLASSC); }
+    for (let k = 0; k < 3; k++) { const x = cx + (R(30 + k) - 0.5) * 2 * rw, z = cz + (k % 2 ? 1 : -1) * rd * 0.92; cbox(deco, x, top, z, 1.0, 0.7, 1.0, PROP_GREY); cbox(deco, x, top + 0.7, z, 1.25, 0.14, 1.25, DARK); }
+    return;
+  }
+  const n = 1 + Math.floor(R(10) * 3);
+  for (let i = 0; i < n; i++) { // klimatyzatory
+    const x = cx + (R(11 + i) - 0.5) * 2 * rw, z = cz + (R(15 + i) - 0.5) * 2 * rd;
+    cbox(deco, x, top + 0.12, z, 1.5, 0.95, 1.1, PROP_GREY); cbox(deco, x, top, z, 1.3, 0.12, 0.9, DARK); cbox(deco, x, top + 1.07, z, 0.8, 0.06, 0.8, DARK); cbox(deco, x, top + 0.3, z + 0.555, 1.2, 0.6, 0.02, DARK);
+  }
+  if (rw > 2.4 && rd > 2.4 && R(27) < 0.6) { // wyjście na dach
+    const x = cx - rw * 0.45, z = cz - rd * 0.45; cbox(deco, x, top, z, 2.6, 2.4, 2.4, wallc.clone().lerp(WHITE, 0.25)); cbox(deco, x, top + 2.4, z, 2.9, 0.16, 2.7, DARK, true); cbox(deco, x, top, z + 1.21, 0.95, 2, 0.05, DARK);
+  }
+  if (rw > 2 && rd > 1.6 && R(28) < 0.3) for (let r = 0; r < 2; r++) for (let k = -1; k <= 1; k++) { // panele słoneczne
+    const x = cx + rw * 0.35 + k * 1.1, z = cz + rd * 0.3 + r * 1.5; if (x + 0.6 > sx1 - 0.4 || z + 0.7 > sz1 - 0.4) continue;
+    slab(gloss, deco, [[x - 0.5, top + 0.2, z + 0.6], [x + 0.5, top + 0.2, z + 0.6], [x + 0.5, top + 0.75, z - 0.5], [x - 0.5, top + 0.75, z - 0.5]], Z4, PANEL, PROP_GREY, 0.06);
+  }
+  if (R(19) < 0.25) { const tx = cx - rw * 0.5, tz = cz + rd * 0.4, wd = new THREE.Color(0x7a5a3c); for (const [a, c] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]]) cbox(deco, tx + a, top, tz + c, 0.14, 1.6, 0.14, DARK); prism(deco, tx, tz, 1.15, top + 1.6, top + 3.5, 10, wd); prism(deco, tx, tz, 1.25, top + 3.5, top + 4.2, 10, DARK, 0.05); }
+  if (b.h >= 18 && R(20) < 0.6) { const ax = cx + rw * 0.4, az = cz - rd * 0.4; cbox(deco, ax, top, az, 0.16, 6, 0.16, DARK); for (const y of [2.5, 4]) cbox(deco, ax, top + y, az, 1.3, 0.07, 0.07, DARK); cbox(deco, ax, top + 6, az, 0.3, 0.3, 0.3, new THREE.Color(0xd23b3b)); }
+}
+// graniastosłup (zbiorniki, rury); r1 – promień góry
+function prism(geo, x, z, r, y0, y1, n, c, r1 = r) {
+  for (let k = 0; k < n; k++) {
+    const a = k / n * 6.2832, b = (k + 1) / n * 6.2832, p = (q, R, y) => [x + Math.cos(q) * R, y, z + Math.sin(q) * R], m = (a + b) / 2;
+    geo.quad(p(b, r, y0), p(a, r, y0), p(a, r1, y1), p(b, r1, y1), [Math.cos(m), (r - r1) / (y1 - y0), Math.sin(m)], Z4, c); geo.tri(p(b, r1, y1), p(a, r1, y1), [x, y1, z], [0, 1, 0], Z4, c);
+  }
+}
+function gableRoof(b, { col, rc, x0, x1, z0, z1, yt, R, roof, deco, gloss, wall }) {
+  const alongX = b.roofAxis !== 'z', o = 0.55, half = (alongX ? b.d : b.w) / 2, rh = Math.min(b.w, b.d) * 0.38, ry = yt + rh + 0.12, k = rh / half, sy = yt + 0.12 - o * k, sl = Math.hypot(half + o, rh + o * k);
+  const a0 = (alongX ? x0 : z0) - o, a1 = (alongX ? x1 : z1) + o, c = alongX ? b.z : b.x;
+  const P = (a, q, y) => (alongX ? [a, y, c + q] : [c + q, y, a]), T = roof === deco ? 1 : 3, uv = [[a0 / T, 0], [a1 / T, 0], [a1 / T, sl / T], [a0 / T, sl / T]], uvR = [uv[1], uv[0], uv[3], uv[2]];
+  const f = alongX ? 1 : -1; // orientacja trójkątów dla obu osi
+  const S1 = [P(a0, f * (half + o), sy), P(a1, f * (half + o), sy), P(a1, 0, ry), P(a0, 0, ry)], S2 = [P(a1, -f * (half + o), sy), P(a0, -f * (half + o), sy), P(a0, 0, ry), P(a1, 0, ry)];
+  slab(roof, deco, S1, uv, rc, SOFFIT, 0.2); slab(roof, deco, S2, uvR, rc, SOFFIT, 0.2);
+  // gąsior na kalenicy i rynny
+  const rcD = rc.clone().multiplyScalar(0.75), L = a1 - a0, m = (a0 + a1) / 2, bar = (q, y, w, h, cc) => { const p = P(m, q, y); cbox(deco, p[0], y, p[2], alongX ? L : w, h, alongX ? w : L, cc, true); };
+  bar(0, ry - 0.06, 0.34, 0.16, rcD); for (const s of [-1, 1]) bar(s * (half + o + 0.06), sy - 0.2, 0.14, 0.13, PROP_GREY);
+  // szczyty w materiale ściany
+  const g0 = alongX ? x0 : z0, g1 = alongX ? x1 : z1, uvT = [[-half / 4, 0], [half / 4, 0], [0, rh / 3.2]];
+  const tri = (a, s) => { const n = alongX ? [s, 0, 0] : [0, 0, s], w = alongX ? -s : s; wall.tri(P(a, -w * half, yt), P(a, w * half, yt), P(a, 0, yt + rh), n, uvT, col); };
+  tri(g1, 1); tri(g0, -1);
+  if (rh > 1.6 && b.kind !== 'barn') for (const [a, s] of [[g1, 1], [g0, -1]]) { // okrągłe / kwadratowe okienko strychowe
+    const p = P(a + s * 0.04, 0, 0), y = yt + rh * 0.28; cbox(deco, p[0], y - 0.08, p[2], alongX ? 0.1 : 1.0, 1.0, alongX ? 1.0 : 0.1, SOFFIT, true); cbox(gloss, p[0], y, p[2], alongX ? 0.16 : 0.8, 0.84, alongX ? 0.8 : 0.16, GLASSC);
+  }
+  if (b.kind === 'barn') return;
+  if (R(22) < 0.75) { // komin z czapą
+    const p = P(g0 + (g1 - g0) * (0.22 + R(31) * 0.5), half * 0.35 * (R(32) < 0.5 ? 1 : -1), 0); cbox(deco, p[0], yt, p[2], 0.75, rh + 1.0, 0.75, new THREE.Color(0x7a3f31)); cbox(deco, p[0], yt + rh + 1.0, p[2], 0.95, 0.14, 0.95, PROP_GREY, true); cbox(deco, p[0], yt + rh + 1.14, p[2], 0.36, 0.3, 0.36, DARK);
+  }
+  // okna połaciowe albo panele słoneczne na połaci
+  const onSlope = (s, a, t0, t1, w, cc, geo, trim) => { const q = (t) => s * (half + o) * (1 - t), y = (t) => sy + (ry - sy) * t + 0.09, u = [P(a - w / 2, q(t0), y(t0)), P(a + w / 2, q(t0), y(t0)), P(a + w / 2, q(t1), y(t1)), P(a - w / 2, q(t1), y(t1))]; if (s * f < 0) { [u[0], u[1]] = [u[1], u[0]]; [u[2], u[3]] = [u[3], u[2]]; } slab(geo, deco, u, Z4, cc, trim, 0.12); };
+  const s = R(33) < 0.5 ? 1 : -1;
+  if (R(34) < 0.4) for (let a = g0 + 1.8; a < g1 - 1.2; a += 3.1) onSlope(s, a, 0.38, 0.62, 0.95, GLASSC, gloss, DARK);
+  else if (R(34) > 0.78) for (let i = 0; i < Math.min(5, Math.floor((g1 - g0 - 1.6) / 1.08)); i++) for (const t of [0.3, 0.56]) onSlope(-s, g0 + 1.4 + i * 1.08, t, t + 0.24, 1.0, PANEL, gloss, PROP_GREY);
+}
+// Dach kopertowy (cztery połacie)
+function hipRoof(geo, deco, b, x0, x1, z0, z1, yt, rc) {
+  const o = 0.55, ax0 = x0 - o, ax1 = x1 + o, az0 = z0 - o, az1 = z1 + o, rh = Math.min(b.w, b.d) * 0.4, ry = yt + rh, inset = Math.min(b.w, b.d) / 2 + o, sy = yt - 0.02;
+  const wx = b.w >= b.d, r0 = wx ? [Math.min(b.x, ax0 + inset), ry, b.z] : [b.x, ry, Math.min(b.z, az0 + inset)], r1 = wx ? [Math.max(b.x, ax1 - inset), ry, b.z] : [b.x, ry, Math.max(b.z, az1 - inset)];
+  const A = [ax0, sy, az1], B = [ax1, sy, az1], C = [ax1, sy, az0], D = [ax0, sy, az0], sl = Math.hypot(inset, rh) / 3;
+  const uX = (p, up) => [p[0] / 3, up ? sl : 0], uZ = (p, up) => [p[2] / 3, up ? sl : 0], c = rc.clone(), S = (pts, U, ups) => slab(geo, deco, pts, pts.map((p, i) => U(p, ups[i])), c, SOFFIT, 0.18);
+  if (wx) { S([A, B, r1, r0], uX, [0, 0, 1, 1]); S([C, D, r0, r1], uX, [0, 0, 1, 1]); S([B, C, r1], uZ, [0, 0, 1]); S([D, A, r0], uZ, [0, 0, 1]); }
+  else { S([B, C, r0, r1], uZ, [0, 0, 1, 1]); S([D, A, r1, r0], uZ, [0, 0, 1, 1]); S([A, B, r1], uX, [0, 0, 1]); S([C, D, r0], uX, [0, 0, 1]); }
+  for (const [q, w, d] of [[[b.x, az1 + 0.06], b.w + 2 * o, 0.14], [[b.x, az0 - 0.06], b.w + 2 * o, 0.14], [[ax0 - 0.06, b.z], 0.14, b.d + 2 * o], [[ax1 + 0.06, b.z], 0.14, b.d + 2 * o]]) cbox(deco, q[0], sy - 0.2, q[1], w, 0.13, d, PROP_GREY, true);
+  if (hb(b.id, 22) < 0.7) { const x = b.x + b.w * 0.18, z = b.z + b.d * 0.12; cbox(deco, x, yt, z, 0.75, rh + 0.7, 0.75, new THREE.Color(0x7a3f31)); cbox(deco, x, yt + rh + 0.7, z, 0.95, 0.14, 0.95, PROP_GREY, true); }
+}
+function parapet(geo, x0, x1, z0, z1, yt, para) {
+  const i = 0.25, pc = new THREE.Color(0x9a9a9a);
+  geo.wall(x1 - i, z1 - i, x0 + i, z1 - i, yt, yt + para, pc); geo.wall(x0 + i, z1 - i, x0 + i, z0 + i, yt, yt + para, pc);
+  geo.wall(x0 + i, z0 + i, x1 - i, z0 + i, yt, yt + para, pc); geo.wall(x1 - i, z0 + i, x1 - i, z1 - i, yt, yt + para, pc);
+  const yp = yt + para, cap = new THREE.Color(0xc9c6bf), u = [[0, 0], [1, 0], [1, 0.1], [0, 0.1]];
+  geo.quad([x0, yp, z1], [x1, yp, z1], [x1 - i, yp, z1 - i], [x0 + i, yp, z1 - i], [0, 1, 0], u, cap);
+  geo.quad([x1, yp, z0], [x0, yp, z0], [x0 + i, yp, z0 + i], [x1 - i, yp, z0 + i], [0, 1, 0], u, cap);
+  geo.quad([x1, yp, z1], [x1, yp, z0], [x1 - i, yp, z0 + i], [x1 - i, yp, z1 - i], [0, 1, 0], u, cap);
+  geo.quad([x0, yp, z0], [x0, yp, z1], [x0 + i, yp, z1 - i], [x0 + i, yp, z0 + i], [0, 1, 0], u, cap);
+}
+
+// ------------------------------------------------------------------ budynki z wnętrzem
+// Ściany z otworami drzwi (z obu stron), podłoga, meble. Część nad sufitem (wyższe piętra
+// i dach) jest osobną siatką, którą gra chowa, gdy gracz jest w środku – widać wtedy wnętrze.
+function buildEnterable(root, map, b) {
+  const T = WALL_T, E = b.enter, y0 = b.y0, yc = y0 + E.ceil, yt = y0 + b.h;
+  const style = facadeStyle(b);
+  const ext = wallColor(b, style, new THREE.Color()), inn = new THREE.Color(E.inner), cap = new THREE.Color(0xd6d3cd);
+  const shell = new Geo(), wallG = new Geo(), plainG = new Geo(), up = new Geo(), upWall = new Geo(), bars = new Geo(), glass = new Geo();
+  const floors = Math.max(1, Math.round(b.h / TILE.h));
+  const frameC = new THREE.Color(TRIMS[Math.floor(hb(b.id, 2) * TRIMS.length)]);
+  const shop = ['pawn', 'shop', 'fuelShop', 'store', 'gunShop', 'carDealer'].includes(b.kind);
+  // pionowy prostokąt w płaszczyźnie ściany; n = znak normalnej (na zewnątrz płaszczyzny)
+  const vrect = (geo, alongX, a0, a1, plane, ya, yb, n, c, opt) => {
+    if (a1 - a0 < 1e-3 || yb - ya < 1e-3) return;
+    if (alongX) n > 0 ? geo.wall(a0, plane, a1, plane, ya, yb, c, opt) : geo.wall(a1, plane, a0, plane, ya, yb, c, opt);
+    else n > 0 ? geo.wall(plane, a1, plane, a0, ya, yb, c, opt) : geo.wall(plane, a0, plane, a1, ya, yb, c, opt);
+  };
+  // ścianka prostopadła (ościeże) w punkcie a, między płaszczyznami p0..p1, normalna wzdłuż ściany (n)
+  const jamb = (geo, alongX, a, p0, p1, ya, yb, n, c) => {
+    if (alongX) n > 0 ? geo.wall(a, p1, a, p0, ya, yb, c) : geo.wall(a, p0, a, p1, ya, yb, c);
+    else n > 0 ? geo.wall(p0, a, p1, a, ya, yb, c) : geo.wall(p1, a, p0, a, ya, yb, c);
+  };
+  const hrect = (geo, alongX, a0, a1, p0, p1, y, up1, c) => {
+    const [xa, xb, za, zb] = alongX ? [a0, a1, p0, p1] : [p0, p1, a0, a1];
+    const z4 = [[0, 0], [0, 0], [0, 0], [0, 0]];
+    if (up1) geo.quad([xa, y, zb], [xb, y, zb], [xb, y, za], [xa, y, za], [0, 1, 0], z4, c);
+    else geo.quad([xa, y, za], [xb, y, za], [xb, y, zb], [xa, y, zb], [0, -1, 0], z4, c);
+  };
+  const pieces = (w) => { const out = []; let a = w.a0; for (const gp of w.gaps) { const g0 = gp.c - gp.w / 2, g1 = gp.c + gp.w / 2; if (g0 > a) out.push([a, g0]); a = Math.max(a, g1); } if (a < w.a1) out.push([a, w.a1]); return out; };
+  for (const w of b.walls) {
+    if (w.kind === 'bars') { // krata celi
+      for (let a = w.a0 + 0.1; a < w.a1; a += 0.24) {
+        const [x, z] = w.alongX ? [a, w.fixed] : [w.fixed, a];
+        cbox(bars, x, y0, z, 0.06, w.h, 0.06, DARK);
+      }
+      for (const yy of [0.05, 1.1, w.h - 0.12]) {
+        const [xa, xb, za, zb] = w.alongX ? [w.a0, w.a1, w.fixed - 0.06, w.fixed + 0.06] : [w.fixed - 0.06, w.fixed + 0.06, w.a0, w.a1];
+        gbox(bars, xa, xb, y0 + yy, y0 + yy + 0.1, za, zb, DARK);
+      }
+      continue;
+    }
+    if (w.kind === 'inner') {
+      const p0 = w.fixed - T / 2, p1 = w.fixed + T / 2, top = y0 + w.h;
+      for (const [a0, a1] of pieces(w)) {
+        vrect(shell, w.alongX, a0, a1, p1, y0, top, 1, inn); vrect(shell, w.alongX, a0, a1, p0, y0, top, -1, inn);
+        hrect(shell, w.alongX, a0, a1, p0, p1, top, true, cap);
+        jamb(shell, w.alongX, a0, p0, p1, y0, top, -1, inn); jamb(shell, w.alongX, a1, p0, p1, y0, top, 1, inn);
+      }
+      continue;
+    }
+    // ściana zewnętrzna
+    const s = w.alongX ? w.out[1] : w.out[0];
+    const pe = w.fixed + s * T / 2, pi = w.fixed - s * T / 2;
+    const L = w.a1 - w.a0, tile = { w: L / Math.max(1, Math.round(L / TILE.w)), h: b.h / floors };
+    const opt = (a0, a1) => ({ vBase: y0, tile, u0: (w.alongX ? s > 0 : s < 0) ? a0 - w.a0 : w.a1 - a1 }); // całe okna na ścianie, bez cięcia na rogach
+    const front = w.gaps.length > 0;
+    for (const [a0, a1] of pieces(w)) {
+      vrect(front && shop ? plainG : wallG, w.alongX, a0, a1, pe, y0 - 0.3, yc, s, ext, opt(a0, a1));
+      if (!(front && shop)) { /* okna są w materiale fasady */ } else if (a1 - a0 > 1.6) vrect(glass, w.alongX, a0 + 0.3, a1 - 0.3, pe + s * 0.02, y0 + 0.7, y0 + 2.7, s, WHITE); // witryna
+      vrect(shell, w.alongX, a0, a1, pi, y0, yc, -s, inn);
+    }
+    hrect(shell, w.alongX, w.a0, w.a1, Math.min(pe, pi), Math.max(pe, pi), yc, true, cap); // wierzch ściany (widoczny po schowaniu dachu)
+    for (const gp of w.gaps) {
+      const DH = gp.h || DOOR_H, g0 = gp.c - gp.w / 2, g1 = gp.c + gp.w / 2, yd = y0 + DH; // v15: brama garażu wyższa niż drzwi
+      vrect(shell, w.alongX, g0, g1, pe, yd, yc, s, ext); vrect(shell, w.alongX, g0, g1, pi, yd, yc, -s, inn);
+      jamb(shell, w.alongX, g0, Math.min(pe, pi), Math.max(pe, pi), y0, yd, 1, frameC); jamb(shell, w.alongX, g1, Math.min(pe, pi), Math.max(pe, pi), y0, yd, -1, frameC);
+      hrect(shell, w.alongX, g0, g1, Math.min(pe, pi), Math.max(pe, pi), yd, false, frameC);
+      // ramka drzwi i szyld/markiza nad wejściem
+      const [cx, cz] = w.alongX ? [gp.c, pe + s * 0.06] : [pe + s * 0.06, gp.c];
+      const along = (lw, lt) => (w.alongX ? [lw, lt] : [lt, lw]);
+      const [fw, fd] = along(gp.w + 0.5, 0.14);
+      cbox(shell, cx, yd, cz, fw, 0.22, fd, frameC);
+      for (const k of [-1, 1]) { const [px, pz] = w.alongX ? [gp.c + k * (gp.w / 2 + 0.12), cz] : [cx, gp.c + k * (gp.w / 2 + 0.12)]; const [bw, bd] = along(0.22, 0.14); cbox(shell, px, y0, pz, bw, DH, bd, frameC); }
+      const [mw, md] = along(gp.w + 2.4, 1.3);
+      const [mx, mz] = w.alongX ? [gp.c, pe + s * 0.65] : [pe + s * 0.65, gp.c];
+      cbox(shell, mx, yd + 0.45, mz, mw, 0.18, md, frameC);
+    }
+    // wyższe piętra (chowane razem z dachem)
+    if (yt > yc + 0.05) vrect(upWall, w.alongX, w.a0, w.a1, pe, yc, yt, s, ext, opt(w.a0, w.a1));
+  }
+  const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
+  // podłoga (nad chodnikiem)
+  shell.quad([x0 + T, y0 + 0.19, z1 - T], [x1 - T, y0 + 0.19, z1 - T], [x1 - T, y0 + 0.19, z0 + T], [x0 + T, y0 + 0.19, z0 + T], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], new THREE.Color(E.floor));
+  // sufit (od spodu) + dach z attyką i gzymsem
+  up.quad([x0, yc - 0.01, z0], [x1, yc - 0.01, z0], [x1, yc - 0.01, z1], [x0, yc - 0.01, z1], [0, -1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], inn);
+  up.quad([x0, yt, z1], [x1, yt, z1], [x1, yt, z0], [x0, yt, z0], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], ROOF_TOP);
+  parapet(up, x0, x1, z0, z1, yt, 0.6);
+  up.wall(x0, z1, x1, z1, yt, yt + 0.6, ext); up.wall(x1, z1, x1, z0, yt, yt + 0.6, ext); up.wall(x1, z0, x0, z0, yt, yt + 0.6, ext); up.wall(x0, z0, x0, z1, yt, yt + 0.6, ext);
+  if (b.kind === 'tower') { // v20: na dach wieżowca się wchodzi – gzyms tylko wokół krawędzi, dach czysty (lądowisko)
+    const o = 0.3, r = 0.5, yc = yt + 0.6;
+    gbox(up, x0 - o, x1 + o, yc - 0.6, yc, z1 - r, z1 + o, frameC); gbox(up, x0 - o, x1 + o, yc - 0.6, yc, z0 - o, z0 + r, frameC);
+    gbox(up, x0 - o, x0 + r, yc - 0.6, yc, z0 + r, z1 - r, frameC); gbox(up, x1 - r, x1 + o, yc - 0.6, yc, z0 + r, z1 - r, frameC);
+    for (let y = b.y0 + 16; y < yt - 4; y += 16) gbox(up, x0 - 0.12, x1 + 0.12, y - 0.25, y + 0.25, z0 - 0.12, z1 + 0.12, frameC); // pasy jak na drugiej wieży
+  } else {
+    gbox(up, x0 - 0.22, x1 + 0.22, yt + 0.15, yt + 0.6, z0 - 0.22, z1 + 0.22, frameC);
+    for (let i = 0; i < 2; i++) cbox(up, b.x + (hb(b.id, 30 + i) - 0.5) * (b.w - 3), yt, b.z + (hb(b.id, 32 + i) - 0.5) * (b.d - 3), 1.3, 0.9, 1.0, PROP_GREY);
+  }
+  // meble
+  const furn = new THREE.Group();
+  for (const f of b.furn) addFurniture(furn, f, y0 + 0.19);
+  const group = new THREE.Group(), upper = new THREE.Group();
+  const mk = (geo, m, parent, cast = true) => { if (geo.empty) return; const mesh = new THREE.Mesh(geo.build(), m); mesh.castShadow = cast; mesh.receiveShadow = true; parent.add(mesh); return mesh; };
+  const overlay = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
+  mk(shell, lam({ side: THREE.DoubleSide }), group);
+  mk(wallG, facade(style, b.kind === 'hq' ? 0 : b.kind === 'tower' ? 1 : 0), group); mk(plainG, facade('wall', 0), group);
+  mk(upWall, facade(style, b.kind === 'hq' ? 0 : b.kind === 'tower' ? 1 : 0), upper);
+  mk(glass, new THREE.MeshStandardMaterial({ color: 0x9fc4d6, transparent: true, opacity: 0.38, roughness: 0.05, metalness: 0.4, depthWrite: false, ...overlay }), group, false);
+  mk(bars, lam(), group);
+  mk(up, lam(), upper);
+  const baked = bake(furn); baked.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  group.add(baked, upper);
+  root.add(group);
+  return { b, upper, minX: x0, maxX: x1, minZ: z0, maxZ: z1, topY: yt };
+}
+
+// Proste meble low-poly z brył.
+function addFurniture(g, f, y) {
+  const add = (m) => (g.add(m), m);
+  const lo = (w, h, d, c, dx = 0, dy = 0, dz = 0) => add(box(w, h, d, c, f.x + dx, y + dy + h / 2, f.z + dz));
+  const lighter = new THREE.Color(f.color).lerp(WHITE, 0.35).getHex();
+  switch (f.kind) {
+    case 'counter': lo(f.w, f.h - 0.08, f.d, f.color); lo(f.w + 0.1, 0.08, f.d + 0.1, lighter, 0, f.h - 0.08); lo(0.4, 0.3, 0.35, 0x111827, f.w / 4, f.h); break; // lada + kasa
+    case 'shelf': {
+      lo(f.w, f.h, f.d, f.color);
+      const cols = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0xa855f7];
+      const long = f.w > f.d, L = long ? f.w : f.d;
+      for (let k = 0; k < 3; k++) for (let i = 0; i < Math.floor(L / 0.7); i++) {
+        const t = -L / 2 + 0.35 + i * 0.7, c = cols[(i + k * 2) % cols.length];
+        lo(long ? 0.45 : f.w + 0.06, 0.3, long ? f.d + 0.06 : 0.45, c, long ? t : 0, 0.35 + k * 0.55, long ? 0 : t);
+      }
+      break;
+    }
+    case 'case': lo(f.w, 0.8, f.d, f.color); lo(f.w, f.h - 0.8, f.d, 0x9fd8f0, 0, 0.8); for (let i = 0; i < 4; i++) lo(0.18, 0.12, 0.18, 0xfacc15, 0, 0.82, (f.d > f.w ? (i - 1.5) * f.d / 4.5 : 0)); break;
+    case 'desk': lo(f.w, 0.08, f.d, f.color, 0, f.h - 0.08); for (const [a, c] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lo(0.08, f.h - 0.08, 0.08, 0x1f2937, a * (f.w / 2 - 0.1), 0, c * (f.d / 2 - 0.1)); lo(0.5, 0.35, 0.05, 0x111827, 0, f.h, 0); break;
+    case 'locker': lo(f.w, f.h, f.d, f.color); break;
+    case 'gunrack': { // drewniana ściana z karabinami i pistoletami
+      lo(f.w, f.h, f.d, f.color);
+      const long = f.w > f.d, L = long ? f.w : f.d, sgn = 1;
+      for (let i = 0; i < Math.floor(L / 0.55); i++) {
+        const t = -L / 2 + 0.3 + i * 0.55, tall = i % 3 !== 2;
+        const len = tall ? 1.1 : 0.35, c = i % 4 === 0 ? 0x6b4f2a : 0x1f2937;
+        lo(long ? 0.09 : f.w + 0.08 * sgn, len, long ? f.d + 0.08 : 0.09, c, long ? t : 0, tall ? 0.6 : 1.5, long ? 0 : t);
+      }
+      lo(long ? f.w + 0.02 : f.w + 0.1, 0.06, long ? f.d + 0.1 : f.d + 0.02, 0xb45309, 0, 1.85);
+      break;
+    }
+    case 'podium': lo(f.w, 0.4, f.d, f.color); lo(f.w + 0.2, 0.06, f.d + 0.2, 0xfacc15, 0, 0.34); break; // podest auta wystawowego
+    case 'bench': lo(f.w, 0.12, f.d, f.color, 0, 0.4); lo(f.w, 0.4, 0.1, 0x374151, 0, 0, 0); break;
+    case 'vault': lo(f.w, f.h, f.d, f.color); add(cyl(0.6, 0.6, 0.12, 0x9ca3af, f.x, y + f.h / 2, f.z + f.d / 2 + 0.06, 12)).rotation.x = Math.PI / 2; add(cyl(0.6, 0.6, 0.12, 0x9ca3af, f.x, y + f.h / 2, f.z - f.d / 2 - 0.06, 12)).rotation.x = Math.PI / 2; break;
+    case 'sofa': lo(f.w, 0.45, f.d, f.color); lo(f.w, 0.5, 0.3, f.color, 0, 0.45, -f.d / 2 + 0.15); break;
+    case 'table': lo(f.w, 0.08, f.d, f.color, 0, f.h - 0.08); lo(0.15, f.h - 0.08, 0.15, 0x1f2937); break;
+    case 'crate': lo(f.w, f.h, f.d, f.color); lo(f.w + 0.04, 0.1, f.d + 0.04, 0x6b4f2a, 0, f.h * 0.5); break;
+    default: lo(f.w, f.h, f.d, f.color);
+  }
+}
+

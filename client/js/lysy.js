@@ -291,7 +291,7 @@ export class LysyClient {
   // ---------------------------------------------------------------- Łysy
   buildNpc() {
     const g = this.g, n = this.LY.npc;
-    const o = buildCharacter('civ', { seed: 1717, bald: true, look: { Skin: 0xe8b796, Hair: 0xe8b796, Shirt: 0x111827, Pants: 0x1f2937, Shoes: 0xf5f5f4 } });
+    const o = buildCharacter('civ', { seed: 1717, bald: true, look: { Skin: 0xe8b796, Hair: 0xe8b796, Shirt: 0x111827, Pants: 0x1f2937, Shoes: 0xf5f5f4, Accent: 0xe4e1d8 }, spec: { sex: 'm', outfit: 'jacket', glasses: 0, pack: 0 } });
     setCharacterWeapon(o, null); o.add(blobShadow(1, 1));
     o.scale.setScalar(0.935); // pół głowy niższy od zwykłej postaci
     o.position.set(n.x, n.y ?? heightAt(g.map, n.x, n.z), n.z); o.rotation.y = n.yaw;

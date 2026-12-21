@@ -4,21 +4,22 @@
 import * as THREE from 'three';
 
 // ------------------------------------------------------------------ presety
-// Wysoka = dokładnie wygląd sprzed optymalizacji (zasięgi = koniec mgły, więc nic nie „wyskakuje”).
+// Zasięgi budynków i drzew = koniec mgły, więc nic nie „wyskakuje”. treeLod – do tej odległości drzewa mają pełne korony,
+// grass – ułamek kępek trawy, detail – mapy reliefu, samples – wygładzanie krawędzi (MSAA) w buforze efektów.
 export const PRESETS = {
   high: {
     pixelRatio: 1.5, shadows: true, shadowSize: 2048, shadowRange: 90, ao: true, grade: true,
-    fogNear: 420, fogFar: 1500, viewDist: 1500, cropDist: 900, treeLod: 650, propDist: 1500,
+    fogNear: 420, fogFar: 1500, viewDist: 1500, cropDist: 900, treeLod: 120, propDist: 1500, detailDist: 330, grass: 1, detail: true, samples: 4, bloom: true, env: 1,
     pedDist: 170, carDist: 480, particles: 1,
   },
   medium: {
     pixelRatio: 1.25, shadows: true, shadowSize: 1024, shadowRange: 65, ao: false, grade: true,
-    fogNear: 300, fogFar: 1000, viewDist: 1000, cropDist: 380, treeLod: 300, propDist: 650,
+    fogNear: 300, fogFar: 1000, viewDist: 1000, cropDist: 380, treeLod: 85, propDist: 650, detailDist: 200, grass: 0.4, detail: true, samples: 2, bloom: false, env: 1,
     pedDist: 130, carDist: 380, particles: 0.7,
   },
   low: {
     pixelRatio: 0.85, shadows: false, shadowSize: 512, shadowRange: 50, ao: false, grade: false,
-    fogNear: 200, fogFar: 650, viewDist: 650, cropDist: 170, treeLod: 160, propDist: 320,
+    fogNear: 200, fogFar: 650, viewDist: 650, cropDist: 170, treeLod: 40, propDist: 320, detailDist: 110, grass: 0, detail: false, samples: 0, bloom: false, env: 1,
     pedDist: 90, carDist: 260, particles: 0.4,
   },
 };
@@ -53,7 +54,7 @@ export function presetFor(q) { return PRESETS[q] || PRESETS.high; }
 // ------------------------------------------------------------------ podział geometrii na kawałki
 // Bok kawałka siatki: scalona geometria (budynki, drogi – dużo materiałów) w większych kawałkach,
 // instancje (drzewa, rośliny – dużo trójkątów, mało materiałów) w mniejszych.
-const CELL = 840, CELL_INST = 560;
+const CELL = 840, CELL_INST = 560, CELL_NEAR = 140; // CELL_NEAR – pełne korony drzew (widoczne tylko z bliska)
 const cellKey = (x, z, c = CELL) => `${Math.floor(x / c)},${Math.floor(z / c)}`;
 
 // Obszary, które zawsze zostają w jednym kawałku (miasta, bazy) – budynek miasta nie jest dzielony między kawałki.
@@ -102,7 +103,7 @@ function splitInstanced(im) {
   const groups = new Map(), m = new THREE.Matrix4(), p = new THREE.Vector3();
   for (let i = 0; i < im.count; i++) {
     im.getMatrixAt(i, m); p.setFromMatrixPosition(m);
-    const key = cellKey(p.x, p.z, CELL_INST);
+    const key = cellKey(p.x, p.z, im.userData.cull === 'tree' ? CELL_NEAR : CELL_INST);
     let g = groups.get(key); if (!g) groups.set(key, (g = []));
     g.push(i);
   }
@@ -152,6 +153,7 @@ export class Culler {
       switch (it.kind) {
         case 'tree': vis = d < P.treeLod; break;
         case 'crop': vis = d < P.cropDist; break;
+        case 'detail': vis = d < P.detailDist; break; // drobne wyposażenie ulic
         case 'prop': vis = d < P.propDist; break;
         case 'sprite': vis = d < Math.min(P.viewDist * 2.5, it.maxD); break; // napis mniejszy niż ~1,5 px – niewidoczny
         default: vis = d < P.viewDist;

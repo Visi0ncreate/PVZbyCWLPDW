@@ -18,7 +18,7 @@ export class VolcanoClient {
     this.g = g; const VM = this.VM = g.map.volcanoMission; if (!VM) return;
     const scene = g.scene, map = g.map;
     // właściciel wywrotki przed garażem
-    const o = buildCharacter('civ', { seed: 5150 });
+    const o = buildCharacter('civ', { seed: 5150, spec: { sex: 'm', outfit: 'shirt', hair: 'cap', beard: '', glasses: 0, pack: 0 }, look: { Shirt: 0x3b5a7a, Accent: 0xb9693a, Pants: 0x3a3f47 } });
     setCharacterWeapon(o, null); o.add(blobShadow(1, 1));
     o.position.set(VM.owner.x, heightAt(map, VM.owner.x, VM.owner.z), VM.owner.z); o.rotation.y = VM.owner.yaw;
     const t1 = textSprite('🚚 Właściciel wywrotki', { size: 34, color: '#fde68a', scale: 0.3 }); t1.position.y = 2.3; o.add(t1);

@@ -37,6 +37,8 @@ shared/npcsim.js       symulacja NPC (przechodnie, cywilne auta) – liczona na 
 client/index.html      ekrany: menu, lobby, gra, podsumowanie
 client/js/fx.js        efekty: cząsteczki (dym, ogień, iskry, kurz), wybuchy, wraki, ślady opon
 client/js/postfx.js    postprocessing (AO, korekcja barw) i poziomy jakości grafiki
-client/js/*.js         render (Three.js), modele low-poly, ikony, HUD, sklepy, minimapa, sieć, audio
+client/js/{sky,materials,textures,buildings,street,nature}.js  wygląd świata; people.js – cywile/NPC, weapons.js – broń
+tools/cars/            generator modeli pojazdów (→ client/models)
+client/js/*.js         render (Three.js), ikony, HUD, sklepy, minimapa, sieć, audio
 tests/*.test.js        testy node:test (mapa, ekonomia, napady, walka, kaucja, koniec gry, lobby przez WebSocket)
 ```

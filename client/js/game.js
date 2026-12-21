@@ -16,6 +16,8 @@ import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { rayAabb, raySphere, rayCapsuleY, dist, wrapAngle } from '/shared/geom.js';
 import { CONFIG } from '/shared/config.js';
 import { buildWorld, textSprite, SWAY_TIME } from './world.js';
+import { SKY_TIME, HORIZON, makeEnvironment } from './sky.js';
+import { setMaterialDetail } from './materials.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS, buildParaglider, buildHangGlider } from './models.js';
 import { Npcs } from './npc.js';
 import { Effects } from './fx.js';
@@ -89,16 +91,17 @@ export class GameClient {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     $('view').innerHTML = ''; $('view').appendChild(r.domElement);
     const scene = this.scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xd6ecf7);
-    scene.fog = new THREE.Fog(0xd6ecf7, 420, 1500);
+    scene.background = new THREE.Color(HORIZON);
+    scene.fog = new THREE.Fog(HORIZON, 420, 1500);
     // Proste oświetlenie: światło nieba (niebieskie z góry, zielonkawe od ziemi) + słońce z cieniami.
-    scene.add(new THREE.HemisphereLight(0xd8ecff, 0x7d8c5c, 1.5));
-    const sun = this.sun = new THREE.DirectionalLight(0xfff3dc, 2.6);
+    scene.add(new THREE.HemisphereLight(0xc9ddf5, 0x77705a, 1.35));
+    this.envRT = makeEnvironment(r); scene.environment = this.envRT.texture; scene.environmentIntensity = 0.55; // odbicia nieba na szybach, lakierze i metalu
+    const sun = this.sun = new THREE.DirectionalLight(0xffe6c0, 3.3);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 1200 });
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06;
-    sun.shadow.intensity = 0.7; // cień nie jest czarny – w miastach ulice zostają czytelne
+    sun.shadow.intensity = 0.86; // cień nie jest czarny – w miastach ulice zostają czytelne
     scene.add(sun, sun.target);
     this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 2600);
     const w = buildWorld(this.map, this.team);
@@ -135,6 +138,7 @@ export class GameClient {
     this.fx.apply(q);
     this.scene.fog.near = P.fogNear; this.scene.fog.far = P.fogFar;
     this.world.culler.setPreset(P);
+    setMaterialDetail(this.scene, P.detail);
     this.npcs.setRange(P.pedDist, P.carDist);
     this.effects.density = F.particles ? P.particles : 0;
     this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov);
@@ -165,7 +169,7 @@ export class GameClient {
     }
     for (const s of Object.values(this.map.cityShops || {})) {
       const gun = s.key === 'weapons';
-      const obj = buildCharacter('civ', { seed: gun ? 31337 : 777 });
+      const obj = buildCharacter('civ', gun ? { seed: 31337, spec: { sex: 'm', outfit: 'shirt', hair: 'cap', beard: 'full', glasses: 0, pack: 0 }, look: { Shirt: 0x6b2f2a, Accent: 0x3c4a35, Pants: 0x3a3f47 } } : { seed: 777, spec: { sex: 'm', outfit: 'suit', hair: 'side', beard: '', glasses: 0 }, look: { Shirt: 0x2b3650, Accent: 0xb23a34 } });
       setCharacterWeapon(obj, null);
       obj.add(blobShadow(1, 1));
       obj.position.set(s.npc.x, heightAt(this.map, s.npc.x, s.npc.z), s.npc.z); obj.rotation.y = s.npc.yaw;
@@ -185,7 +189,7 @@ export class GameClient {
     // v11/v19: Ślusarz w porcie – zleceniodawca misji „Robota dla Ślusarza”
     const M = this.map.mission;
     if (M) {
-      const obj = buildCharacter('civ', { seed: 90210 });
+      const obj = buildCharacter('civ', { seed: 90210, spec: { sex: 'm', outfit: 'jacket', hair: 'beanie', beard: 'full', glasses: 0, pack: 0 }, look: { Shirt: 0xc99a2e, Accent: 0x2b3f5c, Pants: 0x2a3950, Hair: 0x8f8d88 } });
       setCharacterWeapon(obj, null);
       obj.add(blobShadow(1, 1));
       obj.position.set(M.npc.x, heightAt(this.map, M.npc.x, M.npc.z), M.npc.z); obj.rotation.y = M.npc.yaw;
@@ -829,7 +833,7 @@ export class GameClient {
     const now = nowMs / 1000;
     if (this.snap) this.step(dt, now);
     for (const m of this.world.animated) if (m.userData.sh) m.userData.sh.uniforms.time.value = now;
-    SWAY_TIME.value = now;
+    SWAY_TIME.value = now; SKY_TIME.value = now;
     const t1 = performance.now();
     this.renderer.info.reset();
     this.fx.render();

@@ -2,9 +2,10 @@
 // oraz mały podgląd 3D obracającego się pojazdu/broni.
 import * as THREE from 'three';
 import { buildVehicle, buildWeapon } from './models.js';
+import { makeEnvironment } from './sky.js';
 import { ITEM_BY_ID } from '/shared/items.js';
 
-let renderer, scene, camera;
+let renderer, scene, camera, rim;
 const cache = new Map();
 
 function setup() {
@@ -12,8 +13,10 @@ function setup() {
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(160, 110);
   scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2));
-  const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(3, 5, 4); scene.add(d);
+  scene.environment = makeEnvironment(renderer).texture; scene.environmentIntensity = 0.8;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x556070, 1.5));
+  const d = new THREE.DirectionalLight(0xfff2de, 2.4); d.position.set(3, 5, 4); scene.add(d);
+  rim = new THREE.DirectionalLight(0xdce8ff, 7); rim.position.set(-1, 2.5, 5); rim.visible = false; scene.add(rim); // tylko broń: ciemna stal ma być czytelna na ciemnym tle
   camera = new THREE.PerspectiveCamera(30, 160 / 110, 0.05, 100);
 }
 
@@ -47,8 +50,10 @@ export function weaponIcon(w) {
   obj.rotation.y = -Math.PI / 2 + 0.25; obj.rotation.z = 0.1;
   scene.add(obj); frame(obj);
   camera.position.set(camera.position.x * 0.2, camera.position.y, camera.position.z);
-  const bb = new THREE.Box3().setFromObject(obj); camera.lookAt(bb.getCenter(new THREE.Vector3()));
+  const c = new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3()); camera.lookAt(c);
+  camera.position.lerp(c, 0.14); rim.visible = true; scene.environmentIntensity = 2.2;
   renderer.render(scene, camera);
+  rim.visible = false; scene.environmentIntensity = 0.8;
   const url = renderer.domElement.toDataURL();
   scene.remove(obj);
   cache.set(key, url);
@@ -63,8 +68,9 @@ export class Preview {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.r.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.scene = new THREE.Scene();
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2));
-    const d = new THREE.DirectionalLight(0xffffff, 1.5); d.position.set(3, 5, 4); this.scene.add(d);
+    this.scene.environment = makeEnvironment(this.r).texture; this.scene.environmentIntensity = 0.8;
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x556070, 1.4));
+    const d = new THREE.DirectionalLight(0xfff2de, 2.4); d.position.set(3, 5, 4); this.scene.add(d);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 32), new THREE.MeshLambertMaterial({ color: 0x2a3140 }));
     floor.rotation.x = -Math.PI / 2; this.scene.add(floor);
     this.cam = new THREE.PerspectiveCamera(35, 1, 0.05, 200);
