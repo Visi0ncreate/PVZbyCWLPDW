@@ -358,13 +358,14 @@ const THIEF_PAINT = {
 };
 const paintCache = new Map();
 function paintFor(def, base) {
-  if (!paintCache.has(def.id)) {
+  const key = def.id + ':' + (def.paint ?? ''); // v25: lakier z tuningu
+  if (!paintCache.has(key)) {
     const m = base.clone();
     m.color.setHex(def.paint ?? (def.team === 'police' ? 0xf4f6f8 : THIEF_PAINT[def.id] || 0x666666));
     m.metalness = def.id === 't_rusty' ? 0.05 : 0.45; m.roughness = def.id === 't_rusty' ? 0.85 : 0.32;
-    paintCache.set(def.id, m);
+    paintCache.set(key, m);
   }
-  return paintCache.get(def.id);
+  return paintCache.get(key);
 }
 
 export function buildVehicle(def) {

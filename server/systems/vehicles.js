@@ -1,6 +1,7 @@
 // Pojazdy: garaż, wyjmowanie, wsiadanie/wysiadanie, uszkodzenia, taranowanie.
 import { VEHICLE_BY_ID, vehicleRadius, freeVehicleFor } from '../../shared/vehicles.js';
 import { maxPlausibleSpeed } from '../../shared/physics.js';
+import { tunedDef, normTune, tunePrice, tunable, PAINTS, ENGINE_LEVELS, ARMOR_LEVELS } from '../../shared/tuning.js';
 import { dist } from '../../shared/geom.js';
 import { heightAt, baseAt, nearestBase, deckAt, resolveCircle } from '../../shared/map.js';
 
@@ -45,13 +46,55 @@ export function toggleLock(g, p) {
 export const plausibleSpeed = maxPlausibleSpeed;
 const ZONE_R = 10;
 
-export function spawnFromGarage(g, p, defId) {
-  const def = VEHICLE_BY_ID[defId];
-  if (!def || def.team !== p.team || p.state !== 'alive' || p.vehicleId) return;
-  if (!p.garage.has(defId)) return g.notifyPlayer(p, { kind: 'error', text: 'Nie masz tego pojazdu w garażu.' });
+// v25: tuning gracza dla modelu (silnik / pancerz / lakier) i definicja pojazdu po tuningu.
+export function tuneOf(p, defId) { return normTune(p?.tuning?.[defId]); }
+export function defOf(v) { return tunedDef(VEHICLE_BY_ID[v.def], v.tune); }
+
+function garageBaseNear(g, p) {
   const base = baseAt(g.map, p.team, p.x, p.z, 8) || nearestBase(g.map, p.team, p.x, p.z);
-  const nearGarage = dist(p.x, p.z, base.garage.zone.x, base.garage.zone.z) < ZONE_R + 4;
-  if (!nearGarage) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do garażu w bazie.' });
+  return dist(p.x, p.z, base.garage.zone.x, base.garage.zone.z) < ZONE_R + 4 ? base : null;
+}
+
+// v25: [tuning w garażu bazy] – kolejny poziom silnika / pancerza albo lakier dla modelu z garażu gracza.
+// Płaci się gotówką przy sobie (złodzieje ze zniżką po wulkanie). Jeśli ten model właśnie jeździ – zmiana od razu.
+export function tune(g, p, defId, part, value) {
+  const def = VEHICLE_BY_ID[defId];
+  if (!def || p.state !== 'alive' || !['e', 'a', 'c'].includes(part)) return;
+  if (!tunable(def) || def.team !== p.team) return g.notifyPlayer(p, { kind: 'error', text: 'Tego pojazdu nie da się tuningować.' });
+  if (!p.garage.has(defId)) return g.notifyPlayer(p, { kind: 'error', text: 'Tuning tylko dla pojazdów z twojego garażu.' });
+  if (!garageBaseNear(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Tuning zrobisz w garażu swojej bazy.' });
+  const cur = tuneOf(p, defId);
+  const base = tunePrice(cur, part, value);
+  if (base == null) return g.notifyPlayer(p, { kind: 'error', text: part === 'c' ? 'Ten lakier już jest.' : 'To już najwyższy poziom.' });
+  const price = g._economy ? g._economy.priceFor(g, p, base) : base;
+  if (!g.spend(p, price)) return g.notifyPlayer(p, { kind: 'error', text: `Za mało gotówki (${fmt(price)}).${p.team === 'thieves' ? ' Wypłać pieniądze z sejfu drużyny.' : ''}` });
+  const next = { ...cur };
+  if (part === 'e') next.e++; else if (part === 'a') next.a++; else next.c = value | 0;
+  (p.tuning || (p.tuning = {}))[defId] = next;
+  p.tuneSpent = (p.tuneSpent || 0) + price;
+  // pojazd tego modelu, który gracz ma teraz na mapie – od razu po tuningu (HP rośnie o różnicę maksimum)
+  const v = p.activeVehicle && g.vehicles.get(p.activeVehicle);
+  if (v && v.def === defId) {
+    const oldMax = defOf(v).hp;
+    v.tune = next;
+    const newMax = defOf(v).hp;
+    v.hp = Math.min(newMax, v.hp + Math.max(0, newMax - oldMax));
+  }
+  const what = part === 'e' ? `silnik – poziom ${next.e} (+${Math.round((ENGINE_LEVELS[next.e - 1].speed - 1) * 100)}% prędkości)`
+    : part === 'a' ? `pancerz – poziom ${next.a} (+${Math.round((ARMOR_LEVELS[next.a - 1].hp - 1) * 100)}% wytrzymałości)`
+    : `lakier „${PAINTS[next.c].name}”`;
+  g.notifyPlayer(p, { kind: 'buy', text: `Tuning ${def.name}: ${what}${price ? ` (−${fmt(price)})` : ''}.` });
+  return true;
+}
+const fmt = (n) => '$' + Math.round(n).toLocaleString('pl-PL');
+
+export function spawnFromGarage(g, p, defId) {
+  const def0 = VEHICLE_BY_ID[defId];
+  if (!def0 || def0.team !== p.team || p.state !== 'alive' || p.vehicleId) return;
+  if (!p.garage.has(defId)) return g.notifyPlayer(p, { kind: 'error', text: 'Nie masz tego pojazdu w garażu.' });
+  const base = garageBaseNear(g, p);
+  if (!base) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do garażu w bazie.' });
+  const tuneNow = tuneOf(p, defId), def = tunedDef(def0, tuneNow);
   if (p.vehicleReadyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Pojazd będzie gotowy za ${Math.ceil(p.vehicleReadyAt - g.now)} s.` });
   if (p.activeVehicle) despawn(g, p.activeVehicle);
   let pos;
@@ -62,7 +105,7 @@ export function spawnFromGarage(g, p, defId) {
   const v = {
     id: g.nextVehicleId++, def: defId, team: p.team, owner: p.id,
     x: pos.x, y: heightAt(g.map, pos.x, pos.z), z: pos.z, yaw: base.facing, speed: 0, lean: 0, pitch: 0, roll: 0,
-    hp: def.hp, driver: null, occupants: new Array(def.seats).fill(null), siren: false, locked: false,
+    hp: def.hp, driver: null, occupants: new Array(def.seats).fill(null), siren: false, locked: false, tune: tuneNow,
   };
   g.vehicles.set(v.id, v);
   p.activeVehicle = v.id;
@@ -82,7 +125,7 @@ export function spawnFromCityGarage(g, p) {
   const cg = cityGarageNear(g, p.x, p.z, CITY_GARAGE_R + 2);
   if (!cg) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do bramy garażu miejskiego.' });
   if ((p.cityCarAt || 0) > g.now - 3) return;
-  const def = freeVehicleFor(p.team);
+  const tuneNow = tuneOf(p, freeVehicleFor(p.team).id), def = tunedDef(freeVehicleFor(p.team), tuneNow); // v25: z tuningiem gracza
   // miejsce na ulicy przed bramą – jeśli zajęte, kawałek dalej wzdłuż ulicy
   const ax = Math.sin(cg.car.yaw), az = Math.cos(cg.car.yaw);
   let pos = null;
@@ -96,7 +139,7 @@ export function spawnFromCityGarage(g, p) {
   const v = {
     id: g.nextVehicleId++, def: def.id, team: p.team, owner: p.id,
     x: pos.x, y: heightAt(g.map, pos.x, pos.z), z: pos.z, yaw: cg.car.yaw, speed: 0, lean: 0, pitch: 0, roll: 0,
-    hp: def.hp, driver: null, occupants: new Array(def.seats).fill(null), siren: false, locked: false, city: true,
+    hp: def.hp, driver: null, occupants: new Array(def.seats).fill(null), siren: false, locked: false, city: true, tune: tuneNow,
   };
   g.vehicles.set(v.id, v);
   p.activeVehicle = v.id;
@@ -280,7 +323,7 @@ export function crash(g, p, impact) {
 export function npcHit(g, p, m) {
   const v = p.vehicleId && g.vehicles.get(p.vehicleId);
   if (!v || v.driver !== p.id || !g.npcs) return;
-  const def = VEHICLE_BY_ID[v.def];
+  const def = defOf(v); // v25: z tuningiem silnika
   if ((def.kind === 'heli' || def.kind === 'plane') && alt(g, v) > 2) return;
   if (def.kind === 'boat') return;
   const i = m.i | 0, now = g.now;
@@ -304,7 +347,7 @@ export function npcHit(g, p, m) {
 export function ram(g, p, m) {
   const v = p.vehicleId && g.vehicles.get(p.vehicleId);
   if (!v || v.driver !== p.id) return;
-  const def = VEHICLE_BY_ID[v.def];
+  const def = defOf(v); // v25: z tuningiem silnika
   const imp = Math.min(Math.abs(+m.impact || 0), Math.abs(v.speed) + 3, plausibleSpeed(def));
   if (imp < 4) return;
   const key = `${m.kind}:${m.id}`;

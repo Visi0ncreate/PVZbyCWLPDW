@@ -10,6 +10,7 @@ import { setMusicMood } from './music.js';
 import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt } from '/shared/map.js';
 import { stepFoot, stepVehicle, PLANE_CRASH } from '/shared/physics.js';
 import { VEHICLE_BY_ID, vehicleRadius, isAir, MISSION_BOAT, MISSION_PLANE, freeVehicleFor } from '/shared/vehicles.js';
+import { tunedDef, unpackTune, tuneKey } from '/shared/tuning.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { rayAabb, raySphere, rayCapsuleY, dist, wrapAngle } from '/shared/geom.js';
@@ -32,7 +33,7 @@ const $ = (id) => document.getElementById(id);
 // wektory pomocnicze (bez tworzenia nowych obiektów w każdej klatce)
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _s = { x: 0, y: 0, z: 0, yaw: 0 };
 const TRACERS = 24;
-const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw'], DELTA_ME = ['garage', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc']; // jak w server/game.js
+const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw'], DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc']; // jak w server/game.js
 // Animacja postaci i pojazdów rzadziej z daleka: [odległość, odstęp między aktualizacjami w s]
 const ANIM_LOD = [[30, 0], [70, 1 / 30], [120, 1 / 15], [Infinity, 1 / 8]];
 const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; return 1 / 8; };
@@ -340,9 +341,16 @@ export class GameClient {
     for (const sv of s.v) {
       vseen.add(sv.id);
       let v = this.vehicles.get(sv.id);
+      const tk = sv.tn ? sv.tn.join('') : ''; // v25: tuning (silnik / pancerz / lakier)
+      if (v && v.tk !== tk) { // zmiana tuningu (np. nowy lakier) – przebuduj model, ruch zostaje
+        const def = tunedDef(VEHICLE_BY_ID[sv.d], unpackTune(sv.tn));
+        const obj = buildVehicle(def); obj.position.copy(v.obj.position); obj.rotation.copy(v.obj.rotation);
+        this.scene.remove(v.obj); disposeMaterials(v.obj); this.scene.add(obj);
+        Object.assign(v, { def, obj, tk });
+      }
       if (!v) {
-        const def = VEHICLE_BY_ID[sv.d];
-        v = { id: sv.id, d: sv.d, def, obj: buildVehicle(def), x: sv.x, y: sv.y, z: sv.z, yaw: sv.yaw, track: new Track(), animAcc: 0 };
+        const def = tunedDef(VEHICLE_BY_ID[sv.d], unpackTune(sv.tn));
+        v = { id: sv.id, d: sv.d, def, tk, obj: buildVehicle(def), x: sv.x, y: sv.y, z: sv.z, yaw: sv.yaw, track: new Track(), animAcc: 0 };
         this.scene.add(v.obj); this.vehicles.set(sv.id, v);
       }
       Object.assign(v, { tx: sv.x, ty: sv.y, tz: sv.z, tyaw: sv.yaw, s: sv.s, ln: sv.ln, pt: sv.pt, rl: sv.rl, hp: sv.hp, drv: sv.drv, occ: sv.occ, sir: sv.sir, own: sv.own, lk: sv.lk, tp: sv.tp, kh: sv.kh });
@@ -364,7 +372,7 @@ export class GameClient {
     if (myP && myP.st === 'jailed' && this.local) this.local = null;
     if (myP && !myP.v && this.local) this.local = null;
     // sklep: odśwież tylko gdy zmieniły się pieniądze/ekwipunek
-    const sig = [me.money, me.disc, s.loot, me.garage.join(), Object.entries(me.w).map(([k, a]) => k + a[1]).join(), JSON.stringify(me.inv), me.vr, me.av, (me.bail || []).map((b) => b.id + b.amount + ':' + b.left).join()].join('|');
+    const sig = [me.money, me.disc, JSON.stringify(me.tune || {}), s.loot, me.garage.join(), Object.entries(me.w).map(([k, a]) => k + a[1]).join(), JSON.stringify(me.inv), me.vr, me.av, (me.bail || []).map((b) => b.id + b.amount + ':' + b.left).join()].join('|');
     if (sig !== this.shopSig) { this.shopSig = sig; this.shop.render(); this.shop.renderBail(); }
     if (!$('missionModal').classList.contains('hidden')) {
       const ms = this.modalKind === 'volcano' ? { st: s.vm?.st, cd: me.vm?.cd } : this.modalKind === 'lysy' ? { st: s.ly?.st } : (me.ms || {}); const ms2 = `${this.modalKind}|${ms.st}|${ms.cd}`;
@@ -838,7 +846,7 @@ export class GameClient {
     // --- ruch lokalny ---
     if (myP && meS.st === 'alive') {
       if (this.driving) {
-        const def = VEHICLE_BY_ID[myVeh.d];
+        const def = myVeh.def || VEHICLE_BY_ID[myVeh.d]; // v25: z tuningiem silnika
         this.local.defId = myVeh.d;
         const px = this.local.x, pz = this.local.z;
         const impact = stepVehicle(this.local, def, inp, dt, this.map);

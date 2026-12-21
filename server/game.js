@@ -5,6 +5,7 @@ import { generateMap, inBase, heightAt, baseAt, basesOf, WATER_LEVEL, isSea } fr
 import { STARTER_ITEMS, starterOwned } from '../shared/items.js';
 import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
+import { packTune } from '../shared/tuning.js';
 import { dist } from '../shared/geom.js';
 import { NpcSim } from '../shared/npcsim.js';
 import { MAX_JUMP_H, PLANE_MAX_ALT } from '../shared/physics.js';
@@ -58,7 +59,7 @@ export class Game {
     this.result = null;
     this.events = []; // log (przydaje się w testach)
     // referencje między systemami (unikamy cyklicznych importów)
-    this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory; this._mission = mission; this._jeweler = jeweler;
+    this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory; this._mission = mission; this._jeweler = jeweler; this._economy = economy;
     mission.initMission(this);
     volcano.initVolcano(this);
     lysy.initLysy(this);
@@ -88,7 +89,7 @@ export class Game {
       inv: inventory.emptyInventory(), prefSlots: {}, weapons: {},
       owned: new Set(starterOwned(team)), issued: new Set(), // v13: broń kupiona w tej rundzie / już wydana z bazy
       cur: null, stunnedUntil: 0, reloadUntil: 0, lastShot: -99,
-      garage: new Set([free.id]), activeVehicle: null, vehicleReadyAt: 0,
+      garage: new Set([free.id]), tuning: {}, tuneSpent: 0, activeVehicle: null, vehicleReadyAt: 0,
       lastMoveAt: this.now, tpSeq: 0,
       chaseUntil: 0, spottedUntil: 0, flaggedUntil: 0,
       lastRam: new Map(),
@@ -130,6 +131,7 @@ export class Game {
       case 'buyAmmo': return economy.buyAmmo(this, p, msg.id, msg.n);
       case 'lock': return vehicles.toggleLock(this, p);
       case 'buyVehicle': return economy.buyVehicle(this, p, msg.id);
+      case 'tune': return vehicles.tune(this, p, msg.id, msg.part, msg.v); // v25: tuning w garażu bazy
       case 'spawnVehicle': return vehicles.spawnFromGarage(this, p, msg.id);
       case 'cityCar': return vehicles.spawnFromCityGarage(this, p); // v24: darmowy garaż miejski
       case 'bail': return arrests.payBail(this, p, msg.target, msg.source === 'bank' ? 'bank' : 'cash');
@@ -167,7 +169,7 @@ export class Game {
       return;
     }
     if (!veh && lysy.onMove(this, p, m)) return; // v17: drabina / pomost billboardu
-    const def = veh ? VEHICLE_BY_ID[veh.def] : null;
+    const def = veh ? vehicles.defOf(veh) : null; // v25: z tuningiem silnika
     const dt = Math.max(0.05, now - p.lastMoveAt);
     const maxD = vehicles.plausibleSpeed(def) * dt + 2.5;
     const d = dist(p.x, p.z, m.x, m.z);
@@ -300,8 +302,11 @@ export class Game {
     const players = [...this.players.values()].map((p) => ({
       id: p.id, name: p.name, team: p.team, connected: p.connected,
       stolen: p.stolen, deposited: p.deposited, breakouts: p.breakouts, heists: p.heistsDone, arrests: p.arrests, seized: p.seized, downs: p.downs, bailsPaid: p.bailsPaid,
+      // v25: ranking po rundzie
+      missions: p.missions || 0, elims: p.elims || 0, stops: p.stops || 0, timesDowned: p.timesDowned || 0, jailed: p.jailedTimes || 0, tuneSpent: p.tuneSpent || 0,
       score: score(p),
-    })).sort((a, b) => b.score - a.score);
+    })).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+    players.forEach((q, i) => { q.place = i > 0 && players[i - 1].score === q.score ? players[i - 1].place : i + 1; });
     this.result = {
       winner, reason,
       totalLoot: this.stats.totalLoot, teamBank: this.teamBank, threshold: this.cfg.lootThreshold,
@@ -310,6 +315,8 @@ export class Game {
       arrests: this.stats.arrests, bails: this.stats.bails, cameraFlashes: this.stats.cameraFlashes,
       durationSec: Math.round(Math.min(this.elapsed, this.cfg.roundDurationSec)),
       best: players[0] || null,
+      mvp: { police: players.find((q) => q.team === TEAMS.POLICE && q.score > 0)?.id || null, thieves: players.find((q) => q.team === TEAMS.THIEVES && q.score > 0)?.id || null },
+      awards: awardsFor(players),
       players,
     };
     for (const p of this.players.values()) this.send(p.id, { t: 'end', result: this.result });
@@ -423,7 +430,7 @@ export class Game {
       v: [...this.vehicles.values()].map((v) => ({
         id: v.id, d: v.def, x: r2(v.x), y: r2(v.y), z: r2(v.z), yaw: r2(v.yaw), s: r2(v.speed),
         ln: r2(v.lean || 0), pt: r2(v.pitch || 0), rl: r2(v.roll || 0),
-        hp: Math.round(v.hp), drv: v.driver, occ: v.occupants.filter(Boolean), sir: v.siren ? 1 : 0, own: v.owner, lk: v.locked ? 1 : 0,
+        hp: Math.round(v.hp), tn: packTune(v.tune), drv: v.driver, occ: v.occupants.filter(Boolean), sir: v.siren ? 1 : 0, own: v.owner, lk: v.locked ? 1 : 0,
         tp: v.tip ? r2(v.tip) : undefined,
         kh: v.locked && v.mission && v.lockHits != null ? v.lockHits : undefined, // v19: uderzenia łomem w zamek łodzi / samolotu
       })),
@@ -448,7 +455,7 @@ export class Game {
       n: this.npcs.snapshot(p.x, p.z, ((p._snapN = (p._snapN || 0) + 1) & 1) === 0),
       me: {
         money: p.money, stolen: p.stolen, hp: p.hp, st: p.state, cur: p.cur, w,
-        rl: Math.max(0, r2(p.reloadUntil - this.now)), garage: [...p.garage], own: [...p.owned], av: p.activeVehicle,
+        rl: Math.max(0, r2(p.reloadUntil - this.now)), garage: [...p.garage], tune: p.tuning, own: [...p.owned], av: p.activeVehicle,
         vr: Math.max(0, Math.ceil(p.vehicleReadyAt - this.now)), ch: p.chaseUntil > this.now ? 1 : 0, stun: Math.max(0, r2(p.stunnedUntil - this.now)),
         dl: p.state === 'downed' ? Math.max(0, Math.ceil(p.downedAt + (p.team === TEAMS.THIEVES ? this.cfg.thiefDownedSec : this.cfg.policeDownedSec) - this.now)) : 0,
         inv: inventory.snapshotInv(p), home: p.homeBase,
@@ -497,7 +504,7 @@ function r2(v) { return Math.round(v * 100) / 100; }
 // Zasięg wysyłania pojazdów innym graczom (dalej i tak giną we mgle) i pola wysyłane tylko po zmianie.
 export const VEHICLE_SEND_RANGE = 700;
 const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw'];
-const DELTA_ME = ['garage', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc'];
+const DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc'];
 function omitSame(obj, k, last) {
   const j = JSON.stringify(obj[k]) ?? 'u';
   if (last[k] === j) { delete obj[k]; return; }
@@ -507,6 +514,30 @@ function omitSame(obj, k, last) {
 
 export function score(p) {
   return p.team === TEAMS.THIEVES
-    ? Math.round(p.stolen / 100 + p.deposited / 200 + p.heistsDone * 20 + p.bailsPaid * 10 + (p.breakouts || 0) * 30)
-    : Math.round(p.arrests * 150 + p.seized / 100 + p.downs * 10);
+    ? Math.round(p.stolen / 100 + p.deposited / 200 + p.heistsDone * 20 + p.bailsPaid * 10 + (p.breakouts || 0) * 30 + (p.missions || 0) * 40)
+    : Math.round(p.arrests * 150 + p.seized / 100 + p.downs * 10 + (p.elims || 0) * 50 + (p.stops || 0) * 60);
+}
+
+// v25: wyróżnienia po rundzie. Każde dostaje gracz z najwyższą wartością (> 0); remis – lepszy wynik punktowy
+// (lista graczy jest już posortowana po punktach). team: null = obie drużyny.
+export const AWARDS = [
+  { id: 'loot',      icon: '💰', title: 'Król łupu',        team: TEAMS.THIEVES, key: 'stolen',    unit: 'money', desc: 'najwięcej ukradzionej gotówki' },
+  { id: 'bank',      icon: '🏦', title: 'Skarbnik',         team: TEAMS.THIEVES, key: 'deposited', unit: 'money', desc: 'najwięcej wpłat do sejfu' },
+  { id: 'heists',    icon: '🧨', title: 'Mistrz skoku',     team: TEAMS.THIEVES, key: 'heists',    unit: 'n',     desc: 'najwięcej udanych napadów' },
+  { id: 'missions',  icon: '📦', title: 'Fachowiec',        team: TEAMS.THIEVES, key: 'missions',  unit: 'n',     desc: 'najwięcej wykonanych zleceń' },
+  { id: 'breakouts', icon: '🔓', title: 'Wyzwoliciel',      team: TEAMS.THIEVES, key: 'breakouts', unit: 'n',     desc: 'najwięcej odbić z aresztu' },
+  { id: 'arrests',   icon: '⛓',  title: 'Szeryf',           team: TEAMS.POLICE,  key: 'arrests',   unit: 'n',     desc: 'najwięcej zatrzymań' },
+  { id: 'seized',    icon: '💵', title: 'Łowca nagród',     team: TEAMS.POLICE,  key: 'seized',    unit: 'money', desc: 'najwięcej przejętej gotówki' },
+  { id: 'stops',     icon: '🚨', title: 'Psuj zabawy',      team: TEAMS.POLICE,  key: 'stops',     unit: 'n',     desc: 'najwięcej udaremnionych misji' },
+  { id: 'downs',     icon: '🎯', title: 'Snajper',          team: null,          key: 'downs',     unit: 'n',     desc: 'najwięcej powalonych przeciwników' },
+  { id: 'tuning',    icon: '🔧', title: 'Mechanik',         team: null,          key: 'tuneSpent', unit: 'money', desc: 'najwięcej wydane na tuning' },
+];
+export function awardsFor(players) {
+  const out = [];
+  for (const a of AWARDS) {
+    let best = null;
+    for (const q of players) if ((!a.team || q.team === a.team) && (q[a.key] || 0) > 0 && (!best || q[a.key] > best[a.key])) best = q;
+    if (best) out.push({ id: a.id, icon: a.icon, title: a.title, desc: a.desc, unit: a.unit, pid: best.id, name: best.name, team: best.team, value: best[a.key] });
+  }
+  return out;
 }

@@ -1,6 +1,7 @@
 // Walka: strzały hitscan liczone na serwerze, obrażenia, przeładowanie, powalenie.
 import { WEAPON_BY_ID, maxReserve } from '../../shared/weapons.js';
 import { VEHICLE_BY_ID, vehicleRadius } from '../../shared/vehicles.js';
+import { bulletFactor } from '../../shared/tuning.js';
 import { raySphere, rayAabb, rayCapsuleY, dist } from '../../shared/geom.js';
 import { collidersInBox, terrainBlocks, nearestBase } from '../../shared/map.js';
 import { TEAMS } from '../../shared/config.js';
@@ -122,7 +123,7 @@ export function shoot(g, p, m) {
       applyDamage(g, hit.player, w.damage, p.id, { weapon: w });
       g.send(p.id, { t: 'hit', pid: hit.player.id });
     } else if (hit.vehicle) {
-      g._vehicles.damageVehicle(g, hit.vehicle, w.damage * (g.cfg.bulletVehicleDamage ?? 0.8), p.id);
+      g._vehicles.damageVehicle(g, hit.vehicle, w.damage * (g.cfg.bulletVehicleDamage ?? 0.8) * bulletFactor(hit.vehicle.tune), p.id); // v25: pancerz z tuningu
       g.send(p.id, { t: 'hit', vid: hit.vehicle.id });
     }
   }
@@ -176,6 +177,7 @@ export function applyDamage(g, q, amount, byId, info = {}) {
   if (q.hp > 0) return;
   q.hp = 0; q.state = 'downed'; q.downedAt = g.now; q.reloadUntil = 0;
   if (by) by.downs++;
+  q.timesDowned = (q.timesDowned || 0) + 1; // v25: ranking
   q.downedBy = by && by.team !== q.team ? by.id : null;
   if (by) g._mission?.noteThiefDowned(g, q, by); // v24: powalony złodziej robił misję → nagroda za udaremnienie
   g._heists.cancelFor(g, q, 'downed');

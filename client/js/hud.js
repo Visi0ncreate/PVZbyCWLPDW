@@ -402,7 +402,7 @@ export class Hud {
     const v = g.myVehicle;
     this.cls('vehBox', 'hidden', !v);
     if (v) {
-      const def = VEHICLE_BY_ID[v.d];
+      const def = v.def || VEHICLE_BY_ID[v.d]; // v25: tuning – wyższa prędkość max i HP
       const spd = g.driving ? g.local.speed : v.s;
       const vy = g.driving ? g.local.y : v.y, vx = g.driving ? g.local.x : v.x, vz = g.driving ? g.local.z : v.z;
       const alt = vy - heightAt(g.map, vx, vz);
