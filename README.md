@@ -320,6 +320,12 @@ tests/                    testy node:test
   Tuning należy do gracza i modelu, zostaje do końca rundy (też po wybuchu auta) i działa od razu na wyjętym pojeździe. Płaci się gotówką przy sobie; złodzieje mają zniżkę po wulkanie. Ceny i mnożniki: `shared/tuning.js`.
 - **Ranking na koniec rundy**: MVP rundy, MVP każdej drużyny, „Twoje miejsce”, wyróżnienia (Król łupu, Skarbnik, Mistrz skoku, Fachowiec, Wyzwoliciel, Szeryf, Łowca nagród, Psuj zabawy, Snajper, Mechanik) i tabela z miejscami 🥇🥈🥉. Punkty liczą teraz też zlecenia złodziei (+40) oraz eliminacje (+50) i udaremnione misje (+60) policji.
 
+### Nowości v27 – traktor dla policji, strzelanie przez okno, czytelniejsza mapa
+- **Policyjny Ursus C-330** – policjant, który powstrzyma ludzi Łysego w misji z plakatami (zerwie plakat albo powali / skuje złodzieja, który ją robi), jedzie do willi w Kopaninach i odbiera u Łysego [E] traktor (raz na rundę). Traktor trafia do garażu: wyjeżdża się nim z garażu komendy i można go tuningować jak każde auto. Willa pokazuje się wtedy policjantowi na mapie.
+- **Strzelanie przez okno** – pasażer zamkniętego pojazdu (auto, helikopter, łódź) strzela przez okno swojej strony (miejsca: 2 = prawy przód, 3 = lewy tył, 4 = prawy tył…). PPM = celowanie z kamerą nad ramieniem. Wychylony pasażer jest widoczny dla innych i można go trafić (`windowOutSec` w `shared/config.js`). Kierowca nadal nie strzela.
+- **Mapa** – większe pinezki na minimapie, trochę większe ikony małych i średnich napadów na dużej mapie.
+- **Specjalne miejsca w miastach** (napady, sklepy, garaże miejskie, billboardy Łysego, wieżowce) są teraz rozstawione co najmniej ~90 m od siebie, więc nie stoją jedno na drugim i ich ikony się nie nakładają.
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |

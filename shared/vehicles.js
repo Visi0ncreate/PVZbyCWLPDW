@@ -57,7 +57,11 @@ export const MISSION_TRUCK = V({ id: 'm_truck', team: 'thieves', kind: 'car', na
 // Nie ma go w salonie: dostaje go do garażu złodziej, który odbierze nagrodę u Łysego. v24: 140 km/h, w terenie 130.
 export const LIMITED_TRACTOR = V({ id: 'l_ursus', team: 'thieves', kind: 'car', name: 'Ursus C-330 (limitowany)', price: null, limited: true, paint: 0xc62828,
   maxSpeed: 140, accel: 7.5, handling: 0.66, hp: 260, seats: 1, mass: 1.9, offroad: 130 / 140, body: 'ursus', open: true, desc: 'Prezent od Łysego. Legenda polskich pól, podrasowana do 140 km/h (w terenie 130). Terenowy, ciężki, nie do zdobycia w salonie.' });
-export const LIMITED_VEHICLES = [LIMITED_TRACTOR];
+// v27: policyjna wersja traktora – dostaje ją policjant, który powstrzymał złodziei w misji Łysego
+// (zerwał plakat albo powalił / skuł złodzieja, który ją robił) i potem zgłosił się do Łysego w willi.
+export const LIMITED_TRACTOR_POLICE = V({ id: 'l_ursus_p', team: 'police', kind: 'car', name: 'Ursus C-330 (policyjny)', price: null, limited: true, paint: 0x1d4ed8,
+  maxSpeed: 140, accel: 7.5, handling: 0.66, hp: 260, seats: 1, mass: 1.9, offroad: 130 / 140, body: 'ursus', open: true, desc: 'Łysy oddał go policji „w ramach współpracy”. Ten sam Ursus C-330 – 140 km/h (w terenie 130), terenowy i ciężki.' });
+export const LIMITED_VEHICLES = [LIMITED_TRACTOR, LIMITED_TRACTOR_POLICE];
 
 // v19: misja Ślusarza. Łódź motorowa przy pomoście latarni (kłódka: 3 uderzenia łomem) i mały samolot
 // na pasie startowym na morzu (10 uderzeń łomem). Pływa się tylko po głębokiej wodzie, a samolot wznosi się
@@ -78,6 +82,32 @@ export function freeVehicleFor(team) {
 }
 
 // Promień kolizji / trafienia pojazdu (m) wg typu.
+// v27: strzelanie pasażera przez okno. Działa w zamkniętych pojazdach (auto, helikopter, łódź) – na motocyklu
+// i w traktorze bez kabiny pasażer i tak siedzi na wierzchu. Kierowca (miejsce 0) nie strzela.
+// Miejsca: 0 = kierowca (lewa strona), 1 = prawy przód, 2 = lewy tył, 3 = prawy tył, 4… dalej do tyłu.
+export const canWindowShoot = (def, seat) => !!def && seat > 0 && !def.open && (def.kind === 'car' || def.kind === 'heli' || def.kind === 'boat');
+// Okno miejsca w układzie pojazdu: side (+1 = prawa burta), r = odległość okna od osi, f = do przodu, y = wysokość ramion nad v.y.
+export function windowSeat(def, seat) {
+  const big = def.body === 'van' || def.body === 'armored' || def.body === 'wywrotka';
+  const side = seat % 2 === 1 ? 1 : -1, row = Math.floor(seat / 2);
+  if (def.kind === 'heli') return { side, r: 1.15, f: 0.4 - row * 1.0, y: 1.55 };
+  if (def.kind === 'boat') return { side, r: 1.0, f: 0.2 - row * 1.1, y: 1.45 };
+  return { side, r: big ? 1.12 : 0.92, f: 0.12 - row * (big ? 1.15 : 0.85), y: big ? 1.75 : 1.25 };
+}
+// Pozycja ramion pasażera wychylonego przez okno (świat). Prawa strona pojazdu = (−cos yaw, sin yaw).
+export function windowPos(v, def, seat, out = 0.25) {
+  const w = windowSeat(def, seat), sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), k = w.side * (w.r + out);
+  return { x: v.x + sy * w.f - cy * k, y: v.y + w.y, z: v.z + cy * w.f + sy * k, side: w.side };
+}
+// Czy kierunek strzału (dx, dz) wychodzi przez okno tej burty (nie przez dach / środek auta): kąt od kierunku
+// „na zewnątrz” najwyżej WINDOW_ARC.
+export const WINDOW_ARC = 1.45; // ~83°
+export function windowAimOk(v, side, dx, dz) {
+  const ox = -Math.cos(v.yaw) * side, oz = Math.sin(v.yaw) * side, l = Math.hypot(dx, dz);
+  if (l < 1e-6) return false;
+  return (ox * dx + oz * dz) / l >= Math.cos(WINDOW_ARC);
+}
+
 export function vehicleRadius(def) {
   if (def.kind === 'moto') return 1.1;
   if (def.kind === 'heli') return 3.2;

@@ -115,6 +115,7 @@ export class Game {
       case 'exit': return vehicles.exit(this, p);
       case 'siren': return vehicles.toggleSiren(this, p);
       case 'horn': return vehicles.horn(this, p);
+      case 'win': if (p.vehicleId && msg.on) { p.windowUntil = Math.max(p.windowUntil || 0, this.now + 0.6); if (Number.isFinite(msg.yaw)) p.yaw = msg.yaw; } return; // v27: pasażer celuje (PPM) – wychyla się przez okno
       case 'crash': return vehicles.crash(this, p, msg.impact);
       case 'ram': return vehicles.ram(this, p, msg);
       case 'npcHit': return vehicles.npcHit(this, p, msg);
@@ -425,6 +426,7 @@ export class Game {
         x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), s: r2(p.speed),
         v: p.vehicleId, hp: Math.round(p.hp), st: p.state, w: p.cur,
         rl: p.reloadUntil > now ? 1 : 0, stn: p.stunnedUntil > now ? 1 : 0, cr: p.crouch && !p.vehicleId ? 1 : 0, gl: p.glide && !p.vehicleId ? (inventory.hasItem(p, 'paraglider') ? 1 : 2) : 0, fl: p.fall && !p.vehicleId ? 1 : 0,
+        wo: p.vehicleId && p.windowUntil > now ? 1 : undefined, // v27: pasażer wychylony przez okno
         sp: p.spottedUntil > now ? 1 : 0,
         ch: p.chaseUntil > now ? 1 : 0,
       })),
@@ -461,7 +463,7 @@ export class Game {
         dl: p.state === 'downed' ? Math.max(0, Math.ceil(p.downedAt + (p.team === TEAMS.THIEVES ? this.cfg.thiefDownedSec : this.cfg.policeDownedSec) - this.now)) : 0,
         inv: inventory.snapshotInv(p), home: p.homeBase,
         jl: p.state === 'jailed' ? (p.jailUntil ? Math.max(0, Math.ceil(p.jailUntil - this.now)) : -1) : 0,
-        eb: this.enemyBaseAccess(p), ms: mission.snapshot(this, p), vm: volcano.snapshot(this, p), ly: lysy.snapshot(this, p),
+        eb: this.enemyBaseAccess(p), ms: mission.snapshot(this, p), vm: volcano.snapshot(this, p), ly: lysy.snapshot(this, p), lt: lysy.copCanClaim(this, p) ? 1 : undefined,
         disc: p.team === TEAMS.THIEVES && this.thiefDiscount ? this.thiefDiscount : undefined,
         seq: p.tpSeq, salaryIn: p.team === TEAMS.POLICE ? Math.max(0, Math.ceil(this.nextSalaryAt - this.now)) : undefined,
         bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q), left: q.jailUntil ? Math.max(0, Math.ceil(q.jailUntil - this.now)) : -1 })) : undefined,

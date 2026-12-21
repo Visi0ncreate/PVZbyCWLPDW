@@ -149,7 +149,7 @@ export class Hud {
     // ikonka, która nie obraca się razem z mapą
     const upright = (x, y, fn) => { ctx.save(); ctx.translate(x, y); ctx.rotate(-rot); fn(); ctx.restore(); };
     // v21: ikony-pinezki (czubek = miejsce na mapie); PIN = wysokość ikony
-    const PIN = (full ? 26 : 17) * k;
+    const PIN = (full ? 26 : 24) * k; // v27: większe pinezki na minimapie (było 17)
     for (const c of m.cameras) { const [x, y] = P(c.x, c.z); if (inView(x, y)) upright(x, y, () => pin(ctx, 'fotoradar', PIN * 0.85)); }
     // napady: małe (sklepy) – zielona pinezka, średnie (lombard, Orlen, Rotex) – bank; trwający = czerwony pierścień, odnowienie = szara
     for (const t of m.targets) {
@@ -157,7 +157,7 @@ export class Hud {
       const active = g.heistByTarget.get(t.id), cd = g.cooldowns[t.id];
       upright(x, y, () => {
         if (active) { ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(0, 0, (6 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); }
-        pin(ctx, t.type === 'shop' ? 'maly-napad' : 'sredni-napad', t.type === 'shop' ? PIN * 0.425 : PIN * 0.5, { grey: !active && !!cd, alpha: !active && cd ? 0.7 : 1 }); // v24: 2× mniejsze
+        pin(ctx, t.type === 'shop' ? 'maly-napad' : 'sredni-napad', t.type === 'shop' ? PIN * 0.6 : PIN * 0.7, { grey: !active && !!cd, alpha: !active && cd ? 0.7 : 1 }); // v27: trochę większe (v24: 0.425 / 0.5)
       });
     }
     // v24: salon pojazdów, sklep z bronią i darmowe garaże miejskie

@@ -9,7 +9,7 @@ import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
 import { setMusicMood } from './music.js';
 import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt } from '/shared/map.js';
 import { stepFoot, stepVehicle, PLANE_CRASH } from '/shared/physics.js';
-import { VEHICLE_BY_ID, vehicleRadius, isAir, MISSION_BOAT, MISSION_PLANE, freeVehicleFor } from '/shared/vehicles.js';
+import { VEHICLE_BY_ID, vehicleRadius, isAir, MISSION_BOAT, MISSION_PLANE, freeVehicleFor, canWindowShoot, windowSeat, windowPos, windowAimOk } from '/shared/vehicles.js';
 import { tunedDef, unpackTune, tuneKey } from '/shared/tuning.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
@@ -32,6 +32,7 @@ const SEND_HZ = 20;
 const $ = (id) => document.getElementById(id);
 // wektory pomocnicze (bez tworzenia nowych obiektów w każdej klatce)
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _s = { x: 0, y: 0, z: 0, yaw: 0 };
+const _s3 = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(); // v27: wychylenie przez okno
 const TRACERS = 24;
 const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw'], DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc']; // jak w server/game.js
 // Animacja postaci i pojazdów rzadziej z daleka: [odległość, odstęp między aktualizacjami w s]
@@ -332,7 +333,7 @@ export class GameClient {
         p.track = new Track(); p.animAcc = 0;
         this.scene.add(p.obj); this.players.set(sp.id, p);
       }
-      Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch, stn: sp.stn, cr: sp.cr, gl: sp.gl, fl: sp.fl });
+      Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch, wo: sp.wo, stn: sp.stn, cr: sp.cr, gl: sp.gl, fl: sp.fl });
       p.track.push(ts, sp.x, sp.y, sp.z, sp.yaw);
     }
     for (const [id, p] of this.players) if (!seen.has(id)) { this.scene.remove(p.obj); p.tag.material.map.dispose(); p.tag.material.dispose(); this.players.delete(id); }
@@ -727,8 +728,13 @@ export class GameClient {
     const skip = camPos.distanceTo(_o.set(this.me.x, this.me.y + 1.5, this.me.z));
     const aim = this.aimPoint(camPos, dir, skip, w.melee ? 4 : w.range + 40);
     const o = _o.set(this.me.x, this.me.y + (this.me.crouch && !myP.v ? 0.95 : 1.4), this.me.z);
+    // v27: pasażer zamkniętego pojazdu strzela przez okno swojej burty (z ramion wychylonych na zewnątrz)
+    const win = this.windowSeat();
+    if (win) { const wp = windowPos(win.v, win.v.def, win.seat, 0.45); o.set(wp.x, wp.y + 0.15, wp.z); }
     const d = _p.copy(aim).sub(o).normalize();
     if (w.melee) { d.set(Math.sin(this.camYaw), -0.1, Math.cos(this.camYaw)).normalize(); }
+    if (win && !windowAimOk(win.v, win.side, d.x, d.z)) { this.lastShotT = now - w.fireInterval + 0.1; if (!w.melee) this.localMag++; if (now - (this.winWarn || 0) > 4) { this.winWarn = now; this.hud.feed({ kind: 'error', text: 'Z tego okna tam nie wycelujesz – obróć kamerę w stronę swojej strony auta.' }); } return; }
+    if (win) this.winUntil = now + (CONFIG.windowOutSec ?? 2.5);
     this.net.send({ t: 'shoot', ox: o.x, oy: o.y, oz: o.z, dx: d.x, dy: d.y, dz: d.z, ads: this.zoom > 0.6 ? 1 : 0 });
     if (!w.melee) { // odrzut: kamera lekko podskakuje (mniej przy celowaniu)
       const kick = Math.min(0.05, 0.006 + w.damage * 0.0004) * (this.zoom > 0.6 ? 0.5 : 1);
@@ -739,6 +745,20 @@ export class GameClient {
     if (!w.melee) this.effects.muzzle(o.x + d.x * 0.8, o.y + d.y * 0.8, o.z + d.z * 0.8);
     if (!w.melee) this.addTracer([o.x, o.y, o.z], [o.x + d.x * Math.min(w.range, o.distanceTo(aim)), o.y + d.y * Math.min(w.range, o.distanceTo(aim)), o.z + d.z * Math.min(w.range, o.distanceTo(aim))]);
     if (!w.melee && this.localMag <= 0) setTimeout(() => this.reload(), 150);
+  }
+
+  // v27: moje miejsce pasażera przy oknie (zamknięty pojazd, nie kierowca) albo null
+  windowSeat() {
+    const myP = this.players.get(this.myId), v = this.myVehicle;
+    if (!myP || !v || v.drv === this.myId) return null;
+    const seat = (v.occ || []).indexOf(this.myId);
+    if (!canWindowShoot(v.def, seat)) return null;
+    return { v, seat, side: windowSeat(v.def, seat).side };
+  }
+  // czy pasażer (gracz p) jest wychylony przez okno – ja: celuję (PPM) albo niedawno strzelałem; inni: flaga z serwera
+  leaningOut(p, now) {
+    if (p.id !== this.myId) return !!p.wo;
+    return !!this.windowSeat() && (this.aiming || now < (this.winUntil || 0));
   }
 
   // Punkt celowania: pierwsze trafienie promienia z kamery (budynki, wrogowie, pojazdy).
@@ -752,7 +772,14 @@ export class GameClient {
     for (const p of this.players.values()) {
       if (p.team === this.team || p.st === 'jailed') continue;
       const pv = p.v && this.vehicles.get(p.v);
-      if (pv && pv.def.kind !== 'moto') continue; // w aucie chroni karoseria (jak na serwerze)
+      if (pv && pv.def.kind !== 'moto' && !pv.def.open) { // w aucie chroni karoseria (jak na serwerze) – chyba że wychyla się przez okno (v27)
+        const seat = (pv.occ || []).indexOf(p.id);
+        if (!p.wo || !canWindowShoot(pv.def, seat)) continue;
+        const wp = windowPos(pv, pv.def, seat, 0.2);
+        const t = rayCapsuleY(o.x, o.y, o.z, d.x, d.y, d.z, wp.x, wp.y - 0.35, wp.y + 0.45, wp.z, CONFIG.hitBoxR * 0.75);
+        if (t > start && t < best) best = t;
+        continue;
+      }
       // ta sama pionowa kapsuła co na serwerze (v20b) – wcześniej kula 0,9 m: celownik „przelatywał” przez nogi i głowę
       const cr = p.cr && !p.v, y0 = p.y + (p.v ? 0.4 : 0);
       const t = rayCapsuleY(o.x, o.y, o.z, d.x, d.y, d.z, p.x, y0 + (cr ? 0.45 : 0.5), y0 + (cr ? 0.6 : 1.25), p.z, cr ? CONFIG.hitBoxCrouchR : CONFIG.hitBoxR);
@@ -863,7 +890,7 @@ export class GameClient {
         // kamera wraca za pojazd, gdy nie ruszamy myszą
         if (now - this.lastMouseMove > 1.2 && Math.abs(this.local.speed) > 2) this.camYaw += wrapAngle(this.local.yaw - this.camYaw) * Math.min(1, dt * 2.5);
       } else if (myVeh) {
-        Object.assign(this.me, { x: myVeh.x, y: myVeh.y, z: myVeh.z });
+        Object.assign(this.me, { x: myVeh.x, y: myVeh.y, z: myVeh.z, yaw: this.camYaw }); // v27: pasażer patrzy (i celuje) za kamerą
       } else if (this.lysy.localMove(now)) { // v17: wspinaczka po drabinie billboardu
       } else {
         const px = this.me.x, pz = this.me.z;
@@ -901,6 +928,8 @@ export class GameClient {
     }
 
     if (this.mouseDown) this.tryShoot(now);
+    // v27: pasażer celuje przez okno (PPM) – serwer ma wiedzieć, że jest wychylony (widać go i można go trafić)
+    if (this.aiming && this.windowSeat() && now - (this.winSent || 0) > 0.3) { this.winSent = now; this.net.send({ t: 'win', on: 1, yaw: +this.camYaw.toFixed(2) }); }
 
     // --- interpolacja innych ---
     // interpolacja: rysujemy stan sprzed INTERP_DELAY (między dwoma snapshotami serwera)
@@ -927,9 +956,21 @@ export class GameClient {
       else { p.x += (p.tx - p.x) * a; p.y += (p.ty - p.y) * a; p.z += (p.tz - p.z) * a; p.yaw += wrapAngle(p.tyaw - p.yaw) * a; }
       const veh = p.v ? this.vehicles.get(p.v) : null;
       const vdef = veh?.def;
-      const hidden = veh && vdef.kind !== 'moto' && !vdef.open;
+      const seatI = veh ? (veh.occ || []).indexOf(p.id) : -1;
+      const lean = !!veh && canWindowShoot(vdef, seatI) && this.leaningOut(p, now); // v27: wychylony przez okno
+      const hidden = veh && vdef.kind !== 'moto' && !vdef.open && !lean;
       p.obj.visible = !hidden;
-      if (veh && (vdef.kind === 'moto' || vdef.open)) { // motocykl / traktor bez kabiny: kierowca widoczny
+      if (lean) {
+        // stoi w aucie wychylony przez okno: biodra na parapecie, tułów przechylony na zewnątrz burty i obrócony
+        // w stronę celu, nogi zostają w środku (schowane w karoserii). Obrót = yaw auta · przechył · obrót do celu.
+        const ws = windowSeat(vdef, seatI), wp = windowPos(veh, vdef, seatI, -0.15);
+        const aimYaw = isMe ? this.camYaw : p.yaw;
+        const rel = wrapAngle(aimYaw - veh.yaw), out = -ws.side * Math.PI / 2; // kierunek „na zewnątrz” względem przodu auta
+        const relC = out + Math.max(-1.45, Math.min(1.45, wrapAngle(rel - out)));
+        const roll = ws.side * 0.5, HIP = 0.95, k = HIP * Math.sin(roll);
+        p.obj.position.set(wp.x + Math.cos(veh.yaw) * k, veh.y + ws.y - 0.35 - HIP * Math.cos(roll), wp.z - Math.sin(veh.yaw) * k);
+        p.obj.quaternion.setFromAxisAngle(_Y, veh.yaw).multiply(_qa.setFromAxisAngle(_Z, roll)).multiply(_qb.setFromAxisAngle(_Y, relC));
+      } else if (veh && (vdef.kind === 'moto' || vdef.open)) { // motocykl / traktor bez kabiny: kierowca widoczny
         const seat = (veh.occ || []).indexOf(p.id);
         const sz = veh.obj.userData.seatZ ?? -0.3; // punkt siodła z modelu (z tyłu za bakiem)
         const back = seat > 0 ? sz - 0.32 : sz + 0.02;
@@ -961,8 +1002,8 @@ export class GameClient {
       const crouch = !veh && (isMe ? !!this.me.crouch : !!p.cr);
       p.animAcc += dt;
       if (isMe || (p.obj.visible && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
-        animateCharacter(p.obj, p.animAcc, { speed: veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh, noAim: stn,
-          driver: !!veh && veh.drv === p.id, crouch, air, turn, jailed: p.st === 'jailed', pitch: isMe && this.aiming ? this.camPitch : 0 });
+        animateCharacter(p.obj, p.animAcc, { speed: veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh && !lean, noAim: stn,
+          driver: !!veh && veh.drv === p.id, crouch, air, turn, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0 });
         p.animAcc = 0;
       }
       if (stn && !veh) { p.obj.rotation.z = Math.sin(now * 40) * 0.05; p.obj.rotation.x = 0.25; }
@@ -1239,6 +1280,13 @@ export class GameClient {
     const f = _f.set(Math.sin(this.camYaw) * cp, -sp, Math.cos(this.camYaw) * cp);
     const right = _r.set(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
     const target = _t.set(this.me.x, this.me.y + h, this.me.z).addScaledVector(right, shoulder);
+    // v27: pasażer celuje przez okno – kamera przesuwa się nad jego ramię (przy oknie), bliżej
+    const ws = v && this.aiming ? this.windowSeat() : null;
+    this.winCam = (this.winCam || 0) + ((ws ? 1 : 0) - (this.winCam || 0)) * Math.min(1, dt * 8);
+    if (this.winCam > 0.01) {
+      const w = ws || this.lastWinSeat; if (ws) this.lastWinSeat = ws;
+      if (w) { const wp = windowPos(w.v, w.v.def, w.seat, 1.0); target.lerp(_s3.set(wp.x, wp.y + 0.6, wp.z).addScaledVector(right, 0.4), this.winCam); distC += (3.8 - distC) * this.winCam; }
+    }
     // kamera nie wchodzi w ściany: skracamy ramię do pierwszej przeszkody (ściany budynków)
     if (!v || !isAir(v.def)) distC = this.cameraArm(target, f, distC);
     const pos = _p.copy(target).addScaledVector(f, -distC);
