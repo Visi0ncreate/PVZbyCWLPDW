@@ -267,7 +267,7 @@ export function buildVehicle(def) {
   const hide = [];
   body.traverse((o) => {
     const n = o.name || '';
-    if (/^Wheel_/.test(n)) { u.wheels.push(o); if (/^Wheel_F/.test(n)) u.frontWheels.push(o); }
+    if (/^Wheel_/.test(n)) { u.wheels.push(o); if (/^Wheel_F/.test(n)) { u.frontWheels.push(o); o.rotation.order = 'YXZ'; } } // najpierw skręt, potem toczenie – inaczej koło się chwieje
     if (n === 'Rotor') u.rotor = o;
     if (n === 'TailRotor') u.tail = o;
     if (n === 'SeatPoint') { const sp = o.getWorldPosition(new THREE.Vector3()); u.seatY = sp.y; u.seatZ = sp.z; }
