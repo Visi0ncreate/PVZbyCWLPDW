@@ -38,7 +38,7 @@ export const CONFIG = {
   lootPawn: [6000, 9000],
   lootShop: [1500, 2500],
   lootFuel: [3500, 5000],       // Orlen
-  lootStore: [4500, 6500],      // Rotex
+  lootStore: [4500, 6500],      // Rotex (v29: już nie cel napadu – zostaje dla starych ustawień)
   lockpickFactor: 0.7,          // wytrych: napad trwa 70% czasu
 
   // --- Walka / zdrowie ---
@@ -85,6 +85,12 @@ export const CONFIG = {
   lysyRewardShare: 0.2,         // v24: 20% celu złodziei do sejfu (było $25 000)
   lysyHangSec: 10,              // wieszanie jednego plakatu
   lysyTearSec: 4,               // policjant zrywa plakat
+  // v29: misja „Dostawa z Rotexu” (T. Fnęg → 5 palet z piwnicy → przez Święcany do Simona kicked w Gamracie)
+  rotexRewardShare: 0.2,        // 20% celu złodziei do sejfu przy aucie bez rys (× % wytrzymałości dostawczaka)
+  rotexSilentBonus: 0.5,        // +50%, gdy ochroniarz nikogo nie zauważył (bez alarmu)
+  rotexCooldownSec: 150,        // po porażce: tyle sekund, zanim T. Fnęg da nowe zlecenie
+  rotexAbandonSec: 150,         // dostawczak bez kierowcy i bez złodzieja w pobliżu dłużej niż tyle = porażka
+  rotexDetectSec: 0.9,          // tyle trzeba stać w świetle latarki (z bliska krócej), żeby ochroniarz podniósł alarm
   // v20: napad na jubilera w Wieży Wschodniej (Jasło): 24 skrzynki na 1. i 2. piętrze, lasery na 3. i 4., lotnia na dachu
   jewelerCrateValue: 1000,      // za każdą rozbitą skrzynkę (gotówka przy sobie)
   jewelerCrateHits: 3,          // uderzeń łomem na skrzynkę

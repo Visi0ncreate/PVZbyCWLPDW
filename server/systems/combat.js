@@ -79,6 +79,7 @@ export function accidentDeath(g, p, why) {
 export function shoot(g, p, m) {
   const now = g.now;
   if (p.state !== 'alive' || p.stunnedUntil > now) return;
+  if (p.pallet != null) return; // v29: pchając wózek paletowy nie strzela się
   if (p.cur === 'medkit') return useMedkit(g, p);
   const w = WEAPON_BY_ID[p.cur], a = p.weapons[p.cur];
   if (!w || !a) return;

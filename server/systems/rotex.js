@@ -1,0 +1,305 @@
+// v29: misja „Dostawa z Rotexu” – zamiast napadu na Rotex (dla złodziei, jedna udana na rundę):
+//   1. T. Fnęg, kierownik zmiany, stoi przy rampie za sklepem. [E] – zlecenie: drzwi do piwnicy (schody na zapleczu)
+//      i winda towarowa zostają „przypadkiem” otwarte, dostawczak przy rampie – odblokowany.
+//   2. W piwnicy 5 palet. [E] przy palecie – wózek paletowy (wolniej, bez broni, bez skoku). Z paletą tylko windą
+//      towarową [E] (schodami się nie da). [E] przy tylnych drzwiach dostawczaka – paleta w aucie.
+//   3. Ochroniarz z latarką chodzi po sklepie i piwnicy (shared/rotex.js: guardPose). Kto stanie w świetle jego
+//      latarki (bez zasłony) dłużej niż chwilę, włącza alarm: policja od razu dostaje zgłoszenie. Bez alarmu
+//      zgłoszenie przychodzi dopiero po ostatniej palecie (ktoś zauważył wyjeżdżający dostawczak).
+//   4. Dostawczakiem z 5 paletami przez Święcany do Simona kicked w Gamracie: zatrzymać się na znaczniku przed nim.
+//      Nagroda do sejfu: rotexRewardShare celu × wytrzymałość auta (im więcej szkód, tym mniej) × 1,5 bez alarmu.
+// Porażka: dostawczak zniszczony / porzucony albo policja zabezpieczy paletę (leżącą na ziemi). Policjant, który do
+// tego doprowadził, dostaje nagrodę za udaremnienie (jak w innych misjach, mission.payStopper).
+import { TEAMS } from '../../shared/config.js';
+import { MISSION_ROTEX_VAN } from '../../shared/vehicles.js';
+import { dist } from '../../shared/geom.js';
+import { heightAt, townAt, collidersInBox } from '../../shared/map.js';
+import { PALLETS, SPOT_R, NPC_R, REAR_R, rearPoint, guardPose, guardSees, inCellar } from '../../shared/rotex.js';
+import { payStopper, noteStop } from './mission.js';
+
+const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
+const RX = (g) => g.map.rotex;
+const vanOf = (g) => (g.rotex.vanId != null ? g.vehicles.get(g.rotex.vanId) : null);
+const sameLevel = (p, s) => Math.abs((p.y ?? 0) - s.y) < 1.5;
+const near = (p, s, r = SPOT_R) => dist(p.x, p.z, s.x, s.z) <= r && sameLevel(p, s);
+
+export function initRotex(g) {
+  const R = RX(g);
+  g.rotex = { state: 'idle', by: null, no: 0, readyAt: g.now, vanId: null, loaded: 0, alarm: false, alerted: false, via: false,
+    viaWarnAt: 0, emptySince: 0, crew: new Set(), susp: new Map(), t0: g.startedAt ?? g.now, pallets: [] };
+  resetPallets(g);
+  spawnVan(g, true);
+  return R;
+}
+
+function resetPallets(g) {
+  const R = RX(g);
+  for (const q of g.players.values()) if (q.pallet != null) q.pallet = null;
+  g.rotex.pallets = R.pallets.map((s) => ({ at: 'cellar', pid: null, x: s.x, y: s.y, z: s.z, yaw: s.yaw }));
+}
+
+function spawnVan(g, locked) {
+  const R = RX(g), s = R.van, def = MISSION_ROTEX_VAN;
+  const v = {
+    id: g.nextVehicleId++, def: def.id, team: TEAMS.THIEVES, owner: null, mission: true, locked,
+    x: s.x, y: heightAt(g.map, s.x, s.z), z: s.z, yaw: s.yaw, speed: 0, lean: 0, pitch: 0, roll: 0,
+    hp: def.hp, driver: null, occupants: new Array(def.seats).fill(null), siren: false,
+  };
+  g.vehicles.set(v.id, v);
+  g.rotex.vanId = v.id;
+  return v;
+}
+
+export const guardNow = (g) => guardPose(RX(g), g.now - g.rotex.t0);
+export const nearFneg = (g, p) => p.state === 'alive' && !p.vehicleId && dist(p.x, p.z, RX(g).fneg.x, RX(g).fneg.z) <= NPC_R && sameLevel(p, RX(g).fneg);
+const doorsOpen = (g) => g.rotex.state === 'active';
+
+// [E] u T. Fnęga: przyjęcie zlecenia (z okna)
+export function accept(g, p) {
+  const M = g.rotex;
+  if (p.state !== 'alive' || p.vehicleId) return;
+  if (!nearFneg(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do T. Fnęga (rampa za Rotexem).' });
+  if (p.team !== TEAMS.THIEVES) return g.notifyPlayer(p, { kind: 'error', text: 'T. Fnęg: „Dzień dobry, panie władzo. U nas wszystko w porządku, inwentaryzacja”.' });
+  if (M.state === 'done') return g.notifyPlayer(p, { kind: 'error', text: 'T. Fnęg: „Towar poszedł, Simon zadowolony. Na dziś koniec”.' });
+  if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: `T. Fnęg: „Ruszaj się, w aucie dopiero ${M.loaded}/${PALLETS}!”` });
+  if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `T. Fnęg: „Po ostatniej wpadce muszę odczekać. Wróć za ${Math.ceil(M.readyAt - g.now)} s”.` });
+  let v = vanOf(g);
+  if (!v) v = spawnVan(g, false);
+  v.locked = false;
+  resetPallets(g);
+  Object.assign(M, { state: 'active', by: p.id, no: M.no + 1, loaded: 0, alarm: false, alerted: false, via: false, emptySince: 0 });
+  M.crew.clear(); M.crew.add(p.id); M.susp.clear();
+  g.notifyPlayer(p, { kind: 'mission', text: 'T. Fnęg: „Drzwi do piwnicy na zapleczu są… przypadkiem otwarte. Pięć palet do dostawczaka, winda towarowa chodzi. Uważaj na ochroniarza z latarką – jak cię zobaczy, mnie tu nie było”.', ttl: 18 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} przyjął zlecenie T. Fnęga: „Dostawa z Rotexu” – 5 palet z piwnicy, potem przez Święcany do Simona w Gamracie.` });
+  return true;
+}
+
+// [E] na schodach zaplecze ↔ piwnica
+export function stairs(g, p) {
+  const R = RX(g);
+  if (p.state !== 'alive' || p.vehicleId) return;
+  const top = near(p, R.stairsTop), bottom = near(p, R.stairsBottom);
+  if (!top && !bottom) return;
+  if (!doorsOpen(g) && top) return g.notifyPlayer(p, { kind: 'error', text: 'Drzwi do piwnicy są zamknięte na klucz.' });
+  if (p.pallet != null) return g.notifyPlayer(p, { kind: 'error', text: 'Z wózkiem paletowym po schodach się nie da – użyj windy towarowej.' });
+  const to = top ? R.stairsBottom : R.stairsTop;
+  g.teleport(p, to.x, to.y, to.z, top ? Math.PI : 0);
+  return true;
+}
+
+// [E] winda towarowa piwnica ↔ rampa za sklepem (z paletą też)
+export function lift(g, p) {
+  const R = RX(g);
+  if (p.state !== 'alive' || p.vehicleId) return;
+  const bottom = near(p, R.liftBottom), top = near(p, R.liftTop, SPOT_R + 0.4);
+  if (!top && !bottom) return;
+  if (!doorsOpen(g)) return g.notifyPlayer(p, { kind: 'error', text: 'Winda towarowa jest wyłączona.' });
+  const to = bottom ? R.liftTop : R.liftBottom;
+  g.teleport(p, to.x, to.y, to.z, bottom ? Math.PI / 2 : -Math.PI / 2);
+  syncCarried(g, p);
+  g.fx({ k: 'rxLift', x: R.liftTop.x, z: R.liftTop.z });
+  return true;
+}
+
+// [E] przy palecie: złodziej bierze wózek, policjant zabezpiecza towar (leżący poza piwnicą)
+export function grab(g, p, i) {
+  const M = g.rotex, P = M.pallets[i];
+  if (!P || p.state !== 'alive' || p.vehicleId) return;
+  if (P.at !== 'cellar' && P.at !== 'ground') return;
+  if (dist(p.x, p.z, P.x, P.z) > SPOT_R + 0.3 || Math.abs(p.y - P.y) > 1.5) return;
+  if (p.team === TEAMS.POLICE) {
+    if (M.state !== 'active' || P.at !== 'ground') return g.notifyPlayer(p, { kind: 'info', text: 'Paleta z towarem. Nic podejrzanego… na razie.' });
+    g.notifyPlayer(p, { kind: 'missionDone', text: 'Zabezpieczyłeś paletę z kradzionym towarem!' });
+    fail(g, `policjant ${p.name} zabezpieczył towar`, p);
+    return true;
+  }
+  if (M.state !== 'active') return g.notifyPlayer(p, { kind: 'error', text: 'Najpierw pogadaj z T. Fnęgiem przy rampie za sklepem.' });
+  if (p.pallet != null) return;
+  Object.assign(P, { at: 'carried', pid: p.id });
+  p.pallet = i; M.crew.add(p.id);
+  if (p.crouch) p.crouch = false;
+  syncCarried(g, p);
+  g.notifyPlayer(p, { kind: 'info', text: 'Pchasz wózek z paletą: wolniej, bez broni i skoków. Do windy towarowej [E], potem do tylnych drzwi dostawczaka [E].' });
+  return true;
+}
+
+// [E] z paletą: przy tylnych drzwiach dostawczaka – załadunek, gdzie indziej – odstawienie
+export function load(g, p) {
+  const M = g.rotex, i = p.pallet;
+  if (i == null || p.state !== 'alive') return;
+  const v = vanOf(g);
+  const r = v && rearPoint(v);
+  if (v && dist(p.x, p.z, r.x, r.z) <= REAR_R && Math.abs(p.y - v.y) < 2) {
+    if (Math.abs(v.speed) > 1.5) return g.notifyPlayer(p, { kind: 'error', text: 'Dostawczak musi stać.' });
+    const P = M.pallets[i];
+    Object.assign(P, { at: 'van', pid: null, x: v.x, y: v.y, z: v.z });
+    p.pallet = null; M.loaded++; M.crew.add(p.id);
+    g.fx({ k: 'rxLoad', x: v.x, z: v.z, vid: v.id, n: M.loaded });
+    if (M.loaded >= PALLETS) {
+      g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Wszystkie ${PALLETS} palet w dostawczaku! Jedź przez Święcany do Simona kicked w Gamracie (trasa na mapie [M]). Szanuj auto – każda rysa to mniej kasy.`, ttl: 16 });
+      if (!M.alerted) {
+        M.alerted = true;
+        g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text: 'ZGŁOSZENIE: spod Rotexu odjeżdża podejrzany dostawczak pełen palet z piwnicy! Auto widać na mapie [M].', x: v.x, z: v.z, ttl: 40 });
+        g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Ktoś zauważył dostawczak – policja już wie!' });
+      }
+    } else g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `Paleta w aucie (${M.loaded}/${PALLETS}).` });
+    return true;
+  }
+  drop(g, p);
+  g.notifyPlayer(p, { kind: 'info', text: 'Odstawiłeś paletę. [E] przy niej – weź ją znowu.' });
+  return true;
+}
+
+// paleta spada z wózka tam, gdzie stoi gracz (powalony, skuty, rozłączony, odstawił)
+function drop(g, p) {
+  const M = g.rotex, i = p.pallet;
+  p.pallet = null;
+  const P = i != null && M.pallets[i];
+  if (!P || P.at !== 'carried') return;
+  const fx = Math.sin(p.yaw || 0), fz = Math.cos(p.yaw || 0);
+  Object.assign(P, { at: 'ground', pid: null, x: p.x + fx * 0.9, z: p.z + fz * 0.9, y: p.y, yaw: p.yaw || 0 });
+}
+
+function syncCarried(g, p) {
+  const P = p.pallet != null && g.rotex.pallets[p.pallet];
+  if (!P) return;
+  const fx = Math.sin(p.yaw || 0), fz = Math.cos(p.yaw || 0);
+  P.x = p.x + fx * 0.95; P.z = p.z + fz * 0.95; P.y = p.y; P.yaw = p.yaw || 0;
+}
+
+function raiseAlarm(g, p) {
+  const M = g.rotex, R = RX(g);
+  if (M.alarm) return;
+  M.alarm = true; M.alerted = true;
+  g.fx({ k: 'rxAlarm', x: R.b.x, z: R.b.z });
+  g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text: `ALARM W ROTEXIE! Ochroniarz przyłapał złodzieja (${p.name}) w ${inCellar(R, p.x, p.z, p.y) ? 'piwnicy' : 'sklepie'} – wynoszą towar z piwnicy do dostawczaka.`, x: R.b.x, z: R.b.z, ttl: 40 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `Ochroniarz zauważył ${p.name} i włączył alarm! Policja już jedzie – premia za cichą robotę przepadła.`, ttl: 10 });
+  p.flaggedUntil = Math.max(p.flaggedUntil || 0, g.now + 25);
+}
+
+function fail(g, why, cop = null) {
+  const M = g.rotex;
+  if (M.state !== 'active') return false;
+  const wasAlerted = M.alerted;
+  const v = vanOf(g);
+  if (v) g._vehicles.despawn(g, v.id);
+  M.vanId = null;
+  resetPallets(g);
+  Object.assign(M, { state: 'idle', by: null, loaded: 0, alarm: false, alerted: false, via: false, readyAt: g.now + g.cfg.rotexCooldownSec, emptySince: 0 });
+  M.susp.clear();
+  g.stats.rotexFailed = (g.stats.rotexFailed || 0) + 1;
+  g.stats.missionsFailed = (g.stats.missionsFailed || 0) + 1;
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `Dostawa z Rotexu nieudana: ${why}. T. Fnęg da nowe zlecenie za ${g.cfg.rotexCooldownSec} s.` });
+  if (wasAlerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: `Dostawa z Rotexu udaremniona: ${why}.` });
+  payStopper(g, 'rotex', 'Dostawa z Rotexu', cop);
+  return true;
+}
+
+export function rewardFor(g, v) {
+  const def = MISSION_ROTEX_VAN, hpK = Math.max(0, Math.min(1, (v?.hp ?? def.hp) / def.hp));
+  const base = g.cfg.lootThreshold * g.cfg.rotexRewardShare * hpK * (g.rotex.alarm ? 1 : 1 + g.cfg.rotexSilentBonus);
+  return { reward: Math.round(base / 50) * 50, hpK };
+}
+
+function succeed(g, v) {
+  const M = g.rotex;
+  const { reward, hpK } = rewardFor(g, v);
+  M.state = 'done';
+  const drv = v.driver && g.players.get(v.driver);
+  if (drv) M.crew.add(drv.id);
+  for (const id of v.occupants) if (id) M.crew.add(id);
+  g._vehicles.despawn(g, v.id);
+  M.vanId = null;
+  for (const P of M.pallets) P.at = 'done';
+  g.teamBank += reward;
+  g.stats.deposited += reward;
+  g.stats.rotex = (g.stats.rotex || 0) + 1;
+  g.stats.missions = (g.stats.missions || 0) + 1;
+  for (const id of M.crew) { const q = g.players.get(id); if (q && q.team === TEAMS.THIEVES) q.missions = (q.missions || 0) + 1; }
+  const dmg = Math.round((1 - hpK) * 100);
+  g.fx({ k: 'rxDone', x: v.x, z: v.z });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Simon kicked: „Wszystko jest, dobra robota”. ${fmt(reward)} trafia do sejfu${M.alarm ? '' : ' (z premią za cichą robotę +50%)'}${dmg > 0 ? ` – auto uszkodzone w ${dmg}%, więc mniej kasy` : ' – auto bez rysy'}.`, ttl: 16 });
+  g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: 'Dostawczak z Rotexu dojechał do Gamratu – towar zniknął.' });
+}
+
+export function update(g, now) {
+  const M = g.rotex; if (!M) return;
+  const R = RX(g);
+  // dostawczak zniszczony
+  let v = vanOf(g);
+  if (M.vanId != null && !v) { M.vanId = null; if (M.state === 'active') fail(g, 'dostawczak zniszczony'); }
+  if (!v && M.vanId == null && M.state === 'idle' && now >= M.readyAt) v = spawnVan(g, true);
+  // palety na wózkach
+  for (const p of g.players.values()) {
+    if (p.pallet == null) continue;
+    const P = M.pallets[p.pallet];
+    if (!P || P.at !== 'carried' || P.pid !== p.id) { p.pallet = null; continue; }
+    if (!p.connected || p.state !== 'alive' || p.vehicleId) { drop(g, p); g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `Paleta spadła z wózka (${p.name}) – podnieś ją [E], zanim zabezpieczy ją policja!`, x: P.x, z: P.z }); continue; }
+    syncCarried(g, p);
+  }
+  if (M.state !== 'active') return;
+  // ochroniarz: kto stoi w świetle latarki, ten po chwili włącza alarm
+  const pose = guardPose(R, now - M.t0), dt = Math.min(0.25, now - (M.lastTick ?? now)); M.lastTick = now;
+  for (const p of g.players.values()) {
+    if (p.team !== TEAMS.THIEVES || !p.connected || p.state !== 'alive' || p.vehicleId || dist(p.x, p.z, R.b.x, R.b.z) > 30) { M.susp.delete(p.id); continue; }
+    const cols = collidersInBox(g.map, Math.min(pose.x, p.x) - 1, Math.min(pose.z, p.z) - 1, Math.max(pose.x, p.x) + 1, Math.max(pose.z, p.z) + 1);
+    const d = guardSees(pose, p.x, p.y, p.z, !!p.crouch && p.pallet == null, cols);
+    let s = M.susp.get(p.id) || 0;
+    if (d >= 0) {
+      if (M.alarm) { p.flaggedUntil = Math.max(p.flaggedUntil || 0, now + 6); s = 1; }
+      else s += dt / (g.cfg.rotexDetectSec * (0.45 + d / 11)); // z bliska szybciej
+    } else s = Math.max(0, s - dt * 0.35);
+    if (s >= 1 && !M.alarm) raiseAlarm(g, p);
+    if (s > 0) M.susp.set(p.id, Math.min(1, s)); else M.susp.delete(p.id);
+  }
+  if (!v) return;
+  // przejazd przez Święcany (z kompletem palet)
+  if (M.loaded >= PALLETS && !M.via && townAt(g.map, v.x, v.z)?.name === R.via) {
+    M.via = true;
+    g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `Dostawczak przejechał przez ${R.via === 'Święcany' ? 'Święcany' : R.via}. Teraz do Simona kicked w Gamracie!` });
+  }
+  // dostawa: dostawczak z 5 paletami stoi na znaczniku przed Simonem, za kierownicą złodziej
+  const drv = v.driver && g.players.get(v.driver);
+  if (M.loaded >= PALLETS && drv && drv.team === TEAMS.THIEVES && dist(v.x, v.z, R.drop.x, R.drop.z) <= R.drop.r) {
+    if (!M.via) {
+      if (now - M.viaWarnAt > 8) { M.viaWarnAt = now; g.notifyPlayer(drv, { kind: 'error', text: 'Simon kicked: „Miałeś jechać przez Święcany! Wracaj i zrób to porządnie”.' }); }
+    } else if (Math.abs(v.speed) < 1.5) return succeed(g, v);
+  }
+  // porzucony dostawczak
+  const thiefNear = [...g.players.values()].some((q) => q.team === TEAMS.THIEVES && q.connected && q.state === 'alive' && dist(q.x, q.z, v.x, v.z) < 250);
+  if (v.driver || thiefNear) M.emptySince = 0;
+  else if (!M.emptySince) M.emptySince = now;
+  else if (now - M.emptySince > g.cfg.rotexAbandonSec) fail(g, 'dostawczak porzucony');
+}
+
+// złodziej powalony / skuty przez policjanta – czy robił tę misję (nagroda za udaremnienie)
+export function noteThiefDowned(g, q, cop) {
+  const M = g.rotex;
+  if (!M || M.state !== 'active' || !cop || cop.team !== TEAMS.POLICE) return;
+  if (q.pallet != null || M.crew.has(q.id) || q.vehicleId === M.vanId) noteStop(g, 'rotex', cop);
+}
+
+// ruch pieszego z wózkiem: wolniej (serwer liczy wiarygodność ruchu)
+export const carrying = (p) => p.pallet != null;
+
+export function snapshotCommon(g) {
+  const M = g.rotex; if (!M) return undefined;
+  const pose = guardNow(g), r2 = (x) => Math.round(x * 100) / 100;
+  return {
+    st: M.state === 'active' ? 1 : M.state === 'done' ? 2 : 0, n: M.loaded, al: M.alarm ? 1 : 0, vid: M.vanId ?? undefined,
+    g: [r2(pose.x), r2(pose.y), r2(pose.z), r2(pose.yaw), pose.hidden ? 1 : 0, pose.moving ? 1 : 0],
+    p: M.pallets.map((P) => (P.at === 'carried' ? [2, P.pid] : P.at === 'ground' ? [1, r2(P.x), r2(P.y), r2(P.z), r2(P.yaw)] : P.at === 'cellar' ? [0] : [3])),
+  };
+}
+export function snapshot(g, p) {
+  const M = g.rotex; if (!M) return undefined;
+  const thief = p.team === TEAMS.THIEVES;
+  const o = { cd: M.state === 'idle' ? Math.max(0, Math.ceil(M.readyAt - g.now)) : 0 };
+  if (M.state === 'active') {
+    if (thief) { o.by = M.by; o.via = M.via ? 1 : 0; o.al = M.alerted ? 1 : 0; }
+    else if (M.alerted) o.al = 1;
+  }
+  if (p.pallet != null) o.pl = p.pallet;
+  const s = M.susp.get(p.id); if (s) o.sus = Math.round(s * 100) / 100;
+  return o;
+}

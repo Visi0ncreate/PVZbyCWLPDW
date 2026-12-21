@@ -156,6 +156,18 @@ export const MISSION_ROUTE = [
   [460, 194], [590, 194], [700, 196], [780, 200], [900, 196], [1055, 196], [1130, 192], [1190, 190], [1268, 184],
 ];
 
+// v29: misja „Dostawa z Rotexu” (zamiast napadu na Rotex). Trasa GPS dostawczaka: zjazd spod Rotexu na południową
+// obwodnicę, przez Święcany (Patryk: „trasa z Rotexa do Gamratu ma biec przez Święcany”) ulicami miasteczka,
+// wschodnią drogą na północ do Gamratu i ulicą na wschód, do dzielnicy hal – tam czeka Simon kicked.
+// Wierzchołki niecałkowite = skrzyżowania ulic w miastach (siatka co 52 m).
+export const ROTEX_ROUTE = [
+  [528, 624], [528, 606], [546, 604], [690, 598], [738, 604], [790, 640],
+  [808.83, 632.56], [935.66, 632.56], [935.66, 607.22], [940, 606], // Święcany
+  [930, 562], [965, 532], [1000, 500], [1062, 500], [1064.44, 505.73], [1202, 505.73], // Gamrat
+];
+export const SIMON = { c: [1202, 502.07], drop: [1202, 505.73] }; // Simon na chodniku, dostawczak na ulicy przed nim
+export const ROTEX_VIA = 'Święcany';
+
 // v17: misja „Na kopaninach”. Willa Łysego stoi w środku lasu Kopaniny (zarośniętego tak, że z obwodnicy
 // jej nie widać), dojazd błotnistą, krętą drogą od północnej obwodnicy. Podwórko jest skierowane na południe.
 export const LYSY_VILLA = { c: [950, 104] };

@@ -43,14 +43,14 @@ test('mapa: drogi tworzą jedną spójną sieć i dochodzą do miast, baz i napa
   for (const c of M.cameras) assert.equal(M.roads[c.roadId].kind, 'highway');
 });
 
-test('mapa: cele napadów (lombardy, sklepy, Orlen, Rotex)', () => {
+test('mapa: cele napadów (lombardy, sklepy, Orlen; v29: Rotex już nie)', () => {
   for (const t of M.towns) {
     const tg = t.targets.map((id) => M.targets[id]);
     assert.equal(tg.filter((x) => x.type === 'pawn').length, 1, t.name);
     assert.ok(tg.filter((x) => x.type === 'shop').length >= 1, t.name);
   }
   assert.equal(M.targets.filter((t) => t.type === 'fuel').length, 1);
-  assert.equal(M.targets.filter((t) => t.type === 'store').length, 1);
+  assert.equal(M.targets.filter((t) => t.type === 'store').length, 0);
   for (const x of M.targets) {
     assert.equal(resolveCircle(M, x.x, x.z, 0.5).hit, false, `strefa ${x.name} w ścianie`);
     assert.equal(isDeepWater(M, x.x, x.z), false, `strefa ${x.name} w wodzie`);

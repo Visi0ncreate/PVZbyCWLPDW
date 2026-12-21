@@ -58,6 +58,10 @@ export const VEHICLES = [
 export const MISSION_VAN = V({ id: 'm_van', team: 'thieves', kind: 'car', name: 'Furgon przemytnika', price: null, mission: true,
   maxSpeed: 90, accel: 3.4, handling: 0.4, hp: 380, seats: 2, mass: 2.6, offroad: 0.5, body: 'van', paint: 0x5b6b4e, desc: 'Bus z tajnym towarem z portu rybackiego.' });
 
+// v29: dostawczak z misji „Dostawa z Rotexu” – stoi za sklepem przy rampie, otwiera się po rozmowie z T. Fnęgiem.
+export const MISSION_ROTEX_VAN = V({ id: 'm_rotex', team: 'thieves', kind: 'car', name: 'Dostawczak z Rotexu', price: null, mission: true,
+  maxSpeed: 100, accel: 3.8, handling: 0.45, hp: 400, seats: 2, mass: 2.6, offroad: 0.5, body: 'van', paint: 0xf8fafc, desc: 'Dostawczak z rampy Rotexu – 5 palet do Simona w Gamracie.' });
+
 // v15: wywrotka z misji „Artur do wulkanu” (model od Patryka, tools/wywrotka). Stoi zamknięta w garażu
 // w Święcanach – otwiera się po rozmowie z właścicielem. [Y] podnosi / opuszcza pakę.
 export const MISSION_TRUCK = V({ id: 'm_truck', team: 'thieves', kind: 'car', name: 'Wywrotka', price: null, mission: true, tipper: true, paint: 0xf2b705,
@@ -81,7 +85,7 @@ export const MISSION_BOAT = V({ id: 'm_boat', team: 'thieves', kind: 'boat', nam
 export const MISSION_PLANE = V({ id: 'm_plane', team: 'thieves', kind: 'plane', name: 'Samolot Ślusarza', price: null, mission: true, lockHits: 10, paint: 0xf1f5f9,
   maxSpeed: 230, accel: 7.5, handling: 0.7, hp: 220, seats: 2, mass: 1.4, offroad: 1, stall: 70, body: 'plane', desc: 'Mały samolot z pasa startowego na morzu.' });
 
-export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, MISSION_VAN, MISSION_TRUCK, MISSION_BOAT, MISSION_PLANE, ...LIMITED_VEHICLES].map((v) => [v.id, v]));
+export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, MISSION_VAN, MISSION_ROTEX_VAN, MISSION_TRUCK, MISSION_BOAT, MISSION_PLANE, ...LIMITED_VEHICLES].map((v) => [v.id, v]));
 
 export function vehiclesForTeam(team) {
   return VEHICLES.filter((v) => v.team === team);

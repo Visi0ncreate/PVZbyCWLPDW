@@ -29,7 +29,7 @@ export const rewardFor = (g) => Math.round(g.cfg.lootThreshold * g.cfg.missionRe
 // v24: nagroda dla policjanta, który udaremnił misję złodziei. „Udaremnił” = w ostatnich missionStopWindowSec
 // uderzył pojazd misji albo powalił złodzieja, który ją robił (g.missionStop[key], ustawiane w noteStop),
 // albo zrobił to wprost (np. uratował Artura – wtedy cop podany jawnie).
-const STOP_KEY = { m_van: 'mission', m_boat: 'mission', m_plane: 'mission', m_truck: 'volcano' };
+const STOP_KEY = { m_van: 'mission', m_boat: 'mission', m_plane: 'mission', m_truck: 'volcano', m_rotex: 'rotex' };
 export function noteStop(g, key, cop) {
   if (!key || !cop || cop.team !== TEAMS.POLICE) return;
   (g.missionStop || (g.missionStop = {}))[key] = { pid: cop.id, at: g.now };
@@ -43,6 +43,7 @@ export function noteThiefDowned(g, q, cop) {
   if (g.mission?.state === 'active' && g.mission.by === q.id) noteStop(g, 'mission', cop);
   if (g.volcano?.state === 'active' && (g.volcano.by === q.id || g.volcano.mam?.pid === q.id)) noteStop(g, 'volcano', cop);
   lysyStopped(g, q, cop); // v27: misja Łysego – policjant dostanie traktor
+  g._rotex?.noteThiefDowned(g, q, cop); // v29: złodziej z dostawy z Rotexu (np. z paletą)
 }
 export function missionKeyOfVehicle(v) { return v ? STOP_KEY[v.def] || null : null; }
 export function payStopper(g, key, name, cop = null) {

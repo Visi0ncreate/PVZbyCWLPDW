@@ -6,6 +6,7 @@ import { clamp } from './geom.js';
 import { resolveCircle, isOnRoad, heightAt, slopeAt, DEEP_WATER, WATER_LEVEL, deckAt, isSea } from './map.js';
 import { KMH, vehicleRadius } from './vehicles.js';
 import { clampPerch, platY } from './lysy.js';
+import { PALLET_SPEED } from './rotex.js';
 
 export const FOOT_SPEED = 5.2;
 export const SPRINT_SPEED = 8.3;
@@ -35,9 +36,9 @@ export function stepFoot(s, input, dt, map) {
   if (s.glide) return stepGlide(s, input, dt, map);
   if (s.fall) return stepFall(s, dt, map);
   const air = (s.jh || 0) > 0 || (s.vy || 0) > 0;
-  s.crouch = !!input.crouch && !air;
-  if (input.jump && !air && !s.crouch && !s.perch) { s.vy = JUMP_SPEED; s.jh = 0.001; s.jumped = true; }
-  let spd = s.crouch ? CROUCH_SPEED : input.sprint ? SPRINT_SPEED : FOOT_SPEED;
+  s.crouch = !!input.crouch && !air && !s.pallet; // v29: z wózkiem paletowym bez kucania i skoków
+  if (input.jump && !air && !s.crouch && !s.perch && !s.pallet) { s.vy = JUMP_SPEED; s.jh = 0.001; s.jumped = true; }
+  let spd = s.pallet ? PALLET_SPEED : s.crouch ? CROUCH_SPEED : input.sprint ? SPRINT_SPEED : FOOT_SPEED;
   let f = input.f || 0, r = input.r || 0;
   const len = Math.hypot(f, r);
   if (len > 1) { f /= len; r /= len; }

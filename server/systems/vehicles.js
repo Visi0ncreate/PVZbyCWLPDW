@@ -159,6 +159,7 @@ export function despawn(g, vid) {
 
 export function enter(g, p, vid) {
   if (p.state !== 'alive' || p.vehicleId) return;
+  if (p.pallet != null) return g.notifyPlayer(p, { kind: 'error', text: 'Najpierw odstaw paletę [E] albo załaduj ją do dostawczaka.' }); // v29
   let v = vid != null ? g.vehicles.get(vid) : null;
   if (!v) { // najbliższy pojazd, do którego wolno wsiąść
     let bd = Infinity;
