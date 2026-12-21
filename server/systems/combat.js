@@ -177,6 +177,7 @@ export function applyDamage(g, q, amount, byId, info = {}) {
   q.hp = 0; q.state = 'downed'; q.downedAt = g.now; q.reloadUntil = 0;
   if (by) by.downs++;
   q.downedBy = by && by.team !== q.team ? by.id : null;
+  if (by) g._mission?.noteThiefDowned(g, q, by); // v24: powalony złodziej robił misję → nagroda za udaremnienie
   g._heists.cancelFor(g, q, 'downed');
   if (q.vehicleId) g._vehicles.exit(g, q, true);
   const who = by ? by.name : 'wypadek';

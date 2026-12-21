@@ -25,6 +25,36 @@ export function initMission(g) {
 
 export const rewardFor = (g) => Math.round(g.cfg.lootThreshold * g.cfg.missionRewardShare);
 
+// v24: nagroda dla policjanta, który udaremnił misję złodziei. „Udaremnił” = w ostatnich missionStopWindowSec
+// uderzył pojazd misji albo powalił złodzieja, który ją robił (g.missionStop[key], ustawiane w noteStop),
+// albo zrobił to wprost (np. uratował Artura – wtedy cop podany jawnie).
+const STOP_KEY = { m_van: 'mission', m_boat: 'mission', m_plane: 'mission', m_truck: 'volcano' };
+export function noteStop(g, key, cop) {
+  if (!key || !cop || cop.team !== TEAMS.POLICE) return;
+  (g.missionStop || (g.missionStop = {}))[key] = { pid: cop.id, at: g.now };
+}
+// złodziej powalony przez policjanta: jeśli robił misję (prowadził ją, siedział w jej pojeździe, niósł Artura)
+export function noteThiefDowned(g, q, cop) {
+  if (!cop || cop.team !== TEAMS.POLICE || q.team !== TEAMS.THIEVES) return;
+  const v = q.vehicleId != null ? g.vehicles.get(q.vehicleId) : null;
+  const vk = missionKeyOfVehicle(v);
+  if (vk) noteStop(g, vk, cop);
+  if (g.mission?.state === 'active' && g.mission.by === q.id) noteStop(g, 'mission', cop);
+  if (g.volcano?.state === 'active' && (g.volcano.by === q.id || g.volcano.mam?.pid === q.id)) noteStop(g, 'volcano', cop);
+}
+export function missionKeyOfVehicle(v) { return v ? STOP_KEY[v.def] || null : null; }
+export function payStopper(g, key, name, cop = null) {
+  const rec = g.missionStop?.[key];
+  if (g.missionStop) delete g.missionStop[key];
+  if (!cop && rec && g.now - rec.at <= g.cfg.missionStopWindowSec) cop = g.players.get(rec.pid);
+  const pay = g.cfg.missionStopReward || 0;
+  if (!cop || cop.team !== TEAMS.POLICE || pay <= 0) return null;
+  cop.money += pay;
+  g.notifyPlayer(cop, { kind: 'loot', text: `Udaremniłeś misję „${name}”! Nagroda: +${fmt(pay)}.`, ttl: 10 });
+  g.notifyTeam(TEAMS.POLICE, { kind: 'info', text: `${cop.name} udaremnił misję złodziei „${name}” (+${fmt(pay)}).` });
+  return cop;
+}
+
 // Pozycja na trasie: najbliższy punkt w oknie wokół dotychczasowego postępu (nie da się „przeskoczyć” trasy na skróty).
 export function routeProgress(route, cum, x, z, sPrev, back = 60, ahead = 160) {
   let best = null;
@@ -73,23 +103,28 @@ export function start(g, p) {
 }
 
 // Zakończenie: nagroda tylko przy sukcesie i tylko raz (stan zmienia się przed wypłatą).
-function finish(g, ok, why) {
+function finish(g, ok, why, crew = []) {
   const M = g.mission;
   if (M.state !== 'active') return false;
   const ids = [M.vanId, M.boatId, M.planeId];
   M.state = 'idle'; M.stage = null; M.vanId = M.boatId = M.planeId = null; M.readyAt = g.now + g.cfg.missionCooldownSec;
   for (const id of ids) if (id != null && g.vehicles.has(id)) g._vehicles.despawn(g, id);
   if (ok) {
+    // v24: nagroda jako gotówka załogi (po równo), a nie do sejfu – nie liczy się do celu złodziei
     const reward = rewardFor(g);
-    g.teamBank += reward;
+    const thieves = crew.filter((q) => q && q.team === TEAMS.THIEVES);
+    const payees = thieves.length ? thieves : [g.players.get(M.by)].filter(Boolean);
+    const each = payees.length ? Math.floor(reward / payees.length) : 0;
+    for (const q of payees) { q.money += each; q.stolen += each; g.notifyPlayer(q, { kind: 'loot', text: `Ślusarz płaci: +${fmt(each)} gotówki dla ciebie.` }); }
     g.stats.missions = (g.stats.missions || 0) + 1;
-    g.stats.deposited += reward;
-    g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Samolot wylądował na dachu ${why}! ${fmt(reward)} trafia do sejfu drużyny, a załoga dostaje paralotnie.`, ttl: 14 });
+    g.stats.totalLoot += each * payees.length;
+    g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Samolot wylądował na dachu ${why}! ${fmt(reward)} gotówki dla załogi (${payees.map((q) => q.name).join(', ')}) i paralotnie.`, ttl: 14 });
     g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: `Skradziony samolot wylądował na dachu ${why} – złodzieje wygrali tę robotę.` });
   } else {
     g.stats.missionsFailed = (g.stats.missionsFailed || 0) + 1;
     g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `Robota dla Ślusarza nieudana: ${why}.` });
     if (M.alerted || M.planeAlerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: `Akcja złodziei udaremniona: ${why}.` });
+    payStopper(g, 'mission', 'Robota dla Ślusarza');
   }
   return true;
 }
@@ -154,7 +189,7 @@ function landed(g, v, tower) {
       g.notifyPlayer(q, { kind: 'info', text: 'Brak miejsca w ekwipunku – paralotnia leży na dachu obok samolotu.' });
     }
   }
-  finish(g, true, `${tower.name.replace('Wieża', 'Wieży')} w Jaśle`); // samolot znika, załoga wysiada na dach (vehicles.exit trzyma ją na dachu)
+  finish(g, true, `${tower.name.replace('Wieża', 'Wieży')} w Jaśle`, occ); // samolot znika, załoga wysiada na dach (vehicles.exit trzyma ją na dachu)
 }
 
 // v20: zejścia klatką schodową z dachu już nie ma – z wieżowca ucieka się tylko na lotni / paralotni

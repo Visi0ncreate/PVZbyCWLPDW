@@ -217,6 +217,9 @@ export function horn(g, p) {
 
 export function damageVehicle(g, v, amount, by) {
   if (amount <= 0 || !g.vehicles.has(v.id)) return;
+  const byP = by && typeof by === 'object' ? by : by != null ? g.players.get(by) : null;
+  const mk = g._mission?.missionKeyOfVehicle(v);
+  if (mk && byP) g._mission.noteStop(g, mk, byP); // v24: policjant uderzył pojazd misji złodziei
   v.hp -= amount;
   if (v.hp <= 0) destroy(g, v, by);
 }

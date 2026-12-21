@@ -57,3 +57,29 @@ test('resync: klient bez poprzedniego snapshotu dostaje pełny stan', () => {
   for (const k of ['gi', 'cd', 'h']) assert.ok(k in s, `pełny snapshot: ${k}`);
   for (const k of ['garage', 'inv']) assert.ok(k in s.me, `pełny snapshot: me.${k}`);
 });
+
+test('Ślusarz: policjant, który zniszczył bus misji, dostaje $15 000; zwykła porażka bez policji – nikt', () => {
+  const ctx = makeGame({ thieves: 1, police: 1 });
+  const { game, P, advance } = ctx, M = game.map.mission, p = P('t0');
+  const start = () => { p.x = M.npc.x + 1; p.z = M.npc.z; p.y = heightAt(game.map, p.x, p.z); game.mission.readyAt = 0; game.handle('t0', { t: 'mission', a: 'start' }); return game.vehicles.get(game.mission.vanId); };
+  const cop = P('c0'), m0 = cop.money;
+  let van = start();
+  game._vehicles.damageVehicle(game, van, 9999, 'c0');
+  advance(0.1);
+  assert.equal(game.mission.state, 'idle');
+  assert.equal(cop.money - m0, 15000);
+  // bus zniszczony bez udziału policji – brak nagrody
+  van = start();
+  game._vehicles.damageVehicle(game, van, 9999, null);
+  advance(0.1);
+  assert.equal(game.mission.state, 'idle');
+  assert.equal(cop.money - m0, 15000);
+});
+
+test('Łysy 20% i Artur 25% celu do sejfu (setup dla klienta)', () => {
+  const { game } = makeGame({ thieves: 1, police: 1 });
+  const S = game.publicSetup();
+  assert.equal(S.lysyReward, 20000);
+  assert.equal(S.volcanoReward, 25000);
+  assert.equal(S.missionStopReward, 15000);
+});

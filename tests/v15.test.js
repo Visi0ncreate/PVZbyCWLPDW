@@ -120,8 +120,10 @@ test('niosący powalony → Artur na ziemi; policjant go odbija = porażka, wywr
   assert.equal(P('t0').state, 'downed');
   advance(0.1);
   assert.equal(game.volcano.mam.at, 'ground');
+  const cop0 = P('c0').money;
   atMam('c0'); game.handle('c0', { t: 'volcano', a: 'take' });
   assert.equal(game.volcano.state, 'idle');
+  assert.equal(P('c0').money - cop0, 15000, 'v24: nagroda za udaremnienie misji');
   assert.equal(game.volcano.mam.at, 'shed');
   assert.equal(game.volcano.truckId, null);
   advance(game.cfg.volcanoCooldownSec + 1);

@@ -54,9 +54,9 @@ export const MISSION_TRUCK = V({ id: 'm_truck', team: 'thieves', kind: 'car', na
   maxSpeed: 85, accel: 3.0, handling: 0.4, hp: 450, seats: 2, mass: 3.2, offroad: 0.65, body: 'wywrotka', desc: 'Wywrotka z garażu w Święcanach. [Y] – wywrot paki.' });
 
 // v17: nagroda z misji „Na kopaninach” – limitowany traktor Ursus C-330 (Łysy obiecywał „furę marzeń”…).
-// Nie ma go w salonie: dostaje go do garażu złodziej, który odbierze nagrodę u Łysego. Podrasowany: 150 km/h.
+// Nie ma go w salonie: dostaje go do garażu złodziej, który odbierze nagrodę u Łysego. v24: 140 km/h, w terenie 130.
 export const LIMITED_TRACTOR = V({ id: 'l_ursus', team: 'thieves', kind: 'car', name: 'Ursus C-330 (limitowany)', price: null, limited: true, paint: 0xc62828,
-  maxSpeed: 150, accel: 7.5, handling: 0.66, hp: 260, seats: 1, mass: 1.9, offroad: 0.95, body: 'ursus', open: true, desc: 'Prezent od Łysego. Legenda polskich pól, podrasowana do 150 km/h. Terenowy, ciężki, nie do zdobycia w salonie.' });
+  maxSpeed: 140, accel: 7.5, handling: 0.66, hp: 260, seats: 1, mass: 1.9, offroad: 130 / 140, body: 'ursus', open: true, desc: 'Prezent od Łysego. Legenda polskich pól, podrasowana do 140 km/h (w terenie 130). Terenowy, ciężki, nie do zdobycia w salonie.' });
 export const LIMITED_VEHICLES = [LIMITED_TRACTOR];
 
 // v19: misja Ślusarza. Łódź motorowa przy pomoście latarni (kłódka: 3 uderzenia łomem) i mały samolot

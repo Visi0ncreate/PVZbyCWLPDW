@@ -269,7 +269,7 @@ export class GameClient {
       <li>✈ Samolot: <b>10 uderzeń łomem</b> w zamek (policja dostaje zgłoszenie) · W/S gaz/hamulec, A/D skręt, Spacja ↑, Ctrl/C ↓ · start od ${MISSION_PLANE.stall} km/h</li>
       <li>🛬 Wyląduj i zatrzymaj się na dachu <b>wyższego</b> wieżowca w Jaśle – <b>Wieży Zachodniej</b> (zielony słup, 🛬 na mapie). Niższa wieża się nie liczy.</li>
       <li>💥 Uderzenie w budynek, w wodę albo zbyt twarde przyziemienie = wybuch: giniesz i odradzasz się w losowej kryjówce, robota przepada${(S.planeCrashShare || 0) > 0 ? ` (odszkodowanie ${fmtM((S.lootThreshold || 100000) * S.planeCrashShare)})` : ''}</li>
-      <li>💰 Nagroda: <b>${fmtM(reward)}</b> do sejfu drużyny (${Math.round((S.missionRewardShare ?? 0.35) * 100)}% celu) + <b>paralotnia</b> dla załogi – zejdź z krawędzi dachu i leć · przerwa między zleceniami ${S.missionCooldownSec ?? 200} s</li></ul>
+      <li>💰 Nagroda: <b>${fmtM(reward)}</b> gotówki dla załogi samolotu, po równo (${Math.round((S.missionRewardShare ?? 0.35) * 100)}% celu, ale nie do sejfu) + <b>paralotnia</b> – zejdź z krawędzi dachu i leć · przerwa między zleceniami ${S.missionCooldownSec ?? 200} s</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
     const btn = $('missionAccept'); btn.disabled = !can;
     btn.onclick = () => { this.net.send({ t: 'mission', a: 'start' }); this.closeMission(); };
