@@ -63,6 +63,7 @@ export function accept(g, p) {
   if (M.state === 'done') return g.notifyPlayer(p, { kind: 'error', text: 'T. Fnęg: „Towar poszedł, Simon zadowolony. Na dziś koniec”.' });
   if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: `T. Fnęg: „Ruszaj się, w aucie dopiero ${M.loaded}/${PALLETS}!”` });
   if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `T. Fnęg: „Po ostatniej wpadce muszę odczekać. Wróć za ${Math.ceil(M.readyAt - g.now)} s”.` });
+  if (g.missionStop) delete g.missionStop.rotex; // v34
   let v = vanOf(g);
   if (!v) v = spawnVan(g, false);
   v.locked = false;
@@ -158,6 +159,12 @@ function drop(g, p) {
   if (!P || P.at !== 'carried') return;
   const fx = Math.sin(p.yaw || 0), fz = Math.cos(p.yaw || 0);
   Object.assign(P, { at: 'ground', pid: null, x: p.x + fx * 0.9, z: p.z + fz * 0.9, y: p.y, yaw: p.yaw || 0 });
+}
+
+export function releaseCarrier(g, p) {
+  if (p.pallet == null) return;
+  drop(g, p);
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `Paleta spadła z wózka (${p.name}) – podnieś ją [E], zanim zabezpieczy ją policja!`, x: p.x, z: p.z });
 }
 
 function syncCarried(g, p) {

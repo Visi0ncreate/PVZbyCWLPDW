@@ -3,7 +3,7 @@
 import { INV_SIZE, HOTBAR, ITEM_BY_ID } from '../../shared/items.js';
 import { WEAPON_BY_ID, maxReserve } from '../../shared/weapons.js';
 import { heightAt } from '../../shared/map.js';
-import { dist } from '../../shared/geom.js';
+import { dist, sameFloor } from '../../shared/geom.js';
 
 export const PICKUP_RANGE = 3;
 export const GROUND_ITEM_TTL = 300; // s – potem przedmiot znika z ziemi
@@ -125,7 +125,7 @@ export function drop(g, p, slot, qty = Infinity) {
   if (!it) return;
   const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
   const x = p.x + fx * 1.4, z = p.z + fz * 1.4;
-  const gi = { id: g.nextGroundId++, item: it.id, qty: it.qty, ammo: it.ammo, x, y: heightAt(g.map, x, z), z, at: g.now, by: p.id };
+  const gi = { id: g.nextGroundId++, item: it.id, qty: it.qty, ammo: it.ammo, x, y: heightAt(g.map, x, z, p.y), z, at: g.now, by: p.id };
   g.groundItems.set(gi.id, gi);
   g.notifyPlayer(p, { kind: 'info', text: `Wyrzucono: ${ITEM_BY_ID[it.id].name}${it.qty > 1 ? ` ×${it.qty}` : ''}.` });
   return gi;
@@ -145,7 +145,7 @@ export function pickup(g, p, gid) {
   const gi = g.groundItems.get(+gid);
   if (!gi) return g.notifyPlayer(p, { kind: 'error', text: 'Ktoś był szybszy – przedmiotu już nie ma.' });
   if (p.state !== 'alive' || p.vehicleId) return;
-  if (dist(p.x, p.z, gi.x, gi.z) > PICKUP_RANGE + 0.5) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź bliżej.' });
+  if (dist(p.x, p.z, gi.x, gi.z) > PICKUP_RANGE + 0.5 || !sameFloor(p, gi)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź bliżej.' });
   const def = ITEM_BY_ID[gi.item];
   if (def.kind === 'weapon' && hasItem(p, gi.item)) return g.notifyPlayer(p, { kind: 'error', text: `Masz już: ${def.name}.` });
   if (!canAdd(p, gi.item, gi.qty)) return g.notifyPlayer(p, { kind: 'error', text: 'Ekwipunek jest pełny.' });

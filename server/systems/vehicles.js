@@ -1,9 +1,9 @@
 // Pojazdy: garaż, wyjmowanie, wsiadanie/wysiadanie, uszkodzenia, taranowanie.
-import { VEHICLE_BY_ID, vehicleRadius, freeVehicleFor } from '../../shared/vehicles.js';
+import { VEHICLE_BY_ID, vehicleRadius, freeVehicleFor, isAir } from '../../shared/vehicles.js';
 import { maxPlausibleSpeed } from '../../shared/physics.js';
 import { tunedDef, normTune, tunePrice, tunable, PAINTS, ENGINE_LEVELS, ARMOR_LEVELS } from '../../shared/tuning.js';
-import { dist } from '../../shared/geom.js';
-import { heightAt, baseAt, nearestBase, deckAt, resolveCircle } from '../../shared/map.js';
+import { dist, sameFloor } from '../../shared/geom.js';
+import { heightAt, baseAt, nearestBase, deckAt, resolveCircle, isSea, WATER_LEVEL } from '../../shared/map.js';
 
 const alt = (g, v) => (VEHICLE_BY_ID[v.def]?.kind === 'boat' ? 0 : v.y - heightAt(g.map, v.x, v.z));
 export const LOCK_RANGE = 40; // zasięg pilota w kluczykach (m)
@@ -45,6 +45,8 @@ export function toggleLock(g, p) {
 
 export const plausibleSpeed = maxPlausibleSpeed;
 const ZONE_R = 10;
+const AIR_ALT = 3;              // od tej wysokości pojazd „leci” (nie da się wsiąść)
+const SINK = { heli: 9, plane: 14 }; // m/s – opadanie maszyny bez pilota
 
 // v25: tuning gracza dla modelu (silnik / pancerz / lakier) i definicja pojazdu po tuningu.
 export function tuneOf(p, defId) { return normTune(p?.tuning?.[defId]); }
@@ -88,6 +90,23 @@ export function tune(g, p, defId, part, value) {
 }
 const fmt = (n) => '$' + Math.round(n).toLocaleString('pl-PL');
 
+// Wolne stanowisko w bazie: najpierw namalowane miejsca (albo lądowisko), a gdy są zajęte – wolny kawałek placu obok
+// (v34: wcześniej kolejne pojazdy stawały jeden w drugim).
+function parkingSpot(g, base, def, ignoreId) {
+  const heli = def.kind === 'heli', gap = heli ? 9 : 3.5, R = vehicleRadius(def);
+  const free = (q) => ![...g.vehicles.values()].some((v) => v.id !== ignoreId && dist(v.x, v.z, q.x, q.z) < Math.max(gap, VEHICLE_BY_ID[v.def].kind === 'heli' ? 7 : 0));
+  const main = heli ? [base.helipad] : base.pads;
+  const hit = main.find(free);
+  if (hit) return hit;
+  const step = heli ? 10 : 7;
+  for (let ring = 1; ring <= 4; ring++) for (const m of main) for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2, q = { x: m.x + Math.sin(a) * step * ring, z: m.z + Math.cos(a) * step * ring };
+    if (Math.abs(q.x - base.x) > base.halfW - R || Math.abs(q.z - base.z) > base.halfD - R || !free(q)) continue;
+    if (!resolveCircle(g.map, q.x, q.z, R + 0.5, heightAt(g.map, q.x, q.z)).hit) return q;
+  }
+  return null;
+}
+
 export function spawnFromGarage(g, p, defId) {
   const def0 = VEHICLE_BY_ID[defId];
   if (!def0 || def0.team !== p.team || p.state !== 'alive' || p.vehicleId) return;
@@ -96,12 +115,9 @@ export function spawnFromGarage(g, p, defId) {
   if (!base) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do garażu w bazie.' });
   const tuneNow = tuneOf(p, defId), def = tunedDef(def0, tuneNow);
   if (p.vehicleReadyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Pojazd będzie gotowy za ${Math.ceil(p.vehicleReadyAt - g.now)} s.` });
+  const pos = parkingSpot(g, base, def, p.activeVehicle);
+  if (!pos) return g.notifyPlayer(p, { kind: 'error', text: 'Plac przed garażem jest zastawiony – odjedź autami i spróbuj znowu.' });
   if (p.activeVehicle) despawn(g, p.activeVehicle);
-  let pos;
-  if (def.kind === 'heli') pos = base.helipad;
-  else {
-    pos = base.pads.find((pad) => ![...g.vehicles.values()].some((v) => dist(v.x, v.z, pad.x, pad.z) < 3.5)) || base.pads[0];
-  }
   const v = {
     id: g.nextVehicleId++, def: defId, team: p.team, owner: p.id,
     x: pos.x, y: heightAt(g.map, pos.x, pos.z), z: pos.z, yaw: base.facing, speed: 0, lean: 0, pitch: 0, roll: 0,
@@ -151,11 +167,15 @@ export function spawnFromCityGarage(g, p) {
 export function despawn(g, vid) {
   const v = g.vehicles.get(vid);
   if (!v) return;
+  v.gone = true; // pojazd znika – nikt już nie przejmuje sterów
   for (const pid of v.occupants) if (pid) exit(g, g.players.get(pid), true);
   g.vehicles.delete(vid);
   const owner = g.players.get(v.owner);
   if (owner && owner.activeVehicle === vid) owner.activeVehicle = null;
 }
+
+// v34: do auta na ulicy nie wsiada się z piętra wieżowca ani z piwnicy
+const reachable = (p, v) => Math.abs((p.y ?? v.y) - v.y) < 4.5;
 
 export function enter(g, p, vid) {
   if (p.state !== 'alive' || p.vehicleId) return;
@@ -163,11 +183,11 @@ export function enter(g, p, vid) {
   let v = vid != null ? g.vehicles.get(vid) : null;
   if (!v) { // najbliższy pojazd, do którego wolno wsiąść
     let bd = Infinity;
-    for (const c of g.vehicles.values()) { const d = dist(p.x, p.z, c.x, c.z); if (d < bd && canBoard(g, p, c).ok) { bd = d; v = c; } }
+    for (const c of g.vehicles.values()) { const d = dist(p.x, p.z, c.x, c.z); if (d < bd && reachable(p, c) && canBoard(g, p, c).ok) { bd = d; v = c; } }
   }
   if (!v) return;
   const def = VEHICLE_BY_ID[v.def];
-  if (dist(p.x, p.z, v.x, v.z) > vehicleRadius(def) + 4 || alt(g, v) > 3) return;
+  if (dist(p.x, p.z, v.x, v.z) > vehicleRadius(def) + 4 || alt(g, v) > AIR_ALT || !reachable(p, v)) return;
   const can = canBoard(g, p, v);
   if (!can.ok) return g.notifyPlayer(p, { kind: 'error', text: can.why });
   const seat = v.occupants.indexOf(null);
@@ -195,8 +215,11 @@ export function exit(g, p, force = false) {
   const i = v.occupants.indexOf(p.id);
   if (i >= 0) v.occupants[i] = null;
   if (v.driver === p.id) {
+    const sp = v.speed;
     v.driver = null; v.speed = 0;
-    // pasażer z przodu przejmuje kierownicę tylko gdy sam przesiądzie się (wyjdź/wejdź)
+    // na ziemi pasażer przejmuje kierownicę tylko, gdy sam się przesiądzie (wyjdź/wejdź);
+    // w powietrzu (v34) – od razu, inaczej maszyna wisiałaby bez pilota, a on nie mógłby wysiąść
+    if (!v.gone && isAir(VEHICLE_BY_ID[v.def]) && alt(g, v) > AIR_ALT) takeControls(g, v, sp);
   }
   const def = VEHICLE_BY_ID[v.def];
   const off = vehicleRadius(def) + 1.2;
@@ -221,6 +244,16 @@ export function exit(g, p, force = false) {
   }
   g.teleport(p, x, null, z, v.yaw);
   g.send(p.id, { t: 'seat', vid: null });
+}
+
+function takeControls(g, v, speed) {
+  const q = v.occupants.map((id) => id && g.players.get(id)).find((o) => o && o.connected && o.state === 'alive');
+  if (!q) return;
+  v.occupants[v.occupants.indexOf(q.id)] = null; v.occupants[0] = q.id;
+  v.driver = q.id; v.speed = speed; q.seat = 0;
+  g.teleport(q, v.x, v.y, v.z, v.yaw);
+  g.send(q.id, { t: 'seat', vid: v.id, driver: true, speed, air: 1 });
+  g.notifyPlayer(q, { kind: 'warn', text: 'Pilot wypadł z gry – przejmujesz stery!' });
 }
 
 // Najbliższy suchy punkt przy łodzi (do ~9 m od burty), wolny od budynków.
@@ -286,18 +319,19 @@ export function destroy(g, v, by) {
     for (const q of occ) g._mission?.planeDeath(g, q);
     g._mission?.planeDestroyed(g, v);
   } else for (const q of occ) if (q && q.state === 'alive') q.hp = 1;
-  explosion(g, x, z, by, new Set(occ.filter(Boolean).map((q) => q.id)));
+  explosion(g, x, z, by, new Set(occ.filter(Boolean).map((q) => q.id)), y);
 }
 
-export function explosion(g, x, z, by, skip = new Set()) {
-  const R = g.cfg.explosionRadius;
+// y – wysokość wybuchu (v34): helikopter zestrzelony wysoko nie rani ludzi na ziemi ani na innych piętrach
+export function explosion(g, x, z, by, skip = new Set(), y = null) {
+  const R = g.cfg.explosionRadius, far = (q) => Math.hypot(q.x - x, q.z - z, y == null ? 0 : (q.y ?? y) - y);
   for (const q of g.players.values()) {
     if (skip.has(q.id) || q.vehicleId || q.state !== 'alive') continue;
-    const d = dist(x, z, q.x, q.z);
+    const d = far(q);
     if (d < R) g._combat.applyDamage(g, q, g.cfg.explosionDamage * (1 - d / R), by, { explosion: true });
   }
   for (const o of [...g.vehicles.values()]) {
-    const d = dist(x, z, o.x, o.z);
+    const d = far(o);
     if (d < R + 1) damageVehicle(g, o, 60 * (1 - d / (R + 1)), by);
   }
   g.npcs?.panic(x, z, 90, g.now);
@@ -343,7 +377,7 @@ export function npcHit(g, p, m) {
     let dx = +m.dx, dz = +m.dz; // kierunek odepchnięcia auta NPC (od mojego pojazdu)
     if (!Number.isFinite(dx) || !Number.isFinite(dz) || Math.hypot(dx, dz) < 1e-3) { dx = vx; dz = vz; }
     const r = g.npcs.hitCar(i, dx, dz, imp, now);
-    if (r && r.wrecked) { g.fx({ k: 'boom', x: r.x, y: heightAt(g.map, r.x, r.z), z: r.z, yaw: c.yaw, vd: 'civ' }); explosion(g, r.x, r.z, null); }
+    if (r && r.wrecked) { g.fx({ k: 'boom', x: r.x, y: heightAt(g.map, r.x, r.z), z: r.z, yaw: c.yaw, vd: 'civ' }); explosion(g, r.x, r.z, null, undefined, heightAt(g.map, r.x, r.z)); }
   }
 }
 
@@ -369,12 +403,27 @@ export function ram(g, p, m) {
   } else if (m.kind === 'p') {
     const q = g.players.get(m.id);
     if (!q || q.team === p.team || q.vehicleId || q.state !== 'alive') return;
-    if (dist(v.x, v.z, q.x, q.z) > vehicleRadius(def) + 3) return;
+    if (dist(v.x, v.z, q.x, q.z) > vehicleRadius(def) + 3 || !sameFloor(v, q)) return;
     g._combat.applyDamage(g, q, Math.min(80, imp * 3.5 * Math.min(2, def.mass + 0.5)), p.id, { ram: true });
   }
 }
 
-export function update(g) {
-  // pojazdy bez kierowcy hamują; nic więcej – ruch liczy klient kierowcy.
-  for (const v of g.vehicles.values()) if (!v.driver) v.speed = 0;
+export function update(g, now, dt = 0.05) {
+  // pojazdy bez kierowcy hamują; ruch pozostałych liczy klient kierowcy
+  for (const v of [...g.vehicles.values()]) {
+    if (v.driver) continue;
+    v.speed = 0;
+    const kind = VEHICLE_BY_ID[v.def].kind;
+    if (SINK[kind]) sink(g, v, kind, dt);
+  }
+}
+// v34: helikopter / samolot bez pilota opada: na ląd siada helikopter, w morzu i przy twardym lądowaniu samolotu – wybuch
+function sink(g, v, kind, dt) {
+  const ground = heightAt(g.map, v.x, v.z);
+  if (v.y - ground < 0.05) { v.falling = false; return; }
+  if (v.y - ground > AIR_ALT) v.falling = true;
+  v.y = Math.max(ground, v.y - SINK[kind] * dt); v.pitch = v.roll = v.lean = 0;
+  syncOccupants(g, v);
+  const sea = ground < WATER_LEVEL && v.y <= WATER_LEVEL && isSea(g.map, v.x, v.z);
+  if (v.falling && (sea || (kind === 'plane' && v.y <= ground))) destroy(g, v, null);
 }

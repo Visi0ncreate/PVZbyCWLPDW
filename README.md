@@ -339,6 +339,18 @@ tests/                    testy node:test
 - Bagna „Park Jasło” nazywają się teraz **Krosno**.
 - Ikona misji na mapie i minimapie ma tę samą wielkość co ikona jubilera (`MISSION_PIN` / `JEWELER_PIN` w `client/js/mapIcons.js`).
 
+### Nowości v34 – naprawy i wygoda (bez zmian w zasadach, cenach i nagrodach)
+
+- **Stabilność**: uszkodzona wiadomość jednego gracza nie wyłącza już serwera, a błąd w jednej rundzie nie zatrzymuje innych lobby. Martwe połączenia są wykrywane co ok. 20 s.
+- **Zerwane łącze**: po powrocie do tej samej rundy (`gid`) klient nie buduje świata od nowa. Runda nie kończy się „wszyscy w więzieniu”, gdy wolnemu złodziejowi właśnie zerwało łącze (`forfeitGraceSec`).
+- **Czat** (`client/js/chat.js`): w lobby pod składem drużyn, w grze **Enter** = do wszystkich, **T** = do drużyny.
+- **Wyjdź z gry** w menu pauzy (z potwierdzeniem).
+- **Piętra**: kajdanki, podnoszenie rzeczy, wsiadanie i wybuchy biorą pod uwagę wysokość (`sameFloor` w `shared/geom.js`), więc nie działają przez strop.
+- **Pojazdy**: pojazdy z garażu nie stają jeden w drugim; gdy pilot wypadnie z gry, stery przejmuje pasażer, a pusta maszyna opada zamiast wisieć.
+- **Walka i misje**: jeden strzał ze strzelby nie powala i nie dobija naraz; sparaliżowany taserem nie używa sklepów ani przedmiotów; Artur i paleta z Rotexu zostają tam, gdzie padł niosący.
+- **Wczytywanie**: pliki są spakowane (gzip), a przy kolejnym wejściu przeglądarka pobiera tylko to, co się zmieniło (ETag).
+- **Niski ekran**: okna lobby i zleceń się przewijają, przycisk „Przyjmij zlecenie” jest zawsze widoczny.
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |

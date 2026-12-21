@@ -7,6 +7,66 @@
   <link rel="preload" href="fonts/rajdhani-700-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three-addons/" } }</script>
+  <!-- v34: wszystkie moduły gry pobierane od razu, a nie jeden po drugim (lista sprawdzana w tests/v34.test.js) -->
+  <link rel="modulepreload" href="/js/main.js">
+  <link rel="modulepreload" href="/js/net.js">
+  <link rel="modulepreload" href="/js/perf.js">
+  <link rel="modulepreload" href="/three/three.module.js">
+  <link rel="modulepreload" href="/js/game.js">
+  <link rel="modulepreload" href="/js/postfx.js">
+  <link rel="modulepreload" href="/three-addons/postprocessing/EffectComposer.js">
+  <link rel="modulepreload" href="/three-addons/postprocessing/RenderPass.js">
+  <link rel="modulepreload" href="/three-addons/postprocessing/GTAOPass.js">
+  <link rel="modulepreload" href="/three-addons/postprocessing/ShaderPass.js">
+  <link rel="modulepreload" href="/three-addons/postprocessing/UnrealBloomPass.js">
+  <link rel="modulepreload" href="/three-addons/postprocessing/OutputPass.js">
+  <link rel="modulepreload" href="/js/interp.js">
+  <link rel="modulepreload" href="/shared/geom.js">
+  <link rel="modulepreload" href="/js/settings.js">
+  <link rel="modulepreload" href="/js/settingsUI.js">
+  <link rel="modulepreload" href="/js/audio.js">
+  <link rel="modulepreload" href="/js/music.js">
+  <link rel="modulepreload" href="/shared/map.js">
+  <link rel="modulepreload" href="/shared/jeweler.js">
+  <link rel="modulepreload" href="/shared/island.js">
+  <link rel="modulepreload" href="/shared/lysy.js">
+  <link rel="modulepreload" href="/shared/rotex.js">
+  <link rel="modulepreload" href="/shared/physics.js">
+  <link rel="modulepreload" href="/shared/vehicles.js">
+  <link rel="modulepreload" href="/shared/tuning.js">
+  <link rel="modulepreload" href="/shared/weapons.js">
+  <link rel="modulepreload" href="/shared/items.js">
+  <link rel="modulepreload" href="/shared/config.js">
+  <link rel="modulepreload" href="/js/world.js">
+  <link rel="modulepreload" href="/js/models.js">
+  <link rel="modulepreload" href="/three-addons/utils/SkeletonUtils.js">
+  <link rel="modulepreload" href="/js/people.js">
+  <link rel="modulepreload" href="/three-addons/utils/BufferGeometryUtils.js">
+  <link rel="modulepreload" href="/js/weapons.js">
+  <link rel="modulepreload" href="/js/assets.js">
+  <link rel="modulepreload" href="/three-addons/loaders/GLTFLoader.js">
+  <link rel="modulepreload" href="/js/rig.js">
+  <link rel="modulepreload" href="/js/textures.js">
+  <link rel="modulepreload" href="/js/geo.js">
+  <link rel="modulepreload" href="/js/materials.js">
+  <link rel="modulepreload" href="/js/sky.js">
+  <link rel="modulepreload" href="/js/buildings.js">
+  <link rel="modulepreload" href="/js/street.js">
+  <link rel="modulepreload" href="/js/nature.js">
+  <link rel="modulepreload" href="/js/npc.js">
+  <link rel="modulepreload" href="/shared/npcsim.js">
+  <link rel="modulepreload" href="/js/fx.js">
+  <link rel="modulepreload" href="/js/hud.js">
+  <link rel="modulepreload" href="/js/icons.js">
+  <link rel="modulepreload" href="/js/mapIcons.js">
+  <link rel="modulepreload" href="/js/shop.js">
+  <link rel="modulepreload" href="/js/inventory.js">
+  <link rel="modulepreload" href="/js/volcano.js">
+  <link rel="modulepreload" href="/js/lysy.js">
+  <link rel="modulepreload" href="/js/jeweler.js">
+  <link rel="modulepreload" href="/js/rotex.js">
+  <link rel="modulepreload" href="/js/chat.js">
+  <link rel="modulepreload" href="/three/three.core.js">
 </head>
 <body>
   <!-- ================= MENU ================= -->
@@ -53,6 +113,7 @@
         <div class="muted map-note">🗺 Mapa: stała wyspa (Skołyszyn, Jasło, Gamrat, Szerzyny, Święcany)</div>
         <label class="chk"><input id="setTransfer" type="checkbox"> Przelewy w drużynie</label>
       </div>
+      <div class="lobby-chat"><div id="lobbyChatLog"></div><div class="row"><input id="lobbyChatInput" maxlength="140" placeholder="Napisz do graczy w lobby…"><button id="lobbyChatSend" class="btn small">Wyślij</button></div></div>
       <ul id="lobbyErrors" class="error-list"></ul>
       <div class="row end">
         <button id="leaveBtn" class="btn ghost">Wyjdź</button>
@@ -97,6 +158,8 @@
         </div>
         <div class="glass hpBox" id="hpBox"><span class="heart">✚</span><div class="hp-col"><div class="hp-lbl">ZDROWIE</div><div class="hp"><div id="hpFill"></div><div class="hp-seg"></div></div></div><span id="hpText">100</span></div>
       </div>
+      <!-- v34: czat -->
+      <div id="chatBox" class="closed"><div id="chatLog"></div><input id="chatInput" maxlength="140" autocomplete="off"></div>
       <!-- prawy dół: broń -->
       <div id="weaponBox" class="glass">
         <div class="wb-main"><img id="weaponIcon" alt=""><div><div id="weaponName"></div><div id="ammo"></div><div id="ammoPips"></div></div></div>
@@ -110,6 +173,7 @@
         <button class="btn big" id="pmResume">▶ Wróć do gry</button>
         <button class="btn ghost" id="pmSettings">⚙ Ustawienia</button>
         <button class="btn ghost" id="pmKeys">⌨ Sterowanie</button>
+        <button class="btn ghost" id="pmLeave">🚪 Wyjdź z gry</button>
         <div class="pm-foot">albo kliknij w świat gry</div>
       </div>
     </div>
@@ -212,9 +276,9 @@
           <tr><td>F8</td><td>zmiana jakości grafiki w trakcie gry</td></tr>
           <tr><td>F3</td><td>licznik FPS, czasu klatki i draw calli</td></tr>
           <tr><td>Mysz</td><td>rozglądanie, LPM – strzał / cios, PPM – celowanie z przybliżeniem</td></tr>
-          <tr><td>Shift</td><td>sprint · w helikopterze: wznoszenie (też Spacja)</td></tr>
+          <tr><td>Shift</td><td>sprint · w helikopterze i samolocie: wznoszenie (też Spacja)</td></tr>
           <tr><td>Spacja</td><td>skok (pieszo) · hamulec ręczny (drift) · heli: w górę</td></tr>
-          <tr><td>C</td><td>kucanie (pieszo, przełącznik) · heli: w dół (też Ctrl)</td></tr>
+          <tr><td>C</td><td>kucanie (pieszo, przełącznik) · heli i samolot: w dół (Ctrl też działa, ale Ctrl+W zamyka kartę przeglądarki!)</td></tr>
           <tr><td>Q / E w heli</td><td>boczny ruch helikoptera</td></tr>
           <tr><td>1–5</td><td>pasek szybkiego dostępu (broń, kajdanki, apteczka…)</td></tr>
           <tr><td>Tab</td><td>ekwipunek: przeciąganie, zamiana miejsc, wyrzucanie</td></tr>
@@ -226,8 +290,9 @@
           <tr><td>Y</td><td>wywrotka: podnieś / opuść pakę (kierowca, na postoju)</td></tr>
           <tr><td>B</td><td>kaucja (złodzieje)</td></tr>
           <tr><td>M</td><td>duża mapa</td></tr>
+          <tr><td>Enter / T</td><td>czat: do wszystkich / tylko do swojej drużyny</td></tr>
           <tr><td>P</td><td>tabela graczy (przytrzymaj)</td></tr>
-          <tr><td>Esc</td><td>uwolnij kursor</td></tr>
+          <tr><td>Esc</td><td>menu gry: ustawienia, sterowanie, wyjście z gry</td></tr>
         </table>
   </template>
 

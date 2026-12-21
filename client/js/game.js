@@ -13,7 +13,7 @@ import { VEHICLE_BY_ID, vehicleRadius, isAir, MISSION_BOAT, MISSION_PLANE, freeV
 import { tunedDef, unpackTune, tuneKey } from '/shared/tuning.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
-import { rayAabb, raySphere, rayCapsuleY, dist, wrapAngle } from '/shared/geom.js';
+import { rayAabb, raySphere, rayCapsuleY, dist, wrapAngle, sameFloor } from '/shared/geom.js';
 import { CONFIG } from '/shared/config.js';
 import { buildWorld, textSprite, SWAY_TIME } from './world.js';
 import { SKY_TIME, HORIZON, makeEnvironment } from './sky.js';
@@ -304,7 +304,7 @@ export class GameClient {
 
   nearestGroundItem(range = 2.8) {
     let best = null, bd = range;
-    for (const g of this.groundObjs.values()) { const gi = g.userData.gi; const d = dist(gi.x, gi.z, this.me.x, this.me.z); if (d < bd) { bd = d; best = gi; } }
+    for (const g of this.groundObjs.values()) { const gi = g.userData.gi; const d = dist(gi.x, gi.z, this.me.x, this.me.z); if (d < bd && sameFloor(gi, this.me)) { bd = d; best = gi; } }
     return best;
   }
 
@@ -375,7 +375,7 @@ export class GameClient {
     if (this.localMag === null || performance.now() / 1000 - this.lastShotT > 0.25) this.localMag = me.w[me.cur]?.[0] ?? 0;
     if (me.rl <= 0 && this.reloadingUntil > performance.now() / 1000 + 0.3) this.reloadingUntil = 0;
     const myP = this.players.get(this.myId);
-    if (myP && myP.st !== 'alive') { this.me.x = myP.tx; this.me.z = myP.tz; }
+    if (myP && myP.st !== 'alive') { this.me.x = myP.tx; this.me.y = myP.ty; this.me.z = myP.tz; }
     if (myP && myP.st === 'jailed' && this.local) this.local = null;
     if (myP && !myP.v && this.local) this.local = null;
     // sklep: odśwież tylko gdy zmieniły się pieniądze/ekwipunek
@@ -394,12 +394,20 @@ export class GameClient {
     if (this.local) Object.assign(this.local, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0 });
   }
 
+  // v34: łącze wróciło w trakcie tej samej rundy
+  onReconnect(setup) {
+    this.setup = setup; this.names = new Map(setup.players.map((p) => [p.id, p.name]));
+    this.local = null; this.lastSt = ''; this.releaseKeys();
+    this.hud.feed({ kind: 'info', text: 'Połączenie wróciło – grasz dalej.' });
+  }
+  releaseKeys() { this.keys.clear(); this.mouseDown = false; this.aimHeld = false; this.hud?.scoreboard(false); }
+
   onSeat(m) {
     sfx.playDoor();
     if (m.vid && m.driver) {
       const v = this.vehicles.get(m.vid);
       const src = v || this.me;
-      this.local = { x: src.tx ?? this.me.x, y: src.ty ?? this.me.y, z: src.tz ?? this.me.z, yaw: src.tyaw ?? this.me.yaw, speed: 0, side: 0, defId: v ? v.d : null, vid: m.vid };
+      this.local = { x: src.tx ?? this.me.x, y: src.ty ?? this.me.y, z: src.tz ?? this.me.z, yaw: src.tyaw ?? this.me.yaw, speed: m.air ? m.speed || 0 : 0, side: 0, defId: v ? v.d : null, vid: m.vid }; // air: przejęte stery w locie (v34)
       this.camYaw = this.local.yaw;
     } else this.local = null;
   }
@@ -508,7 +516,7 @@ export class GameClient {
       contextmenu: (e) => { if (document.pointerLockElement === canvas || e.target === canvas) e.preventDefault(); },
       keydown: (e) => this.onKey(e, true),
       keyup: (e) => this.onKey(e, false),
-      blur: () => { this.keys.clear(); this.mouseDown = false; this.aimHeld = false; },
+      blur: () => this.releaseKeys(),
     };
     canvas.addEventListener('click', this.h.click);
     document.addEventListener('mousemove', this.h.mousemove);
@@ -523,6 +531,8 @@ export class GameClient {
   onKey(e, down) {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
     const k = e.code;
+    // skróty przeglądarki z Ctrl (zapis strony, zakładka…) przeszkadzały przy opadaniu [Ctrl] w helikopterze
+    if (e.ctrlKey && this.myVehicle && /^Key[ASDEQ]$/.test(k)) e.preventDefault();
     if (k === 'Tab') { e.preventDefault(); if (down && !e.repeat) this.inv.toggle(); return; }
     if (k === 'KeyP') { this.hud.scoreboard(down); }
     if (down) this.keys.add(k); else { this.keys.delete(k); return; }
@@ -541,6 +551,8 @@ export class GameClient {
     const slot = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4 }[k];
     if (slot != null) { this.selectSlot(slot); return; }
     if (this.inv.open) return;
+    // v34: czat – Enter do wszystkich, T do drużyny
+    if ((k === 'Enter' || k === 'NumpadEnter' || k === 'KeyT') && !e.ctrlKey && $('missionModal').classList.contains('hidden') && $('bailModal').classList.contains('hidden') && !settingsOpen()) { e.preventDefault(); this.releaseKeys(); this.chat?.show(k === 'KeyT'); return; }
     if (k === 'KeyM') $('bigmap').classList.toggle('hidden');
     if (k === 'KeyB' && this.team === 'thieves') { document.exitPointerLock?.(); this.shop.showBail(); }
     if (k === 'KeyR') this.reload();
@@ -592,7 +604,7 @@ export class GameClient {
       // v12: auta własnej drużyny oraz auta innych graczy (także drugiej drużyny); bez busa misji
       if (v.def.team !== this.team && (!v.own || v.def.mission)) continue;
       const d = dist(this.me.x, this.me.z, v.x, v.z);
-      if (d < vehicleRadius(v.def) + 3.5 && d < bd && (v.def.kind === 'boat' || this.alt(v) < 3)) { bd = d; best = v; }
+      if (d < vehicleRadius(v.def) + 3.5 && d < bd && Math.abs(this.me.y - v.y) < 4.5 && (v.def.kind === 'boat' || this.alt(v) < 3)) { bd = d; best = v; }
     }
     return best;
   }
@@ -685,7 +697,7 @@ export class GameClient {
     } else {
       for (const p of this.players.values()) {
         if (p.team !== 'thieves' || p.v || p.st === 'jailed') continue;
-        if (dist(p.x, p.z, this.me.x, this.me.z) > this.setup.cuffRange) continue;
+        if (dist(p.x, p.z, this.me.x, this.me.z) > this.setup.cuffRange || !sameFloor(p, this.me)) continue;
         const weak = p.st === 'downed' || p.hp <= this.setup.cuffHpThreshold || p.stn;
         if (!weak) continue;
         const hasCuffs = (me.inv || []).some((e) => e && e[0] === 'cuffs');
@@ -799,8 +811,9 @@ export class GameClient {
       if (t > start && t < best) best = t;
     }
     for (const v of this.vehicles.values()) {
-      if (v.def.team === this.team) continue;
-      const t = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, v.x, v.y + 1, v.z, vehicleRadius(v.def) * 0.85);
+      // jak na serwerze: liczy się drużyna kierowcy (skradzione auta), a bez niego – właściciela
+      if (((v.drv && this.players.get(v.drv)?.team) || v.def.team) === this.team) continue;
+      const t = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, v.x, v.y + (v.def.kind === 'heli' ? 2 : 0.9), v.z, vehicleRadius(v.def) * (v.def.kind === 'moto' ? 0.6 : 0.85));
       if (t > start && t < best) best = t;
     }
     for (let t = start; t < best; t += 2) { // teren
@@ -1180,7 +1193,7 @@ export class GameClient {
     }
     for (const p of this.players.values()) {
       if (p.team === this.team || p.v || p.st !== 'alive') continue;
-      if (dist(L.x, L.z, p.x, p.z) > r + 0.6) continue;
+      if (dist(L.x, L.z, p.x, p.z) > r + 0.6 || !sameFloor(L, p)) continue;
       const impact = Math.abs(L.speed);
       if (impact > 4 && (this.ramTimes.get('p' + p.id) || 0) < now - 1) { this.ramTimes.set('p' + p.id, now); this.net.send({ t: 'ram', kind: 'p', id: p.id, impact }); }
     }
@@ -1218,7 +1231,7 @@ export class GameClient {
     }
     const lv = this.world.lava; // wulkan: pulsująca lawa + słup dymu z krateru
     if (lv) {
-      const dV = dist(lv.x, lv.z, this.me.x, this.me.z), t = now / 1000;
+      const dV = dist(lv.x, lv.z, this.me.x, this.me.z), t = now; // now jest już w sekundach – lawa stała w miejscu
       if (dV < 1400) {
         lv.tex.offset.set((t * 0.011) % 1, (t * 0.007) % 1);
         const pul = 0.5 + 0.5 * Math.sin(t * 1.3) * Math.sin(t * 0.47 + 1);
@@ -1259,7 +1272,7 @@ export class GameClient {
 
   pushOutOfVehicles() {
     for (const v of this.vehicles.values()) {
-      if (this.alt(v) > 2) continue;
+      if (this.alt(v) > 2 || Math.abs(this.me.y - v.y) > 4.5) continue;
       const rr = vehicleRadius(v.def) * 0.75 + 0.4;
       const d = dist(this.me.x, this.me.z, v.x, v.z);
       if (d < rr && d > 1e-3) { this.me.x = v.x + ((this.me.x - v.x) / d) * rr; this.me.z = v.z + ((this.me.z - v.z) / d) * rr; }

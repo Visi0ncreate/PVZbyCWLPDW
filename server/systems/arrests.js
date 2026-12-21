@@ -4,7 +4,7 @@
 // p.life rośnie przy każdym powrocie do gry, a p.settledLife zapamiętuje, które życie
 // zostało już rozliczone. Dzięki temu np. dobicie + wykrwawienie w tym samym ticku
 // albo dwóch policjantów skuwających naraz nie da podwójnej nagrody.
-import { dist } from '../../shared/geom.js';
+import { dist, sameFloor } from '../../shared/geom.js';
 import { TEAMS } from '../../shared/config.js';
 import { VEHICLE_BY_ID } from '../../shared/vehicles.js';
 import { heightAt } from '../../shared/map.js';
@@ -53,7 +53,7 @@ export function cuffTarget(g, cop) {
     if (q.team !== TEAMS.THIEVES || !q.connected || q.vehicleId) continue;
     if (!(q.state === 'downed' || (q.state === 'alive' && (q.hp <= g.cfg.cuffHpThreshold || q.stunnedUntil > g.now)))) continue;
     const d = dist(q.x, q.z, cop.x, cop.z);
-    if (d <= g.cfg.cuffRange && d < bd) { bd = d; target = q; }
+    if (d <= g.cfg.cuffRange && d < bd && sameFloor(q, cop)) { bd = d; target = q; }
   }
   return target;
 }
@@ -72,6 +72,7 @@ export function arrest(g, thief, cop) {
   const hv = g._heists.activeHeistValue(g, thief);
   g._heists.cancelFor(g, thief, 'arrested');
   if (thief.vehicleId) g._vehicles.exit(g, thief, true);
+  g.releaseCarried(thief);
   const s = settle(g, thief, cop, g.cfg.arrestCashShare, hv, g.cfg.heistArrestShare) || { seized: 0, reward: 0 };
   const bonus = g.cfg.arrestBaseReward || 0;
   cop.money += bonus; cop.arrests++; thief.jailedTimes = (thief.jailedTimes || 0) + 1;
