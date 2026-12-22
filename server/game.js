@@ -278,10 +278,10 @@ export class Game {
   }
 
   stepNpcs(dt, now) {
-    const obs = [];
+    const obs = [], viewers = [...this.players.values()].filter((q) => q.connected);
     for (const q of this.players.values()) if (q.connected && !q.vehicleId && q.state !== 'jailed') obs.push({ x: q.x, z: q.z, r: 0.5 });
     for (const v of this.vehicles.values()) obs.push({ x: v.x, z: v.z, r: VEHICLE_BY_ID[v.def].kind === 'moto' ? 1 : 2.2 });
-    this.npcs.step(dt, now, obs);
+    this.npcs.step(dt, now, obs, { time: this.elapsed, viewers });
   }
 
   // Efekt widoczny u wszystkich (wybuch itp.) – bez wpisu w dzienniku zdarzeń.
