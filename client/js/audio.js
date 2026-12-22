@@ -242,5 +242,5 @@ export function setAmbient(vol) {
     const g = ctx.createGain(); g.gain.value = 0;
     src.connect(f).connect(g).connect(ambBus); src.start(); wind = { g };
   }
-  if (wind) wind.g.gain.setTargetAtTime(Math.min(0.12, vol * 0.12), ctx.currentTime, 0.8);
+  if (wind) wind.g.gain.setTargetAtTime(Math.min(0.32, vol * 0.12), ctx.currentTime, vol > 1 ? 0.3 : 0.8);
 }

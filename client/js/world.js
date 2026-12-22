@@ -16,6 +16,7 @@ import { buildBaseExterior } from './basesExterior.js';
 import { buildTrees, buildGrass, swayShader, TREE_LOD, CAM_POS } from './nature.js';
 export { SWAY_TIME, TREE_LOD, CAM_POS } from './nature.js';
 import { optimizeWorld } from './perf.js';
+import { buildSeaAirport } from './seaAirport.js';
 import { textSprite, placeSign, boardSprite } from './signs.js';
 
 export { textSprite } from './signs.js';
@@ -890,7 +891,7 @@ function buildProps(root0, map) {
       continue;
     } else if (p.type === 'hangar') { root.add(portHangar(p));
     } else if (p.type === 'pier') { root.add(portPier(p));
-    } else if (p.type === 'seaRunway') { root.add(seaRunway(p));
+    } else if (p.type === 'seaRunway') { root0.add(buildSeaAirport(p)); // v43: seaAirport.js
     } else if (p.type === 'roofPad') { root.add(roofPad(p));
     } else if (p.type === 'crate') {
       const g = new THREE.Group(); g.add(box(p.s, p.s, p.s, 0x9a6b3c, 0, p.s / 2, 0));
@@ -1073,32 +1074,6 @@ function portPier(p) {
   g.add(box(hd.x1 - hd.x0, 0.18, 0.18, 0x6b4423, (hd.x0 + hd.x1) / 2, p.y + 0.85, hd.z + hd.d / 2 + 0.1));
   // pachołki cumownicze
   for (const x of [hd.x0 + 2, hd.x1 - 2]) g.add(cyl(0.22, 0.26, 0.6, 0x3f3f46, x, p.y + 0.3, hd.z - hd.d / 2 + 0.4, 8));
-  return g;
-}
-// v19: pas startowy na palach na morzu (misja Ślusarza): płyta betonowa, oznakowanie, światła krawędziowe, pale.
-function seaRunway(p) {
-  const g = new THREE.Group(), L = p.x1 - p.x0, cx = (p.x0 + p.x1) / 2, W = p.w, y = p.y;
-  g.add(box(L, 1.2, W, 0x52525b, cx, y - 0.6, p.z));                      // płyta
-  g.add(box(L, 0.04, W - 2, 0x3f3f46, cx, y + 0.01, p.z));                 // asfalt
-  for (let x = p.x0 + 30; x < p.x1 - 30; x += 18) g.add(box(9, 0.03, 0.6, 0xf8fafc, x, y + 0.04, p.z)); // linia środkowa
-  for (const sz of [-1, 1]) g.add(box(L - 4, 0.03, 0.5, 0xf8fafc, cx, y + 0.04, p.z + sz * (W / 2 - 2)));
-  for (const ex of [p.x0 + 8, p.x1 - 8]) for (let k = -5; k <= 5; k++) if (k) g.add(box(10, 0.03, 1, 0xf8fafc, ex, y + 0.04, p.z + k * 2.3)); // progi
-  for (let x = p.x0 + 4; x <= p.x1; x += 24) for (const sz of [-1, 1]) {
-    g.add(cyl(0.7, 0.9, 18, 0x6b7280, x, y - 10, p.z + sz * (W / 2 - 3), 8));  // pale w morzu
-    g.add(box(0.3, 0.3, 0.3, sz > 0 ? 0x22c55e : 0xfacc15, x, y + 0.2, p.z + sz * (W / 2 - 0.4), mat(sz > 0 ? 0x22c55e : 0xfacc15, { emissive: 0x333300 })));
-  }
-  // mała wieża kontroli przy wschodnim końcu i rękaw wiatrowy
-  g.add(box(4, 6, 4, 0xe5e7eb, p.x1 - 40, y + 3, p.z - W / 2 + 3)); g.add(box(4.6, 1.6, 4.6, 0x7dd3fc, p.x1 - 40, y + 6.8, p.z - W / 2 + 3)); g.add(box(5, 0.3, 5, 0x374151, p.x1 - 40, y + 7.75, p.z - W / 2 + 3));
-  g.add(cyl(0.08, 0.08, 6, 0x9ca3af, p.x1 - 60, y + 3, p.z + W / 2 - 1.5, 6));
-  const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.18, 2, 8).rotateZ(Math.PI / 2).translate(1, 0, 0), mat(0xf97316)); sock.position.set(p.x1 - 60, y + 5.8, p.z + W / 2 - 1.5); g.add(sock);
-  const sign = textSprite('✈ PAS STARTOWY', { size: 40, color: '#f8fafc', bg: 'rgba(30,41,59,0.85)', scale: 1.4 }); sign.position.set(p.x1 - 40, y + 11, p.z - W / 2 + 3); g.add(sign);
-  // v30: stanowisko cumowania łodzi – zielony krąg na wodzie, drabinka, odbijacze i pachołki przy krawędzi pasa
-  const D = p.dock, edge = p.z + W / 2, green = mat(0x22c55e, { emissive: 0x0f5a2a });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(D.r - 4.5, 0.25, 6, 40).rotateX(Math.PI / 2), green); ring.position.set(D.x, 0.35, D.z); g.add(ring);
-  for (const dx of [-0.4, 0.4]) g.add(box(0.1, 3.4, 0.1, 0xfacc15, D.x + dx, y - 1.3, edge + 0.15));
-  for (let i = 0; i < 6; i++) g.add(box(0.8, 0.08, 0.1, 0xfacc15, D.x, y - 2.6 + i * 0.5, edge + 0.15));
-  for (const dx of [-4, 4]) { g.add(cyl(0.22, 0.26, 0.6, 0x3f3f46, D.x + dx, y + 0.3, edge - 0.7, 8)); g.add(box(0.8, 1.4, 0.35, 0x1f2937, D.x + dx, y - 1.2, edge + 0.18)); }
-  const dockSign = textSprite('⚓ CUMOWANIE ŁODZI', { size: 40, color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)', scale: 1.4 }); dockSign.position.set(D.x, y + 5, edge); g.add(dockSign);
   return g;
 }
 // v19: lądowisko na dachu wieżowca: żółta obwódka, białe koło i litera H.

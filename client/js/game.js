@@ -8,7 +8,7 @@ import { settings } from './settings.js';
 import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
 import { setMusicMood } from './music.js';
 import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt, baseDoorNear } from '/shared/map.js';
-import { stepFoot, stepVehicle, PLANE_CRASH, HARD_LANDING } from '/shared/physics.js';
+import { stepFoot, stepVehicle, PLANE_CRASH, HARD_LANDING, GLIDERS } from '/shared/physics.js';
 import { VEHICLE_BY_ID, vehicleRadius, vehicleSize, isAir, MISSION_BOAT, MISSION_PLANE, canWindowShoot, windowSeat, windowPos, windowAimOk } from '/shared/vehicles.js';
 import { tunedDef, unpackTune, tuneKey } from '/shared/tuning.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
@@ -25,7 +25,8 @@ import { rainAt } from '/shared/weather.js';
 import { GARAGE_R } from '/shared/bases.js';
 import { attachAt } from '/shared/ladders.js';
 import { setMaterialDetail } from './materials.js';
-import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS, buildParaglider, buildHangGlider } from './models.js';
+import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS } from './models.js';
+import { buildParaglider, buildHangGlider, GLIDER_PIVOT } from './gliders.js';
 import { Npcs } from './npc.js';
 import { Effects } from './fx.js';
 import { CIV_CAR_MASS, PED } from '/shared/npcsim.js';
@@ -429,8 +430,8 @@ export class GameClient {
 
   onTeleport(m) {
     this.seq = m.seq;
-    Object.assign(this.me, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0, glide: false, fall: false, fallTop: null, vx: 0, vz: 0, jh: 0, vy: 0, ladder: null, perch: null }, attachAt(this.map, m.x, m.y, m.z));
-    if (this.local) Object.assign(this.local, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0, vx: 0, vz: 0, vy: 0, yawRate: 0, air: false, vg: 0, splash: false });
+    Object.assign(this.me, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0, glide: false, fall: false, fallTop: null, vx: 0, vz: 0, jh: 0, vy: 0, gv: null, ladder: null, perch: null }, attachAt(this.map, m.x, m.y, m.z));
+    if (this.local) Object.assign(this.local, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0, vx: 0, vz: 0, vy: 0, yawRate: 0, side: 0, af: 0, as: 0, air: false, vg: 0, splash: false });
   }
 
   // v34: łącze wróciło w trakcie tej samej rundy
@@ -679,6 +680,10 @@ export class GameClient {
     }
     const d = (z) => dist(this.me.x, this.me.z, z.x, z.z);
     // przedmiot na ziemi ma pierwszeństwo (inaczej nie dałoby się podnieść rzeczy wyrzuconej przy NPC)
+    if (this.me.glide) { // v43: lot – sterowanie, prędkość i wysokość
+      const h = Math.max(0, Math.round(this.me.y - Math.max(0, heightAt(this.map, this.me.x, this.me.z))));
+      return { text: `${Math.round((this.me.gv || 0) * 3.6)} km/h · ${h} m nad ziemią · myszka albo A/D zakręt · W nurkuj · S wyrównaj` };
+    }
     if (this.rotex.carrying()) return this.rotex.context(); // v29: z wózkiem – odstaw / załaduj / winda
     const gi = this.nearestGroundItem();
     if (gi) return { text: `[E] Podnieś: ${ITEM_BY_ID[gi.it].name}${gi.q > 1 ? ' ×' + gi.q : ''}`, action: () => this.net.send({ t: 'pickup', id: gi.id }) };
@@ -985,7 +990,11 @@ export class GameClient {
         this.me.pallet = this.rotex.carrying(); // v29: wózek paletowy – wolniej, bez skoku i kucania
         if (this.me.pallet) this.crouched = false;
         const wasGlide = !!this.me.glide, wasFall = !!this.me.fall;
+        if (!wasGlide) this.me.hang = !this.hasParaglider(); // v43: lotnia i paralotnia latają inaczej
+        const gy0 = this.me.gYaw;
         stepFoot(this.me, inp, dt, this.map);
+        // A/D w locie: kamera skręca razem ze skrzydłem (inaczej po puszczeniu klawisza kurs wracałby na stary)
+        if (this.me.glide && wasGlide && inp.r) this.camYaw += wrapAngle(this.me.gYaw - gy0) + wrapAngle(this.me.gYaw - this.camYaw) * Math.min(1, dt * 2);
         if (this.me.glide && !wasGlide) sfx.playStep(true, 0.5);
         if (this.me.fall && !wasFall) { sfx.playHurt(); this.shake = Math.max(this.shake, 0.3); } // v20: skok z dachu bez lotni
         if (wasFall && !this.me.fall && (this.me.fellH || 0) > 10) { this.shake = 1; sfx.playThud(1); }
@@ -993,7 +1002,8 @@ export class GameClient {
           this.pushOutOfVehicles();
           if (this.blockedBase(px, pz, this.me.x, this.me.z, now)) { this.me.x = px; this.me.z = pz; this.me.vx = 0; this.me.vz = 0; }
         }
-        this.me.yaw = this.me.ladder ? this.me.moveYaw : this.camYaw; // v42: na drabinie przodem do szczebli
+        // v42: na drabinie przodem do szczebli; v43: w locie kierunek wyznacza skrzydło
+        this.me.yaw = this.me.ladder ? this.me.moveYaw : this.me.glide && this.me.gYaw != null ? this.me.gYaw : this.camYaw;
         if (this.me.jumped) { this.me.jumped = false; sfx.playStep(true, 0.7); }
         if (this.me.landed) { sfx.playStep(true, 1.6); sfx.playThud(0.25); this.shake = Math.max(this.shake, 0.06); }
       }
@@ -1072,9 +1082,12 @@ export class GameClient {
       } else {
         p.obj.position.set(p.x, p.y + this.floorLift(p.x, p.y, p.z), p.z); p.obj.rotation.set(0, p.yaw, 0);
       }
+      // v19: paralotnia, v20: lotnia (delta) – zależnie od tego, czym gracz leci
+      const gl = !veh && (isMe ? !!this.me.glide : !!p.gl), hang = gl && (isMe ? !!this.me.hang : p.gl === 2);
+      if (gl) this.tiltGlider(p, isMe, hang, dt); else p.gB = p.gP = p.gR = 0;
       const wid = isMe ? meS.cur : p.w;
       const w = WEAPON_BY_ID[wid];
-      setCharacterWeapon(p.obj, this.rotex.carrierIds().has(p.id) ? null : w ? w.model : ITEM_BY_ID[wid]?.model || null); // v29: z wózkiem – ręce na dyszlu
+      setCharacterWeapon(p.obj, gl || this.rotex.carrierIds().has(p.id) ? null : w ? w.model : ITEM_BY_ID[wid]?.model || null); // v29: z wózkiem – ręce na dyszlu
       p.recoil = Math.max(0, (p.recoil || 0) - dt * 8);
       p.melee = Math.max(0, (p.melee || 0) - dt * 3);
       const reloadLeft = isMe ? this.reloadingUntil - now : (p.rl ? 1 : -1);
@@ -1095,19 +1108,15 @@ export class GameClient {
       p.animAcc += dt;
       if (isMe || (p.obj.visible && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
         animateCharacter(p.obj, p.animAcc, { speed: veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh && !lean, noAim: stn,
-          driver: !!veh && veh.drv === p.id, crouch, air, turn, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0 });
+          driver: !!veh && veh.drv === p.id, crouch, air, turn, fly: gl ? (hang ? 'hang' : 'para') : null, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0 });
         p.animAcc = 0;
       }
       if (stn && !veh) { p.obj.rotation.z = Math.sin(now * 40) * 0.05; p.obj.rotation.x = 0.25; }
-      // v19: paralotnia nad głową
-      // v20: lotnia (delta) albo paralotnia – zależnie od tego, czym gracz leci
-      const gl = !veh && (isMe ? !!this.me.glide : !!p.gl);
-      const hang = gl && (isMe ? !this.hasParaglider() : p.gl === 2);
       if (gl && !hang && !p.glider) { p.glider = buildParaglider(); p.obj.add(p.glider); }
       if (gl && hang && !p.hangGlider) { p.hangGlider = buildHangGlider(); p.obj.add(p.hangGlider); }
       if (p.glider) p.glider.visible = gl && !hang;
       if (p.hangGlider) p.hangGlider.visible = gl && hang;
-      if (p.shadow) p.shadow.visible = !veh;
+      if (p.shadow) p.shadow.visible = !veh && !gl;
       p.spotRing.visible = this.team === 'police' && !!p.sp && p.team === 'thieves';
       p.tag.visible = !isMe && (p.team === this.team || dist(p.x, p.z, this.me.x, this.me.z) < 45);
     }
@@ -1191,7 +1200,7 @@ export class GameClient {
       this.stepT = (this.stepT || 0) + dt * (0.9 + this.me.speed * 0.28);
       if (this.stepT > 1) { this.stepT = 0; sfx.playStep(isOnRoad(this.map, this.me.x, this.me.z) || inBase(this.map, this.team, this.me.x, this.me.z) || this.map.towns.some((t) => this.me.x > t.minX && this.me.x < t.maxX && this.me.z > t.minZ && this.me.z < t.maxZ), this.me.crouch ? 0.35 : 1); }
     }
-    sfx.setAmbient(0.5 + Math.min(0.5, Math.max(0, this.me.y - 20) / 120));
+    sfx.setAmbient(0.5 + Math.min(0.5, Math.max(0, this.me.y - 20) / 120) + (this.me.glide && !this.myVehicle ? (this.me.gv || 0) / 12 : 0)); // v43: szum powietrza w skrzydle
     const kind = this.driving ? VEHICLE_BY_ID[this.local.defId]?.kind : 'car';
     sfx.setEngine(this.driving ? this.local.speed * (this.local.air && this.local.airT > 0.15 && this.keys.has('KeyW') ? 1.12 : 1) : 0, !!this.driving, kind);
     sfx.setSkid(this.driving && kind !== 'heli' ? Math.min(1, Math.max(0, ((this.local.drift || 0) - 2.5) / 6) + (this.local.slip || 0) * Math.min(1, Math.abs(this.local.speed) / 10) * 0.6) : 0);
@@ -1376,6 +1385,21 @@ export class GameClient {
     this.me.x = res.x; this.me.z = res.z;
   }
 
+  // v43: przechył i pochylenie lotni / paralotni z pilotem. Moje – z fizyki, innych graczy – z tego, jak skręcają i opadają.
+  tiltGlider(p, isMe, hang, dt) {
+    if (isMe) { p.gB = this.me.gBank || 0; p.gP = this.me.gPitch || 0; }
+    else if (dt > 0) {
+      const P = hang ? GLIDERS.hang : GLIDERS.para, k = Math.min(1, dt * 4);
+      p.gR = (p.gR || 0) + (wrapAngle(p.yaw - (p.gy ?? p.yaw)) / dt - (p.gR || 0)) * k; p.gy = p.yaw;
+      p.gB = Math.max(-P.bank, Math.min(P.bank, -p.gR / P.turn * P.bank));
+      const vy = (p.y - (p.gh ?? p.y)) / dt; p.gh = p.y;
+      p.gP = (p.gP || 0) + (Math.max(-0.45, Math.min(0.6, -vy / Math.max(6, p.s || 0) - 0.12)) - (p.gP || 0)) * k;
+    }
+    p.obj.quaternion.setFromAxisAngle(_Y, p.yaw).multiply(_qa.setFromAxisAngle(_X, p.gP)).multiply(_qb.setFromAxisAngle(_Z, p.gB));
+    const o = _s3.set(0, -GLIDER_PIVOT, 0).applyQuaternion(p.obj.quaternion); // obrót wokół punktu pod skrzydłem, nie wokół stóp
+    p.obj.position.x += o.x; p.obj.position.y += o.y + GLIDER_PIVOT; p.obj.position.z += o.z;
+  }
+
   // Celowanie (PPM): broń dystansowa, nie za kierownicą. Snajperka = luneta.
   get aiming() {
     if (!this.aimHeld || !this.snap) return false;
@@ -1395,6 +1419,9 @@ export class GameClient {
     $('scope')?.classList.toggle('on', scope && this.zoom > 0.85);
     document.body.classList.toggle('ads', this.zoom > 0.5);
     if (v) { const k = v.def.kind; distC = k === 'heli' ? 20 : k === 'plane' ? 22 : k === 'boat' ? 12 : k === 'moto' ? 6.5 : v.def.body === 'wywrotka' ? 13 : v.def.body === 'van' || v.def.body === 'armored' ? 11 : 9; h = k === 'heli' || k === 'plane' ? 3 : v.def.body === 'wywrotka' ? 2.8 : 2; shoulder = 0; }
+    // v43: w locie na lotni kamera odsuwa się, żeby było widać skrzydło i ziemię przed sobą
+    this.glCam = (this.glCam || 0) + ((!v && this.me.glide ? 1 : 0) - (this.glCam || 0)) * Math.min(1, dt * 2.5);
+    if (!v && this.glCam > 0.01) { const k = this.glCam, H = this.me.hang; distC += ((H ? 11.5 : 14) - distC) * k; h += ((H ? 4.8 : 4.4) - h) * k; shoulder *= 1 - k; }
     const meS = this.snap.me;
     if (meS.st === 'downed') { distC = 9; shoulder = 0; }
     this.crCam = (this.crCam || 0) + ((!v && this.me.crouch ? 1 : 0) - (this.crCam || 0)) * Math.min(1, dt * 10);

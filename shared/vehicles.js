@@ -136,6 +136,31 @@ export function vehicleRadius(def) {
   return 2.2;
 }
 
+// v43: obrys kadłuba (i skrzydeł) w układzie pojazdu: [prawo od, do, przód od, do] – do ciosów łomem w zamek.
+// Wcześniej sprawdzana była kula wokół środka: kto stał tuż przy samolocie, był w jej środku i cios „przelatywał”.
+const HULL = { plane: { body: [-0.7, 0.7, -6, 4], wing: [-5.5, 5.5, -0.2, 1.7] }, boat: { body: [-1.25, 1.25, -3.6, 4.6] } };
+// Czy cios zadany z (x, z) w kierunku (dx, dz) sięga obrysu pojazdu v?
+export function meleeHitsHull(v, def, x, z, dx, dz, range) {
+  const H = HULL[def.kind], l = Math.hypot(dx, dz);
+  if (!H || l < 1e-6) return false;
+  const sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), rx = x - v.x, rz = z - v.z;
+  const s = -cy * rx + sy * rz, f = sy * rx + cy * rz, ds = (-cy * dx + sy * dz) / l, df = (sy * dx + cy * dz) / l;
+  // odległość do najbliższego punktu prostokąta i to, na ile cios jest w jego stronę (1 = prosto, 0 = bokiem)
+  const near = ([s0, s1, f0, f1], ps = s, pf = f) => {
+    const a = Math.max(s0, Math.min(s1, ps)) - ps, b = Math.max(f0, Math.min(f1, pf)) - pf, d = Math.hypot(a, b);
+    return { d, dot: d < 1e-3 ? 1 : (a * ds + b * df) / d };
+  };
+  const body = near(H.body);
+  const underWing = !!H.wing && near(H.wing).d < 1e-3;
+  if (underWing && body.dot > 0) return true;                       // pod skrzydłem: wystarczy stać przodem do kadłuba
+  for (const b of underWing || !H.wing ? [H.body] : [H.body, H.wing]) {
+    const n = near(b);
+    if (n.d <= range + 0.6 && n.dot >= 0.5) return true;
+    for (let t = 0.3; t <= range + 1.2; t += 0.3) if (near(b, s + ds * t, f + df * t).d <= 0.5 && n.dot > 0) return true; // skośnie
+  }
+  return false;
+}
+
 export const KMH = 1 / 3.6; // km/h -> m/s
 // v19: pojazdy latające (bez kół i bez potrąceń z powietrza)
 export const isAir = (def) => !!def && (def.kind === 'heli' || def.kind === 'plane');

@@ -2,6 +2,7 @@
 // dwa piętra z laserami), szyld nad wejściem, kiosk windy na dachu, lasery zsynchronizowane z zegarem serwera,
 // podpowiedzi [E], panel napadu, ikona na mapie i efekty (rozbita gablota, trafienie laserem, śmierć po skoku).
 import * as THREE from 'three';
+import { buildFoldedGlider } from './gliders.js';
 import { dist, sameFloor } from '/shared/geom.js';
 import { deckAt } from '/shared/map.js';
 import * as JW from '/shared/jeweler.js';
@@ -83,8 +84,7 @@ export class JewelerClient {
     k.add(box(0.06, 2.3, 0.1, 0x1f2937, L.x - 0.6, J.roofY + 1.15, kz0 - 0.06));
     // stojak z lotniami
     for (let i = 0; i < 3; i++) {
-      const w = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3.2, 3).rotateZ(Math.PI / 2).scale(1, 0.12, 1), new THREE.MeshLambertMaterial({ color: i % 2 ? 0xdc2626 : 0xfacc15, flatShading: true }));
-      w.position.set(kx0 - 1.2, J.roofY + 0.6 + i * 0.45, (kz0 + kz1) / 2); k.add(w);
+      const w = buildFoldedGlider(i); w.rotation.y = Math.PI / 2; w.position.set(kx0 - 1.2, J.roofY + 0.6 + i * 0.45, (kz0 + kz1) / 2); k.add(w);
     }
     g.add(bake(k));
     const lt = textSprite('🛗 WINDA · 🪂 LOTNIE', { size: 36, color: '#fde68a', bg: 'rgba(17,24,39,0.85)', scale: 0.7 });

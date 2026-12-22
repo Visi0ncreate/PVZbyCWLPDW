@@ -1352,6 +1352,18 @@ export const LIGHT_JETTY = { x: 1210, z0: -658, z1: -620, w: 4, y: 1.6, head: { 
 export const SEA_RUNWAY = { x0: -170, x1: 270, z: -1100, w: 30, y: 2.6 };
 // v30: stanowisko cumowania łodzi przy południowej krawędzi pasa, obok samolotu; [E] w kręgu = wyjście od razu na pas (out)
 export const RUNWAY_DOCK = { x: 240, z: -1078, r: 11, yaw: Math.PI / 2, out: { x: 240, z: -1088 } };
+// v43: płyta postojowa po północnej stronie pasa (wschodni koniec): hangar, paliwo, wieża kontroli, terminal, lądowisko.
+// Wszystko dalej niż 30 m od osi pasa – start i lądowanie są wolne od przeszkód.
+export const AIRPORT = {
+  apron: { x0: 118, x1: 264, z0: -1158, z1: -1115 },
+  hangar: { x: 138, z: -1144, w: 24, d: 22, h: 9 },
+  fuel: { x: 166, z: -1151.5, w: 11, d: 6 },
+  tower: { x: 186, z: -1150, w: 8 },
+  terminal: { x: 212, z: -1149, w: 26, d: 10 },
+  pad: { x: 248, z: -1142, r: 8 },
+  masts: [153, 178, 232],
+  boxes: [{ x: 156.5, z: -1155, w: 6, h: 2.6, d: 2.4, c: 0x1d4f86 }, { x: 234, z: -1154.5, w: 6, h: 2.6, d: 2.4, c: 0xb4441f }],
+};
 function buildLocksmith(map) {
   const J = LIGHT_JETTY, hd = J.head;
   map.bridges.push({ ax: J.x, az: J.z1, bx: J.x, bz: J.z0, w: J.w, y0: Math.max(terrainAt(map, J.x, J.z1), J.y - 0.3), y1: J.y, pier: true });
@@ -1363,8 +1375,16 @@ function buildLocksmith(map) {
   map.props.push({ type: 'pier', x: J.x, z0: J.z0, z1: J.z1, w: J.w, y: J.y, y0: J.y, head: { ...hd } });
   const R = SEA_RUNWAY;
   map.decks.push({ kind: 'runway', minX: R.x0, maxX: R.x1, minZ: R.z - R.w / 2, maxZ: R.z + R.w / 2, y: R.y });
-  map.props.push({ type: 'seaRunway', ...R, dock: RUNWAY_DOCK });
-  map.areas.unshift({ kind: 'poi', name: 'Pas startowy', minX: R.x0 - 20, maxX: R.x1 + 20, minZ: R.z - 40, maxZ: R.z + 40 });
+  const A = AIRPORT, ap = A.apron, H = A.hangar, S = (x0, x1, z0, z1, h) => map.colliders.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, y0: R.y, h, id: -7, kind: 'airport' });
+  map.decks.push({ kind: 'runway', apron: true, minX: ap.x0, maxX: ap.x1, minZ: ap.z0, maxZ: ap.z1, y: R.y });
+  for (const s of [-1, 1]) { const a = H.x + s * H.w / 2, b = H.x + s * (H.w / 2 - 0.6); S(Math.min(a, b), Math.max(a, b), H.z - H.d / 2, H.z + H.d / 2, 5); } // łuk: niżej ściana, wyżej dach
+  S(H.x - H.w / 2, H.x + H.w / 2, H.z - H.d / 2, H.z - H.d / 2 + 0.5, H.h);
+  const mid = (o, w, d, h) => S(o.x - w / 2, o.x + w / 2, o.z - d / 2, o.z + d / 2, h);
+  mid(A.fuel, A.fuel.w, A.fuel.d, 3); mid(A.tower, A.tower.w, A.tower.w, 19); mid(A.terminal, A.terminal.w, A.terminal.d, 5.5);
+  for (const b of A.boxes) mid(b, b.w, b.d, b.h);
+  for (const x of A.masts) S(x - 0.25, x + 0.25, ap.z0 + 0.95, ap.z0 + 1.45, 9);
+  map.props.push({ type: 'seaRunway', ...R, dock: RUNWAY_DOCK, ...A });
+  map.areas.unshift({ kind: 'poi', name: 'Pas startowy', minX: R.x0 - 20, maxX: R.x1 + 20, minZ: ap.z0 - 15, maxZ: R.z + 40 });
 }
 
 function buildPort(map, addBuilding, light) {
@@ -1419,6 +1439,7 @@ function buildPort(map, addBuilding, light) {
     boat: { x: J.x, z: J.head.z - J.head.d / 2 - 2.6, yaw: Math.PI / 2 },  // burtą przy poprzecznym pomoście, dziobem na wschód
     plane: { x: R.x1 - 18, z: R.z, yaw: -Math.PI / 2, y: R.y },            // wschodni koniec pasa, przodem na zachód
     runway: { ...R },
+    apron: AIRPORT.apron,
     dock: RUNWAY_DOCK,
     jetty: { ...J },
     towers: map.towers,

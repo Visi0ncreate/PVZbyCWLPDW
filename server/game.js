@@ -2,7 +2,7 @@
 // i zegar, dzięki czemu cała rozgrywka jest testowalna w node:test.
 import { spawnSpot, nearStairs } from '../shared/bases.js';
 import { CONFIG, TEAMS } from '../shared/config.js';
-import { generateMap, inBase, heightAt, baseAt, basesOf, WATER_LEVEL, isSea } from '../shared/map.js';
+import { generateMap, inBase, heightAt, baseAt, basesOf, WATER_LEVEL, isSea, deckAt } from '../shared/map.js';
 import { STARTER_ITEMS, starterOwned } from '../shared/items.js';
 import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
@@ -10,7 +10,7 @@ import { packTune } from '../shared/tuning.js';
 import { randomUUID } from 'node:crypto';
 import { dist } from '../shared/geom.js';
 import { NpcSim } from '../shared/npcsim.js';
-import { MAX_JUMP_H, PLANE_MAX_ALT } from '../shared/physics.js';
+import { MAX_JUMP_H, PLANE_MAX_ALT, GLIDERS } from '../shared/physics.js';
 import * as vehicles from './systems/vehicles.js';
 import * as combat from './systems/combat.js';
 import * as economy from './systems/economy.js';
@@ -192,7 +192,8 @@ export class Game {
     if (!veh && ladders.onMove(this, p, m)) return; // v42: drabina / pomost billboardu
     const def = veh ? vehicles.defOf(veh) : null; // v25: z tuningiem silnika
     const dt = Math.max(0.05, now - p.lastMoveAt);
-    const maxD = (!veh && p.pallet != null ? PALLET_SPEED * 1.5 : vehicles.plausibleSpeed(def)) * dt + 2.5; // v29: z wózkiem paletowym wolniej
+    const flying = !veh && m.gl && (p.glide || deckAt(this.map, p.x, p.z)) && (inventory.hasItem(p, 'paraglider') || inventory.hasItem(p, 'hangglider')); // v43: lotnia w nurkowaniu jest szybsza niż bieg
+    const maxD = (flying ? GLIDERS.hang.max * 1.25 : !veh && p.pallet != null ? PALLET_SPEED * 1.5 : vehicles.plausibleSpeed(def)) * dt + 2.5; // v29: z wózkiem paletowym wolniej
     const d = dist(p.x, p.z, m.x, m.z);
     const lim = this.map.half;
     if (d > maxD || Math.abs(m.x) > lim || Math.abs(m.z) > lim) {
@@ -206,7 +207,8 @@ export class Game {
     const yHint = !veh && Number.isFinite(m.y) && Math.abs(m.y - p.y) < 6 && nearStairs(this.map, p.x, p.z) ? m.y : p.y;
     const ground = veh ? heightAt(this.map, p.x, p.z) : heightAt(this.map, p.x, p.z, yHint);
     if (veh) {
-      p.y = def.kind === 'heli' ? Math.max(ground, Math.min(ground + 125, m.y))
+      // v43: wyżej niż pułap nad terenem tylko wtedy, gdy teren opadł pod maszyną (wtedy nie da się już wznosić)
+      p.y = def.kind === 'heli' ? Math.max(ground, Math.min(Math.max(ground + 125, veh.y), m.y))
         : def.kind === 'plane' ? Math.max(ground, Math.min(PLANE_MAX_ALT, m.y))
         : def.kind === 'boat' ? WATER_LEVEL : vehicles.groundVehicleY(this, veh, ground, m.y); // v38: auta i motocykle skaczą
       Object.assign(veh, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, speed: p.speed,

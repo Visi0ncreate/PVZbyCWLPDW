@@ -18,10 +18,8 @@ export const JUMP_GRAVITY = 13;   // trochę mocniej niż 9.81 – skok jest żw
 export const MAX_JUMP_H = 1.3;
 export const PLAYER_RADIUS = 0.45;
 export const HELI_MAX_ALT = 120;
-export const HELI_CLIMB = 10;
-// v19: paralotnia (lot z dachu wieżowca) i samolot
-export const GLIDE_SPEED = 9;     // m/s poziomo (W szybciej, S wolniej – max ~11 m/s)
-export const GLIDE_SINK = 2.6;    // m/s opadania
+export const HELI_CLIMB = 10, HELI_DESCENT = 9; // m/s
+// v19: samolot; lotnia i paralotnia – GLIDERS przy stepGlide
 export const EDGE_DROP = 3;       // uskok (m), od którego krawędź dachu / mostu zatrzymuje pieszego bez paralotni
 export const PLANE_MAX_ALT = 450; // m n.p.m.
 export const PLANE_CLIMB = 8, PLANE_DIVE = 12;
@@ -84,7 +82,7 @@ export function stepFoot(s, input, dt, map) {
   const g0 = heightAt(map, s.x, s.z, yh), g1 = heightAt(map, res.x, res.z, yh);
   if (g0 - g1 > EDGE_DROP) {
     const dk = deckAt(map, s.x, s.z), roof = dk && dk.kind === 'roof' && g0 >= dk.y - 1;
-    if (dk && s.canGlide && g0 >= dk.y - 1) { s.glide = true; s.y = g0 + (s.jh || 0); s.jh = 0; s.vy = 0; s.x = res.x; s.z = res.z; s.crouch = false; s.speed = Math.hypot(s.vx, s.vz); return s; }
+    if (dk && s.canGlide && g0 >= dk.y - 1) { s.glide = true; s.gv = null; s.y = g0 + (s.jh || 0); s.jh = 0; s.vy = 0; s.x = res.x; s.z = res.z; s.crouch = false; s.speed = Math.hypot(s.vx, s.vz); return s; }
     if (roof) { s.fall = true; s.fallTop = g0; s.y = g0 + (s.jh || 0); s.jh = 0; s.vy = Math.max(0, s.vy || 0); s.x = res.x; s.z = res.z; s.crouch = false; s.speed = Math.hypot(s.vx, s.vz); return s; }
     res.x = s.x; res.z = s.z; s.vx = 0; s.vz = 0;
   }
@@ -142,24 +140,48 @@ export function stepFall(s, dt, map) {
   return s;
 }
 
-// v19: lot na paralotni – stałe opadanie, kierunek z kamery, W/S przyspiesza / zwalnia, A/D lekko w bok.
-// Budynki zatrzymują w poziomie. Lądowanie, gdy dotkniemy ziemi (lub dachu).
+// v43: lot lotnią (s.hang) i paralotnią. Prędkość i wysokość to jedna energia: nurkowanie rozpędza, a wyrównanie [S]
+// oddaje prędkość z powrotem w wysokość; za wolno = przepadanie. Skręca się przechyłem: kurs nadąża za kamerą
+// (A/D – ostrzejszy zakręt), a w zakręcie opada się szybciej. Przy ziemi poduszka powietrzna łagodzi przyziemienie.
+// Stan: gv (prędkość lotu), gYaw (kurs), gBank (przechył, + w prawo), gPitch (+ nos w dół).
+export const GLIDERS = {
+  hang: { min: 8.5, cruise: 13.5, max: 23, acc: 3.6, sink: 2.0, turn: 0.95, bank: 0.85 },
+  para: { min: 6.5, cruise: 9.5, max: 14, acc: 2.6, sink: 2.1, turn: 1.15, bank: 0.55 },
+};
+const glideSink = (P, v) => P.sink + (v > P.cruise ? 0.032 : 0.2) * (v - P.cruise) ** 2 * (13.5 / P.cruise);
 export function stepGlide(s, input, dt, map) {
+  const P = s.hang ? GLIDERS.hang : GLIDERS.para;
   const f = clamp(input.f || 0, -1, 1), r = clamp(input.r || 0, -1, 1);
-  const spd = GLIDE_SPEED * (1 + 0.22 * f);
-  const sy = Math.sin(input.yaw), cy = Math.cos(input.yaw);
-  const tx = sy * spd - cy * r * 2.5, tz = cy * spd + sy * r * 2.5;
-  s.vx = (s.vx || 0) + (tx - (s.vx || 0)) * Math.min(1, dt * 1.6);
-  s.vz = (s.vz || 0) + (tz - (s.vz || 0)) * Math.min(1, dt * 1.6);
-  const y = (s.y ?? heightAt(map, s.x, s.z)) - GLIDE_SINK * dt;
-  const res = resolveCircle(map, s.x + s.vx * dt, s.z + s.vz * dt, PLAYER_RADIUS, y + 0.3);
-  if (res.hit) { s.vx *= 0.5; s.vz *= 0.5; }
+  if (s.gv == null) { // start: rozbieg i pierwszy podmuch w skrzydło
+    s.gv = Math.max(P.min, Math.min(P.cruise, s.speed || 0)); s.gYaw = (s.speed || 0) > 1 ? Math.atan2(s.vx, s.vz) : input.yaw;
+    s.gBank = 0; s.gPitch = 0; s.gRate = 0; s.vy = 0;
+  }
+  // kurs: przechył narasta płynnie, z niego wynika prędkość kątowa
+  const want = r ? -r * P.turn : clamp(wrapAngle(input.yaw - s.gYaw) * 1.7, -P.turn, P.turn);
+  s.gRate += (want - s.gRate) * Math.min(1, dt * 3.2);
+  s.gYaw = wrapAngle(s.gYaw + s.gRate * dt);
+  s.gBank = -s.gRate / P.turn * P.bank;
+  // prędkość
+  const tv = f > 0 ? P.cruise + (P.max - P.cruise) * f : P.cruise + (P.cruise - P.min) * f, v0 = s.gv;
+  s.gAcc = (s.gAcc || 0) + (clamp((tv - s.gv) * 0.9, -P.acc, P.acc) - (s.gAcc || 0)) * Math.min(1, dt * 4);
+  s.gv = clamp(s.gv + s.gAcc * dt, 3, P.max);
+  // pionowo: opadanie własne + wymiana prędkości na wysokość
+  const g0 = Math.max(heightAt(map, s.x, s.z, s.y), WATER_LEVEL - 0.6), alt = (s.y ?? g0) - g0;
+  let sink = Math.min(7, glideSink(P, s.gv)) / Math.cos(s.gBank) ** 1.5;
+  let vy = -sink - v0 * (s.gv - v0) / Math.max(dt, 1e-3) / G;
+  if (alt < 6) vy = Math.max(vy, -(1 + alt * 0.7)); // poduszka powietrzna
+  s.vy = (s.vy || 0) + (vy - (s.vy || 0)) * Math.min(1, dt * 5);
+  s.gPitch += (clamp(-s.vy / Math.max(6, s.gv) - 0.12 + s.gAcc * 0.05, -0.45, 0.6) - s.gPitch) * Math.min(1, dt * 4);
+  s.vx = Math.sin(s.gYaw) * s.gv; s.vz = Math.cos(s.gYaw) * s.gv;
+  const y = (s.y ?? g0) + s.vy * dt;
+  const nx = s.x + s.vx * dt, nz = s.z + s.vz * dt, res = resolveCircle(map, nx, nz, s.hang ? 1.2 : PLAYER_RADIUS, y + 0.3);
+  if (res.hit) { s.gv = Math.max(3, s.gv - 14 * dt); s.vx = (res.x - s.x) / Math.max(dt, 1e-3); s.vz = (res.z - s.z) / Math.max(dt, 1e-3); }
   s.x = res.x; s.z = res.z;
   const g = heightAt(map, s.x, s.z, y), floor = Math.max(g, WATER_LEVEL - 0.6);
   s.landed = false;
-  if (y <= floor) { s.glide = false; s.y = g; s.jh = 0; s.vy = 0; s.landed = true; s.vx *= 0.3; s.vz *= 0.3; }
-  else s.y = y;
   s.speed = Math.hypot(s.vx, s.vz);
+  if (y <= floor) { s.glide = false; s.gv = null; s.y = g; s.jh = 0; s.vy = 0; s.landed = true; s.vx *= 0.45; s.vz *= 0.45; s.speed *= 0.45; } // dobieg
+  else s.y = y;
   if (s.speed > 0.3) s.moveYaw = Math.atan2(s.vx, s.vz);
   return s;
 }
@@ -337,31 +359,68 @@ function groundStep(s, def, input, dt, map) {
 }
 
 // Helikopter. input: { throttle, steer (obrót), strafe, up -1..1 }
+// v43: maszyna ma masę – najpierw się pochyla, potem rozpędza; po puszczeniu gazu szybuje i sama wytraca prędkość,
+// w zakręcie lekko się ślizga i kładzie do środka. Pion też z bezwładnością, a tuż nad ziemią opada wolniej (miękkie lądowanie).
+// Wysokość nie „przykleja się” do terenu: nad doliną maszyna zostaje na swoim poziomie, a nad pułapem łagodnie schodzi.
 export function stepHeli(s, def, input, dt, map) {
   const ground = heightAt(map, s.x, s.z);
-  s.y = clamp((s.y ?? ground) + (input.up || 0) * HELI_CLIMB * dt, ground, ground + HELI_MAX_ALT);
-  const alt = s.y - ground;
-  const airborne = alt > 1.5;
-  const vmax = def.maxSpeed * KMH;
-  const targetF = airborne ? clamp(input.throttle || 0, -0.5, 1) * vmax : 0;
-  const targetS = airborne ? clamp(input.strafe || 0, -1, 1) * vmax * 0.35 : 0;
-  s.speed = approach(s.speed || 0, targetF, def.accel * dt * 1.4);
-  s.side = approach(s.side || 0, targetS, def.accel * dt);
-  if (airborne) s.yawRate = (s.yawRate || 0) + ((-clamp(input.steer || 0, -1, 1) * 1.3 * def.handling) - (s.yawRate || 0)) * Math.min(1, dt * 3);
-  else s.yawRate = 0;
-  s.yaw += s.yawRate * dt;
+  if (s.y == null || s.y < ground) s.y = ground;
+  const alt = s.y - ground, vmax = def.maxSpeed * KMH, up = clamp(input.up || 0, -1, 1);
+  const airborne = alt > 0.7;
+  // --- pion
+  let tv = up > 0 ? HELI_CLIMB * up : HELI_DESCENT * up;
+  if (alt > HELI_MAX_ALT - 10) tv = Math.min(tv, clamp((HELI_MAX_ALT - alt) * 0.8, -7, HELI_CLIMB)); // pułap nad terenem
+  tv = Math.max(tv, -(1 + alt * 0.8));                                                             // poduszka powietrzna
+  let vy = s.vy || 0;
+  vy += clamp((tv - vy) * 3, -13, 11) * dt;
+  if (alt < 6) vy = Math.max(vy, -(2 + alt * 1.2));
+  // --- obrót: im szybciej, tym szerszy zakręt
+  const spd0 = Math.hypot(s.speed || 0, s.side || 0);
+  const yr = airborne ? -clamp(input.steer || 0, -1, 1) * 1.75 * def.handling * (1 - 0.45 * Math.min(1, spd0 / vmax)) : 0;
+  s.yawRate = (s.yawRate || 0) + (yr - (s.yawRate || 0)) * Math.min(1, dt * (airborne ? 3.5 : 10));
+  const dy = s.yawRate * dt;
+  s.yaw += dy;
+  // pęd zostaje w starym kierunku – po obrocie część prędkości robi się boczna
+  let f = (s.speed || 0) * Math.cos(dy) - (s.side || 0) * Math.sin(dy), sd = (s.side || 0) * Math.cos(dy) + (s.speed || 0) * Math.sin(dy);
+  // --- poziomo: pochylenie (af, as) goni drążek, przyspieszenie wynika z pochylenia
+  const thr = clamp(input.throttle || 0, -0.5, 1), str = clamp(input.strafe || 0, -1, 1);
+  const aMax = def.accel * 1.7;
+  const wantF = airborne ? clamp((thr * vmax - f) * (thr ? 1.2 : 0.45), -aMax * 1.3, aMax) : clamp(-f * 6, -18, 18);
+  const wantS = airborne ? clamp((str * vmax * 0.35 - sd) * 2.6, -28, 28) : clamp(-sd * 6, -18, 18);
+  const k = Math.min(1, dt * (airborne ? 5 : 20));
+  s.af = (s.af || 0) + (wantF - (s.af || 0)) * k; s.as = (s.as || 0) + (wantS - (s.as || 0)) * k;
+  f += s.af * dt; sd += s.as * dt;
+  const tot = Math.hypot(f, sd); if (tot > vmax) { f *= vmax / tot; sd *= vmax / tot; }
+  if (!airborne && !thr && !str && tot < 0.05) { f = 0; sd = 0; }
   const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
-  const nx = s.x + (sy * s.speed - cy * s.side) * dt;
-  const nz = s.z + (cy * s.speed + sy * s.side) * dt;
+  let vx = sy * f - cy * sd, vz = cy * f + sy * sd;
+  const nx = s.x + vx * dt, nz = s.z + vz * dt;
   const res = resolveCircle(map, nx, nz, vehicleRadius(def), s.y);
   let impact = 0;
-  if (res.hit) { impact = Math.abs(s.speed); s.speed *= -0.3; s.side = 0; }
+  if (res.hit) { // odbicie tylko od ściany (prędkość wzdłuż niej zostaje)
+    const hx = res.x - nx, hz = res.z - nz, hl = Math.hypot(hx, hz);
+    if (hl > 1e-6) {
+      const vn = (vx * hx + vz * hz) / hl;
+      if (vn < 0) { impact = -vn; vx -= 1.3 * vn * hx / hl; vz -= 1.3 * vn * hz / hl; f = vx * sy + vz * cy; sd = -vx * cy + vz * sy; s.af = 0; s.as = 0; }
+    } else { impact = tot; f = 0; sd = 0; vx = vz = 0; }
+  }
   s.x = res.x; s.z = res.z;
+  s.y += vy * dt;
   const g2 = heightAt(map, s.x, s.z);
-  if (s.y < g2) { if (airborne && (s.speed > 12)) impact = Math.max(impact, s.speed); s.y = g2; }
-  s.vx = sy * s.speed - cy * s.side; s.vz = cy * s.speed + sy * s.side;
-  s.pitch = (s.pitch || 0) + ((s.speed / vmax) * 0.28 - (s.pitch || 0)) * Math.min(1, dt * 3);
-  s.roll = (s.roll || 0) + ((-(s.side / vmax) * 0.6 + s.yawRate * 0.15) - (s.roll || 0)) * Math.min(1, dt * 3);
+  if (s.y <= g2) {
+    // zderzenie ze zboczem: liczy się to, jak szybko teren podchodzi pod płozy
+    const into = Math.max(-vy, (g2 - s.y) / Math.max(dt, 1e-3));
+    if (into > 7) impact = Math.max(impact, Math.min(into, tot + Math.abs(vy)));
+    if (into > 7) { f *= 0.6; sd *= 0.6; }
+    s.y = g2; vy = Math.max(0, vy);
+  }
+  s.vy = vy; s.speed = f; s.side = sd; s.vx = vx; s.vz = vz;
+  // --- wygląd: nos w dół przy rozpędzaniu, w górę przy hamowaniu; przechył do środka zakrętu i w stronę lotu bokiem
+  const air = Math.min(1, alt / 2);
+  const tp = clamp((f / vmax) * 0.13 + (s.af / aMax) * 0.24, -0.35, 0.4) * air;
+  const tr = clamp(s.as * 0.012 + (sd / vmax) * 0.25 - s.yawRate * (0.12 + 0.55 * tot / vmax), -0.5, 0.5) * air;
+  s.pitch = (s.pitch || 0) + (tp - (s.pitch || 0)) * Math.min(1, dt * 5);
+  s.roll = (s.roll || 0) + (tr - (s.roll || 0)) * Math.min(1, dt * 5);
   return impact;
 }
 
@@ -452,7 +511,7 @@ export function stepPlane(s, def, input, dt, map) {
   s.vx = fx * sp; s.vz = fz * sp;
   const air = s.y - ground > 0.05;
   s.pitch = (s.pitch || 0) + ((air ? -Math.atan2(vy, Math.max(sp, 8)) : 0) - (s.pitch || 0)) * Math.min(1, dt * 4);
-  s.roll = (s.roll || 0) + ((air ? clamp(s.yawRate * 0.9, -0.7, 0.7) : 0) - (s.roll || 0)) * Math.min(1, dt * 3);
+  s.roll = (s.roll || 0) + ((air ? clamp(-s.yawRate * 0.9, -0.7, 0.7) : 0) - (s.roll || 0)) * Math.min(1, dt * 3);
   s.lean = 0; s.drift = 0; s.slip = 0; s.side = 0;
   return impact;
 }

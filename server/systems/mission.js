@@ -11,8 +11,8 @@
 //      misja przepada (odszkodowanie tylko jeśli planeCrashShare > 0),
 //   6. potem przerwa do następnego zlecenia (także po porażce).
 import { TEAMS } from '../../shared/config.js';
-import { MISSION_VAN, MISSION_BOAT, MISSION_PLANE, VEHICLE_BY_ID, vehicleRadius } from '../../shared/vehicles.js';
-import { dist, raySphere } from '../../shared/geom.js';
+import { MISSION_VAN, MISSION_BOAT, MISSION_PLANE, VEHICLE_BY_ID, meleeHitsHull } from '../../shared/vehicles.js';
+import { dist } from '../../shared/geom.js';
 import { heightAt, deckAt, WATER_LEVEL } from '../../shared/map.js';
 import { noteThiefStopped as lysyStopped } from './lysy.js';
 
@@ -159,10 +159,8 @@ export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
   for (const id of [M.boatId, M.planeId]) {
     const v = id != null && g.vehicles.get(id);
     if (!v || !v.locked) continue;
-    const def = VEHICLE_BY_ID[v.def], R = vehicleRadius(def);
-    if (dist(p.x, p.z, v.x, v.z) > R + 3.2) continue;
-    const t = raySphere(ox, oy, oz, dx, dy, dz, v.x, v.y + 1, v.z, R * 0.95);
-    if (!(t >= 0 && t <= range + 1.2)) continue;
+    const def = VEHICLE_BY_ID[v.def];
+    if (Math.abs(p.y - v.y) > 3.5 || !meleeHitsHull(v, def, p.x, p.z, dx, dz, range)) continue; // v43: obrys kadłuba zamiast kuli
     v.lockHits = (v.lockHits || 0) + 1;
     const need = def.lockHits || 1;
     g.fx({ k: 'clang', x: v.x, y: v.y + 1, z: v.z });
