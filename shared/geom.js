@@ -95,3 +95,20 @@ export const COMPASS_PL = { N: 'północ', NE: 'północny wschód', E: 'wschód
 // v34: czy dwie postacie / rzeczy są na tym samym poziomie (piętra wieżowca, piwnica, pomost billboardu)
 export const LEVEL_DY = 2.5;
 export const sameFloor = (a, b) => a.y == null || b.y == null || Math.abs(a.y - b.y) <= LEVEL_DY;
+
+// stałe "losowe" cechy obiektu z jego id (każdy klient widzi to samo)
+export const hb = (id, k) => { let h = Math.imul((id + 1) * 374761393 ^ (k + 7) * 668265263, 0x5bd1e995) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x27d4eb2d) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
+
+// v42: zderzenie dwóch obróconych prostokątów { x, z, yaw, hw, hl } (hl – połowa długości wzdłuż przodu, hw – połowa szerokości).
+// Zwraca { nx, nz, depth } – najkrótsze wypchnięcie a z b – albo null.
+export function boxHit(a, b) {
+  const dx = a.x - b.x, dz = a.z - b.z, sa = Math.sin(a.yaw), ca = Math.cos(a.yaw), sb = Math.sin(b.yaw), cb = Math.cos(b.yaw);
+  if (Math.hypot(dx, dz) > Math.hypot(a.hw, a.hl) + Math.hypot(b.hw, b.hl)) return null;
+  let best = null;
+  for (const [ux, uz] of [[sa, ca], [ca, -sa], [sb, cb], [cb, -sb]]) {
+    const ra = a.hl * Math.abs(sa * ux + ca * uz) + a.hw * Math.abs(ca * ux - sa * uz), rb = b.hl * Math.abs(sb * ux + cb * uz) + b.hw * Math.abs(cb * ux - sb * uz);
+    const d = dx * ux + dz * uz, depth = ra + rb - Math.abs(d); if (depth <= 0) return null;
+    if (!best || depth < best.depth) best = { nx: d < 0 ? -ux : ux, nz: d < 0 ? -uz : uz, depth };
+  }
+  return best;
+}
