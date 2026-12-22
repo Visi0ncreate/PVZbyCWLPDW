@@ -206,7 +206,7 @@ export function planeDeath(g, q) {
   g._heists.cancelFor(g, q, 'downed');
   g.releaseCarried(q);
   q.state = 'alive'; q.hp = g.cfg.playerHp; q.stunnedUntil = 0; q.downedBy = null; q.life++; q.glide = false;
-  g.teleport(q, b.spawn.x + (g.random() - 0.5) * 6, null, b.spawn.z + (g.random() - 0.5) * 6, b.facing);
+  g.toSpawn(q, b);
   g.notifyPlayer(q, { kind: 'downed', text: `Samolot się rozbił i wybuchł! Zginąłeś – odradzasz się w kryjówce ${b.name}.`, ttl: 10 });
 }
 

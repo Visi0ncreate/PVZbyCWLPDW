@@ -1,5 +1,6 @@
 // Autorytatywna logika rundy. Klasa nie zna WebSocketów: dostaje funkcję send()
 // i zegar, dzięki czemu cała rozgrywka jest testowalna w node:test.
+import { spawnSpot, nearStairs } from '../shared/bases.js';
 import { CONFIG, TEAMS } from '../shared/config.js';
 import { generateMap, inBase, heightAt, baseAt, basesOf, WATER_LEVEL, isSea } from '../shared/map.js';
 import { STARTER_ITEMS, starterOwned } from '../shared/items.js';
@@ -91,7 +92,7 @@ export class Game {
     const free = freeVehicleFor(team);
     const p = {
       id, name, team, connected: true,
-      x: base.spawn.x + ((n % 4) - 1.5) * 3, y: base.y, z: base.spawn.z + Math.floor(n / 4) * 3, yaw: base.facing, speed: 0,
+      x: spawnSpot(base, n).x, y: base.y, z: spawnSpot(base, n).z, yaw: base.facing, speed: 0,
       vehicleId: null, seat: -1,
       hp: this.cfg.playerHp, state: 'alive', downedAt: 0, jailedAt: 0, jailUntil: 0, downedBy: null,
       life: 1, settledLife: 0, homeBase,
@@ -196,7 +197,9 @@ export class Game {
     const prev = { x: p.x, z: p.z };
     p.x = m.x; p.z = m.z; p.yaw = m.yaw; p.lastMoveAt = now;
     p.speed = Number.isFinite(m.speed) ? Math.min(Math.abs(m.speed), vehicles.plausibleSpeed(def)) : 0;
-    const ground = veh ? heightAt(this.map, p.x, p.z) : heightAt(this.map, p.x, p.z, p.y); // v20: piętra wieżowca jubilera
+    // v20: piętra wieżowca jubilera; v40: przy schodach bazy piętro podaje klient (przy lagu krok przeskakuje całe schody)
+    const yHint = !veh && Number.isFinite(m.y) && Math.abs(m.y - p.y) < 6 && nearStairs(this.map, p.x, p.z) ? m.y : p.y;
+    const ground = veh ? heightAt(this.map, p.x, p.z) : heightAt(this.map, p.x, p.z, yHint);
     if (veh) {
       p.y = def.kind === 'heli' ? Math.max(ground, Math.min(ground + 125, m.y))
         : def.kind === 'plane' ? Math.max(ground, Math.min(PLANE_MAX_ALT, m.y))
@@ -362,6 +365,9 @@ export class Game {
   }
 
   // v34: gracz znika z miejsca (śmierć, areszt) – Artur i paleta z Rotexu zostają tam, gdzie stał
+  // v40: losowe wolne miejsce w holu bazy (odrodzenie, wyjście z aresztu)
+  toSpawn(p, b) { const q = spawnSpot(b, Math.floor(this.random() * b.spots.length)); this.teleport(p, q.x, null, q.z, b.facing); }
+
   releaseCarried(p) { volcano.releaseCarrier(this, p); rotex.releaseCarrier(this, p); }
 
   notify(filter, ev) {

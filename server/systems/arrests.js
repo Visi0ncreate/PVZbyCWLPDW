@@ -129,17 +129,17 @@ export function release(g, t, where = 'home') {
   if (where === 'door') {
     const d = g.map.bases.police.jailDoor;
     t.flaggedUntil = Math.max(t.flaggedUntil || 0, g.now + 30); // ucieczka z komendy = pościg
-    g.teleport(t, d.x + (g.random() - 0.5) * 4, null, d.z + (g.random() - 0.5) * 4, g.map.bases.police.facing);
+    g.teleport(t, d.x + (g.random() - 0.5) * 2, null, d.z + (g.random() - 0.5) * 2, g.map.bases.police.facing);
   } else {
     const b = g.map.thiefBases[t.homeBase] || g.map.thiefBases[0];
-    g.teleport(t, b.spawn.x + (g.random() - 0.5) * 6, null, b.spawn.z + (g.random() - 0.5) * 6, b.facing);
+    g.toSpawn(t, b);
   }
 }
 
 // ---------------------------------------------------------------- odbijanie z aresztu
 export function nearJailDoor(g, p) {
   const d = g.map.bases.police.jailDoor;
-  return dist(p.x, p.z, d.x, d.z) <= g.cfg.breakoutRadius;
+  return dist(p.x, p.z, d.x, d.z) <= g.cfg.breakoutRadius && sameFloor(p, g.map.bases.police);
 }
 
 export function tryBreakout(g, p) {

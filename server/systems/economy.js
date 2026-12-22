@@ -11,7 +11,7 @@ import { WEAPON_BY_ID, magPrice } from '../../shared/weapons.js';
 import { VEHICLE_BY_ID } from '../../shared/vehicles.js';
 import { ITEM_BY_ID, POLICE_FREE_GEAR, GUN_SHOP_STOCK } from '../../shared/items.js';
 import { baseAt } from '../../shared/map.js';
-import { dist } from '../../shared/geom.js';
+import { dist, sameFloor } from '../../shared/geom.js';
 import { TEAMS } from '../../shared/config.js';
 import * as inv from './inventory.js';
 
@@ -23,12 +23,12 @@ function ownBase(g, p) { return baseAt(g.map, p.team, p.x, p.z, 5); }
 // Stoi przy NPC własnej drużyny w bazie (kwatermistrz / magazynier)?
 export function nearNpc(g, p) {
   const b = ownBase(g, p);
-  return !!b && p.state === 'alive' && !p.vehicleId && dist(p.x, p.z, b.npc.x, b.npc.z) <= g.cfg.npcRadius + 1;
+  return !!b && sameFloor(p, b) && p.state === 'alive' && !p.vehicleId && dist(p.x, p.z, b.npc.x, b.npc.z) <= g.cfg.npcRadius + 1;
 }
 export function nearSafe(g, p) {
   if (p.team !== TEAMS.THIEVES) return false;
   const b = ownBase(g, p);
-  return !!b && p.state === 'alive' && !p.vehicleId && dist(p.x, p.z, b.safe.zone.x, b.safe.zone.z) <= g.cfg.safeRadius + 1;
+  return !!b && sameFloor(p, b) && p.state === 'alive' && !p.vehicleId && dist(p.x, p.z, b.safe.zone.x, b.safe.zone.z) <= g.cfg.safeRadius + 1;
 }
 // Stoi przy sprzedawcy w mieście? kind: 'weapon' (Skołyszyn) | 'vehicle' (Jasło)
 export function nearShop(g, p, kind) {

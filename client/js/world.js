@@ -12,6 +12,7 @@ import { buildSky, SUN_DIR } from './sky.js';
 import { RAIN } from './rain.js';
 import { buildBuildings } from './buildings.js';
 import { buildStreets } from './street.js';
+import { buildBaseExterior } from './basesExterior.js';
 import { buildTrees, buildGrass, swayShader, TREE_LOD, CAM_POS } from './nature.js';
 export { SWAY_TIME, TREE_LOD, CAM_POS } from './nature.js';
 import { optimizeWorld } from './perf.js';
@@ -116,7 +117,7 @@ export function buildWorld(map, myTeam) {
     root.add(g); camLights.set(c.id, light);
   }
 
-  for (const b of map.allBases) buildBase(root, map, b, myTeam);
+  for (const b of map.allBases) buildBaseExterior(root, map, b, myTeam);
   void H;
   const spinners = [], waters = [];
   root.traverse((o) => { if (o.userData.spin || o.userData.spinZ || o.userData.bob) { spinners.push(o); o.traverse((q) => { q.userData.dynamic = true; }); } if (o.userData.water) waters.push(o.userData.water); });
@@ -1122,46 +1123,4 @@ function fishingBoat() {
   g.add(cyl(0.05, 0.06, 2.4, 0x6b4423, 0, 2.2, -2.9, 6));
   for (const z of [-3, 2.6]) g.add(box(0.6, 0.6, 0.6, 0x9a6b3c, 0.6, 1.35, z));
   return g;
-}
-
-// ------------------------------------------------------------------ bazy
-function buildBase(root, map, b, myTeam) {
-  const team = b.team;
-  const police = team === 'police';
-  const Y = b.y ?? 0;
-  const mark = (name, icon, sub, col, x, y, z, scale) => { const s = placeSign(name, { icon, sub, accent: col, scale }); s.position.set(x, Y + y, z); root.add(s); };
-  const lbl = (text, x, y, z, bg, scale = 1.5) => { const s = textSprite(text, { size: 40, bg, scale }); s.position.set(x, Y + y, z); root.add(s); return s; };
-  // plac bazy (kostka)
-  const geo = new Geo(), c = new THREE.Color(police ? 0xc4c8cf : 0xb3a99a);
-  const x0 = b.x - b.halfW, x1 = b.x + b.halfW, z0 = b.z - b.halfD, z1 = b.z + b.halfD, y = Y + 0.05;
-  geo.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], [[x0 / 4, z1 / 4], [x1 / 4, z1 / 4], [x1 / 4, z0 / 4], [x0 / 4, z0 / 4]], c);
-  const plaza = new THREE.Mesh(geo.build(), worldNoise(lam({ map: TX.pavingTexture() }), { amp: 0.2 })); plaza.receiveShadow = true; root.add(plaza);
-  const M = map.buildings[b.mainId];
-  mark(b.name, police ? 'policja' : 'baza', police ? 'KOMENDA GŁÓWNA' : 'KRYJÓWKA ZŁODZIEI', police ? '#6cb1ff' : '#ff6b5e', M.x, M.h + 3.6, M.z, 4.2);
-  mark('Garaż', 'garaz', '', '#ffb020', b.garage.x, 6.6, b.garage.z, 1.9);
-  { const D = b.door, fx = Math.round(Math.sin(D.out.yaw)), fz = Math.round(Math.cos(D.out.yaw)), sg = boardSprite(police ? 'Komenda Policji' : b.name, { color: police ? '#1d3f7a' : '#5c1f1a', scale: 0.55 }); sg.position.set(D.x + fx * 0.75, Y + 4.25, D.z + fz * 0.75); root.add(signBoard(sg, fx, fz, 7)); } // v35: szyld nad drzwiami
-  const zones = [b.npc, b.garage.zone];
-  if (b.safe) { zones.push(b.safe.zone); lbl('💰 SEJF', b.safe.x, 3.1, b.safe.z, 'rgba(120,90,0,0.92)', 0.4); }
-  if (b.jailDoor) zones.push(b.jailDoor);
-  for (const z of zones) {
-    const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: team === myTeam ? 0x22d3ee : 0x777777, transparent: true, opacity: 0.7 }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(z.x, Y + 0.24, z.z); root.add(ring);
-  }
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
-  const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#3f3f46'; ctx.beginPath(); ctx.arc(64, 64, 62, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#facc15'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(64, 64, 52, 0, Math.PI * 2); ctx.stroke();
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 70px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('H', 64, 68);
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-  const pad = new THREE.Mesh(new THREE.CircleGeometry(7, 24), new THREE.MeshLambertMaterial({ map: tex }));
-  pad.rotation.x = -Math.PI / 2; pad.position.set(b.helipad.x, Y + 0.11, b.helipad.z); pad.receiveShadow = true; root.add(pad);
-  const flag = new THREE.Group();
-  const fp = b.local(16, 4);
-  flag.add(cyl(0.15, 0.15, 12, 0xd4d4d8, fp.x, Y + 6, fp.z));
-  flag.add(box(3, 1.8, 0.05, police ? 0x1d4ed8 : 0x111111, fp.x + 1.5, Y + 11, fp.z));
-  for (const p of b.pads) flag.add(box(5, 0.04, 7, 0x52525b, p.x, Y + 0.08, p.z));
-  for (const k of [-1, 1]) { const q = b.local(k * 9.5, map.bases.police === b ? 36 : 36); flag.add(box(1.2, 3.2, 1.2, police ? 0x1e3a8a : 0x3f2d22, q.x, Y + 1.6, q.z)); } // słupki bramy
-  root.add(bake(flag));
-  if (police && b.jail) lbl('⛓ ARESZT', b.jail.x, 3.6, b.jail.z, 'rgba(60,60,60,0.9)', 0.55);
-  if (police && b.jailDoor) lbl('🔓 DRZWI ARESZTU', b.jailDoor.x, 2.6, b.jailDoor.z, 'rgba(60,60,60,0.85)', 0.4);
 }
