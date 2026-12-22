@@ -331,6 +331,7 @@ export class Game {
     const back = [...this.players.values()].some((p) => p.team === TEAMS.THIEVES && !p.connected && !p.left && p.state !== 'jailed' && this.now - (p.disconnectedAt || 0) < grace);
     if (thieves.length && !back && thieves.every((p) => p.state === 'jailed')) return this.end(TEAMS.POLICE, 'all_jailed');
     if (this.elapsed >= this.cfg.roundDurationSec) {
+      if (this.cfg.half) return this.end(null, 'time'); // v47: połowę rozstrzyga dopiero porównanie sejfów
       return this.end(this.teamBank >= this.cfg.lootThreshold ? TEAMS.THIEVES : TEAMS.POLICE, 'time');
     }
   }
@@ -370,7 +371,8 @@ export class Game {
       awards: awardsFor(players),
       players,
     };
-    for (const p of this.players.values()) this.send(p.id, { t: 'end', result: this.result });
+    // v47: w trybie z połowami wynik rozsyła lobby (przerwa albo podsumowanie całego meczu)
+    if (!this.cfg.half) for (const p of this.players.values()) this.send(p.id, { t: 'end', result: this.result });
     this.onEnd(this.result);
   }
 
@@ -548,7 +550,7 @@ export class Game {
   publicSetup() {
     const c = this.cfg;
     return {
-      gid: this.gid, roundDurationSec: c.roundDurationSec, rainEverySec: c.rainEverySec, rainDurationSec: c.rainDurationSec, lootThreshold: c.lootThreshold, heistDurationSec: c.heistDurationSec,
+      gid: this.gid, half: c.half || null, roundDurationSec: c.roundDurationSec, rainEverySec: c.rainEverySec, rainDurationSec: c.rainDurationSec, lootThreshold: c.lootThreshold, heistDurationSec: c.heistDurationSec,
       heistRadius: c.heistRadius, cameraSpeedLimitKmh: c.cameraSpeedLimitKmh, allowMoneyTransfer: c.allowMoneyTransfer,
       cuffRange: c.cuffRange, taserStunSec: c.taserStunSec, policeSalary: c.policeSalary, policeSalaryIntervalSec: c.policeSalaryIntervalSec, cuffHpThreshold: c.cuffHpThreshold, bailShare: c.bailShare, bailMin: c.bailMin, bailOfThreshold: c.bailOfThreshold, jailUnlimited: c.jailUnlimited,
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,
@@ -597,12 +599,12 @@ export const AWARDS = [
   { id: 'downs',     icon: '🎯', title: 'Snajper',          team: null,          key: 'downs',     unit: 'n',     desc: 'najwięcej powalonych przeciwników' },
   { id: 'tuning',    icon: '🔧', title: 'Mechanik',         team: null,          key: 'tuneSpent', unit: 'money', desc: 'najwięcej wydane na tuning' },
 ];
-export function awardsFor(players) {
+export function awardsFor(players, bothRoles = false) { // bothRoles (v47): każdy grał w obu rolach
   const out = [];
   for (const a of AWARDS) {
     let best = null;
-    for (const q of players) if ((!a.team || q.team === a.team) && (q[a.key] || 0) > 0 && (!best || q[a.key] > best[a.key])) best = q;
-    if (best) out.push({ id: a.id, icon: a.icon, title: a.title, desc: a.desc, unit: a.unit, pid: best.id, name: best.name, team: best.team, value: best[a.key] });
+    for (const q of players) if ((bothRoles || !a.team || q.team === a.team) && (q[a.key] || 0) > 0 && (!best || q[a.key] > best[a.key])) best = q;
+    if (best) out.push({ id: a.id, icon: a.icon, title: a.title, desc: a.desc, unit: a.unit, pid: best.id, name: best.name, team: bothRoles ? a.team : best.team, value: best[a.key] });
   }
   return out;
 }

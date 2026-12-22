@@ -142,9 +142,12 @@
         <div class="team-col" data-team=""><h3>Nieprzypisani</h3><ul></ul></div>
         <div class="team-col" data-team="thieves"><h3 class="thf">💰 ZŁODZIEJE</h3><ul></ul></div>
       </div>
+      <h3 class="modes-title">Tryb gry</h3>
+      <div id="modes" class="modes" role="radiogroup" aria-label="Tryb gry"></div>
       <div id="settings" class="settings">
-        <label>Próg łupu ($) <input id="setLoot" type="number" min="1000" step="5000" value="100000"></label>
+        <label id="lootLabel">Próg łupu ($) <input id="setLoot" type="number" min="1000" step="5000" value="100000"></label>
         <label>Czas rundy (min) <input id="setMin" type="number" min="1" max="30" value="30"></label>
+        <div id="halfInfo" class="muted hidden"></div>
         <div class="muted map-note">🗺 Mapa: stała wyspa (Skołyszyn, Jasło, Gamrat, Szerzyny, Święcany)</div>
         <label class="chk"><input id="setTransfer" type="checkbox"> Przelewy w drużynie</label>
       </div>
@@ -154,6 +157,17 @@
         <button id="leaveBtn" class="btn ghost">Wyjdź</button>
         <button id="startBtn" class="btn big">Start</button>
       </div>
+    </div>
+  </section>
+
+  <!-- ================= PRZERWA (v47: tryb „Zamiana stron”) ================= -->
+  <section id="half" class="screen">
+    <div class="panel half-panel">
+      <div class="muted">Koniec pierwszej połowy</div>
+      <h1>ZAMIANA STRON</h1>
+      <div id="halfScore"></div>
+      <div id="halfRole"></div>
+      <div class="muted">Druga połowa za <b id="halfLeft"></b> s</div>
     </div>
   </section>
 
@@ -287,6 +301,7 @@
     <div class="panel summary-panel">
       <h1 id="winner"></h1>
       <p id="reason" class="sub"></p>
+      <div id="sumMatch" class="match hidden"></div>
       <div class="stats" id="sumStats"></div>
       <div id="bestPlayer"></div>
       <div id="sumAwards"></div>

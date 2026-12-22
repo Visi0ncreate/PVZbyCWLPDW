@@ -502,6 +502,14 @@ tests/                    testy node:test
 - **Pobudka**: policja od razu dostaje zgłoszenie, drzwi są zablokowane na 25 s (`kombajnLockSec`), a z domu nic więcej się nie weźmie. Bez pobudki policja dostaje cynk po 23 z 30 rzeczy, a dom zostaje otwarty.
 - **Lombard**: pick-up musi stać do 40 m od dowolnego lombardu. Sprzedaż [E] kończy zlecenie i dzieli pieniądze po równo na ekipę. Policjant może zabezpieczyć pick-up z łupem [E], gdy w pobliżu nie ma złodziei.
 
+### Nowości v47 – tryby gry
+
+Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
+
+- **Tryb 1 – Zamiana stron**: czas rundy z lobby dzieli się na dwie równe połowy. Po pierwszej jest 12 s przerwy (`halfBreakSec`) i drużyny zamieniają się rolami. Druga połowa startuje od zera: mapa, misje, pieniądze i ekwipunek. Wygrywa drużyna, która na koniec swojej połowy jako złodzieje miała więcej w sejfie (wypłaty i kaucje z sejfu obniżają wynik), a przy równych kwotach jest remis. Gdy policja zamknie wszystkich, połowa kończy się wcześniej. Progu łupu nie ma; nagrody za misje i kaucja liczą się od domyślnych $100 000. Wynik meczu: `server/match.js`.
+- **Tryb 2**: puste miejsce na później, nie da się go wybrać.
+- **Tryb 3 – Klasyczny** (domyślny): dotychczasowa rozgrywka z progiem łupu.
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |

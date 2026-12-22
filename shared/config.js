@@ -7,6 +7,7 @@ export const CONFIG = {
   // --- Runda ---
   roundDurationSec: 30 * 60,
   lootThreshold: 100000,   // łup drużyny złodziei potrzebny do wygranej po czasie
+  halfBreakSec: 12,        // v47: przerwa między połowami w trybie „Zamiana stron”
   tickRate: 20,
   snapshotRate: 15,        // snapshotów na sekundę wysyłanych graczom (klient interpoluje między nimi)
 
@@ -149,6 +150,14 @@ export const CONFIG = {
   reconnectGraceSec: 60,
   forfeitGraceSec: 30,  // s – tyle czeka runda na powrót rozłączonej drużyny (np. odświeżenie strony), zanim jest walkower
 };
+
+// v47: tryby gry do wyboru w lobby. ready: false = miejsce na przyszły tryb – widać go, ale nie da się go wybrać.
+export const MODES = [
+  { id: 'halves', no: 1, name: 'Zamiana stron', ready: true, desc: 'Dwie połowy, w przerwie drużyny zamieniają się rolami. Wygrywa ta, która jako złodzieje zebrała więcej w sejfie.' },
+  { id: 'empty', no: 2, name: 'Wkrótce', ready: false, desc: 'Puste miejsce na kolejny tryb.' },
+  { id: 'classic', no: 3, name: 'Klasyczny', ready: true, desc: 'Jedna runda. Złodzieje mają uzbierać próg łupu w sejfie, zanim skończy się czas.' },
+];
+export const DEFAULT_MODE = 'classic';
 
 export const TEAMS = { POLICE: 'police', THIEVES: 'thieves' };
 

@@ -200,7 +200,7 @@ export class Shop {
     this.preview?.stop();
     const bank = g.snap.loot;
     $('shopList').innerHTML = `<div class="safe-box">
-      <div class="safe-big">${money(bank)}</div><div class="muted">w sejfie drużyny (wspólny dla 3 kryjówek) · cel: ${money(g.setup.lootThreshold)}</div>
+      <div class="safe-big">${money(bank)}</div><div class="muted">w sejfie drużyny (wspólny dla 3 kryjówek)${g.setup.half ? (g.setup.half.n === 2 ? ` · do pobicia: ${money(g.setup.half.target)}` : ' · liczy się stan sejfu na koniec połowy') : ` · cel: ${money(g.setup.lootThreshold)}`}</div>
       <div class="safe-cash">Przy sobie: <b>${money(me.money)}</b> <span class="warn">– przepada przy zatrzymaniu lub eliminacji</span></div>
       <div class="row"><button class="btn green" id="depAll" ${me.money > 0 ? '' : 'disabled'}>Wpłać wszystko</button>
         <input id="safeAmt" type="number" min="1" step="500" value="1000"><button class="btn" id="depAmt">Wpłać</button><button class="btn ghost" id="wdAmt">Wypłać</button></div>
@@ -227,7 +227,7 @@ export class Shop {
     const g = this.g, me = g.snap?.me; if (!me) return;
     const list = me.bail || [];
     const bank = g.snap.loot;
-    $('bailList').innerHTML = `<p class="muted">Gotówka przy sobie: ${money(me.money)} · sejf drużyny: ${money(bank)}. ${g.setup.bailOfThreshold > 0 ? `Kaucja = ${Math.round(g.setup.bailOfThreshold * 100)}% progu łupu (${money(g.setup.lootThreshold)}).` : `Kaucja = ${Math.round(g.setup.bailShare * 100)}% łupu ukradzionego w tej rundzie (min. ${money(g.setup.bailMin)}).`} Kaucję można wpłacić z dowolnego miejsca.</p>` +
+    $('bailList').innerHTML = `<p class="muted">Gotówka przy sobie: ${money(me.money)} · sejf drużyny: ${money(bank)}. ${g.setup.half && g.setup.bailOfThreshold > 0 ? 'Kaucja ma stałą kwotę.' : g.setup.bailOfThreshold > 0 ? `Kaucja = ${Math.round(g.setup.bailOfThreshold * 100)}% progu łupu (${money(g.setup.lootThreshold)}).` : `Kaucja = ${Math.round(g.setup.bailShare * 100)}% łupu ukradzionego w tej rundzie (min. ${money(g.setup.bailMin)}).`} Kaucję można wpłacić z dowolnego miejsca.</p>` +
       (list.length ? list.map((b) => `<div class="bail-row"><span>⛓ ${esc(g.names.get(b.id) || b.name)}${b.id === g.myId ? ' (ty)' : ''} · ${b.left < 0 ? 'bez limitu' : b.left + ' s'}</span>
         <span><button class="btn small" data-bail="${b.id}" data-src="cash" ${me.money < b.amount ? 'disabled' : ''}>Gotówką ${money(b.amount)}</button>
         <button class="btn small" data-bail="${b.id}" data-src="bank" ${bank < b.amount ? 'disabled' : ''}>Z sejfu ${money(b.amount)}</button></span></div>`).join('')

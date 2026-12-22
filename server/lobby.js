@@ -1,7 +1,8 @@
 // Lobby: kody, host, przypisywanie drużyn, start, powrót do lobby, reconnect.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { CONFIG, TEAMS } from '../shared/config.js';
+import { CONFIG, TEAMS, MODES, DEFAULT_MODE } from '../shared/config.js';
 import { Game } from './game.js';
+import { otherTeam, halfSummary, matchResult } from './match.js';
 
 const CHAT_BURST = 4, CHAT_PER_SEC = 0.7; // v34: ochrona czatu przed zalewaniem
 
@@ -63,7 +64,7 @@ export class LobbyManager {
     let code; do code = makeCode(); while (this.lobbies.has(code) || TEST_CODES[code]);
     const lobby = {
       code, hostId: null, test: testCode ? TEST_CODES[testCode].level : 0, testMoney: testCode ? TEST_CODES[testCode].startMoney : 0, state: 'lobby', players: new Map(), game: null, loop: null, lastResult: null,
-      settings: { lootThreshold: CONFIG.lootThreshold, roundMinutes: CONFIG.roundDurationSec / 60, allowMoneyTransfer: CONFIG.allowMoneyTransfer },
+      match: null, settings: { mode: DEFAULT_MODE, lootThreshold: CONFIG.lootThreshold, roundMinutes: CONFIG.roundDurationSec / 60, allowMoneyTransfer: CONFIG.allowMoneyTransfer },
     };
     this.lobbies.set(code, lobby);
     const p = this.addPlayer(lobby, conn, name);
@@ -110,7 +111,8 @@ export class LobbyManager {
     if (lobby.state === 'game' && lobby.game) {
       conn.send({ t: 'gameStart', setup: lobby.game.publicSetup(), you: p.id });
       lobby.game.setDisconnected(p.id, false);
-    } else if (lobby.state === 'summary') conn.send({ t: 'end', result: lobby.lastResult });
+    } else if (lobby.state === 'half') conn.send(this.halfMessage(lobby, p));
+    else if (lobby.state === 'summary') conn.send({ t: 'end', result: lobby.lastResult });
     this.broadcastLobby(lobby);
   }
 
@@ -122,8 +124,8 @@ export class LobbyManager {
     const p = lobby && lobby.players.get(ctx.pid);
     if (!p || p.conn !== conn) return;
     p.connected = false; p.conn = null;
-    if (lobby.state === 'game' && lobby.game) {
-      lobby.game.setDisconnected(p.id, true);
+    if ((lobby.state === 'game' && lobby.game) || lobby.state === 'half') { // v47: w przerwie między połowami tak samo
+      if (lobby.state === 'game') lobby.game.setDisconnected(p.id, true);
       // Gracz ma chwilę na powrót (odświeżenie strony / zerwane łącze).
       p.dropTimer = setTimeout(() => this.removePlayer(lobby, p.id), CONFIG.reconnectGraceSec * 1000);
     } else {
@@ -154,11 +156,12 @@ export class LobbyManager {
       lobby.hostId = next.id;
       this.sendLobbyEvent(lobby, `${next.name} jest teraz hostem.`);
     }
+    if (lobby.state === 'half' && this.forfeitInBreak(lobby)) return;
     this.broadcastLobby(lobby);
   }
 
   destroy(lobby) {
-    clearInterval(lobby.loop);
+    clearInterval(lobby.loop); clearTimeout(lobby.breakTimer);
     for (const p of lobby.players.values()) { clearTimeout(p.dropTimer); this.sessions.delete(p.token); }
     this.lobbies.delete(lobby.code);
   }
@@ -174,6 +177,7 @@ export class LobbyManager {
   settings(lobby, me, s) {
     if (me.id !== lobby.hostId || lobby.state !== 'lobby' || !s) return;
     const st = lobby.settings;
+    if (MODES.some((m) => m.id === s.mode && m.ready)) st.mode = s.mode; // v47
     if (s.lootThreshold != null) st.lootThreshold = Math.min(1e7, Math.max(1000, Math.round(+s.lootThreshold) || CONFIG.lootThreshold));
     if (s.roundMinutes != null) st.roundMinutes = Math.min(30, Math.max(1, Math.round(+s.roundMinutes) || 30));
     if (s.allowMoneyTransfer != null) st.allowMoneyTransfer = !!s.allowMoneyTransfer;
@@ -202,7 +206,28 @@ export class LobbyManager {
     // gracze rozłączeni w lobby nie wchodzą do gry
     for (const p of [...lobby.players.values()]) if (!p.connected) this.removePlayer(lobby, p.id);
     const s = lobby.settings;
-    const config = { ...this.configOverrides, lootThreshold: s.lootThreshold, roundDurationSec: s.roundMinutes * 60, allowMoneyTransfer: s.allowMoneyTransfer };
+    if (s.mode === 'halves') {
+      // v47: strony meczu – A zaczyna jako złodzieje, B jako policja
+      lobby.match = { sides: new Map([...lobby.players.values()].map((p) => [p.id, p.team === TEAMS.THIEVES ? 'A' : 'B'])), halves: [], results: [] };
+      return this.startHalf(lobby);
+    }
+    lobby.match = null;
+    this.launch(lobby, { lootThreshold: s.lootThreshold, roundDurationSec: s.roundMinutes * 60 });
+  }
+
+  // v47: jedna połowa trybu „Zamiana stron”. Każda to osobna gra – mapa, misje, kasa i ekwipunek startują od zera.
+  startHalf(lobby) {
+    const M = lobby.match, n = M.results.length + 1;
+    this.launch(lobby, {
+      lootThreshold: CONFIG.lootThreshold, // bez progu wygranej – od tej kwoty liczą się tylko nagrody za misje i kaucja
+      roundDurationSec: (lobby.settings.roundMinutes * 60) / 2,
+      half: { n, target: n === 2 ? M.halves[0].bank : null },
+    });
+  }
+
+  launch(lobby, round) {
+    const s = lobby.settings;
+    const config = { ...this.configOverrides, ...round, allowMoneyTransfer: s.allowMoneyTransfer };
     if (lobby.test) {
       config.testMode = true; // bez walkowera, gdy brak drugiej drużyny
       if (lobby.testMoney) config.startMoney = { [TEAMS.POLICE]: lobby.testMoney, [TEAMS.THIEVES]: lobby.testMoney };
@@ -214,6 +239,8 @@ export class LobbyManager {
       onEnd: (result) => this.onGameEnd(lobby, result),
     });
     lobby.state = 'game';
+    // v47: kto zerwał łącze w przerwie, wchodzi do drugiej połowy jako rozłączony (ma czas na powrót)
+    for (const p of lobby.players.values()) if (!p.connected) lobby.game.setDisconnected(p.id, true);
     for (const p of lobby.players.values()) p.conn?.send({ t: 'gameStart', setup: lobby.game.publicSetup(), you: p.id });
     if (this.autoTick) {
       const ms = 1000 / this.tickRate, every = 1 / (CONFIG.snapshotRate || this.tickRate);
@@ -237,8 +264,52 @@ export class LobbyManager {
 
   onGameEnd(lobby, result) {
     clearInterval(lobby.loop); lobby.loop = null;
+    const M = lobby.match;
+    if (M) {
+      M.results.push(result); M.halves.push(halfSummary(result, M.sides));
+      if (M.results.length < 2 && result.reason !== 'forfeit') return this.startBreak(lobby);
+      return this.finishMatch(lobby, result.reason === 'forfeit' ? M.halves.at(-1)[result.winner === TEAMS.THIEVES ? 'thieves' : 'police'] : null);
+    }
     lobby.state = 'summary';
     lobby.lastResult = result;
+    this.broadcastLobby(lobby);
+  }
+
+  // v47: przerwa – zamiana ról i odliczanie do drugiej połowy
+  startBreak(lobby) {
+    const sec = this.configOverrides.halfBreakSec ?? CONFIG.halfBreakSec;
+    lobby.state = 'half';
+    lobby.game = null;
+    for (const p of lobby.players.values()) p.team = p.team && otherTeam(p.team);
+    lobby.breakEndsAt = Date.now() + sec * 1000;
+    for (const p of lobby.players.values()) p.conn?.send(this.halfMessage(lobby, p));
+    this.broadcastLobby(lobby);
+    if (this.forfeitInBreak(lobby)) return;
+    lobby.breakTimer = setTimeout(() => { if (lobby.state === 'half') this.startHalf(lobby); }, sec * 1000);
+  }
+
+  halfMessage(lobby, p) {
+    return { t: 'half', half: lobby.match.halves[0], side: lobby.match.sides.get(p.id), team: p.team, sec: Math.max(0, (lobby.breakEndsAt - Date.now()) / 1000) };
+  }
+
+  // Cała drużyna wyszła w przerwie – druga połowa nie ma sensu.
+  forfeitInBreak(lobby) {
+    if (lobby.test) return false;
+    const left = new Set([...lobby.players.keys()].map((id) => lobby.match.sides.get(id)));
+    if (left.size > 1) return false;
+    this.finishMatch(lobby, [...left][0]);
+    return true;
+  }
+
+  // forfeitSide: strona, która wygrywa walkowerem (null = decydują sejfy)
+  finishMatch(lobby, forfeitSide = null) {
+    clearTimeout(lobby.breakTimer);
+    const M = lobby.match, result = matchResult(M, forfeitSide);
+    // do lobby wracają drużyny z początku meczu
+    for (const p of lobby.players.values()) p.team = M.sides.get(p.id) === 'A' ? TEAMS.THIEVES : TEAMS.POLICE;
+    lobby.state = 'summary'; lobby.game = null; lobby.match = null;
+    lobby.lastResult = result;
+    for (const p of lobby.players.values()) p.conn?.send({ t: 'end', result });
     this.broadcastLobby(lobby);
   }
 
