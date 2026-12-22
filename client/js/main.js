@@ -29,6 +29,8 @@ const TIPS = [
   'Ślusarz w porcie ma robotę: bus, łódź, samolot i lądowanie na wieżowcu w Jaśle (35% celu + paralotnia).',
   'Koledzy mogą odbić cię z aresztu przy drzwiach w budynku Policji.',
   'M otwiera dużą mapę, Tab ekwipunek, Esc – menu gry i ustawienia.',
+  'Policja: w pokoju monitoringu na piętrze komendy [E] włącza kamery miejskie na żywo.',
+  'Fotoradarów nie ma na mapie – uprzedza o nich niebieski znak „Kontrola prędkości” z obu stron drogi.',
   'Złodzieje: za szybka jazda obok fotoradaru zdradza policji twoją pozycję.',
 ];
 let tipTimer = null;

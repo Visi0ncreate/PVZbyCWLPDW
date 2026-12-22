@@ -25,7 +25,7 @@ Tick serwera: 20 Hz. Snapshot stanu do klientów: 20 Hz. Klient interpoluje cudz
 server/index.js        HTTP (statyczne pliki) + WebSocket, routing wiadomości
 server/lobby.js        lobby, kody, przypisywanie drużyn, host, reconnect
 server/game.js         pętla gry; składa systemy poniżej
-server/systems/*.js    economy (NPC, sejf), inventory, heists, combat, vehicles, cameras, arrests (więzienie)
+server/systems/*.js    economy (NPC, sejf), inventory, heists, combat, vehicles, cameras, cctv (monitoring miejski), arrests (więzienie)
 shared/config.js       wszystkie parametry (próg łupu, nagrody 30%/60%, odsiadka, czasy…)
 shared/vehicles.js     26 pojazdów (statystyki, cena, miejsca)
 shared/weapons.js      10 broni (statystyki, cena)
@@ -33,6 +33,7 @@ shared/island.js       stały układ wyspy (wybrzeże, rzeki, góry, miasta, baz
 shared/map.js          budowa mapy z island.js: teren, drogi, mosty, miasta, 4 bazy, budynki z wnętrzami (makeEnterable), fotoradary, kolizje
 shared/items.js        przedmioty ekwipunku, startowy sprzęt, asortyment kwatermistrza i pasera
 shared/physics.js      ruch pieszy, auto/motocykl (drift na ręcznym), helikopter
+shared/cctv.js         położenie i ujęcia kamer monitoringu miejskiego (wspólne dla serwera i klienta)
 shared/npcsim.js       symulacja NPC (przechodnie, cywilne auta) – liczona na serwerze, wspólna dla wszystkich
 client/index.html      ekrany: menu, lobby, gra, podsumowanie
 client/js/fx.js        efekty: cząsteczki (dym, ogień, iskry, kurz), wybuchy, wraki, ślady opon

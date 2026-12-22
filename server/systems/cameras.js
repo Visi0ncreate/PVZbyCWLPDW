@@ -31,10 +31,11 @@ export function flash(g, cam, v, def, now) {
   const toB = (road.bx - road.ax) * vx + (road.bz - road.az) * vz > 0;
   const destId = toB ? road.to : road.from;
   const dest = typeof destId === 'number' ? g.map.towns[destId].name : destId === 'police' ? 'siedziby policji' : 'bazy złodziei';
+  const near = g.map.towns.reduce((a, t) => (dist(t.x, t.z, cam.x, cam.z) < dist(a.x, a.z, cam.x, cam.z) ? t : a)).name; // fotoradary nie mają numerów na mapie
   const kmh = Math.round(Math.abs(v.speed) / KMH);
   g.notifyTeam(TEAMS.POLICE, {
     kind: 'camera', cam: cam.id, x: cam.rx, z: cam.rz, dir, ttl: 25,
-    text: `FOTORADAR #${cam.id + 1}: ${def.name}, ${kmh} km/h, kierunek ${COMPASS_PL[dir]} → ${dest}.`,
+    text: `FOTORADAR (okolica: ${near}): ${def.name}, ${kmh} km/h, kierunek ${COMPASS_PL[dir]} → ${dest}.`,
   });
   const drv = g.players.get(v.driver);
   for (const pid of v.occupants) {

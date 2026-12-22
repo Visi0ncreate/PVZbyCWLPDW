@@ -16,6 +16,7 @@ import * as combat from './systems/combat.js';
 import * as economy from './systems/economy.js';
 import * as heists from './systems/heists.js';
 import * as cameras from './systems/cameras.js';
+import * as cctv from './systems/cctv.js';
 import * as arrests from './systems/arrests.js';
 import * as inventory from './systems/inventory.js';
 import * as mission from './systems/mission.js';
@@ -162,6 +163,7 @@ export class Game {
       case 'kombajn': return kombajn.handle(this, p, msg); // v44
       case 'jw': return msg.a === 'take' ? jeweler.collect(this, p) : jeweler.use(this, p); // v20: schody / winda, v42: zbieranie z rozbitej gabloty
       case 'pawn': return jeweler.sell(this, p); // v42: sprzedaż biżuterii w lombardzie
+      case 'cctv': return cctv.watch(this, p, msg.i); // v45: monitoring miejski w komendzie
       case 'door': return doors.use(this, p); // v35: drzwi baz pod [E]
       case 'tip': return volcano.tip(this, p);
       case 'lysy': return msg.a === 'accept' ? lysy.accept(this, p) : msg.a === 'hang' ? lysy.hang(this, p) : undefined;
@@ -296,7 +298,7 @@ export class Game {
   }
 
   stepNpcs(dt, now) {
-    const obs = [], viewers = [...this.players.values()].filter((q) => q.connected);
+    const obs = [], viewers = [...this.players.values()].filter((q) => q.connected).concat(cctv.viewers(this));
     for (const q of this.players.values()) if (q.connected && !q.vehicleId && q.state !== 'jailed') obs.push({ x: q.x, z: q.z, r: 0.5 });
     for (const v of this.vehicles.values()) obs.push({ x: v.x, z: v.z, r: VEHICLE_BY_ID[v.def].kind === 'moto' ? 1 : 2.2 });
     this.npcs.step(dt, now, obs, { time: this.elapsed, viewers });
@@ -535,6 +537,7 @@ export class Game {
     for (const p of this.players.values()) {
       if (!p.connected) continue;
       const s = this.snapshotFor(p, common);
+      cctv.feed(this, p, common, s);
       const sent = p._sent || (p._sent = { top: {}, me: {} });
       for (const k of DELTA_TOP) omitSame(s, k, sent.top);
       for (const k of DELTA_ME) omitSame(s.me, k, sent.me);

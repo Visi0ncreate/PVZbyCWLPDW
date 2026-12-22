@@ -1,6 +1,6 @@
 // v21: ikony mapy (pinezki) z obrazka Patryka – client/img/map/*.png (128×128, czubek pinezki na środku dolnej krawędzi).
 // pin() rysuje ikonę tak, że czubek wskazuje punkt (0, 0) bieżącej transformacji.
-const NAMES = ['baza', 'policja', 'fotoradar', 'misja', 'jubiler', 'maly-napad', 'sredni-napad', 'salon', 'sklep-bron', 'garaz']; // v24: + salon, sklep z bronią, garaż miejski
+const NAMES = ['baza', 'policja', 'misja', 'jubiler', 'maly-napad', 'sredni-napad', 'salon', 'sklep-bron', 'garaz']; // v24: + salon, sklep z bronią, garaż miejski
 // v28: ikona misji ma tę samą wielkość co ikona jubilera (obie ×1.2 względem zwykłej pinezki).
 export const JEWELER_PIN = 1.2;
 export const MISSION_PIN = JEWELER_PIN;

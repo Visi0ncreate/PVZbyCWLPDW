@@ -73,7 +73,7 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 * **NPC w bazach (v13):** **Kwatermistrz** w komendzie wydaje broń kupioną w sklepie z bronią (oraz Glock, taser, kajdanki, apteczkę z przydziału). **Magazynier** w kominiarce w każdej kryjówce wydaje broń złodziei. Broń i pojazdy kupuje się w miastach – zob. „Nowości v13”.
 * **Ekwipunek [TAB]:** 20 miejsc, pierwszy rząd to pasek 1–5. Przeciąganie przenosi i zamienia przedmioty, układ jest zapamiętywany w przeglądarce (osobno dla każdej drużyny) i odtwarzany w kolejnej rundzie. Przedmiot upuszczony na pole „Wyrzuć” leży na ziemi (niebieski znacznik na mapie, 5 min), podnosi się go [E]; gdy kilku graczy sięga naraz, dostaje go pierwszy, reszta widzi komunikat. Pieniędzy nie da się wyrzucić.
 * **Taser (policja, darmowy):** zasięg 12 m, 1 strzał i 2,5 s ładowania. Trafiony złodziej jest **sparaliżowany przez 3,5 s**. Taser nie zabija.
-* **Fotoradary (5):** złodziej-kierowca szybciej niż 80 km/h przy radarze → policja od razu dostaje komunikat: numer radaru, pojazd, prędkość, kierunek (np. „północny wschód → Portowo”). Każdy radar ma 15 s cooldownu, pojazdy policji są ignorowane.
+* **Fotoradary (5):** złodziej-kierowca szybciej niż 80 km/h przy radarze → policja od razu dostaje komunikat: okolica radaru, pojazd, prędkość, kierunek (np. „północny wschód → Portowo”). Każdy radar ma 15 s cooldownu, pojazdy policji są ignorowane.
 * **Koniec gry:** policja wygrywa od razu, gdy **wszyscy** (połączeni) złodzieje są jednocześnie w areszcie. Po 30 min wygrywają złodzieje, jeśli **sejf drużyny** ≥ próg (domyślnie $100 000), w przeciwnym razie policja. Gdy cała drużyna opuści grę – walkower.
 * **Ekonomia policji:** start $0, pensja $2 500 co 2 min dla każdego policjanta, 60% gotówki skutego złodzieja, 30% gotówki wyeliminowanego.
 * **NPC:** przechodnie na chodnikach i cywilne auta na szosach są tylko ozdobą po stronie przeglądarki: serwer o nich nie wie, nie dają pieniędzy ani kar. Przechodnie uciekają po strzałach i przewracają się potrąceni, auta hamują przed graczami.
@@ -97,6 +97,7 @@ server/systems/
   inventory.js            ekwipunek 20 miejsc, pasek 1–5, układ, wyrzucanie/podnoszenie
   heists.js               napady i alarmy
   cameras.js              fotoradary
+  cctv.js                 monitoring miejski: kto patrzy na którą kamerę i co mu dosłać
   arrests.js              kajdanki, rozliczenie 30%/60%, więzienie, odsiadka, odbijanie, kaucja, reflektor
 shared/                   wspólne dla serwera i przeglądarki
   config.js               WSZYSTKIE parametry (czasy, nagrody, progi, liczba miasteczek…)
@@ -433,6 +434,13 @@ tests/                    testy node:test
 - **Policja:** przy skuciu albo eliminacji biżuteria przepada i liczy się do nagrody jak gotówka (podczas napadu 100% / 50%). Podniesiona z ziemi przez policjanta jest zabezpieczana.
 - **Rotex:** T. Fnęg stoi 2 m dalej od windy towarowej, więc [E] przy jej drzwiach zawsze uruchamia windę.
 - Testy: `tests/v42.test.js`.
+
+### Nowości v45 – fotoradary i monitoring miejski
+
+- **Fotoradary**: żółta obudowa na maszcie jak na polskich drogach (`client/js/speedcam.js`). Nie ma już pinezki na mapie ani napisu nad fotoradarem. Około 110 m przed każdym fotoradarem, z obu stron, stoi znak „Kontrola prędkości” z ograniczeniem do 80 km/h (`CAMERA_SIGN_DIST` w `shared/roadside.js`). Znaki przewracają się jak pozostałe.
+- **Monitoring miejski**: na piętrze komendy, w pokoju monitoringu, monitory pokazują na żywo 5 kamer: Jasło (jubiler „Diament”) oraz lombardy w Skołyszynie, Gamracie, Szerzynach i Święcanach. Klawisz [E] otwiera pełny ekran: [A]/[D] albo [1–5] zmienia kamerę, [W]/[S] ujęcie (ulica lub wnętrze), [E] zamyka. Widać prawdziwych graczy, auta i przechodniów.
+- **Alarm**: podczas napadu kamera dostaje czerwoną ramkę „NAPAD”, a [E] od razu otwiera właśnie ją.
+- Kamery ogląda tylko żywy policjant w tym pokoju. Dopiero wtedy serwer dosyła mu graczy, pojazdy i NPC z okolicy kamery (`server/systems/cctv.js`). Położenie kamer: `shared/cctv.js`, obraz: `client/js/cctv.js`. Testy: `tests/v45.test.js`.
 
 ### Nowości v42 – drogi i zderzenia
 
