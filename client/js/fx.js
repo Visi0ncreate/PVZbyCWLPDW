@@ -139,6 +139,10 @@ export class Effects {
       this.part(this.glow, this.o(x, y, z, (vx / l) * s, (vy / l) * s, (vz / l) * s, 0.25 + R() * 0.35, 1.5, 14, 0.22, 0.06, 1, 0.05, 0.6, SPARK0, SPARK1, floor));
     }
   }
+  // v42: odłamki szkła – jasne, krótkie drobinki spadające na podłogę piętra (floor podaje wołający: wieża ma wiele poziomów)
+  glass(x, y, z, n, w, d, floor) {
+    for (let k = 0; k < n; k++) this.part(this.soft, this.o(x + (R() - 0.5) * w, y, z + (R() - 0.5) * d, (R() - 0.5) * 4, R() * 3, (R() - 0.5) * 4, 0.6 + R() * 0.6, 0.8, 12, 0.07 + R() * 0.07, 0.05, 0.9, 0.02, 0.7, WATER, WATER, floor + 0.03));
+  }
   dust(x, y, z, { n = 1, size = 1.4, col = 0x9c8a6a, a = 0.35, spread = 0.8 } = {}) {
     const c = colorOf(col);
     for (let k = 0; k < n; k++) this.part(this.soft, this.o(x + (R() - 0.5) * spread, y + 0.2, z + (R() - 0.5) * spread, (R() - 0.5) * 1.5, 0.5 + R() * 0.8, (R() - 0.5) * 1.5,

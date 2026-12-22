@@ -36,6 +36,23 @@ export function cyl(rt, rb, h, color, x = 0, y = 0, z = 0, seg = 8, m) {
   return mesh;
 }
 
+// v42: biżuteria od jubilera (ikona w ekwipunku, w ręce i na ziemi), ok. 15 cm
+const shiny = (color, metalness = 0.9, roughness = 0.22) => new THREE.MeshStandardMaterial({ color, metalness, roughness });
+function jewelModel(id) {
+  const g = new THREE.Group(), gold = shiny(0xf2c14e), M = (geo, m, x = 0, y = 0, z = 0, r = null) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); if (r) o.rotation.set(...r); g.add(o); return o; };
+  const cut = (rad, m, x, y, z) => { M(new THREE.CylinderGeometry(rad * 0.6, rad, rad * 0.35, 8), m, x, y + rad * 0.17, z); M(new THREE.CylinderGeometry(rad, 0, rad * 0.95, 8), m, x, y - rad * 0.47, z); }; // szlif brylantowy
+  if (id === 'diamonds') cut(0.07, new THREE.MeshPhysicalMaterial({ color: 0x9fdcff, metalness: 0.1, roughness: 0.05, flatShading: true, emissive: 0x3b82c4, emissiveIntensity: 0.35 }), 0, 0.02, 0);
+  else if (id === 'gold') for (const [x, y] of [[-0.036, 0], [0.036, 0], [0, 0.036]]) M(new THREE.CylinderGeometry(0.036, 0.05, 0.034, 4).rotateY(Math.PI / 4).scale(1, 1, 2.6), gold, x, y, 0);
+  else if (id === 'watches') { M(new THREE.TorusGeometry(0.06, 0.012, 8, 28).scale(1, 1, 1.9), gold, 0, 0, 0, [0, Math.PI / 2, 0]); M(new THREE.CylinderGeometry(0.036, 0.036, 0.016, 24), gold, 0, 0.066, 0); M(new THREE.CylinderGeometry(0.029, 0.029, 0.003, 24), shiny(0x14213d, 0.2, 0.3), 0, 0.0755, 0); M(new THREE.BoxGeometry(0.004, 0.002, 0.022), shiny(0xffffff, 0), 0, 0.078, -0.009); M(new THREE.BoxGeometry(0.016, 0.002, 0.004), shiny(0xffffff, 0), 0.007, 0.078, 0); }
+  else if (id === 'rings') { M(new THREE.TorusGeometry(0.05, 0.009, 10, 32), gold, 0, 0, 0, [0, Math.PI / 2, 0]); cut(0.028, new THREE.MeshPhysicalMaterial({ color: 0xff7fb0, metalness: 0.1, roughness: 0.05, flatShading: true, emissive: 0xc02672, emissiveIntensity: 0.35 }), 0, 0.078, 0); }
+  else for (let i = 0, n = id === 'pearls' ? 22 : 30; i < n; i++) { // sznur pereł / złoty naszyjnik z kamieniem
+    const a = (i / n) * Math.PI * 2, x = Math.sin(a) * 0.065, z = Math.cos(a) * 0.085;
+    M(new THREE.SphereGeometry(id === 'pearls' ? 0.011 : 0.0075, 10, 8), id === 'pearls' ? shiny(0xfff8ea, 0.15, 0.2) : gold, x, 0, z);
+    if (i === 0 && id === 'necklaces') cut(0.026, new THREE.MeshPhysicalMaterial({ color: 0xff9a3c, metalness: 0.1, roughness: 0.05, flatShading: true, emissive: 0xc2410c, emissiveIntensity: 0.4 }), 0, 0.01, 0.105);
+  }
+  return g;
+}
+
 // ------------------------------------------------------------------ BRONIE
 const GUN = 0x34373d;
 export function buildWeapon(model) {
@@ -51,6 +68,7 @@ export function buildWeapon(model) {
     case 'artur': { // ikona: mały Artur (w ręce się go nie trzyma – patrz setCharacterWeapon)
       const m = buildArtur(0.06); m.rotation.y = Math.PI / 2; add(m); break;
     }
+    case 'jw_diamonds': case 'jw_gold': case 'jw_watches': case 'jw_rings': case 'jw_pearls': case 'jw_necklaces': add(jewelModel(model.slice(3))); break; // v42
     default: add(box(0.05, 0.05, 0.2, GUN));
   }
   // płomień wylotowy (ukryty)
@@ -164,7 +182,7 @@ export function setCharacterWeapon(ch, model, buildFn = buildWeapon) {
   u.weapon = model ? buildFn(model) : null;
   if (u.weapon) u.mount.add(u.weapon);
   u.weaponModel = model;
-  u.melee = !model || ['baton', 'crowbar', 'cuffs', 'medkit', 'lockpick', 'key'].includes(model);
+  u.melee = !model || ['baton', 'crowbar', 'cuffs', 'medkit', 'lockpick', 'key'].includes(model) || model.startsWith('jw_');
 }
 
 // a: { speed, recoil, reload (0..1 lub -1), melee (0..1), downed, seated, wave }

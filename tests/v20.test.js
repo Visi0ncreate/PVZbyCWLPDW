@@ -1,5 +1,5 @@
-// v20: napad na jubilera w Wieży Wschodniej (Jasło): hol + 4 piętra, 24 skrzynki (łom 3×, $1000),
-// alarm po 1. skrzynce, lasery na 3. i 4. piętrze, winda na dach i jednorazowa lotnia,
+// v20: napad na jubilera w Wieży Wschodniej (Jasło): hol + 4 piętra, 24 gabloty (łom 3×, [E], biżuteria),
+// alarm po 1. gablocie, lasery na 3. i 4. piętrze, winda na dach i jednorazowa lotnia,
 // skok z wieżowca bez lotni albo z wyspy do morza = śmierć.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -61,7 +61,7 @@ test('fizyka: przez drzwi wchodzi się do holu (nie na dach), stropy i ściany p
   assert.ok(!resolveCircle(map, c.x, c.z, 0.45, J.levels[0] + 0.5).hit);
 });
 
-test('skrzynki: łom, 3 uderzenia = $1000; alarm dla policji dopiero po 1. rozbitej skrzynce', () => {
+test('gabloty: łom, 3 uderzenia, [E] = biżuteria; alarm dla policji dopiero po 1. rozbitej gablocie', () => {
   const ctx = makeGame({ thieves: 1, police: 1 });
   const c = J.crates[0], c2 = J.crates[1];
   const p = put(ctx, 't0', c.x, c.z + 1.4, 1);
@@ -70,14 +70,17 @@ test('skrzynki: łom, 3 uderzenia = $1000; alarm dla policji dopiero po 1. rozbi
   assert.equal(p.money, 0);
   assert.equal(evs(ctx, 'c0', 'heistAlert'), '', 'jeszcze bez alarmu');
   swing(ctx, 't0', c);
-  assert.equal(p.money, 1000);
+  assert.equal(p.money, 0, 'kasa dopiero z lombardu');
   assert.equal(ctx.game.jeweler.hits[c.i], 3);
   assert.match(evs(ctx, 'c0', 'heistAlert'), /jubilera/);
   swing(ctx, 't0', c); // rozbitej już nie ma czego bić
-  assert.equal(p.money, 1000);
+  assert.equal(ctx.game.jeweler.hits[c.i], 3);
+  ctx.game.handle('t0', { t: 'jw', a: 'take' });
+  assert.equal(ctx.game._jeweler.jewelValue(ctx.game, p), 1000);
   put(ctx, 't0', c2.x, c2.z + 1.4, 1);
   for (let k = 0; k < 3; k++) swing(ctx, 't0', c2);
-  assert.equal(p.money, 2000);
+  ctx.game.handle('t0', { t: 'interact' });
+  assert.equal(ctx.game._jeweler.jewelValue(ctx.game, p), 2000);
   assert.equal(ctx.evs('c0', 'heistAlert').length, 1, 'alarm tylko raz');
   // policjant nie rozbija skrzynek
   const c3 = J.crates[2]; put(ctx, 'c0', c3.x, c3.z + 1.4, 1); ctx.P('c0').cur = 'baton';

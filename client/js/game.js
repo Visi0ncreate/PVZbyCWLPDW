@@ -684,8 +684,8 @@ export class GameClient {
     if (gi) return { text: `[E] Podnieś: ${ITEM_BY_ID[gi.it].name}${gi.q > 1 ? ' ×' + gi.q : ''}`, action: () => this.net.send({ t: 'pickup', id: gi.id }) };
     // v29: Rotex – T. Fnęg, schody i winda do piwnicy, palety (z wózkiem paletowym – zawsze najpierw)
     const rctx = this.rotex.context(); if (rctx && this.rotex.carrying()) return rctx;
-    // v20: jubiler – schody, winda, skrzynki
-    const jctx = this.jeweler.context(); if (jctx) return jctx;
+    // v20: jubiler – schody, winda, gabloty
+    const jctx = this.jeweler.context() || this.jeweler.pawnContext(); if (jctx) return jctx;
     if (rctx) return rctx;
     // v17: Łysy, drabina i pomost billboardu
     const lctx = this.lysy.context(); if (lctx) return lctx;

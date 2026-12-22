@@ -84,12 +84,12 @@ test('Łysy 20% i Artur 25% celu do sejfu (setup dla klienta)', () => {
   assert.equal(S.missionStopReward, 15000);
 });
 
-test('jubiler: lądowanie na lotni kończy napad z tym, co złodziej zebrał (bez wszystkich 24 skrzynek)', () => {
+test('jubiler: lądowanie na lotni kończy napad z tym, co złodziej zebrał (bez wszystkich 24 gablot)', () => {
   const ctx = makeGame({ thieves: 1, police: 1 });
   const { game, P } = ctx;
   const t = game.map.towers[game.map.jeweler.tower], p = P('t0');
   game.teleport(p, t.x, t.y, t.z + t.s / 2 - 1, 0); p.lastMoveAt = game.now;
-  p.money = 3000; p.jwLoot = 3000; // 3 rozbite skrzynki
+  game._inventory.addItem(p, 'gold', 15); p.jwLoot = 3000; // 3 gabloty
   game._inventory.addItem(p, 'hangglider', 1);
   const step = (x, z, extra) => { ctx.advance(0.1); game.handle('t0', { t: 'st', seq: p.tpSeq, x, y: extra.y, z, yaw: 0, speed: 3, ...extra }); };
   step(t.x, t.z + t.s / 2 + 1, { y: t.y - 0.3, gl: 1 });
@@ -97,7 +97,7 @@ test('jubiler: lądowanie na lotni kończy napad z tym, co złodziej zebrał (be
   for (let y = t.y - 2; p.glide && y > heightAt(game.map, t.x, p.z + 0.5) + 1; y -= 0.4) step(t.x, p.z + 0.5, { y, gl: 1 });
   step(t.x, p.z + 0.5, { y: heightAt(game.map, t.x, p.z + 0.5) });
   assert.equal(p.state, 'alive');
-  assert.equal(p.money, 3000, 'zostaje z zebraną kasą');
+  assert.equal(game._jeweler.jewelValue(game, p), 3000, 'zostaje z zebraną biżuterią');
   assert.equal(p.jwLoot, 0, 'napad zakończony');
   assert.ok(ctx.evs('t0').some((e) => /Napad na jubilera zakończony/.test(e.text)));
 });

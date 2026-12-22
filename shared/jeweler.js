@@ -2,7 +2,8 @@
 //
 // Wieżowiec ma hol na parterze i 4 piętra jubilera (FH m każde), wyżej jest już tylko dach z lądowiskiem:
 //   parter – hol z recepcją, schody na 1. piętro,
-//   1. i 2. piętro – salon: po 12 skrzynek (diamenty, złoto, zegarki…), łom: 3 uderzenia = $1000,
+//   1. i 2. piętro – salon: po 12 szklanych gablot (v42; w kodzie dalej „crates”): łom 3× = szyba rozbita, [E] zbiera
+//                    biżuterię do ekwipunku, a kasę ($1000 z gabloty) daje dopiero lombard,
 //   3. i 4. piętro – tor przeszkód z NIERUCHOMYMI laserami (v23: niskie – przeskocz, wysokie – kucnij,
 //                    ściany na pół korytarza – obejdź), na końcu 4. piętra winda na dach,
 //   dach – jednorazowa lotnia dla złodzieja: jedyna bezpieczna droga ucieczki z wieżowca.
@@ -17,8 +18,8 @@ export const CRATE_FLOORS = [1, 2];
 export const LASER_FLOORS = [3, 4];
 export const IN = 16.65;          // wewnętrzna krawędź ścian zewnętrznych (bok wieży 34 m, ściana 0,35 m)
 export const SPOT_R = 2.2;        // [E] przy schodach / windzie
-export const CRATE_REACH = 2.6;   // łomem sięga się do skrzynki z tej odległości (od środka skrzynki)
-export const CRATE_W = 1.3, CRATE_H = 1.15;
+export const CRATE_REACH = 1.9;   // łomem / ręką sięga się do gabloty z tej odległości (od jej krawędzi)
+export const CASE_L = 2.6, CASE_D = 0.9, CRATE_H = 1.15; // gablota: długość (wzdłuż x), głębokość, wysokość
 export const LASER_R = 0.3;       // promień „ciała” gracza przy sprawdzaniu laserów (trochę wyrozumiale)
 export const BODY_H = 1.8, CROUCH_H = 1.1;
 
@@ -27,14 +28,25 @@ const NW = [-13.5, -13.5], NE = [13.5, -13.5], SE = [13.5, 13.5], SW = [-13.5, 1
 export const STAIRS = [NW, NE, SE, NE]; // STAIRS[k] = schody z piętra k na k+1
 export const LIFT = SW;                  // winda: 4. piętro ↔ dach
 
+// qty – ile sztuk leży w jednej gablocie; sztuka jest warta jewelerCrateValue / qty (patrz jewelPrice).
 export const CRATE_KINDS = [
-  { id: 'diamonds', name: 'diamenty', color: 0x93c5fd },
-  { id: 'gold', name: 'sztabki złota', color: 0xfacc15 },
-  { id: 'watches', name: 'zegarki', color: 0xe5e7eb },
-  { id: 'rings', name: 'pierścionki', color: 0xf472b6 },
-  { id: 'pearls', name: 'perły', color: 0xfefce8 },
-  { id: 'necklaces', name: 'naszyjniki', color: 0xfb923c },
+  { id: 'diamonds', name: 'diamenty', item: 'Diament', color: 0x93c5fd, qty: 4 },
+  { id: 'gold', name: 'sztabki złota', item: 'Sztabka złota', color: 0xfacc15, qty: 5 },
+  { id: 'watches', name: 'zegarki', item: 'Złoty zegarek', color: 0xe5e7eb, qty: 4 },
+  { id: 'rings', name: 'pierścionki', item: 'Pierścionek', color: 0xf472b6, qty: 8 },
+  { id: 'pearls', name: 'perły', item: 'Sznur pereł', color: 0xfefce8, qty: 8 },
+  { id: 'necklaces', name: 'naszyjniki', item: 'Naszyjnik', color: 0xfb923c, qty: 5 },
 ];
+export const KIND_BY_ID = Object.fromEntries(CRATE_KINDS.map((k) => [k.id, k]));
+export function jewelPrice(id, crateValue) { const k = KIND_BY_ID[id]; return k ? Math.round(crateValue / k.qty) : 0; }
+// Odległość od krawędzi gabloty (0 = w jej obrysie).
+export function caseDist(c, x, z) { return Math.hypot(Math.max(0, Math.abs(x - c.x) - CASE_L / 2), Math.max(0, Math.abs(z - c.z) - CASE_D / 2)); }
+// Najbliższa gablota w zasięgu na danym piętrze (albo null).
+export function crateNear(J, f, x, z, r = CRATE_REACH) {
+  let best = null, bd = r;
+  for (const c of J.crates) { if (c.f !== f) continue; const d = caseDist(c, x, z); if (d <= bd) { bd = d; best = c; } }
+  return best;
+}
 
 // ściany działowe toru przeszkód: [piętro, oś stała ('v' = ściana wzdłuż x), położenie, od, do]
 const WALL_T = 0.3;
