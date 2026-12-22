@@ -2,7 +2,7 @@
 // i zegar, dzięki czemu cała rozgrywka jest testowalna w node:test.
 import { spawnSpot, nearStairs } from '../shared/bases.js';
 import { CONFIG, TEAMS } from '../shared/config.js';
-import { gameMap, inBase, heightAt, baseAt, basesOf, WATER_LEVEL, isSea, deckAt } from '../shared/map.js';
+import { gameMap, inBase, heightAt, baseAt, basesOf, WATER_LEVEL, DEEP_WATER, deckAt } from '../shared/map.js';
 import { STARTER_ITEMS, starterOwned } from '../shared/items.js';
 import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
@@ -10,7 +10,7 @@ import { packTune } from '../shared/tuning.js';
 import { randomUUID } from 'node:crypto';
 import { dist } from '../shared/geom.js';
 import { NpcSim } from '../shared/npcsim.js';
-import { MAX_JUMP_H, PLANE_MAX_ALT, GLIDERS } from '../shared/physics.js';
+import { MAX_JUMP_H, PLANE_MAX_ALT, GLIDERS, SWIM_Y, CAR_WATER_Y } from '../shared/physics.js';
 import * as vehicles from './systems/vehicles.js';
 import * as combat from './systems/combat.js';
 import * as economy from './systems/economy.js';
@@ -211,7 +211,8 @@ export class Game {
     p.speed = Number.isFinite(m.speed) ? Math.min(Math.abs(m.speed), vehicles.plausibleSpeed(def)) : 0;
     // v20: piętra wieżowca jubilera; v40: przy schodach bazy piętro podaje klient (przy lagu krok przeskakuje całe schody)
     const yHint = !veh && Number.isFinite(m.y) && Math.abs(m.y - p.y) < 6 && nearStairs(this.map, p.x, p.z) ? m.y : p.y;
-    const ground = veh ? heightAt(this.map, p.x, p.z) : heightAt(this.map, p.x, p.z, yHint);
+    let ground = veh ? heightAt(this.map, p.x, p.z, veh.flooded ? CAR_WATER_Y : undefined) : heightAt(this.map, p.x, p.z, yHint);
+    if (!veh && ground < DEEP_WATER) ground = Math.max(ground, SWIM_Y); // v46: pływa
     if (veh) {
       // v43: wyżej niż pułap nad terenem tylko wtedy, gdy teren opadł pod maszyną (wtedy nie da się już wznosić)
       p.y = def.kind === 'heli' ? Math.max(ground, Math.min(Math.max(ground + 125, veh.y), m.y))
@@ -219,7 +220,7 @@ export class Game {
         : def.kind === 'boat' ? WATER_LEVEL : vehicles.groundVehicleY(this, veh, ground, m.y); // v38: auta i motocykle skaczą
       Object.assign(veh, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, speed: p.speed,
         lean: +m.lean || 0, pitch: +m.pitch || 0, roll: +m.roll || 0 });
-      if (vehicles.fishOut(this, p, veh, ground)) return; // v38: auto, które wpadło w locie do wody, wraca na brzeg
+      vehicles.drown(this, veh, ground); // v46: auto w głębokiej wodzie – zalany silnik
       this.enforceBases(p, prev);
       vehicles.syncOccupants(this, veh);
     } else {
@@ -245,7 +246,6 @@ export class Game {
         this.notifyPlayer(p, { kind: 'info', text: 'Wylądowałeś – jednorazowa lotnia zużyta.' });
         jeweler.landed(this, p); // v24: lądowanie kończy napad na jubilera z tym, co złodziej zebrał
       }
-      if (!p.glide && !p.fall && isSea(this.map, p.x, p.z)) return combat.accidentDeath(this, p, 'sea'); // v20: skok z wyspy do morza
       this.enforceBases(p, prev);
     }
   }
@@ -376,7 +376,7 @@ export class Game {
 
   // ---------------------------------------------------------------- narzędzia
   teleport(p, x, y, z, yaw) {
-    if (y == null) y = heightAt(this.map, x, z);
+    if (y == null) { y = heightAt(this.map, x, z); if (y < DEEP_WATER) y = Math.max(y, SWIM_Y); }
     p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.tpSeq++; p.lastMoveAt = this.now; p.speed = 0; p.jh = 0; p.crouch = false; p.glide = false; p.fall = false; p.fallTop = null;
     this.send(p.id, { t: 'tp', x, y, z, yaw, seq: p.tpSeq });
   }
@@ -488,7 +488,7 @@ export class Game {
       v: [...this.vehicles.values()].map((v) => ({
         id: v.id, d: v.def, x: r2(v.x), y: r2(v.y), z: r2(v.z), yaw: r2(v.yaw), s: r2(v.speed),
         ln: r2(v.lean || 0), pt: r2(v.pitch || 0), rl: r2(v.roll || 0),
-        hp: Math.round(v.hp), tn: packTune(v.tune), drv: v.driver, occ: v.occupants.filter(Boolean), sir: v.siren ? 1 : 0, own: v.owner, lk: v.locked ? 1 : 0,
+        hp: Math.round(v.hp), tn: packTune(v.tune), drv: v.driver, occ: v.occupants.filter(Boolean), sir: v.siren ? 1 : 0, own: v.owner, lk: v.locked ? 1 : 0, fl: v.flooded ? 1 : undefined,
         tp: v.tip ? r2(v.tip) : undefined,
         kh: v.locked && v.mission && v.lockHits != null ? v.lockHits : undefined, // v19: uderzenia łomem w zamek łodzi / samolotu
       })),

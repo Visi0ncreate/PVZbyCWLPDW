@@ -15,6 +15,7 @@ import { buildMarket, inHome } from './kombajn.js';
 import * as BS from './bases.js';
 import { buildFences, FARM_STYLE } from './fences.js';
 import { buildLightYard } from './lightyard.js';
+import { viewpointFlat, buildViewpoint } from './viewpoint.js';
 import { buildLadders, platformHeight, TOWER_ROOF } from './ladders.js';
 const { storeyHeight } = BS;
 
@@ -233,6 +234,7 @@ function buildMap() {
   { const P = L.VOLCANO_PARK, [x, z] = L.px(...P.c), V = map.volcano;
     V.park = { x, z, hw: P.hw, hd: P.hd, y: V.rimY - 2 };
     map.flats.push({ x, z, hw: P.hw, hd: P.hd, y: V.park.y, paved: true, volcano: true });
+    viewpointFlat(map); // v46: parking i taras widokowy (shared/viewpoint.js)
     map.areas.push({ kind: 'poi', name: V.name, minX: V.x - V.r - 40, maxX: V.x + V.r + 40, minZ: V.z - V.r - 40, maxZ: V.z + V.r + 40 }); }
   map.areas.push({ kind: 'poi', name: 'Rotex', minX: store.x - 36, maxX: store.x + 36, minZ: store.z - 30, maxZ: store.z + 30 });
   map.areas.push({ kind: 'poi', name: 'Latarnia morska', minX: light.x - 60, maxX: light.x + 60, minZ: light.z - 60, maxZ: light.z + 60 });
@@ -994,6 +996,7 @@ function buildMap() {
         map.colliders.push({ minX: x - 1.35, maxX: x + 1.35, minZ: z - 1.35, maxZ: z + 1.35, y0: h, h: 2.4, id: -9, kind: 'rimRock' });
       }
       map.props.push({ type: 'volcano', x: V.x, z: V.z, r: V.r, rimY: V.rimY, lavaY: V.lavaY });
+      buildViewpoint(map);
     }
     // łodzie: przy latarni i na rzece
     const boatAt = (x, z, rot) => { if (heightAt(map, x, z) < DEEP_WATER) map.props.push({ type: 'boat', x, z, y: 0.05, rot }); };
@@ -1503,13 +1506,14 @@ export function terrainAt(map, x, z) {
 // yHint (v20): wysokość postaci – w obrysie wieżowca z piętrami (deck.levels) zwraca podłogę jej piętra, nie dach.
 export function heightAt(map, x, z, yHint) {
   let h = terrainAt(map, x, z);
+  const low = yHint != null && yHint < -0.5 && h < DEEP_WATER; // v46: w wodzie – pod wysokim mostem i pomostem się przepływa
   const br = map.bridges;
   if (br) for (let k = 0; k < br.length; k++) {
     const b = br[k];
     if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
     const vx = b.bx - b.ax, vz = b.bz - b.az;
     const t = ((x - b.ax) * vx + (z - b.az) * vz) / (b.len * b.len);
-    if (t < 0 || t > 1) continue;
+    if (t < 0 || t > 1 || (low && lerp(b.y0, b.y1, t) > 2.8)) continue;
     const d = Math.hypot(x - (b.ax + vx * t), z - (b.az + vz * t));
     if (d <= b.w / 2) { const y = lerp(b.y0, b.y1, t) + (b.walk && d > BRIDGE_WALK ? WALK_LIFT : 0); if (y > h) h = y; }
   }
@@ -1518,7 +1522,7 @@ export function heightAt(map, x, z, yHint) {
   const dk = map.decks;
   if (dk) for (let k = 0; k < dk.length; k++) {
     const q = dk[k];
-    if (!(x >= q.minX && x <= q.maxX && z >= q.minZ && z <= q.maxZ)) continue;
+    if (!(x >= q.minX && x <= q.maxX && z >= q.minZ && z <= q.maxZ) || (low && q.y > 2.8)) continue;
     if (yHint != null && q.levels && yHint < q.y - 1.5) {
       const L = q.levels;
       for (let i = L.length - 1; i >= 0; i--) if (L[i] <= yHint + 0.8) { if (L[i] > h) h = L[i]; break; }
@@ -1544,7 +1548,7 @@ export function deckAt(map, x, z, margin = 0) {
   return null;
 }
 
-// v20: morze – głęboka woda, która nie jest korytem rzeki (rzeki dalej tylko zatrzymują). Wejście pieszo = śmierć.
+// v20: morze – głęboka woda, która nie jest korytem rzeki (helikopter bez pilota w morzu wybucha). v46: pieszy pływa i w morzu, i w rzece.
 export function isSea(map, x, z) {
   if (heightAt(map, x, z) >= DEEP_WATER) return false;
   for (const r of map.rivers || []) {
@@ -1554,7 +1558,7 @@ export function isSea(map, x, z) {
   return true;
 }
 
-// Głęboka woda (morze, rzeka) – nieprzejezdna dla pieszych i aut.
+// Głęboka woda (morze, rzeka) – pieszy płynie, auto ma zalany silnik.
 export function isDeepWater(map, x, z) { return heightAt(map, x, z) < DEEP_WATER; }
 
 export function slopeAt(map, x, z, s = 1.5, yHint) {

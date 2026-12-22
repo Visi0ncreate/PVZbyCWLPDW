@@ -176,6 +176,14 @@ export function playThud(vol = 1) {
   o.connect(g).connect(sfxBus); o.start(); o.stop(ctx.currentTime + 0.22);
 }
 
+// v46: plusk – krótki szum z opadającym filtrem
+export function playSplash(vol = 1) {
+  if (!ctx || vol < 0.02) return;
+  const n = Math.floor(ctx.sampleRate * 0.7), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; f.type = 'lowpass'; g.gain.value = 0.5 * vol;
+  f.frequency.value = 2600; f.frequency.exponentialRampToValueAtTime(350, ctx.currentTime + 0.6); s.connect(f).connect(g).connect(sfxBus); s.start();
+}
+
 // Drzwi pojazdu (wsiadanie / wysiadanie).
 export function playLock(on, vol = 1) { if (vol < 0.02) return; beep(1250, 0.07, 'square', 0.12 * vol); if (on) setTimeout(() => beep(1250, 0.07, 'square', 0.12 * vol), 130); }
 export function playDoor() { beep(220, 0.06, 'square', 0.12); setTimeout(() => beep(160, 0.08, 'square', 0.14), 90); }

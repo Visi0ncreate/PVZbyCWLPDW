@@ -60,7 +60,7 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 | B | kaucja (gotówką lub z sejfu) i przelewy (złodzieje) |
 | M | duża mapa |
 | P | tabela graczy (przytrzymaj) |
-| Esc | zamknij sklep / uwolnij kursor |
+| Esc | zamknij otwarte okno i wróć do gry; w grze – menu gry |
 
 ### Zasady w skrócie
 * **Mapa:** wyspa z rysunku – Skołyszyn, Jasło i Gamrat (trzy duże miasta), Szerzyny (na wzgórzu) i Święcany, komenda policji, 3 kryjówki złodziei, Orlen, Rotex, Bieździadka, Krosno, Kopaniny, góry Tatry, latarnia morska na wysepce, dwie rzeki z mostami i sieć dróg. Głęboka woda zatrzymuje pieszych i pojazdy.
@@ -135,6 +135,12 @@ tests/                    testy node:test
 - Oświetlenie: światło nieba (półsfera) + słońce widoczne na niebie (ok. 45°) z prawdziwymi cieniami
   w promieniu ~90 m wokół kamery (`game.js → initRender`). Na słabym komputerze cienie można wyłączyć,
   ustawiając tam `sun.castShadow = false`.
+
+### Bloki, góry, wulkan i punkt widokowy (v46)
+
+- **Bloki**: wyższe otynkowane domy i część wysokich ceglanych to bloki z wielkiej płyty z kolorowymi elewacjami, balustradami i klatkami schodowymi z luksferów. Za szybami widać pokoje w perspektywie, w części pali się światło. Ściany mają zacieki i plamy inne na każdym budynku.
+- **Góry i wulkan** (`client/js/terrainMat.js`): skała z reliefem rzutowana z trzech stron, warstwy, śnieg na półkach, urwiska; na wulkanie jęzory zastygłej lawy, siarka przy krawędzi i żar w szczelinach krateru. Na Niskiej jakości bez reliefu.
+- **Parking i punkt widokowy** (`shared/viewpoint.js`, `client/js/viewpoint.js`): 8 miejsc, taras z barierką, lunety, ławki, wiata i budka z oscypkami; dla wywrotki oznaczone stanowisko zrzutu z progiem. Zasady misji z Arturem bez zmian.
 
 ### Bazy, wnętrza i shadery (v5)
 - **Bazy są mniejsze** i składają się z budynków, do których się wchodzi. Komenda policji to biurowiec
@@ -440,6 +446,13 @@ tests/                    testy node:test
 - **Święcany:** zachodni wjazd biegnie prosto w ulicę, a na dawnym pustym placu asfaltu stoją domy.
 - **Jasło:** zniknął niebiesko-czerwony pasek na środkowym skrzyżowaniu. Były to plakaty przydrożnych billboardów, które trafiały pod ziemię w środku mapy; teraz są na swoich billboardach.
 - Układ: `ROUNDABOUTS` w `shared/island.js`, wygląd: `client/js/roundabouts.js`, testy: `tests/v46-ronda.test.js`.
+
+### Nowości v46 – pływanie, Esc i koła aut
+
+- **Pływanie** w morzu i rzekach: wystarczy wejść do wody (Shift – szybciej). W wodzie nie ma skoku, kucania ani strzelania; morze już nie zabija. Z wózkiem paletowym i łupem z domku do wody się nie wejdzie.
+- **Auto lub motocykl w głębokiej wodzie** ma zalany silnik: nie wybucha i nie traci wytrzymałości, ale już nie pojedzie (`drown` w `server/systems/vehicles.js`). Nowy egzemplarz bierze się z garażu.
+- **Esc** zamyka otwarte okno i wraca do gry, dopiero następny otwiera menu gry (`onEscape` w `client/js/game.js`).
+- **Koła** stoją na narysowanym asfalcie, a nie w nim (`shared/surface.js`). Testy: `tests/v46.test.js`.
 
 ### Nowości v45 – fotoradary i monitoring miejski
 

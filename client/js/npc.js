@@ -2,7 +2,8 @@
 // dzięki czemu wszyscy gracze widzą tych samych NPC w tych samych miejscach.
 // Klient wygładza ruch między snapshotami i animuje tylko obiekty blisko kamery.
 import * as THREE from 'three';
-import { heightAt, townAt } from '/shared/map.js';
+import { heightAt } from '/shared/map.js';
+import { roadLift } from '/shared/surface.js';
 import { PED } from '/shared/npcsim.js';
 import { civType } from '/shared/traffic.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, animateVehicle, blobShadow } from './models.js';
@@ -39,6 +40,8 @@ export class Npcs {
     this._cars = []; this._peds = []; // tablice wielokrotnego użytku (bez alokacji co klatkę)
     this.onPedDown = null; // (ped) => void – dźwięk / efekt przy upadku
   }
+
+  surfaceY = (x, z) => heightAt(this.map, x, z) + roadLift(this.map, x, z);
 
   ped(i) {
     let p = this.peds.get(i);
@@ -125,14 +128,14 @@ export class Npcs {
       c.obj.visible = near;
       if (!near) { c.acc = 0; continue; }
       const y = heightAt(this.map, c.x, c.z);
-      c.y = y + (townAt(this.map, c.x, c.z) ? 0.05 : 0.12); // asfalt w miastach leży niżej niż szosa
+      c.y = y + (d < 150 || c.lift == null ? (c.lift = roadLift(this.map, c.x, c.z)) : c.lift);
       c.acc = (c.acc || 0) + dt;
       c.obj.position.set(c.x, c.y, c.z); c.obj.rotation.y = c.yaw;
       if (c.acc < animStep(d)) continue;
       const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
       const yAhead = heightAt(this.map, c.x + fx * 2, c.z + fz * 2);
       c.pitch += (-Math.atan2(yAhead - y, 2) - c.pitch) * Math.min(1, c.acc * 6);
-      animateVehicle(c.obj, c.def, c.acc, now, { speed: c.speed, alt: 0, pitch: c.pitch, roll: 0, driven: true });
+      animateVehicle(c.obj, c.def, c.acc, now, { ground: d < 60 ? this.surfaceY : null, speed: c.speed, alt: 0, pitch: c.pitch, roll: 0, driven: true });
       c.acc = 0;
     }
   }
