@@ -219,6 +219,7 @@ export class Hud {
     if (MS && ms && ms.st && ms.sg >= 2 && MS.runway) {
       const RW = MS.runway, rx0 = P(RW.x0, RW.z), rx1 = P(RW.x1, RW.z);
       ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 4 * k; ctx.beginPath(); ctx.moveTo(...rx0); ctx.lineTo(...rx1); ctx.stroke();
+      if (MS.apron) { const a = MS.apron, q0 = P(a.x0, (a.z0 + a.z1) / 2), q1 = P(a.x1, (a.z0 + a.z1) / 2), u = P(a.x0, a.z0), d = P(a.x0, a.z1); ctx.save(); ctx.strokeStyle = 'rgba(203,213,225,.75)'; ctx.lineWidth = Math.hypot(u[0] - d[0], u[1] - d[1]); ctx.beginPath(); ctx.moveTo(...q0); ctx.lineTo(...q1); ctx.stroke(); ctx.restore(); }
       const pol = team === 'police', guide = (pts) => { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 3 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(...P(q[0], q[1])) : ctx.moveTo(...P(q[0], q[1])))); ctx.stroke(); ctx.setLineDash([]); };
       if (ms.sg === 2 && !pol) guide([[MS.boat.x, MS.boat.z], [MS.boat.x + 40, MS.boat.z - 300], [MS.dock.x, MS.dock.z]]);
       if (ms.sg === 3 && !pol) { const t0 = MS.towers[MS.target ?? 0]; guide([[RW.x0, RW.z], [-520, -780], [-560, -200], [t0.x - 300, t0.z], [t0.x, t0.z]]); }

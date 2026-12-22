@@ -74,7 +74,24 @@ export function setRigWeapon(ch, model, buildFn) {
 
 // a: { speed, recoil, reload (0..1 lub -1), melee (0..1), downed, seated, driver, noAim,
 //      crouch, air (w powietrzu), jailed (skute ręce), salute, pitch (pochylenie kamery – celowanie w górę/dół) }
+// v43: poza w locie (a.fly) – 'hang': leży pod lotnią, ręce na drążku; 'para': siedzi w uprzęży, ręce na sterówkach.
+// Kości: obrót ramienia wokół X od „ręka w dół” (0) przez „do przodu” (−90°) do „w górę” (−180°).
+const _e = new THREE.Euler();
+const FLY = {
+  hang: { arm: -2.17, out: 0.2, fore: -0.35, neck: -0.6, head: -0.55, pos: [0, 1.42, -1.12], tilt: 1.5 },
+  para: { arm: -2.75, out: 0.2, fore: -0.4, neck: 0.05, head: 0, pos: [0, 0, 0], tilt: -0.16 },
+};
+function flyPose(u, kind) {
+  const F = FLY[kind], bone = (n) => (u.bones ||= {})[n] ||= u.model.getObjectByName(n);
+  const set = (n, x, y = 0, z = 0) => bone(n)?.quaternion.setFromEuler(_e.set(x, y, z));
+  for (const [s, k] of [['L', 1], ['R', -1]]) { set('UpperArm_' + s, F.arm, 0, k * F.out); set('LowerArm_' + s, F.fore); set('Hand_' + s, 0); }
+  set('Neck', F.neck); set('Head', F.head); set('Spine', 0); set('Chest', 0);
+  if (kind === 'hang') for (const s of ['L', 'R']) { set('UpperLeg_' + s, 0.04); set('LowerLeg_' + s, 0.06); set('Foot_' + s, 0.9); }
+  u.model.rotation.x = F.tilt; u.model.position.set(...F.pos);
+}
+
 export function animateRig(ch, dt, a) {
+  if (a.fly) a = { ...a, air: false, crouch: false, seated: a.fly === 'para', speed: 0, noAim: true, reload: -1, melee: 0 };
   const u = ch.userData, A = u.act;
   const set = (k, w) => { if (A[k]) A[k].setEffectiveWeight(w); };
   const seat = a.seated ? 1 : 0, dn = a.downed && !a.seated ? 1 : 0;
@@ -155,4 +172,5 @@ export function animateRig(ch, dt, a) {
     if (u.weapon.userData.flash) u.weapon.userData.flash.visible = (a.recoil || 0) > 0.7;
   }
   u.model.rotation.x = 0; u.model.position.set(0, 0, 0);
+  if (a.fly) flyPose(u, a.fly);
 }

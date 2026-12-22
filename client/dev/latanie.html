@@ -1,0 +1,24 @@
+<!doctype html><html><body style="margin:0;background:#9ab">
+<script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three-addons/" } }</script>
+<script type="module">
+// Podgląd lotni i paralotni z pilotem: /dev/latanie.html?k=hang|para&ry=0.4&up=1&d=12&bank=0.4&pitch=0.1
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { loadAssets } from '/js/assets.js';
+import { buildCharacter, animateCharacter } from '/js/models.js';
+import { buildHangGlider, buildParaglider } from '/js/gliders.js';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement); r.toneMapping = THREE.NeutralToneMapping;
+const s = new THREE.Scene(); s.background = new THREE.Color(0x8fb7d8);
+s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture; s.environmentIntensity = 0.4;
+s.add(new THREE.HemisphereLight(0xdfeaf5, 0x6a6a55, 1)); const sun = new THREE.DirectionalLight(0xfff0dc, 2.4); sun.position.set(4, 8, 3); s.add(sun);
+await loadAssets(); await document.fonts.load("700 40px Rajdhani", 'A').catch(() => {});
+let cur = null;
+window.shot = (o = {}) => {
+  const { k = 'hang', ry = 0.4, up = 1, d = 12, bank = 0, pitch = 0, y = 2.2, fov = 40 } = o;
+  if (cur) s.remove(cur); cur = new THREE.Group();
+  const c = buildCharacter('thieves', { seed: 1 }); for (let i = 0; i < 40; i++) animateCharacter(c, 0.05, { speed: 0, reload: -1, fly: k });
+  cur.add(c, k === 'hang' ? buildHangGlider() : buildParaglider()); cur.rotation.set(+pitch, 0, +bank); s.add(cur);
+  const cam = new THREE.PerspectiveCamera(+fov, innerWidth / innerHeight, 0.05, 200); cam.position.set(Math.sin(ry) * d, +y + +up, Math.cos(ry) * d); cam.lookAt(0, +y, 0); r.render(s, cam); return r.info.render;
+};
+window.shot(Object.fromEntries(new URLSearchParams(location.search))); window.done = true;
+</script></body></html>

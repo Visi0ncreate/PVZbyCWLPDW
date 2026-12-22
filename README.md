@@ -416,6 +416,15 @@ tests/                    testy node:test
 - **Wydajność**: jedna siatka na postać, a powyżej 15 m (Artur 30 m) rysuje się prostsza wersja (ok. 5–7 tys. trójkątów zamiast 16–18 tys.).
 - Generator, źródło danych (MakeHuman, licencja CC0) i instrukcja: `tools/characters/real/README.md`. Podgląd: `/dev/postacie.html`.
 
+### Nowości v43 – latanie i lotnisko na morzu
+
+- **Uderzenia w samolot zawsze się liczą**: serwer sprawdzał kulę wokół środka samolotu, a gracz stojący tuż przy nim był w jej środku, więc cios „przelatywał”. Teraz liczy się obrys kadłuba i skrzydeł (`meleeHitsHull` w `shared/vehicles.js`). Tak samo kłódka łodzi. Cios spóźniony przez sieć też nie przepada.
+- **Lotnia i paralotnia**: nurkowanie [W] rozpędza, wyrównanie [S] zamienia prędkość w wysokość, zakręt [A/D] lub myszką odbywa się przechyłem, przy ziemi opadanie samo zwalnia. Lotnia: ok. 49 km/h, w nurkowaniu do 83 km/h. Paralotnia: ok. 34 km/h, do 50 km/h. Stałe: `GLIDERS` w `shared/physics.js`.
+- **Wygląd lotni**: nowe skrzydła z żaglem, szwami, listwami, linkami i nadrukiem (`client/js/gliders.js`); pilot leży pod lotnią i trzyma drążek, a pod paralotnią siedzi w uprzęży. Kamera w locie jest dalej. Podgląd: `/dev/latanie.html`.
+- **Helikopter**: pochyla się i dopiero nabiera prędkości, po puszczeniu gazu szybuje, kładzie się w zakręt, płynnie rusza w górę i w dół, miękko siada, a wysokość nie skacze razem z terenem. Prędkości maksymalne bez zmian.
+- **Samolot**: przechyla się w stronę zakrętu (wcześniej odwrotnie). Reszta bez zmian.
+- **Lotnisko na morzu**: pas 09/27 z oznakowaniem i światłami, płyta postojowa z drogą kołowania, wieża kontroli z radarem, terminal, hangar, zbiorniki paliwa, lądowisko śmigłowca, rękaw i światła podejścia (`client/js/seaAirport.js`, układ: `AIRPORT` w `shared/map.js`). Budynki mają kolizje.
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |

@@ -91,7 +91,9 @@ export function shoot(g, p, m) {
   const vdef = veh ? VEHICLE_BY_ID[veh.def] : null, seat = veh ? veh.occupants.indexOf(p.id) : -1;
   const win = veh && canWindowShoot(vdef, seat);
   if (win && !windowAimOk(veh, windowSeat(vdef, seat).side, +m.dx, +m.dz)) return;
-  if (now - p.lastShot < w.fireInterval * 0.85) return;
+  // v43: cios spóźniony w sieci dogania następny – broń biała ma zapas, ale średnie tempo zostaje to samo
+  const slot = w.fireInterval * 0.85, slack = w.melee ? Math.min(0.25, slot * 0.4) : 0;
+  if (now - p.lastShot < slot - slack) return;
   if (p.reloadUntil > now) return;
   if (!w.melee && a.mag <= 0) return;
   const ox = +m.ox, oy = +m.oy, oz = +m.oz;
@@ -102,7 +104,7 @@ export function shoot(g, p, m) {
   // Początek strzału musi być przy graczu (anty-cheat).
   if (dist(ox, oz, p.x, p.z) > (veh ? 6 : 3) || Math.abs(oy - (p.y + 1.4)) > 4) return;
 
-  p.lastShot = now;
+  p.lastShot = w.melee ? Math.max(now, Math.min(p.lastShot, now) + slot) : now;
   if (win) { p.windowUntil = now + (g.cfg.windowOutSec ?? 2.5); p.yaw = Math.atan2(dx, dz); } // wychylony przez okno – widać go i można go trafić; tułów w stronę celu
   if (!w.melee) a.mag--;
   if (p.team === TEAMS.THIEVES && w.id !== 'crowbar') p.flaggedUntil = Math.max(p.flaggedUntil, now + 10);
