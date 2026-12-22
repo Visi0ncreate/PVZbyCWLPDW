@@ -6,7 +6,7 @@ import { hb } from './geom.js';
 
 export const ROADSIDE_LEG_R = 0.12; // promień słupka (m)
 const CELL = 20, cache = new WeakMap();
-export function roadsideOf(map) { if (!cache.has(map)) cache.set(map, buildLayout(map)); return cache.get(map); }
+export function roadsideOf(map) { map = map.root || map; if (!cache.has(map)) cache.set(map, buildLayout(map)); return cache.get(map); }
 
 // Element: { i, kind: 'post' | 'signal' | 'signalHw' | 'boardPosts', x, y, z, yaw, legs: [[x, z]…] } oraz
 //  signs – znaki na słupku od góry, bus – słupek przystanku, sig: { off, group, arm } – sygnalizator, board: { town } | { rows } – tablica.

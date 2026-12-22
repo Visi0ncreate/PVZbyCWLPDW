@@ -6,7 +6,7 @@ import { baseDoorNear } from '../../shared/map.js';
 const DOOR_COOLDOWN = 0.5; // s – podwójne naciśnięcie nie wraca od razu na drugą stronę
 
 export function use(g, p) {
-  if (p.state !== 'alive' || p.vehicleId || p.climb || p.perch != null || p.pallet != null) return;
+  if (p.state !== 'alive' || p.vehicleId || p.climb || p.perch != null || p.pallet != null || p.haul != null) return;
   if ((p.doorAt || 0) > g.now - DOOR_COOLDOWN) return;
   const n = baseDoorNear(g.map, p.x, p.z, p.y);
   if (!n) return;

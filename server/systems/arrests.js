@@ -55,7 +55,7 @@ export function cuffTarget(g, cop) {
     if (q.team !== TEAMS.THIEVES || !q.connected || q.vehicleId) continue;
     if (!(q.state === 'downed' || (q.state === 'alive' && (q.hp <= g.cfg.cuffHpThreshold || q.stunnedUntil > g.now)))) continue;
     const d = dist(q.x, q.z, cop.x, cop.z);
-    if (d <= g.cfg.cuffRange && d < bd && sameFloor(q, cop)) { bd = d; target = q; }
+    if (d <= g.cfg.cuffRange && d < bd && sameFloor(q, cop) && g._kombajn.sameSide(g, q, cop)) { bd = d; target = q; }
   }
   return target;
 }
@@ -83,6 +83,7 @@ export function arrest(g, thief, cop) {
   thief.state = 'jailed'; thief.jailedAt = g.now; thief.jailUntil = unlimited ? 0 : g.now + sentence;
   thief.hp = g.cfg.playerHp; thief.reloadUntil = 0; thief.stunnedUntil = 0; thief.downedBy = null;
   g.stats.arrests++;
+  g._kombajn?.onArrest(g, thief, cop); // v44
   g._rotex?.onArrest(g, thief, cop); // v37: cała ekipa złapana = dostawa z Rotexu przepada
   const j = g.map.bases.police.jail;
   g.teleport(thief, j.x + (g.random() - 0.5) * (j.w - 4), null, j.z + (g.random() - 0.5) * (j.d - 4), 0);

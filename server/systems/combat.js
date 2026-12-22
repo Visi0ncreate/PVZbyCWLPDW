@@ -80,6 +80,7 @@ export function accidentDeath(g, p, why) {
 export function shoot(g, p, m) {
   const now = g.now;
   if (p.state !== 'alive' || p.stunnedUntil > now) return;
+  if (p.haul != null) return; // v44: ręce zajęte łupem z domku
   if (p.pallet != null) return; // v29: pchając wózek paletowy nie strzela się
   if (p.cur === 'medkit') return useMedkit(g, p);
   const w = WEAPON_BY_ID[p.cur], a = p.weapons[p.cur];
@@ -107,6 +108,7 @@ export function shoot(g, p, m) {
   p.lastShot = w.melee ? Math.max(now, Math.min(p.lastShot, now) + slot) : now;
   if (win) { p.windowUntil = now + (g.cfg.windowOutSec ?? 2.5); p.yaw = Math.atan2(dx, dz); } // wychylony przez okno – widać go i można go trafić; tułów w stronę celu
   if (!w.melee) a.mag--;
+  g._kombajn?.noteShot(g, p, w); // v44: strzał albo cios budzi domownika
   if (p.team === TEAMS.THIEVES && w.id !== 'crowbar') p.flaggedUntil = Math.max(p.flaggedUntil, now + 10);
   if (w.id === 'crowbar' && !veh && !g._jeweler?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range)) g._mission?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range); // v19: kłódka łodzi / zamek samolotu, v20: gabloty jubilera
 

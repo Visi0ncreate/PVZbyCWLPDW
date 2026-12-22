@@ -11,6 +11,7 @@ import * as JW from './jeweler.js';
 import * as L from './island.js';
 import { PLINTH } from './lysy.js';
 import * as RX from './rotex.js';
+import { buildMarket, inHome } from './kombajn.js';
 import * as BS from './bases.js';
 import { buildLadders, platformHeight, TOWER_ROOF } from './ladders.js';
 const { storeyHeight } = BS;
@@ -772,6 +773,7 @@ function buildMap() {
       for (const s of [-1, 1]) { const lx = cx + tx * s * 9 + fx * 6, lz = cz + tz * s * 9 + fz * 6; map.props.push({ type: 'lamp', x: lx, z: lz, y: yy, rot: Math.atan2(-fx, -fz) }); }
       map.lysy.boards.push(b);
     });
+    map.kombajn = buildMarket(map); // v44: rynek w Szerzynach – Kombajn, stragany, miejsce pick-upa
   }
 
   // ---------- 10. bazy (v40): jeden budynek z garażem, parter + piętro, taras, plac i ogrodzenie ----------
@@ -1547,6 +1549,9 @@ function buildGrid(map) {
   map._cellOf = cellOf; map._key = key;
 }
 
+// v44: mapa jednej gry – wszystko z mapy wspólnej + własne pole home (okradany domek, shared/kombajn.js)
+export function gameMap() { const root = generateMap(), m = { ...root, root, home: null }; return m; }
+
 export function collidersNear(map, x, z) {
   return map.grid.cols.get(map._cellKey(x, z)) || [];
 }
@@ -1555,6 +1560,11 @@ export function collidersInBox(map, minX, minZ, maxX, maxZ) {
   const out = new Set();
   for (let i = map._cellOf(minX); i <= map._cellOf(maxX); i++) for (let j = map._cellOf(minZ); j <= map._cellOf(maxZ); j++) {
     const l = map.grid.cols.get(map._key(i, j)); if (l) for (const c of l) out.add(c);
+  }
+  const H = map.home; // v44: okradany domek jest w środku pusty
+  if (H && maxX > H.minX && minX < H.maxX && maxZ > H.minZ && minZ < H.maxZ) {
+    for (const c of out) if (c.id === H.id) out.delete(c);
+    for (const c of H.cols) if (!(c.item != null && H.gone.has(c.item))) out.add(c);
   }
   return out;
 }
@@ -1570,9 +1580,11 @@ export function isOnRoad(map, x, z) {
 
 export function resolveCircle(map, x, z, r, y = null) {
   let hit = false, nx = 0, nz = 0;
+  const H = r <= 0.5 && map.home && inHome(map.home, x, z) ? map.home : null; // v44: pieszy w okradanym domku – ściany i meble zamiast pełnej bryły
   for (let iter = 0; iter < 2; iter++) {
-    const list = collidersNear(map, x, z);
+    const list = H ? H.cols : collidersNear(map, x, z);
     for (const c of list) {
+      if (H && c.item != null && H.gone.has(c.item)) continue; // wyniesiona rzecz już nie stoi
       if (c.lintel || (y == null ? c.upper : (y > c.y0 + c.h || (c.floating && y + 1.4 < c.y0)))) continue; // v20: „wiszące” (piętro wyżej) nie blokują
       const px = clamp(x, c.minX, c.maxX), pz = clamp(z, c.minZ, c.maxZ);
       const dx = x - px, dz = z - pz;

@@ -22,7 +22,7 @@ export function onMove(g, p, m) {
   };
   if (L) {
     const y = Math.max(L.y0, Math.min(L.y1, m.y));
-    if (p.pallet != null || p.glide || p.fall || on && on !== L) return back();
+    if (p.pallet != null || p.haul != null || p.glide || p.fall || on && on !== L) return back();
     if (!on && dist(p.x, p.z, L.x, L.z) > RUN * dt + 2.5) return back();
     if (Math.abs(y - p.y) > reach + (on ? 0.6 : 1.4)) return back(); // 1,4 m: można doskoczyć do szczebli
     p.perch = null; p.climb = { l: L.id };

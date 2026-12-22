@@ -97,6 +97,12 @@ export const CONFIG = {
   rotexCaptureSec: 15,          // policjant pieszo w kółku tyle sekund bez przerwy = złodzieje przegrywają
   rotexCaptureReward: 15000,    // dla policji za przejęcie (po równo dla policjantów w kółku)
   rotexDetectSec: 0.9,          // tyle trzeba stać w świetle latarki (z bliska krócej), żeby ochroniarz podniósł alarm
+  // v44: misja „Skok na domek” (Kombajn w Szerzynach → losowy domek → lombard); wartości rzeczy i hałas: shared/kombajn.js
+  kombajnLockSec: 25,           // obudzony domownik: tyle sekund drzwi domku są zablokowane
+  kombajnCooldownSec: 240,      // przerwa po udanej robocie
+  kombajnFailSec: 150,          // przerwa po porażce
+  kombajnAbandonSec: 240,       // tyle sekund bez złodzieja przy domku i pick-upie = zlecenie przepada
+  kombajnReturnSec: 90,         // tyle sekund po sprzedaży można jeszcze jeździć pick-upem
   // v20: napad na jubilera w Wieży Wschodniej (Jasło): 24 gabloty na 1. i 2. piętrze, lasery na 3. i 4., lotnia na dachu
   jewelerCrateValue: 1000,      // tyle warta jest zawartość jednej gabloty w lombardzie
   jewelerCrateHits: 3,          // uderzeń łomem na gablotę

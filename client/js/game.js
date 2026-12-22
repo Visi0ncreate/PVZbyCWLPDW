@@ -39,6 +39,7 @@ import { LysyClient } from './lysy.js';
 import { JewelerClient } from './jeweler.js';
 import { Interiors, FLOOR_Y } from './interiors.js';
 import { RotexClient } from './rotex.js';
+import { KombajnClient } from './kombajn.js';
 
 const SEND_HZ = 20;
 const $ = (id) => document.getElementById(id);
@@ -46,7 +47,7 @@ const $ = (id) => document.getElementById(id);
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _s = { x: 0, y: 0, z: 0, yaw: 0 };
 const _s3 = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(); // v27: wychylenie przez okno
 const TRACERS = 24;
-const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb'], DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc']; // jak w server/game.js
+const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb'], DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc']; // jak w server/game.js
 // Animacja postaci i pojazdów rzadziej z daleka: [odległość, odstęp między aktualizacjami w s]
 const ANIM_LOD = [[30, 0], [70, 1 / 30], [120, 1 / 15], [Infinity, 1 / 8]];
 const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; return 1 / 8; };
@@ -128,6 +129,7 @@ export class GameClient {
     this.volcano = new VolcanoClient(this);
     this.lysy = new LysyClient(this);
     this.jeweler = new JewelerClient(this); // v20: napad na jubilera w Wieży Wschodniej
+    this.kombajn = new KombajnClient(this); // v44: skok na domek (Kombajn, rynek w Szerzynach)
     this.rotex = new RotexClient(this); // v29: dostawa z Rotexu (piwnica, palety, ochroniarz)
     this.camFlash = new Map();
     this.tracerMat = new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9 });
@@ -362,7 +364,7 @@ export class GameClient {
     const nowMs = performance.now();
     if (s.ts != null) this.clock.sample(s.ts, nowMs);
     const ts = s.ts != null ? s.ts / 1000 : nowMs / 1000;
-    this.snap = s;
+    this.snap = s; this.kombajn?.syncHome();
     const seen = new Set();
     for (const sp of s.p) {
       seen.add(sp.id);
@@ -422,8 +424,8 @@ export class GameClient {
     const sig = [me.money, me.disc, JSON.stringify(me.tune || {}), s.loot, me.garage.join(), Object.entries(me.w).map(([k, a]) => k + a[1]).join(), JSON.stringify(me.inv), me.vr, me.av, (me.bail || []).map((b) => b.id + b.amount + ':' + b.left).join()].join('|');
     if (sig !== this.shopSig) { this.shopSig = sig; this.shop.render(); this.shop.renderBail(); }
     if (!$('missionModal').classList.contains('hidden')) {
-      const ms = this.modalKind === 'volcano' ? { st: s.vm?.st, cd: me.vm?.cd } : this.modalKind === 'lysy' ? { st: s.ly?.st } : this.modalKind === 'rotex' ? { st: s.rx?.st, cd: me.rx?.cd } : (me.ms || {}); const ms2 = `${this.modalKind}|${ms.st}|${ms.cd}`;
-      if (ms2 !== this.msSig) { this.msSig = ms2; if (this.modalKind === 'volcano') this.volcano.render(); else if (this.modalKind === 'lysy') this.lysy.render(); else if (this.modalKind === 'rotex') this.rotex.render(); else this.renderMission(); }
+      const ms = this.modalKind === 'volcano' ? { st: s.vm?.st, cd: me.vm?.cd } : this.modalKind === 'lysy' ? { st: s.ly?.st } : this.modalKind === 'kombajn' ? { st: s.kb?.st, cd: me.kb?.cd } : this.modalKind === 'rotex' ? { st: s.rx?.st, cd: me.rx?.cd } : (me.ms || {}); const ms2 = `${this.modalKind}|${ms.st}|${ms.cd}`;
+      if (ms2 !== this.msSig) { this.msSig = ms2; if (this.modalKind === 'volcano') this.volcano.render(); else if (this.modalKind === 'lysy') this.lysy.render(); else if (this.modalKind === 'kombajn') this.kombajn.render(); else if (this.modalKind === 'rotex') this.rotex.render(); else this.renderMission(); }
     }
     this.inv.render();
   }
@@ -495,7 +497,7 @@ export class GameClient {
     if (this.volcano.onFx(m)) return;
     if (this.lysy.onFx(m)) return;
     if (this.jeweler.onFx(m)) return;
-    if (this.rotex.onFx(m)) return;
+    if (this.rotex.onFx(m) || this.kombajn.onFx(m)) return;
     const d = dist(this.me.x, this.me.z, m.x, m.z);
     if (m.k === 'boom') {
       const y = m.y ?? heightAt(this.map, m.x, m.z);
@@ -685,6 +687,7 @@ export class GameClient {
       return { text: `${Math.round((this.me.gv || 0) * 3.6)} km/h · ${h} m nad ziemią · myszka albo A/D zakręt · W nurkuj · S wyrównaj` };
     }
     if (this.rotex.carrying()) return this.rotex.context(); // v29: z wózkiem – odstaw / załaduj / winda
+    const kctx = this.kombajn.context(); if (kctx) return kctx; // v44: domek, pick-up z łupem, Kombajn
     const gi = this.nearestGroundItem();
     if (gi) return { text: `[E] Podnieś: ${ITEM_BY_ID[gi.it].name}${gi.q > 1 ? ' ×' + gi.q : ''}`, action: () => this.net.send({ t: 'pickup', id: gi.id }) };
     // v29: Rotex – T. Fnęg, schody i winda do piwnicy, palety (z wózkiem paletowym – zawsze najpierw)
@@ -796,7 +799,7 @@ export class GameClient {
   // ---------------------------------------------------------------- strzelanie
   tryShoot(now) {
     const me = this.snap?.me; const myP = this.players.get(this.myId);
-    if (!me || !myP || me.st !== 'alive' || this.shop.open || this.inv.open || me.stun > 0 || this.rotex.carrying()) return; // v29: z wózkiem paletowym bez strzelania
+    if (!me || !myP || me.st !== 'alive' || this.shop.open || this.inv.open || me.stun > 0 || this.rotex.carrying() || this.kombajn.hauling() != null) return; // v29: z wózkiem paletowym bez strzelania
     if (me.cur === 'medkit') {
       if (now - this.lastShotT < 1 || myP.v) return;
       this.lastShotT = now;
@@ -989,6 +992,7 @@ export class GameClient {
         this.me.canGlide = this.canGlide();
         this.me.pallet = this.rotex.carrying(); // v29: wózek paletowy – wolniej, bez skoku i kucania
         if (this.me.pallet) this.crouched = false;
+        this.me.haul = this.kombajn.hauling() != null; // v44: duża rzecz w rękach – wolniej, bez skoku i biegu
         const wasGlide = !!this.me.glide, wasFall = !!this.me.fall;
         if (!wasGlide) this.me.hang = !this.hasParaglider(); // v43: lotnia i paralotnia latają inaczej
         const gy0 = this.me.gYaw;
@@ -1000,6 +1004,7 @@ export class GameClient {
         if (wasFall && !this.me.fall && (this.me.fellH || 0) > 10) { this.shake = 1; sfx.playThud(1); }
         if (!this.me.perch && !this.me.ladder) {
           this.pushOutOfVehicles();
+          this.kombajn.pushOut(this.me);
           if (this.blockedBase(px, pz, this.me.x, this.me.z, now)) { this.me.x = px; this.me.z = pz; this.me.vx = 0; this.me.vz = 0; }
         }
         // v42: na drabinie przodem do szczebli; v43: w locie kierunek wyznacza skrzydło
@@ -1087,7 +1092,7 @@ export class GameClient {
       if (gl) this.tiltGlider(p, isMe, hang, dt); else p.gB = p.gP = p.gR = 0;
       const wid = isMe ? meS.cur : p.w;
       const w = WEAPON_BY_ID[wid];
-      setCharacterWeapon(p.obj, gl || this.rotex.carrierIds().has(p.id) ? null : w ? w.model : ITEM_BY_ID[wid]?.model || null); // v29: z wózkiem – ręce na dyszlu
+      setCharacterWeapon(p.obj, gl || this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id) ? null : w ? w.model : ITEM_BY_ID[wid]?.model || null); // v29: z wózkiem – ręce na dyszlu
       p.recoil = Math.max(0, (p.recoil || 0) - dt * 8);
       p.melee = Math.max(0, (p.melee || 0) - dt * 3);
       const reloadLeft = isMe ? this.reloadingUntil - now : (p.rl ? 1 : -1);
@@ -1185,6 +1190,7 @@ export class GameClient {
     this.volcano.update(dt, now);
     this.lysy.update(dt, now);
     this.jeweler.update(dt, now);
+    this.kombajn.update(dt, now);
     this.rotex.update(dt, now);
     // --- NPC (liczeni na serwerze, tu tylko rysowani) i efekty ---
     this.npcs.update(dt, this.camera.position, now);
@@ -1418,11 +1424,12 @@ export class GameClient {
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), fov); }
     $('scope')?.classList.toggle('on', scope && this.zoom > 0.85);
     document.body.classList.toggle('ads', this.zoom > 0.5);
-    if (v) { const k = v.def.kind; distC = k === 'heli' ? 20 : k === 'plane' ? 22 : k === 'boat' ? 12 : k === 'moto' ? 6.5 : v.def.body === 'wywrotka' ? 13 : v.def.body === 'van' || v.def.body === 'armored' ? 11 : 9; h = k === 'heli' || k === 'plane' ? 3 : v.def.body === 'wywrotka' ? 2.8 : 2; shoulder = 0; }
+    if (v) { const k = v.def.kind; distC = k === 'heli' ? 20 : k === 'plane' ? 22 : k === 'boat' ? 12 : k === 'moto' ? 6.5 : v.def.body === 'wywrotka' ? 13 : v.def.body === 'van' || v.def.body === 'armored' ? 11 : v.def.body === 'pickup' ? 13 : 9; h = k === 'heli' || k === 'plane' ? 3 : v.def.body === 'wywrotka' ? 2.8 : 2; shoulder = 0; }
     // v43: w locie na lotni kamera odsuwa się, żeby było widać skrzydło i ziemię przed sobą
     this.glCam = (this.glCam || 0) + ((!v && this.me.glide ? 1 : 0) - (this.glCam || 0)) * Math.min(1, dt * 2.5);
     if (!v && this.glCam > 0.01) { const k = this.glCam, H = this.me.hang; distC += ((H ? 11.5 : 14) - distC) * k; h += ((H ? 4.8 : 4.4) - h) * k; shoulder *= 1 - k; }
     const meS = this.snap.me;
+    if (!v && this.kombajn.home && this.kombajn.inside()) { distC = Math.min(distC, 2.1); shoulder = Math.min(shoulder, 0.45); } // v44: ciasne pokoje domku
     if (meS.st === 'downed') { distC = 9; shoulder = 0; }
     this.crCam = (this.crCam || 0) + ((!v && this.me.crouch ? 1 : 0) - (this.crCam || 0)) * Math.min(1, dt * 10);
     h -= 0.5 * this.crCam;
@@ -1474,7 +1481,7 @@ export class GameClient {
   }
 
   // v35: budynek z wnętrzem, w którym jest punkt (nie na dachu i nie w piwnicy) albo null
-  roomAt(x, y, z) { for (const e of this.world.enterables) if (x > e.minX && x < e.maxX && z > e.minZ && z < e.maxZ && y < e.topY - 1 && y > e.b.y0 - 1.5) return e; return null; }
+  roomAt(x, y, z) { const kb = this.kombajn; if (kb?.room && kb.inside({ x, z }) && Math.abs(y - kb.home.y) < 3) return kb.room; for (const e of this.world.enterables) if (x > e.minX && x < e.maxX && z > e.minZ && z < e.maxZ && y < e.topY - 1 && y > e.b.y0 - 1.5) return e; return null; }
   // podłogi wnętrz są 20 cm nad terenem – postacie rysujemy na podłodze, a nie w niej
   floorLift(x, y, z) { const e = this.roomAt(x, y, z); return e && e.floorY != null ? Math.max(0, e.floorY - e.b.y0) : 0; }
 

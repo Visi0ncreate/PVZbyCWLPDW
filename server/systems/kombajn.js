@@ -1,0 +1,379 @@
+// v44: misja „Skok na domek” (dla złodziei, wielokrotna):
+//   1. Kombajn stoi na rynku w Szerzynach. [E] – zlecenie: losowy domek gdzieś na mapie i pick-up z przyczepką.
+//   2. [E] przy drzwiach domku – wejście. W sypialni śpi domownik. Kucając [C] zbiera się 30 rzeczy (razem 20 000 $):
+//      duże niesie się w rękach po jednej, drobiazgi do kieszeni, gotówkę trzeba znaleźć (10 miejsc, w 6 coś jest).
+//   3. Hałas 0–100: chodzenie bez kucania, bieg, skok, zahaczenie niesioną rzeczą o ścianę lub mebel, cios, strzał.
+//      100 = domownik się budzi: policja od razu dostaje zgłoszenie, drzwi blokują się na kombajnLockSec, nic więcej nie da się wziąć.
+//   4. Bez pobudki: gdy 3/4 rzeczy jest już poza domem, sąsiad dzwoni na policję, ale dom zostaje otwarty.
+//   5. Rzeczy ładuje się [E] na pakę i przyczepkę, a sprzedaje [E] w dowolnym lombardzie (pick-up musi stać obok).
+//      Sprzedaż kończy zlecenie; pieniądze dzielą się po równo na ekipę.
+// Porażka: pick-up zniszczony / przejęty przez policję, cała ekipa w areszcie, robota porzucona, nic nie wyniesiono.
+import { TEAMS } from '../../shared/config.js';
+import { MISSION_PICKUP } from '../../shared/vehicles.js';
+import { dist } from '../../shared/geom.js';
+import { heightAt, areaAt, townAt, resolveCircle } from '../../shared/map.js';
+import * as K from '../../shared/kombajn.js';
+import { payStopper, noteStop } from './mission.js';
+import * as jeweler from './jeweler.js';
+
+const { ITEMS, SEARCH, NOISE } = K;
+const NAME = 'Skok na domek', SELL_R = 40, SEIZE_CLEAR = 12;
+const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
+const KM = (g) => g.map.kombajn;
+const truckOf = (g) => (g.kombajn.vid != null ? g.vehicles.get(g.kombajn.vid) : null);
+const free = (g, p) => p.state === 'alive' && !p.vehicleId && !(p.stunnedUntil > g.now);
+const err = (g, p, text) => { g.notifyPlayer(p, { kind: 'error', text }); };
+const thieves = (g) => [...g.players.values()].filter((q) => q.team === TEAMS.THIEVES && q.connected);
+export const sameSide = (g, a, b) => !g.map.home || K.inHome(g.map.home, a.x, a.z) === K.inHome(g.map.home, b.x, b.z); // przez ściany domku nikogo się nie skuje
+
+export function initKombajn(g) {
+  g.kombajn = { state: 'idle', no: 0, by: null, readyAt: g.now, vid: null, tr: null, leaveAt: 0, crew: new Set(), ...fresh() };
+  if (KM(g)) spawnTruck(g);
+}
+function fresh() {
+  return { items: ITEMS.map(() => ({ at: 'house' })), cash: [], searched: new Set(), out: new Set(), work: new Map(), noise: 0, awake: false, lockUntil: 0, alerted: false, emptySince: 0, last: new Map() };
+}
+
+function spawnTruck(g) {
+  const s = KM(g).pickup, def = MISSION_PICKUP;
+  const v = { id: g.nextVehicleId++, def: def.id, team: TEAMS.THIEVES, owner: null, mission: true, locked: true, x: s.x, y: heightAt(g.map, s.x, s.z), z: s.z, yaw: s.yaw, speed: 0, lean: 0, pitch: 0, roll: 0,
+    hp: def.hp, driver: null, occupants: new Array(def.seats).fill(null), siren: false };
+  g.vehicles.set(v.id, v);
+  Object.assign(g.kombajn, { vid: v.id, leaveAt: 0, tr: K.stepTrailer({ x: 1e6, z: 1e6, yaw: 0 }, v) });
+  return v;
+}
+
+export function handle(g, p, m) {
+  if (!KM(g)) return;
+  switch (m.a) {
+    case 'accept': return accept(g, p);
+    case 'door': return door(g, p);
+    case 'take': return take(g, p, m.k === 's' ? 's' : 'i', m.i | 0);
+    case 'load': return load(g, p);
+    case 'sell': return sell(g, p);
+    case 'seize': return seize(g, p);
+    default: return;
+  }
+}
+
+// ---------------------------------------------------------------- zlecenie
+export function accept(g, p, houseId = null) {
+  const M = g.kombajn, n = KM(g).npc;
+  if (!free(g, p)) return;
+  if (dist(p.x, p.z, n.x, n.z) > K.NPC_R || Math.abs(p.y - n.y) > 2) return err(g, p, 'Podejdź do Kombajna (rynek w Szerzynach).');
+  if (p.team !== TEAMS.THIEVES) return err(g, p, 'Kombajn: „Ja? Ja tu tylko na autobus czekam, panie władzo”.');
+  if (M.state === 'active') return err(g, p, 'Kombajn: „Robota już idzie. Domek masz na mapie”.');
+  if (M.readyAt > g.now) return err(g, p, `Kombajn: „Teraz za gorąco. Wróć za ${Math.ceil(M.readyAt - g.now)} s”.`);
+  if (g.missionStop) delete g.missionStop.kombajn;
+  if (truckOf(g)) g._vehicles.despawn(g, M.vid);
+  const v = spawnTruck(g); v.locked = false;
+  const list = K.housesFor(g.map), id = houseId ?? list[Math.min(list.length - 1, Math.floor(g.random() * list.length))];
+  const H = g.map.home = K.buildHome(g.map.buildings.find((b) => b.id === id));
+  Object.assign(M, fresh(), { state: 'active', no: M.no + 1, by: p.id });
+  M.crew = new Set([p.id]);
+  for (const q of g.players.values()) { q.haul = null; q.kbGrace = 0; }
+  // gotówka w losowych sześciu z dziesięciu schowków
+  const spots = SEARCH.map((_, i) => i);
+  for (let i = spots.length - 1; i > 0; i--) { const j = Math.min(i, Math.floor(g.random() * (i + 1))); [spots[i], spots[j]] = [spots[j], spots[i]]; }
+  ITEMS.forEach((it, i) => { if (it.cash) M.cash[spots.pop()] = i; });
+  M.place = placeName(g, H);
+  g.notifyPlayer(p, { kind: 'mission', text: `Kombajn: „Domek: ${M.place}. Bierz mojego pick-upa z przyczepką. Właściciel śpi jak zabity, ale na palcach, jasne? Wszystko do lombardu, kasa wasza”.`, ttl: 16 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} wziął zlecenie Kombajna „${NAME}”: ${M.place} (zielony dom na mapie [M]). Pick-up z przyczepką stoi na rynku w Szerzynach.`, x: H.outside.x, z: H.outside.z });
+  return true;
+}
+function placeName(g, H) {
+  const t = townAt(g.map, H.b.x, H.b.z);
+  return t ? t.name : areaAt(g.map, H.b.x, H.b.z) || 'za miastem';
+}
+
+// ---------------------------------------------------------------- drzwi domku
+const at = (p, s, r = K.DOOR_R) => dist(p.x, p.z, s.x, s.z) <= r && Math.abs(p.y - s.y) < 2;
+export function door(g, p) {
+  const M = g.kombajn, H = g.map.home;
+  if (!H || M.state !== 'active' || !free(g, p)) return;
+  const inside = K.inHome(H, p.x, p.z), thief = p.team === TEAMS.THIEVES;
+  if (!at(p, inside ? H.inside : H.outside)) return;
+  const left = Math.ceil(M.lockUntil - g.now);
+  if (thief && left > 0) return err(g, p, inside ? `Domownik zablokował drzwi! Otworzą się za ${left} s.` : `Drzwi są zablokowane jeszcze ${left} s.`);
+  if (!thief && !inside && !M.alerted && !(thieves(g).some((q) => q.chaseUntil > g.now && K.inHome(H, q.x, q.z)))) return err(g, p, 'Zwykły dom. Bez zgłoszenia nie wejdziesz.');
+  const to = inside ? H.outside : H.inside;
+  M.work.delete(p.id);
+  if (inside && thief) leave(g, p);
+  g.teleport(p, to.x, null, to.z, to.yaw);
+  if (!inside) { p.kbGrace = g.now + 2.5; if (thief) M.crew.add(p.id); }
+  g.fx({ k: 'kbDoor', x: H.outside.x, z: H.outside.z });
+  return true;
+}
+// złodziej wychodzi: to, co ma przy sobie, jest „wyniesione”; znaleziona gotówka jest już jego
+function leave(g, p) {
+  const M = g.kombajn;
+  let cash = 0;
+  M.items.forEach((o, i) => {
+    if (o.pid !== p.id || (o.at !== 'hands' && o.at !== 'pocket')) return;
+    M.out.add(i);
+    if (ITEMS[i].cash) { cash += ITEMS[i].v; M.items[i] = { at: 'done' }; }
+  });
+  if (cash) {
+    p.money += cash; p.stolen += cash; g.stats.totalLoot += cash;
+    g.notifyPlayer(p, { kind: 'loot', text: `Znaleziona gotówka jest twoja: +${fmt(cash)}.` });
+  }
+  if (M.out.size >= K.ALERT_AT && !M.alerted) {
+    alert(g, `ZGŁOSZENIE: sąsiad widzi, że ktoś wynosi rzeczy z domu (${M.place})! Dom i pick-up z przyczepką są na mapie [M].`);
+    g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `Wynieśliście już ${M.out.size} z ${K.N_ITEMS} rzeczy i sąsiad zadzwonił na policję. Dom jest dalej otwarty, ale się spieszcie!`, ttl: 12 });
+  }
+}
+function alert(g, text) {
+  const M = g.kombajn, H = g.map.home;
+  M.alerted = true;
+  g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text, x: H.outside.x, z: H.outside.z, ttl: 40 });
+}
+
+// ---------------------------------------------------------------- branie rzeczy
+const inPocket = (M, p) => M.items.reduce((n, o, i) => n + (o.at === 'pocket' && o.pid === p.id && !ITEMS[i].cash ? 1 : 0), 0);
+const spotOf = (g, k, i) => { const H = g.map.home, o = g.kombajn.items[i]; return k === 's' ? H.search[i] : o?.at === 'ground' ? o : H.items[i]; };
+function reach(g, p, k, i) {
+  const H = g.map.home, s = spotOf(g, k, i); if (!s) return false;
+  const a = K.inHome(H, p.x, p.z), b = K.inHome(H, s.x, s.z);
+  return a === b && (a ? K.canReach(H, p.x, p.z, s, K.REACH + 0.25) : dist(p.x, p.z, s.x, s.z) <= 2.2 && Math.abs(p.y - s.y) < 2);
+}
+export function take(g, p, k, i) {
+  const M = g.kombajn, H = g.map.home;
+  if (!H || M.state !== 'active' || !free(g, p) || M.work.has(p.id)) return;
+  const def = k === 's' ? SEARCH[i] : ITEMS[i], o = M.items[i]; if (!def || (k === 'i' && def.cash)) return;
+  if (k === 's' ? M.searched.has(i) : o.at !== 'house' && o.at !== 'ground') return;
+  if (!reach(g, p, k, i)) return;
+  if (p.team === TEAMS.POLICE) {
+    if (k !== 'i' || o.at !== 'ground') return;
+    M.items[i] = { at: 'done' }; const pay = Math.round(def.v / 10); p.money += pay;
+    return g.notifyPlayer(p, { kind: 'loot', text: `Zabezpieczono: ${def.name}. Nagroda: +${fmt(pay)}.` });
+  }
+  const inside = K.inHome(H, p.x, p.z);
+  if (p.haul != null) return err(g, p, 'Masz zajęte ręce.');
+  if (inside && M.awake) return err(g, p, 'Domownik nie śpi i patrzy ci na ręce. Uciekaj!');
+  if (inside && !p.crouch) return err(g, p, 'Kucnij [C], bo obudzisz domownika!');
+  if (k === 'i' && !def.big && inPocket(M, p) >= K.POCKET_MAX) return err(g, p, `Kieszenie pełne (${K.POCKET_MAX}). Zanieś rzeczy na pick-upa.`);
+  if ([...M.work.values()].some((w) => w.k === k && w.i === i)) return err(g, p, 'Kolega już się tym zajmuje.');
+  M.crew.add(p.id);
+  if (!inside) return give(g, p, i); // leży na dworze – bez skradania
+  M.work.set(p.id, { k, i, t: 0, dur: def.s, x: p.x, z: p.z });
+  return true;
+}
+function give(g, p, i) {
+  const M = g.kombajn, def = ITEMS[i];
+  M.items[i] = { at: def.big ? 'hands' : 'pocket', pid: p.id };
+  g.map.home.gone.add(i);
+  if (def.big) p.haul = i;
+  return true;
+}
+function finishWork(g, p, w) {
+  const M = g.kombajn;
+  if (w.k === 's') {
+    M.searched.add(w.i);
+    const c = M.cash[w.i];
+    if (c == null) g.notifyPlayer(p, { kind: 'info', text: 'Pusto. Szukaj dalej.' });
+    else { M.items[c] = { at: 'pocket', pid: p.id }; g.notifyPlayer(p, { kind: 'loot', text: `Znaleziono ${fmt(ITEMS[c].v)}! Będą twoje, gdy wyjdziesz z domu.` }); }
+    return addNoise(g, p, SEARCH[w.i].loud);
+  }
+  give(g, p, w.i);
+  addNoise(g, p, ITEMS[w.i].loud);
+}
+
+// [E] z łupem: przy pick-upie – załadunek wszystkiego, co mam; gdzie indziej – odstawienie dużej rzeczy
+export function load(g, p) {
+  const M = g.kombajn, v = truckOf(g);
+  if (M.state !== 'active' || !free(g, p) || p.team !== TEAMS.THIEVES) return;
+  const H = g.map.home, inside = K.inHome(H, p.x, p.z);
+  if (v && !inside && K.atTruck(p, v, M.tr)) {
+    const mine = M.items.map((o, i) => i).filter((i) => M.items[i].pid === p.id && (M.items[i].at === 'hands' || M.items[i].at === 'pocket'));
+    if (!mine.length) return;
+    if (Math.abs(v.speed) > 1.5) return err(g, p, 'Pick-up musi stać.');
+    for (const i of mine) M.items[i] = { at: 'truck' };
+    p.haul = null; M.crew.add(p.id);
+    const on = M.items.filter((o) => o.at === 'truck').length;
+    g.fx({ k: 'kbLoad', x: p.x, z: p.z });
+    g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `Na pick-upie: ${mine.map((i) => ITEMS[i].name).join(', ')} (${on} szt., ${fmt(valueOn(M))}).`, ttl: 5 });
+    return true;
+  }
+  if (p.haul == null) return;
+  const loud = ITEMS[p.haul].loud;
+  drop(g, p);
+  if (inside) addNoise(g, p, loud * 0.7);
+  return true;
+}
+const valueOn = (M) => M.items.reduce((s, o, i) => s + (o.at === 'truck' ? ITEMS[i].v : 0), 0);
+
+function drop(g, p) {
+  const M = g.kombajn, i = p.haul; p.haul = null;
+  if (i == null || M.items[i]?.pid !== p.id) return;
+  const fx = Math.sin(p.yaw || 0), fz = Math.cos(p.yaw || 0), q = { x: p.x + fx * 0.75, z: p.z + fz * 0.75 };
+  const ok = !resolveCircle(g.map, q.x, q.z, 0.3, p.y + 0.5).hit && sameSide(g, p, q);
+  M.items[i] = { at: 'ground', x: ok ? q.x : p.x, y: heightAt(g.map, p.x, p.z), z: ok ? q.z : p.z, yaw: p.yaw || 0 };
+}
+// śmierć, areszt: duża rzecz zostaje na ziemi, a drobiazgi z kieszeni przepadają
+export function releaseCarrier(g, p) {
+  const M = g.kombajn; if (!M) return;
+  M.work.delete(p.id);
+  if (M.state !== 'active') { p.haul = null; return; }
+  drop(g, p);
+  M.items.forEach((o, i) => { if (o.at === 'pocket' && o.pid === p.id) M.items[i] = { at: 'done' }; });
+}
+
+// ---------------------------------------------------------------- hałas i pobudka
+export function addNoise(g, p, n) {
+  const M = g.kombajn, H = g.map.home;
+  if (M.state !== 'active' || M.awake || !H) return;
+  M.noise = Math.min(100, M.noise + n * (n >= 100 || !K.inHome(H, p.x, p.z) ? 1 : K.hearing(H, p.x, p.z)));
+  if (M.noise >= 100) wake(g, p);
+}
+export function noteShot(g, p, w) { // combat.shoot
+  const M = g.kombajn, H = g.map.home;
+  if (!H || M.state !== 'active' || M.awake) return;
+  if (K.inHome(H, p.x, p.z)) addNoise(g, p, w.melee ? NOISE.melee : NOISE.shot);
+  else if (!w.melee && dist(p.x, p.z, H.b.x, H.b.z) < NOISE.outR) addNoise(g, p, NOISE.outShot);
+}
+function wake(g, p) {
+  const M = g.kombajn, H = g.map.home, sec = g.cfg.kombajnLockSec, first = !M.alerted;
+  M.awake = true; M.noise = 100; M.lockUntil = g.now + sec; M.work.clear();
+  g.fx({ k: 'kbWake', x: H.bed.x, z: H.bed.z });
+  alert(g, `WŁAMANIE: domownik (${M.place}) obudził się i dzwoni na policję! Drzwi są zablokowane, złodziej nie wyjdzie przez ${sec} s.`);
+  for (const q of thieves(g)) if (K.inHome(H, q.x, q.z)) q.flaggedUntil = Math.max(q.flaggedUntil || 0, g.now + sec);
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `${p.name} obudził domownika! ${first ? 'Policja już jedzie, a drzwi' : 'Drzwi'} domku są zablokowane na ${sec} s. Nic więcej stąd nie weźmiecie.`, ttl: 14 });
+}
+
+// ---------------------------------------------------------------- lombard
+export function sellInfo(g, p) {
+  const M = g.kombajn, v = truckOf(g), t = M.state === 'active' && p.team === TEAMS.THIEVES && free(g, p) && jeweler.pawnNear(g, p);
+  if (!t) return null;
+  const truck = v && dist(v.x, v.z, p.x, p.z) <= SELL_R, list = [];
+  M.items.forEach((o, i) => { if ((truck && o.at === 'truck') || (o.pid === p.id && (o.at === 'pocket' || o.at === 'hands') && !ITEMS[i].cash)) list.push(i); });
+  return { t, list, value: list.reduce((s, i) => s + ITEMS[i].v, 0) };
+}
+export function sell(g, p) {
+  const M = g.kombajn, S = sellInfo(g, p); if (!S) return;
+  if (!S.list.length) return err(g, p, `Nie masz czego sprzedać. Pick-up z łupem musi stać najwyżej ${SELL_R} m od lombardu.`);
+  if (g.heists.has(S.t.id)) return err(g, p, 'Trwa napad na ten lombard, teraz nic tu nie sprzedasz.');
+  M.crew.add(p.id);
+  const crew = [...M.crew].map((id) => g.players.get(id)).filter((q) => q && q.connected && q.team === TEAMS.THIEVES && q.state !== 'jailed');
+  const share = Math.floor(S.value / crew.length);
+  for (const q of crew) {
+    const got = share + (q === p ? S.value - share * crew.length : 0);
+    q.money += got; q.stolen += got; if (S.list.length >= K.N_OBJ / 2) q.missions = (q.missions || 0) + 1;
+    g.notifyPlayer(q, { kind: 'loot', text: `Twoja część za łup z domku: +${fmt(got)}. Zanieś gotówkę do sejfu!`, ttl: 10 });
+  }
+  g.stats.totalLoot += S.value; g.stats.missions = (g.stats.missions || 0) + 1;
+  g.fx({ k: 'kbSold', x: S.t.x, z: S.t.z });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Lombard kupił ${S.list.length} rzeczy z domku za ${fmt(S.value)}${crew.length > 1 ? `, po ${fmt(share)} na głowę` : ''}. Kombajn: „I to ja rozumiem!”`, ttl: 14 });
+  if (M.alerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: 'Łup z okradzionego domu trafił do lombardu. Sprawcy uciekli.' });
+  finish(g, g.cfg.kombajnCooldownSec);
+  const v = truckOf(g);
+  if (v) { M.leaveAt = g.now + g.cfg.kombajnReturnSec; g.notifyTeam(TEAMS.THIEVES, { kind: 'info', text: `Pick-up Kombajna zniknie za ${g.cfg.kombajnReturnSec} s.` }); }
+  return true;
+}
+function finish(g, cd) {
+  const M = g.kombajn, H = g.map.home;
+  if (H) for (const q of g.players.values()) if (!q.vehicleId && q.state !== 'jailed' && K.inHome(H, q.x, q.z)) g.teleport(q, H.outside.x, null, H.outside.z, H.outside.yaw);
+  g.map.home = null;
+  for (const q of g.players.values()) q.haul = null;
+  Object.assign(M, fresh(), { state: 'idle', by: null, readyAt: g.now + cd });
+}
+
+// ---------------------------------------------------------------- porażka i policja
+export function seize(g, p) { // policjant [E] przy pick-upie z kradzionymi rzeczami
+  const M = g.kombajn, v = truckOf(g);
+  if (p.team !== TEAMS.POLICE || !free(g, p) || M.state !== 'active' || !v || !K.atTruck(p, v, M.tr)) return;
+  if (!M.items.some((o) => o.at === 'truck')) return g.notifyPlayer(p, { kind: 'info', text: 'Pick-up z przyczepką. Pusty.' });
+  if (v.occupants.some(Boolean) || thieves(g).some((q) => q.state === 'alive' && dist(q.x, q.z, v.x, v.z) < SEIZE_CLEAR)) return err(g, p, `Najpierw przepędź złodziei od pick-upa (${SEIZE_CLEAR} m).`);
+  fail(g, `policjant ${p.name} zabezpieczył pick-up z łupem`, p);
+  return true;
+}
+export function fail(g, why, cop = null) {
+  const M = g.kombajn; if (M.state !== 'active') return false;
+  const known = M.alerted;
+  if (truckOf(g)) g._vehicles.despawn(g, M.vid);
+  M.vid = null;
+  finish(g, g.cfg.kombajnFailSec);
+  g.stats.missionsFailed = (g.stats.missionsFailed || 0) + 1;
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `„${NAME}” nieudany: ${why}. Kombajn da nowe zlecenie za ${g.cfg.kombajnFailSec} s.` });
+  if (known) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: `Włamanie do domu zakończone: ${why}.` });
+  payStopper(g, 'kombajn', NAME, cop);
+  return true;
+}
+export function noteThiefDowned(g, q, cop) {
+  const M = g.kombajn;
+  if (M?.state === 'active' && cop?.team === TEAMS.POLICE && M.crew.has(q.id)) noteStop(g, 'kombajn', cop);
+}
+export function onArrest(g, thief, cop) {
+  const M = g.kombajn;
+  if (M?.state !== 'active' || !M.crew.has(thief.id)) return;
+  for (const id of M.crew) { const q = g.players.get(id); if (q && q.connected && q.state !== 'jailed') return; }
+  fail(g, 'policja złapała całą ekipę', cop);
+}
+
+// ---------------------------------------------------------------- co tick
+export function update(g, now, dt) {
+  const M = g.kombajn; if (!KM(g)) return;
+  let v = truckOf(g);
+  if (M.vid != null && !v) { M.vid = null; if (M.state === 'active') fail(g, 'pick-up zniszczony'); }
+  if (v && M.state === 'idle' && M.leaveAt && now >= M.leaveAt) { g._vehicles.despawn(g, M.vid); M.vid = null; M.leaveAt = 0; v = null; }
+  if (!v && M.vid == null && M.state === 'idle' && now >= M.readyAt) v = spawnTruck(g);
+  if (v) K.stepTrailer(M.tr, v, g.map);
+  if (M.state !== 'active') return;
+  const H = g.map.home;
+  if (v) for (const id of v.occupants) if (id) M.crew.add(id);
+
+  let loud = false;
+  for (const p of g.players.values()) {
+    if (p.team !== TEAMS.THIEVES) continue;
+    if (p.haul != null && (!p.connected || p.state !== 'alive' || p.vehicleId)) drop(g, p);
+    const w = M.work.get(p.id), here = p.connected && free(g, p) && K.inHome(H, p.x, p.z);
+    if (w) {
+      if (!here || !p.crouch || Math.hypot(p.x - w.x, p.z - w.z) > 0.6) M.work.delete(p.id);
+      else if ((w.t += dt) >= w.dur) { M.work.delete(p.id); finishWork(g, p, w); }
+    }
+    if (M.state !== 'active') return;
+    const L = M.last.get(p.id) || {}, bump = here && p.haul != null && K.haulBump(g.map, H, p);
+    if (here && !M.awake) {
+      const sp = p.speed || 0, grace = p.kbGrace > now;
+      if (!p.crouch && sp > 0.6 && !grace) { loud = true; addNoise(g, p, (sp > 6 ? NOISE.sprint : NOISE.stand) * dt); } else if (p.crouch && sp > 0.4) addNoise(g, p, NOISE.crouch * dt);
+      if (p.jh > 0 && !(L.jh > 0)) addNoise(g, p, NOISE.jump);
+      // niesiona rzecz zahaczyła o coś (liczy się chwila uderzenia, nie samo stanie przy ścianie)
+      if (bump && L.haul === p.haul && !L.bump && now - (L.bumpAt || 0) > 1) { L.bumpAt = now; addNoise(g, p, NOISE.bump); g.fx({ k: 'kbBump', x: p.x, z: p.z }); g.notifyPlayer(p, { kind: 'warn', text: `${ITEMS[p.haul].name}: zahaczyłeś o coś. Ciszej!`, ttl: 3 }); }
+    }
+    M.last.set(p.id, { jh: p.jh, bump, haul: p.haul, bumpAt: L.bumpAt });
+  }
+  if (!M.awake && !loud) M.noise = Math.max(0, M.noise - NOISE.decay * dt);
+
+  // nic już nie da się zarobić: domownik nie śpi (albo dom pusty), a nikt niczego nie ma
+  const outside = (o) => o.at === 'truck' || o.at === 'hands' || o.at === 'pocket' || (o.at === 'ground' && !K.inHome(H, o.x, o.z));
+  if (now > M.lockUntil && !M.items.some((o) => outside(o) || (!M.awake && (o.at === 'house' || o.at === 'ground')))) return void fail(g, M.awake ? 'domownik się obudził, a łupu brak' : 'nie został żaden łup');
+  // porzucona robota
+  const busy = thieves(g).some((q) => q.state === 'alive' && (dist(q.x, q.z, H.b.x, H.b.z) < 200 || (v && dist(q.x, q.z, v.x, v.z) < 200)));
+  if (busy) M.emptySince = 0; else if (!M.emptySince) M.emptySince = now; else if (now - M.emptySince > g.cfg.kombajnAbandonSec) fail(g, 'robota porzucona');
+}
+
+// ---------------------------------------------------------------- snapshot
+const r2 = (x) => Math.round(x * 100) / 100;
+export function snapshotCommon(g) {
+  const M = g.kombajn; if (!M || !KM(g)) return undefined;
+  const o = { st: M.state === 'active' ? 1 : 0, vid: M.vid ?? undefined };
+  if (o.st) {
+    o.no = M.no; o.aw = M.awake ? 1 : 0; o.n = M.out.size; o.se = [...M.searched];
+    o.it = M.items.map((q) => (q.at === 'house' ? 0 : q.at === 'hands' ? [1, q.pid] : q.at === 'pocket' ? [2, q.pid] : q.at === 'truck' ? 3 : q.at === 'ground' ? [4, r2(q.x), r2(q.y), r2(q.z), r2(q.yaw)] : 5));
+    // które przedmioty z gotówką ktoś już znalazł, widać dopiero po przeszukaniu – nieznalezione wyglądają jak reszta
+  }
+  return o;
+}
+export const trailerYaw = (g) => (g.kombajn?.vid != null && g.kombajn.tr ? r2(g.kombajn.tr.yaw) : undefined);
+export function snapshot(g, p) {
+  const M = g.kombajn; if (!M || !KM(g)) return undefined;
+  const o = {}, thief = p.team === TEAMS.THIEVES;
+  if (M.state !== 'active') { const cd = Math.ceil(M.readyAt - g.now); if (cd > 0) o.cd = cd; return o; }
+  if (!thief && !M.alerted) return o;
+  o.h = g.map.home.id; if (M.alerted) o.al = 1;
+  const lk = Math.ceil(M.lockUntil - g.now); if (lk > 0) o.lk = lk;
+  if (!thief) return o;
+  o.nz = Math.round(M.noise);
+  if (p.haul != null) o.hl = p.haul;
+  const w = M.work.get(p.id); if (w) { o.w = [w.k, w.i, r2(w.t / w.dur)]; }
+  return o;
+}

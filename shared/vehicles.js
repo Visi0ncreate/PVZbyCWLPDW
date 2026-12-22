@@ -62,6 +62,10 @@ export const MISSION_VAN = V({ id: 'm_van', team: 'thieves', kind: 'car', name: 
 export const MISSION_ROTEX_VAN = V({ id: 'm_rotex', team: 'thieves', kind: 'car', name: 'Dostawczak z Rotexu', price: null, mission: true,
   maxSpeed: 100, accel: 3.8, handling: 0.45, hp: 400, seats: 2, mass: 2.6, offroad: 0.5, body: 'van', paint: 0xf8fafc, desc: 'Dostawczak z rampy Rotexu – 10 palet do Simona w Gamracie.' });
 
+// v44: pick-up Kombajna (misja „Skok na domek”) – stoi z przyczepką na rynku w Szerzynach, otwiera się po przyjęciu zlecenia.
+export const MISSION_PICKUP = V({ id: 'm_pickup', team: 'thieves', kind: 'car', name: 'Pick-up Kombajna', price: null, mission: true,
+  maxSpeed: 105, accel: 4.2, handling: 0.5, hp: 420, seats: 2, mass: 2.4, offroad: 0.75, body: 'pickup', paint: 0x7f1d1d, desc: 'Pick-up z przyczepką – na łupy z domku.' });
+
 // v15: wywrotka z misji „Artur do wulkanu” (model od Patryka, tools/wywrotka). Stoi zamknięta w garażu
 // w Święcanach – otwiera się po rozmowie z właścicielem. [Y] podnosi / opuszcza pakę.
 export const MISSION_TRUCK = V({ id: 'm_truck', team: 'thieves', kind: 'car', name: 'Wywrotka', price: null, mission: true, tipper: true, paint: 0xf2b705,
@@ -85,7 +89,7 @@ export const MISSION_BOAT = V({ id: 'm_boat', team: 'thieves', kind: 'boat', nam
 export const MISSION_PLANE = V({ id: 'm_plane', team: 'thieves', kind: 'plane', name: 'Samolot Ślusarza', price: null, mission: true, lockHits: 10, paint: 0xf1f5f9,
   maxSpeed: 230, accel: 7.5, handling: 0.7, hp: 220, seats: 2, mass: 1.4, offroad: 1, stall: 70, body: 'plane', desc: 'Mały samolot z pasa startowego na morzu.' });
 
-export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, MISSION_VAN, MISSION_ROTEX_VAN, MISSION_TRUCK, MISSION_BOAT, MISSION_PLANE, ...LIMITED_VEHICLES].map((v) => [v.id, v]));
+export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, MISSION_VAN, MISSION_ROTEX_VAN, MISSION_PICKUP, MISSION_TRUCK, MISSION_BOAT, MISSION_PLANE, ...LIMITED_VEHICLES].map((v) => [v.id, v]));
 
 export function vehiclesForTeam(team) {
   return VEHICLES.filter((v) => v.team === team);
@@ -123,7 +127,7 @@ export function windowAimOk(v, side, dx, dz) {
 }
 
 // v42: rzeczywiste wymiary nadwozi bez lusterek (połowa szerokości i długości, m; zmierzone na modelach) – zderzenia z autami NPC i znakami.
-const BODY_SIZE = { hatch: [0.92, 2.0], sedan: [0.94, 2.42], coupe: [0.95, 2.32], muscle: [0.98, 2.58], suv: [1.0, 2.44], van: [1.03, 2.7], armored: [1.1, 2.65], super: [0.98, 2.34], lancer: [0.94, 2.32], fiesta: [0.92, 2.0], wywrotka: [1.4, 3.7] };
+const BODY_SIZE = { hatch: [0.92, 2.0], sedan: [0.94, 2.42], coupe: [0.95, 2.32], muscle: [0.98, 2.58], suv: [1.0, 2.44], van: [1.03, 2.7], pickup: [1.0, 2.7], armored: [1.1, 2.65], super: [0.98, 2.34], lancer: [0.94, 2.32], fiesta: [0.92, 2.0], wywrotka: [1.4, 3.7] };
 export function vehicleSize(def) { const [hw, hl] = BODY_SIZE[def.body] || (def.kind === 'moto' ? [0.4, 1.1] : [1.0, 2.2]); return { hw, hl }; }
 
 export function vehicleRadius(def) {
@@ -131,7 +135,7 @@ export function vehicleRadius(def) {
   if (def.kind === 'heli') return 3.2;
   if (def.kind === 'plane') return 4.2;
   if (def.kind === 'boat') return 2.8;
-  if (def.body === 'van' || def.body === 'armored') return 2.6;
+  if (def.body === 'van' || def.body === 'armored' || def.body === 'pickup') return 2.6;
   if (def.body === 'wywrotka') return 2.8;
   return 2.2;
 }

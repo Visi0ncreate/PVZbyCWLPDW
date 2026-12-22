@@ -186,6 +186,7 @@ const reachable = (p, v) => Math.abs((p.y ?? v.y) - v.y) < 4.5;
 
 export function enter(g, p, vid) {
   if (p.state !== 'alive' || p.vehicleId) return;
+  if (p.haul != null) return g.notifyPlayer(p, { kind: 'error', text: 'Masz ręce zajęte łupem – najpierw załaduj go na pick-upa albo odstaw [E].' }); // v44
   if (p.pallet != null) return g.notifyPlayer(p, { kind: 'error', text: 'Najpierw odstaw paletę [E] albo załaduj ją do dostawczaka.' }); // v29
   let v = vid != null ? g.vehicles.get(vid) : null;
   if (!v) { // najbliższy pojazd, do którego wolno wsiąść
