@@ -11,6 +11,7 @@ const PROP_FILES = { artur: 'artur' };
 const CHAR_FILES = { police: 'police', thieves: 'thief' };
 const VEHICLE_FILES = {
   hatch: 'car_hatch', sedan: 'car_sedan', coupe: 'car_coupe', suv: 'car_suv', van: 'car_van', super: 'car_super', lancer: 'car_lancer', fiesta: 'car_fiesta', muscle: 'car_muscle', armored: 'car_armored',
+  kombi: 'car_kombi', mikro: 'car_mikro', pickup: 'car_pickup', kontener: 'car_kontener', autobus: 'car_autobus', // auta cywilne (NPC)
   moto_small: 'moto_small', moto_road: 'moto_road', moto_sport: 'moto_sport', moto_tour: 'moto_tour', moto_dirt: 'moto_dirt', moto_chopper: 'moto_chopper',
   heli: 'heli', speedboat: 'speedboat', plane: 'plane', wywrotka: 'wywrotka',
 };

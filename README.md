@@ -386,6 +386,18 @@ tests/                    testy node:test
 - **Tuning o połowę tańszy**: silnik $3 000 / $6 000 / $11 000, pancerz $2 500 / $5 000 / $9 000, lakier $500 (`shared/tuning.js`).
 - Stałe skoków: `CAR_GRAVITY`, `AIR_HOLD`, `AIR_MIN_SPEED` w `shared/physics.js`. Serwer pilnuje wysokości i czasu lotu (`groundVehicleY` w `server/systems/vehicles.js`).
 
+### Nowości v39 – żywe ulice i auta NPC
+
+- **Światła na skrzyżowaniach**: ok. 135 skrzyżowań (centra miast, wjazdy do miast, skrzyżowania szos) ma działającą sygnalizację: zielone 9 s, żółte 2,5 s, na zmianę dla obu osi. Wszyscy widzą to samo, bo faza wynika z czasu rundy. Czasy: `SIGNAL` w `shared/traffic.js`.
+- **Auta NPC przestrzegają przepisów**: stają na czerwonym, na pozostałych skrzyżowaniach ustępują drodze z pierwszeństwem, zwalniają w zakrętach i nie wjeżdżają na skrzyżowanie, za którym jest korek. Graczy światła nie obowiązują i nie ma za nie kar.
+- **Auta NPC jeżdżą też po miastach**, nie tylko szosami. Jest ich 60 zamiast 20 (`npcCars` w `shared/config.js`).
+- **12 rodzajów aut NPC**: hatchback, sedan, kombi, małe miejskie, SUV, pickup, coupe, van, taksówka, dostawczak z kontenerem, autobus i muscle car (lista: `CIV_TYPES`). Wcześniej przez błąd w losowaniu każde auto NPC było sedanem. Nowe nadwozia: `node tools/cars/cars.mjs kombi mikro pickup kontener autobus`.
+- **Przystanki**: wiaty z ławką, plakatem, znakiem i koszem. Autobusy NPC zatrzymują się na nich na 5 s.
+- **Znaki**: ustąp pierwszeństwa, STOP, droga z pierwszeństwem, przejście, ograniczenia, zakaz zatrzymywania, parking, zakręty, uwaga światła, dzikie zwierzęta, teren zabudowany, tablice miejscowości i drogowskazy z odległościami.
+- **Wyposażenie ulic**: więcej koszy, pojemniki na śmieci i do segregacji, paczkomaty, stojaki z rowerami, słupy ogłoszeniowe, gabloty reklamowe, billboardy przy szosach i na dachach.
+- Rekwizyty nie mają kolizji, tak jak dotychczasowe latarnie.
+- **Jak to działa**: `shared/traffic.js` (graf dróg, światła, pierwszeństwo, przystanki, tory jazdy) → `shared/npcsim.js` (jazda, na serwerze) i `client/js/roadside.js` (światła, znaki, reklamy).
+
 ### Nowości v41 – realistyczne postacie
 
 - **Policjant**: ludzkie proporcje i twarz, jasnoniebieska koszula, kamizelka z napisem POLICJA, odznaką, radiem i ładownicami, granatowa czapka w szachownicę, pas z kaburą, czarne buty.

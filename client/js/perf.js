@@ -10,17 +10,17 @@ export const PRESETS = {
   high: {
     pixelRatio: 1.5, shadows: true, shadowSize: 2048, shadowRange: 90, ao: true, grade: true,
     fogNear: 420, fogFar: 1500, viewDist: 1500, cropDist: 900, treeLod: 120, propDist: 1500, detailDist: 330, grass: 1, detail: true, samples: 4, bloom: true, env: 1,
-    pedDist: 170, carDist: 480, particles: 1,
+    pedDist: 170, carDist: 420, particles: 1,
   },
   medium: {
     pixelRatio: 1.25, shadows: true, shadowSize: 1024, shadowRange: 65, ao: false, grade: true,
     fogNear: 300, fogFar: 1000, viewDist: 1000, cropDist: 380, treeLod: 85, propDist: 650, detailDist: 200, grass: 0.4, detail: true, samples: 2, bloom: false, env: 1,
-    pedDist: 130, carDist: 380, particles: 0.7,
+    pedDist: 130, carDist: 300, particles: 0.7,
   },
   low: {
     pixelRatio: 0.85, shadows: false, shadowSize: 512, shadowRange: 50, ao: false, grade: false,
     fogNear: 200, fogFar: 650, viewDist: 650, cropDist: 170, treeLod: 40, propDist: 320, detailDist: 110, grass: 0, detail: false, samples: 0, bloom: false, env: 1,
-    pedDist: 90, carDist: 260, particles: 0.4,
+    pedDist: 90, carDist: 190, particles: 0.4,
   },
 };
 export const QUALITY = ['low', 'medium', 'high'];

@@ -133,7 +133,7 @@ export const CONFIG = {
 
   // --- NPC (wspólni dla wszystkich graczy) ---
   npcPedestrians: 70,
-  npcCars: 20,
+  npcCars: 60,            // auta NPC na całej wyspie (ulice miast + szosy)
 
   // --- Lobby ---
   codeLength: 5,
