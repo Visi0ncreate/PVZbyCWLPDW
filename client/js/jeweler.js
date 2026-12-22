@@ -95,7 +95,7 @@ export class JewelerClient {
   }
 
   buildFloor(k) {
-    const J = this.J, y = J.levels[k], I = JW.IN, grp = new THREE.Group();
+    const J = this.J, y = J.levels[k], grp = new THREE.Group();
     const lasersFloor = JW.LASER_FLOORS.includes(k);
     // schody (w górę i w dół) – stopnie w rogu + napis
     const stairs = (s, up) => {
@@ -108,8 +108,7 @@ export class JewelerClient {
     if (k < JW.FLOORS - 1) stairs(J.stairs[k], true);
     if (k > 0) stairs(J.stairs[k - 1], false);
     if (k === 0) { // hol
-      const hint = textSprite('Salon jubilera: 1. i 2. piętro · schody w rogu ▲', { size: 30, color: '#fde68a', bg: 'rgba(17,24,39,0.8)', scale: 0.28 });
-      hint.position.set(J.x, y + 4.3, J.z - I + 1); grp.add(hint);
+      this.hallLabels = grp.children.filter((o) => o.isSprite); // v45: tylko dla gracza w środku – obrócone do kamery przebijały ścianę na ulicę
     }
     if (JW.CRATE_FLOORS.includes(k)) { // salon z gablotami do rozbicia
       for (const c of J.crates) if (c.f === k) this.buildCrate(grp, c);
@@ -190,7 +189,7 @@ export class JewelerClient {
     // v35: wystrój piętra powstaje, gdy ktoś podejdzie do wieży (po jednym na raz, żeby gra nie przycinała)
     const J = this.J, near = Math.max(Math.abs(g.me.x - J.x), Math.abs(g.me.z - J.z)) < J.half + 45, cam = g.camera.position, low = cam.y < J.y0 + 60;
     if (near && low && now > (this.nextRoom || 0)) for (let i = 0; i < JW.FLOORS; i++) { const k = f >= 0 ? (f + i) % JW.FLOORS : i; if (!this.rooms[k]) { this.rooms[k] = jewelerRoom(J, k, g.map.buildings.find((b) => b.kind === 'tower' && b.enter)); this.floors[k].add(this.rooms[k]); this.nextRoom = now + (k === f ? 0 : 0.7); break; } }
-    this.floors[0].visible = f === 0 || (f < 0 && near && low);
+    this.floors[0].visible = f === 0 || (f < 0 && near && low); for (const o of this.hallLabels) o.visible = f === 0;
     // gabloty
     for (const C of this.crates) {
       if (!C) continue;

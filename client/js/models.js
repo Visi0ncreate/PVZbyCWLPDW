@@ -6,6 +6,7 @@ import { personMesh, HAIR_STYLES, OUTFITS } from './people.js';
 import { weaponMesh } from './weapons.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ASSETS } from './assets.js';
+import { busMaterial } from './buses.js';
 import { buildRigCharacter, animateRig, setRigWeapon } from './rig.js';
 
 const matCache = new Map();
@@ -290,7 +291,7 @@ export function buildVehicle(def) {
     if (n === 'TailRotor') u.tail = o;
     if (n === 'SeatPoint') { const sp = o.getWorldPosition(new THREE.Vector3()); u.seatY = sp.y; u.seatZ = sp.z; }
     if (def.tipper && TIPPER_NODES.has(n)) { u.tipper = u.tipper || {}; u.tipper[n] = o; }
-    if (!police && (/^Livery/.test(n) || /^Lightbar/.test(n))) hide.push(o);
+    if (!police && !def.type?.bus && (/^Livery/.test(n) || /^Lightbar/.test(n))) hide.push(o);
     if (o.isMesh) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       const out = mats.map((m) => {
@@ -305,6 +306,7 @@ export function buildVehicle(def) {
   });
   for (const o of hide) o.visible = false;
   if (police) body.traverse((o) => { if (o.isMesh && /^Livery/.test(o.name)) o.material = liveryMaterial(def.kind === 'car'); });
+  if (def.type?.bus) body.traverse((o) => { if (o.isMesh && /^Livery/.test(o.name)) o.material = busMaterial(def.body); }); // v45: napisy PGZK / MKS
   if (u.tipper?.Load) u.tipper.Load.visible = false; // zamiast żwiru na pace leży Artur
   if (def.spotlight) {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
