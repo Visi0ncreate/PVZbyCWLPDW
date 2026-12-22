@@ -91,6 +91,8 @@ export const POIS = {
 // Każda droga to łamana; wierzchołki o tych samych współrzędnych łączą się w skrzyżowania.
 // v42: wjazd do Szerzyn od strony Tatr: prosto z obwodnicy, na wprost ulicy (dawniej ukośnie po rogu miasta – zostawał pusty plac asfaltu)
 export const SZERZYNY_TATRY = [[237.51, 277.44], [276.15, 277.44]];
+// v46: zachodni wjazd do Święcan na wprost ulicy (dawniej ukośnie przez narożny kwartał – zostawał pusty plac asfaltu)
+export const SWIECANY_ZACHOD = [[738, 604], [760, 632.56], [783.46, 632.56]];
 export const ROADS = [
   // północna i zachodnia obwodnica: baza #1 → Skołyszyn → góry → baza #2
   [[1130, 192], [1055, 196], [900, 196], [780, 200], [700, 196], [590, 194], [460, 194], [400, 203], [330, 214], [245, 262], [237.51, 277.44], [212, 330], [205, 396], [195, 470], [160, 560], [175, 602]],
@@ -120,7 +122,7 @@ export const ROADS = [
   // Gamrat
   [[1000, 500], [1062, 500]],
   // Święcany ↔ obwodnica
-  [[738, 604], [790, 640]],
+  SWIECANY_ZACHOD,
   // latarnia morska (most nad morzem)
   [[1130, 192], [1190, 190], [1268, 184]],
   // dojazd do bazy #2
@@ -163,11 +165,19 @@ export const MISSION_ROUTE = [
 // wschodnią drogą na północ do Gamratu i ulicą na wschód, do dzielnicy hal – tam czeka Simon kicked.
 // Wierzchołki niecałkowite = skrzyżowania ulic w miastach (siatka co 52 m).
 export const ROTEX_ROUTE = [
-  [528, 624], [528, 606], [546, 604], [690, 598], [738, 604], [790, 640],
+  [528, 624], [528, 606], [546, 604], [690, 598], [738, 604], [760, 632.56], [783.46, 632.56],
   [808.83, 632.56], [935.66, 632.56], [935.66, 607.22], [940, 606], // Święcany
   [930, 562], [965, 532], [1000, 500], [1062, 500], [1064.44, 505.73], [1202, 505.73], // Gamrat
 ];
 export const SIMON = { c: [1202, 502.07], drop: [1202, 505.73] }; // Simon na chodniku, dostawczak na ulicy przed nim
+// v46: ronda zamiast świateł na trzech skrzyżowaniach szos. c = wierzchołek dróg [px], y = wysokość (m), deco = ozdoba wyspy.
+// R – zewnętrzna krawędź jezdni, r – promień wyspy, lane – promień toru jazdy aut NPC, core – promień pomnika (kolizja).
+export const ROUND = { R: 17, r: 8.5, lane: 12.7, core: 3.4, lift: 0.26 };
+export const ROUNDABOUTS = [
+  { c: [1010, 410], y: 5, deco: 'cuffs' },     // przed komendą: wielkie kajdanki
+  { c: [690, 598], y: 5.1, deco: 'fountain' }, // południowy wjazd do Jasła: fontanna
+  { c: [590, 194], y: 7.5, deco: 'loot' },     // wjazd do Skołyszyna: worek z łupem i sztabki złota
+];
 export const ROTEX_VIA = 'Święcany';
 
 // v17: misja „Na kopaninach”. Willa Łysego stoi w środku lasu Kopaniny (zarośniętego tak, że z obwodnicy

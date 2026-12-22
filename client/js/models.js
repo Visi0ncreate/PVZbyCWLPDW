@@ -119,7 +119,7 @@ export function bake(group) {
   });
   const out = new THREE.Group();
   if (parts.length) out.add(new THREE.Mesh(mergeGeometries(parts, false), accMat));
-  for (const o of other) { o.removeFromParent(); o.applyMatrix4(group.matrixWorld); out.add(o); }
+  for (const o of other) { o.removeFromParent(); o.matrixWorld.decompose(o.position, o.quaternion, o.scale); out.add(o); } // v46: z przesunięciem wszystkich grup po drodze (plakaty billboardów lądowały w środku mapy)
   return out;
 }
 

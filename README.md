@@ -435,6 +435,12 @@ tests/                    testy node:test
 - **Rotex:** T. Fnęg stoi 2 m dalej od windy towarowej, więc [E] przy jej drzwiach zawsze uruchamia windę.
 - Testy: `tests/v42.test.js`.
 
+### Nowości v46 – ronda, Święcany, billboardy
+- **Trzy ronda zamiast świateł:** przed komendą (wielkie kajdanki), na południowym wjeździe do Jasła (fontanna) i przy wjeździe do Skołyszyna (worek z łupem). Auta NPC jadą wokół wyspy i ustępują tym, które już są na rondzie. Na trawę wyspy można wjechać, pomnik ma kolizję.
+- **Święcany:** zachodni wjazd biegnie prosto w ulicę, a na dawnym pustym placu asfaltu stoją domy.
+- **Jasło:** zniknął niebiesko-czerwony pasek na środkowym skrzyżowaniu. Były to plakaty przydrożnych billboardów, które trafiały pod ziemię w środku mapy; teraz są na swoich billboardach.
+- Układ: `ROUNDABOUTS` w `shared/island.js`, wygląd: `client/js/roundabouts.js`, testy: `tests/v46-ronda.test.js`.
+
 ### Nowości v45 – fotoradary i monitoring miejski
 
 - **Fotoradary**: żółta obudowa na maszcie jak na polskich drogach (`client/js/speedcam.js`). Nie ma już pinezki na mapie ani napisu nad fotoradarem. Około 110 m przed każdym fotoradarem, z obu stron, stoi znak „Kontrola prędkości” z ograniczeniem do 80 km/h (`CAMERA_SIGN_DIST` w `shared/roadside.js`). Znaki przewracają się jak pozostałe.

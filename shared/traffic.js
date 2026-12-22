@@ -101,6 +101,8 @@ function buildTraffic(map) {
     if (m >= 3) {
       let best = null; for (let i = 0; i < m; i++) for (let j = i + 1; j < m; j++) { const dot = A[i].dx * A[j].dx + A[i].dz * A[j].dz + (A[i].e.street ? 0 : -0.3); if (!best || dot < best[0] - 0.01) best = [dot, i, j]; }
       A[best[1]].group = A[best[2]].group = 0;
+      const round = (map.roundabouts || []).find((q) => Math.hypot(q.x - n.x, q.z - n.z) < 3);
+      if (round) { n.round = round; for (const a of A) { a.T = Math.min(round.R + 6, a.e.len * 0.6); a.stop = a.T; } continue; } // v46: rondo – bez świateł, wjeżdżający ustępują
       const down = A.filter((a) => a.e.district === 'downtown').length, main = A.some((a) => !a.e.street);
       // światła: skrzyżowania szos, wjazdy szos do miast i skrzyżowania w centrach; reszta – znaki pierwszeństwa
       if (main || down >= 3) n.sig = { off: Math.floor(hash01(Math.round(n.x), Math.round(n.z), 91) * SIGNAL_CYCLE) };
@@ -162,6 +164,7 @@ export function laneExits(t, l) { return l.to.arms.filter((a) => a.e !== l.e).ma
 // Łuk z pasa na pas (krzywa Béziera próbkowana po długości). left – skręt w lewo (ustępuje jadącym z przeciwka).
 export function turnOf(l, n) {
   let c = l.turns.get(n); if (c) return c;
+  if (l.to.round) { c = roundTurn(l, n); l.turns.set(n, c); return c; }
   const ax = l.x1, az = l.z1, bx = n.x0, bz = n.z0, den = l.dx * n.dz - l.dz * n.dx, dot = l.dx * n.dx + l.dz * n.dz, D = Math.hypot(bx - ax, bz - az);
   let P;
   const s = Math.abs(den) > 0.05 ? ((bx - ax) * n.dz - (bz - az) * n.dx) / den : -1, q = Math.abs(den) > 0.05 ? ((bx - ax) * l.dz - (bz - az) * l.dx) / den : 1;
@@ -171,6 +174,24 @@ export function turnOf(l, n) {
   const ang = Math.acos(Math.max(-1, Math.min(1, dot))), len = Math.max(0.3, cum[N]);
   c = { pts, cum, len, left: den < -0.35 || dot < -0.8, v: ang < 0.12 ? 99 : Math.max(3.4, Math.min(30, Math.sqrt(3.6 * len / ang))) };
   l.turns.set(n, c); return c;
+}
+// v46: przejazd przez rondo – wjazd, łuk wokół wyspy (przeciwnie do wskazówek zegara) i zjazd, wygładzone.
+const TAU = Math.PI * 2, mod = (a) => ((a % TAU) + TAU) % TAU, RIM = 0.42; // RIM – o ile (rad) od osi ramienia auto wchodzi na okrąg i z niego schodzi
+function roundTurn(l, n) {
+  const q = l.to.round, a0 = Math.atan2(-l.dz, -l.dx) - RIM, a1 = Math.atan2(n.dz, n.dx) + RIM;
+  let sweep = mod(a0 - a1); if (sweep > TAU - 2 * RIM) sweep = 0; // sąsiedni zjazd tuż obok wjazdu
+  let P = [[l.x1, l.z1]]; const m = Math.max(1, Math.ceil(sweep / 0.2));
+  for (let i = 0; i <= m; i++) { const a = a0 - sweep * i / m; P.push([q.x + Math.cos(a) * q.lane, q.z + Math.sin(a) * q.lane]); }
+  P.push([n.x0, n.z0]);
+  for (let k = 0; k < 3; k++) { const o = [P[0]]; for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; if (i > 1) o.push(at(0.25)); if (i < P.length - 1) o.push(at(0.75)); } o.push(P[P.length - 1]); P = o; }
+  const cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  return { pts: P, cum, len: cum[cum.length - 1], left: false, v: 7.5, a0, a1 };
+}
+// Czy auto o, które jest na rondzie (albo właśnie na nie wjeżdża), zaraz przejedzie przed wjazdem toru turn.
+export function roundBlocks(q, o, oTurn, turn) {
+  if (!oTurn || oTurn.a0 == null) return false;
+  const at = o.turn && Math.hypot(o.x - q.x, o.z - q.z) < q.R ? Math.atan2(o.z - q.z, o.x - q.x) : oTurn.a0, d = mod(at - turn.a0);
+  return d < 1.5 && mod(at - oTurn.a1) > d - 0.1 || d > TAU - 0.5; // nadjeżdża z lewej i nie zjedzie wcześniej, albo jest tuż za wjazdem
 }
 export function turnPose(c, s) {
   let i = 1; while (i < c.cum.length - 1 && c.cum[i] < s) i++;

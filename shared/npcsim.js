@@ -7,7 +7,7 @@
 //    (światła awaryjne), a mocno rozbite wybuchają i po chwili pojawiają się gdzie indziej.
 //    Graf dróg, światła i tory jazdy: shared/traffic.js.
 import { wrapAngle } from './geom.js';
-import { trafficOf, laneOf, laneExits, turnOf, turnPose, civType, signalState } from './traffic.js';
+import { trafficOf, laneOf, laneExits, turnOf, turnPose, roundBlocks, civType, signalState } from './traffic.js';
 
 export const NPC_PED_RANGE = 190;   // przechodnie wysyłani graczowi w tym promieniu (m)
 export const NPC_CAR_RANGE = 500;   // auta NPC w tym promieniu
@@ -115,9 +115,10 @@ export class NpcSim {
       if (st === 'r' || st === 'ry') return false;
       if (st === 'y' && c.speed * c.speed / 9 < dist) return false; // żółte: staje, jeśli zdąży wyhamować
     }
+    if (node.round) for (const o of this.holds.get(node) || []) { if (o !== c && o.holdArm !== L.arm && roundBlocks(node.round, o, o.turn || turnOf(o.lane, o.next), turn)) return false; }
     // auta już na skrzyżowaniu: wolno razem z jadącymi z tego samego kierunku albo z naprzeciwka, gdy nikt nie skręca w lewo
     for (const o of this.holds.get(node) || []) {
-      if (o === c || o.holdArm === L.arm) continue;
+      if (node.round || o === c || o.holdArm === L.arm) continue;
       if (o.holdGroup !== g || o.holdLeft || turn.left) return false;
     }
     for (const o of this.cars) { // za skrzyżowaniem korek – nie blokujemy środka

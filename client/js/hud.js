@@ -90,6 +90,7 @@ export class Hud {
       ctx.strokeStyle = pass ? '#eef0f3' : '#2b2f36'; ctx.lineWidth = Math.max(pass ? 1.4 : 2.4, r.w * s * (pass ? 1.1 : 1.7)); ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(...P(r.ax, r.az)); ctx.lineTo(...P(r.bx, r.bz)); ctx.stroke();
     }
+    for (const q of m.roundabouts || []) for (const [r, c] of [[q.R + 3, '#2b2f36'], [q.R, '#eef0f3'], [q.r * 0.9, '#5f9a3f']]) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(...P(q.x, q.z), r * s, 0, 7); ctx.fill(); } // v46: ronda
     // mosty – brązowe obramowanie
     for (const b of m.bridges) {
       ctx.strokeStyle = '#7c5a3a'; ctx.lineWidth = Math.max(4, b.w * s * 2.2);
