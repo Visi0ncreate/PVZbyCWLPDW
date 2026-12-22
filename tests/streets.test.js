@@ -42,7 +42,7 @@ test('auta NPC: nie wjeżdżają na czerwonym, nie najeżdżają na siebie i nie
     if (k % 10 === 0) for (const a of s.cars) for (const b of s.cars) if (a.i < b.i) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 2, `${a.i} i ${b.i} w tym samym miejscu`);
     streets += s.cars.filter((c) => c.lane.e.street).length;
   }
-  assert.ok(Math.min(...dist) > 400, `każde auto jedzie: ${Math.min(...dist)}`); assert.ok(longest < 60, `najdłuższy postój ${longest}`);
+  assert.ok(Math.min(...dist) > 400, `każde auto jedzie: ${Math.min(...dist)}`); assert.ok(longest < 3 * SIGNAL_CYCLE, `najdłuższy postój ${longest}`);
   assert.ok(streets / (20 * 240) > 15, 'auta w miastach'); assert.ok(buses > 0, 'autobus staje na przystanku');
 });
 

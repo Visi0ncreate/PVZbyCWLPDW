@@ -12,7 +12,6 @@ import { trafficOf, laneOf, laneExits, turnOf, turnPose, civType, signalState } 
 export const NPC_PED_RANGE = 190;   // przechodnie wysyłani graczowi w tym promieniu (m)
 export const NPC_CAR_RANGE = 500;   // auta NPC w tym promieniu
 export const NPC_NEAR = 250;        // dalsze auta NPC idą co drugi snapshot (mniej danych, różnicy nie widać)
-export const CIV_CAR_RADIUS = 2.2;
 export const CIV_CAR_MASS = 1.1;
 export const PED = { STAND: 0, WALK: 1, RUN: 2, DOWN: 3, WAVE: 4 };
 

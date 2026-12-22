@@ -416,6 +416,14 @@ tests/                    testy node:test
 - **Wydajność**: jedna siatka na postać, a powyżej 15 m (Artur 30 m) rysuje się prostsza wersja (ok. 5–7 tys. trójkątów zamiast 16–18 tys.).
 - Generator, źródło danych (MakeHuman, licencja CC0) i instrukcja: `tools/characters/real/README.md`. Podgląd: `/dev/postacie.html`.
 
+### Nowości v42 – drogi i zderzenia
+
+* **Szerzyny od strony Tatr:** wjazd odchodzi prosto od obwodnicy i trafia na wprost w ulicę miasta (wcześniej wchodził ukośnie po rogu i zostawiał pusty plac asfaltu ze znakami na środku). W rogu stoją teraz domy, a podjazd jest gładki.
+* **Koła** skręcają w tę samą stronę co auto.
+* **Znaki, sygnalizatory i tablice** przewracają się po uderzeniu autem lub motocyklem. Pojazd nie dostaje uszkodzeń, tylko lekko zwalnia. Element wraca po 2 minutach (`roadsideRepairSec` w `shared/config.js`), a jeśli stoi na nim auto – gdy odjedzie. Latarnie, wiaty i billboardy dalej nie mają kolizji.
+* **Auta NPC** zderzają się obrysem nadwozia zamiast dużego koła – można przejechać obok na styk. Wymiary: `wid` / `len` w `shared/traffic.js` i `vehicleSize` w `shared/vehicles.js`.
+* Rozmieszczenie znaków jest teraz wspólne dla serwera i klienta: `shared/roadside.js`; przewracanie: `client/js/breakables.js`, `server/systems/roadside.js`. Testy: `tests/roadside.test.js`.
+
 ### Nowości v43 – latanie i lotnisko na morzu
 
 - **Uderzenia w samolot zawsze się liczą**: serwer sprawdzał kulę wokół środka samolotu, a gracz stojący tuż przy nim był w jej środku, więc cios „przelatywał”. Teraz liczy się obrys kadłuba i skrzydeł (`meleeHitsHull` w `shared/vehicles.js`). Tak samo kłódka łodzi. Cios spóźniony przez sieć też nie przepada.

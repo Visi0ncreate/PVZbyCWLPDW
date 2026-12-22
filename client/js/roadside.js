@@ -3,6 +3,7 @@
 // Znaki i reklamy są rysowane w kodzie na dwóch atlasach; wszystkie tarcze w okolicy to jedno wywołanie rysowania.
 import * as THREE from 'three';
 import { heightAt } from '/shared/map.js';
+import { roadsideOf } from '/shared/roadside.js';
 import { trafficOf, streetClearance, SIGNAL, SIGNAL_CYCLE } from '/shared/traffic.js';
 import { Geo, WHITE, Z4, hb } from './geo.js';
 import { lam } from './materials.js';
@@ -97,6 +98,17 @@ function lensMaterial() {
   return m;
 }
 
+// Tarcze elementu: [rodzaj, x, y, z, yaw, szer., wys., uv, wysunięcie przed słupek]. Element w (0,0,0) z yaw 0 daje układ lokalny.
+export function itemFaces(q) {
+  if (q.board) return [['dir', q.x, q.y + 2.75, q.z, q.yaw, 3.3, 1.24, q.uv, 0.09]];
+  if (q.bus) return [0, Math.PI].map((a) => ['sign', q.x, q.y + 2.55, q.z, q.yaw + a, 0.7, 0.7, signUV('bus'), 0.05]); // znak widać z jezdni w obie strony
+  return (q.signs || []).map((n, i) => ['sign', q.x, q.y + 2.62 - i * 0.78, q.z, q.yaw, 0.78, 0.78, signUV(n), 0.05]);
+}
+export function faceQuad(geo, x, y, z, yaw, w, h, uv, fwd = 0.05) {
+  const s = Math.sin(yaw), c = Math.cos(yaw), P = (a, b) => [x + c * a + s * fwd, y + b, z - s * a + c * fwd], [u0, v0, u1, v1] = uv;
+  geo.quad(P(-w / 2, -h / 2), P(w / 2, -h / 2), P(w / 2, h / 2), P(-w / 2, h / 2), [s, 0, c], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], WHITE);
+}
+
 // ------------------------------------------------------------------ rozmieszczenie
 // add(model, x, y, z, yaw) – słupy i maszty (instancje z MODELS w street.js); cityAds – gabloty na chodnikach [x, z, y, yaw]
 export function buildRoadside(root, map, add, cityAds = []) {
@@ -107,37 +119,20 @@ export function buildRoadside(root, map, add, cityAds = []) {
   const onBridge = (x, z, m = 6) => map.bridges.some((b) => x > b.minX - m && x < b.maxX + m && z > b.minZ - m && z < b.maxZ + m);
   // tarcze i reklamy w kawałkach mapy (jeden kawałek = jedno wywołanie rysowania)
   const cells = { sign: new Map(), ad: new Map(), poster: new Map(), dir: new Map() };
-  const face = (kind, x, y, z, yaw, w, h, uv, fwd = 0.05) => {
-    const k = `${Math.floor(x / 260)},${Math.floor(z / 260)}`; if (!cells[kind].has(k)) cells[kind].set(k, new Geo());
-    const s = Math.sin(yaw), c = Math.cos(yaw), P = (a, b) => [x + c * a + s * fwd, y + b, z - s * a + c * fwd], [u0, v0, u1, v1] = uv;
-    cells[kind].get(k).quad(P(-w / 2, -h / 2), P(w / 2, -h / 2), P(w / 2, h / 2), P(-w / 2, h / 2), [s, 0, c], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], WHITE);
+  const face = (id, kind, x, y, z, yaw, w, h, uv, fwd = 0.05) => {
+    const k = `${Math.floor(x / 260)},${Math.floor(z / 260)}`; if (!cells[kind].has(k)) cells[kind].set(k, Object.assign(new Geo(), { ids: [] })); cells[kind].get(k).ids.push(id);
+    faceQuad(cells[kind].get(k), x, y, z, yaw, w, h, uv, fwd);
   };
-  const posts = [];
-  const sign = (x, z, yaw, ...names) => { // słupek ze znakami jeden pod drugim, przodem do kierowcy
-    if (nearHwy(x, z, 6.4) || inBuilding(x, z, 0.4) || onBridge(x, z, 0) || posts.some(([a, b]) => Math.hypot(a - x, b - z) < 1.6)) return false;
-    posts.push([x, z]); const y = ground(x, z); add('post', x, y, z, yaw);
-    names.forEach((n, i) => face('sign', x, y + 2.62 - i * 0.78, z, yaw, 0.78, 0.78, signUV(n))); return true;
-  };
-  // miejsce przy ramieniu skrzyżowania: d – odległość od środka, o – od krawędzi jezdni na zewnątrz, side 1 = prawa strona nadjeżdżającego
-  const by = (n, a, d, o, side = 1) => [n.x + a.dx * d + a.dz * (a.h + o) * side, n.z + a.dz * d - a.dx * (a.h + o) * side, Math.atan2(a.dx, a.dz)];
   const R = (x, z, q) => hb(Math.round(x * 3 + z * 7) & 0xffff, q);
 
-  // --- sygnalizacja i znaki pierwszeństwa
-  const lens = [];
-  for (const n of T.nodes) for (const a of n.arms) {
-    if (n.arms.length < 3) continue;
-    const st = a.e.street, [x, z, yaw] = by(n, a, a.stop + 0.3, st ? 0.6 : 1.9);
-    if (n.sig) {
-      if (nearHwy(x, z, 6.4) || inBuilding(x, z, 0.3)) continue;
-      const y = ground(x, z), arm = st ? 3.35 : 4.9, c = Math.cos(yaw), s = Math.sin(yaw); posts.push([x, z]); add(st ? 'signal' : 'signalHw', x, y, z, yaw);
-      for (const [lx, ly] of [[0, 2.75], [-arm, 5.35]]) for (let k = 0; k < 3; k++) lens.push([x + c * lx + s * 0.3, y + ly + (1 - k) * 0.3, z - s * lx + c * 0.3, yaw, n.sig.off, a.group, k]);
-      if (!st && a.e.len > 110) sign(...by(n, a, a.stop + 75, 2.2), 'lights');
-    } else if (n.prio) {
-      const h = R(x, z, 3);
-      if (a.group) sign(x, z, yaw, h < 0.35 ? 'stop' : 'yield'); else if (h < 0.75) sign(x, z, yaw, 'prio', ...(h < 0.25 ? ['zebra'] : []));
-    }
-    if (st && walk(...by(n, a, 9.6, 0.6, -1)) && R(x, z, 5) < 0.4) sign(...by(n, a, 9.6, 0.6, -1), 'zebra');
-    if (st && R(x, z, 6) < 0.16) sign(...by(n, a, 17, 0.6, -1).map((v, i) => (i === 2 ? v + Math.PI : v)), ['l40', 'noStop', 'parking', 'l50'][Math.floor(R(x, z, 7) * 4)]);
+  // --- znaki, sygnalizatory i tablice wg wspólnej listy (shared/roadside.js); ids – numer elementu, żeby dało się go przewrócić (breakables.js)
+  const { items } = roadsideOf(map), boards = items.filter((q) => q.board), rowsN = Math.max(1, Math.ceil(boards.length / 5));
+  boards.forEach((q, i) => { const u = i % 5, v = Math.floor(i / 5); q.uv = [u / 5, 1 - (v + 1) / rowsN, (u + 1) / 5, 1 - v / rowsN]; });
+  for (const q of items) { add(q.kind, q.x, q.y, q.z, q.yaw, q.i); for (const f of itemFaces(q)) face(q.i, ...f); }
+  const lens = [], lensIds = [];
+  for (const q of items) if (q.sig) {
+    const c = Math.cos(q.yaw), s = Math.sin(q.yaw);
+    for (const [lx, ly] of [[0, 2.75], [-q.sig.arm, 5.35]]) for (let k = 0; k < 3; k++) { lens.push([q.x + c * lx + s * 0.3, q.y + ly + (1 - k) * 0.3, q.z - s * lx + c * 0.3, q.yaw, q.sig.off, q.sig.group, k]); lensIds.push(q.i); }
   }
   // linie zatrzymania na szosach (w miastach rysuje je street.js)
   const lines = new Geo(), lc = new THREE.Color(0xe6e4dc);
@@ -147,39 +142,9 @@ export function buildRoadside(root, map, add, cityAds = []) {
     for (let o = 0.3; o < 5.3; o += 1) lines.quad(p(a.stop + 0.4, o), p(a.stop + 0.4, o + 1), p(a.stop, o + 1), p(a.stop, o), [0, 1, 0], Z4, lc);
   }
 
-  // --- tablice: miejscowości przy wjazdach i drogowskazy przed skrzyżowaniami szos
-  const boards = []; // { x, z, yaw, w, rows:[...], bg }
-  const board = (x, z, yaw, b) => { if (nearHwy(x, z, 7) || inBuilding(x, z, 2) || onBridge(x, z) || inBase(x, z, 2) || inTown(x, z, -8) || posts.some(([p, q]) => Math.hypot(p - x, q - z) < 4)) return; posts.push([x, z]); boards.push({ x, z, yaw, ...b }); };
-  for (const n of T.nodes) for (const a of n.arms) {
-    if (a.e.street || n.town < 0) continue; // szosa wchodząca do miasta
-    const name = map.towns[n.town].name, d = Math.min(62, a.e.len * 0.6);
-    board(...by(n, a, d, 2.6), { town: name }); sign(...by(n, a, d - 16, 2.4), 'town', 'l50');
-    { const [x, z, y] = by(n, a, d - 8, 2.4, -1); sign(x, z, y + Math.PI, 'townEnd', 'l90'); }
-  }
-  const goals = map.towns.map((t) => ({ name: t.name, node: T.nodes.filter((n) => n.town === t.id).reduce((p, n) => (Math.hypot(n.x - t.x, n.z - t.z) < Math.hypot(p.x - t.x, p.z - t.z) ? n : p)) }));
-  const cost = goals.map((g) => { // najkrótsza droga z każdego węzła do miasta
-    const D = new Array(T.nodes.length).fill(Infinity), q = [g.node]; D[g.node.id] = 0;
-    while (q.length) { let i = 0; for (let k = 1; k < q.length; k++) if (D[q[k].id] < D[q[i].id]) i = k; const n = q.splice(i, 1)[0]; for (const a of n.arms) { const m = a.out ? a.e.b : a.e.a, d = D[n.id] + a.e.len; if (d < D[m.id] - 0.01) { D[m.id] = d; if (!q.includes(m)) q.push(m); } } }
-    return D;
-  });
-  for (const n of T.nodes) {
-    if (n.arms.length < 3 || n.arms.some((a) => a.e.street)) continue;
-    for (const a of n.arms) {
-      if (a.e.len < 40) continue;
-      const rows = [];
-      goals.forEach((g, gi) => {
-        let best = null; for (const o of n.arms) { const m = o.out ? o.e.b : o.e.a, d = o.e.len + cost[gi][m.id]; if (!best || d < best.d) best = { o, d }; }
-        if (best.o === a) return; // trzeba by zawrócić
-        const dot = -(best.o.dx * a.dx + best.o.dz * a.dz), side = -a.dx * best.o.dz + a.dz * best.o.dx; // side > 0 – w prawo
-        rows.push({ name: g.name, d: best.d, dir: dot > 0.75 ? 0 : side > 0 ? 1 : -1 });
-      });
-      rows.sort((p, q) => p.d - q.d); const top = rows.slice(0, 3).sort((p, q) => [0, -1, 1].indexOf(p.dir) - [0, -1, 1].indexOf(q.dir));
-      if (top.length) board(...by(n, a, Math.min(a.stop + 42, a.e.len * 0.6), 3.6), { rows: top });
-    }
-  }
   { // atlas tablic: 5 kolumn
-    const W = 384, Hh = 144, rowsN = Math.max(1, Math.ceil(boards.length / 5)), [cv, x] = canvas(W * 5, Hh * rowsN);
-    boards.forEach((b, i) => {
+    const W = 384, Hh = 144, [cv, x] = canvas(W * 5, Hh * rowsN);
+    boards.forEach(({ board: b }, i) => {
       const cx = (i % 5) * W, cy = Math.floor(i / 5) * Hh; x.save(); x.translate(cx, cy);
       x.fillStyle = '#0a6b3d'; x.fillRect(0, 0, W, Hh); x.strokeStyle = '#fff'; x.lineWidth = 5; x.beginPath(); x.roundRect(7, 7, W - 14, Hh - 14, 12); x.stroke();
       if (b.town) label(x, b.town, W / 2, Hh / 2 + 5, 82, '#fff', W - 50);
@@ -188,38 +153,23 @@ export function buildRoadside(root, map, add, cityAds = []) {
         x.save(); x.translate(38, y); x.rotate(r.dir * Math.PI / 2); poly(x, [[0, -16], [13, 0], [5, 0], [5, 16], [-5, 16], [-5, 0], [-13, 0]], '#fff'); x.restore();
       });
       x.restore();
-      const u = i % 5, v = Math.floor(i / 5), y = ground(b.x, b.z); add('boardPosts', b.x, y, b.z, b.yaw);
-      face('dir', b.x, y + 2.75, b.z, b.yaw, 3.3, 1.24, [u / 5, 1 - (v + 1) / rowsN, (u + 1) / 5, 1 - v / rowsN], 0.09);
     });
     cells.dirTex = texture(cv);
   }
-
-  // --- szosy: ograniczenia, zakręty, zwierzęta
-  map.roadLines.forEach((rl) => {
-    const pts = rl.pts;
-    for (let i = 1; i < pts.length; i++) for (const rev of [0, 1]) {
-      const A = rev ? pts[i] : pts[i - 1], B = rev ? pts[i - 1] : pts[i], C = rev ? pts[i - 2] : pts[i + 1], L = Math.hypot(B[0] - A[0], B[1] - A[1]), dx = (B[0] - A[0]) / L, dz = (B[1] - A[1]) / L;
-      const at = (d, ...n) => { const x = A[0] + dx * d - dz * 8.3, z = A[1] + dz * d + dx * 8.3; if (!inTown(x, z) && !inBase(x, z)) sign(x, z, Math.atan2(-dx, -dz), ...n); };
-      if (C && L > 60) { const l2 = Math.hypot(C[0] - B[0], C[1] - B[1]), cr = dx * (C[1] - B[1]) / l2 - dz * (C[0] - B[0]) / l2, dt = dx * (C[0] - B[0]) / l2 + dz * (C[1] - B[1]) / l2; if (Math.acos(Math.max(-1, Math.min(1, dt))) > 0.55) at(L - Math.min(60, L * 0.7), cr > 0 ? 'right' : 'left', 'l50'); }
-      const h = R(A[0], B[1], 9 + rev); if (L > 170) at(70, rl.mountain ? 'l40' : h < 0.45 ? 'l70' : 'l90'); if (L > 200 && h > 0.6) at(L * 0.55, 'deer');
-    }
-  });
 
   // --- przystanki: wiata z plakatem, słupek z rozkładem, kosz
   for (const s of T.stops) {
     const y = ground(s.x, s.z), c = Math.cos(s.yaw), n = Math.sin(s.yaw), P = (a, b) => [s.x + c * a + n * b, s.z - n * a + c * b];
     add('stop', s.x, y, s.z, s.yaw); add('bin', ...((p) => [p[0], y, p[1]])(P(2.05, -0.3)), s.yaw);
-    const p = P(-2.3, 0.65); posts.push(p); add('post', p[0], y, p[1], s.yaw + Math.PI / 2); // znak widać z jezdni (w obie strony)
-    for (const k of [1, -1]) face('sign', p[0], y + 2.55, p[1], s.yaw + k * Math.PI / 2, 0.7, 0.7, signUV('bus'));
-    const ad = Math.floor(s.h * 997) % 6, q = P(1.68, 0); for (const k of [1, -1]) face('poster', q[0], y + 1.3, q[1], s.yaw + k * Math.PI / 2, 1.06, 1.62, tallUV((ad + (k > 0 ? 0 : 3)) % 6), 0.07);
+    const ad = Math.floor(s.h * 997) % 6, q = P(1.68, 0); for (const k of [1, -1]) face(-1, 'poster', q[0], y + 1.3, q[1], s.yaw + k * Math.PI / 2, 1.06, 1.62, tallUV((ad + (k > 0 ? 0 : 3)) % 6), 0.07);
   }
 
-  cityAds.forEach(([x, z, y, yaw], i) => { for (const k of [0, 1]) face('poster', x, y + 1.55, z, yaw + k * Math.PI, 1.16, 1.74, tallUV((i * 5 + k * 2) % 6), 0.09); });
+  cityAds.forEach(([x, z, y, yaw], i) => { for (const k of [0, 1]) face(-1, 'poster', x, y + 1.55, z, yaw + k * Math.PI, 1.16, 1.74, tallUV((i * 5 + k * 2) % 6), 0.09); });
 
   // --- billboardy: przy szosach (ok. co 300 m) i na dachach kamienic w centrach
   const used = map.props.filter((p) => p.type === 'billboard').map((p) => [p.x, p.z]); let ad = 0;
   const flat = (x, z) => map.flats.some((f) => Math.abs(x - f.x) < f.hw + 6 && Math.abs(z - f.z) < f.hd + 6), farm = (x, z) => map.fields.some((f) => Math.abs(x - f.x) < f.w / 2 + 5 && Math.abs(z - f.z) < f.d / 2 + 5);
-  const wide = (x, y, z, yaw, cy, w = 7.7) => { for (const k of [0, 1]) face('ad', x, y + cy, z, yaw + k * Math.PI, w, w * 0.411, wideUV(ad++ % 8), 0.2); };
+  const wide = (x, y, z, yaw, cy, w = 7.7) => { for (const k of [0, 1]) face(-1, 'ad', x, y + cy, z, yaw + k * Math.PI, w, w * 0.411, wideUV(ad++ % 8), 0.2); };
   for (const rl of map.roadLines) if (!rl.mountain) for (const sg of rl.segs) {
     const L = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az), dx = (sg.bx - sg.ax) / L, dz = (sg.bz - sg.az) / L;
     for (let d = 45; d < L - 40; d += 24) {
@@ -240,9 +190,10 @@ export function buildRoadside(root, map, add, cityAds = []) {
   const mesh = (g, m, cull) => { const o = new THREE.Mesh(g, m); o.userData.cull = cull; o.userData.noAO = true; root.add(o); return o; };
   const back = (m, key) => { m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = vec3(0.32, 0.34, 0.36);'); }; m.customProgramCacheKey = () => key; return m; };
   const mats = { sign: back(lam({ map: signAtlas(), alphaTest: 0.5, side: THREE.DoubleSide }), 'sign-back'), dir: lam({ map: cells.dirTex }), ad: lam({ map: adAtlas() }) }; mats.poster = mats.ad;
-  for (const k of ['sign', 'dir', 'ad', 'poster']) for (const g of cells[k].values()) mesh(g.build(), mats[k], k === 'sign' || k === 'poster' ? 'detail' : 'prop');
+  for (const k of ['sign', 'dir', 'ad', 'poster']) for (const g of cells[k].values()) mesh(g.build(), mats[k], k === 'sign' || k === 'poster' ? 'detail' : 'prop').userData.quadIds = g.ids;
+  root.userData.signMats = mats;
   if (!lines.empty) mesh(lines.build(), lam({ polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -10, side: THREE.DoubleSide }), 'prop').receiveShadow = true;
   const im = new THREE.InstancedMesh(new THREE.CircleGeometry(0.115, 14), lensMaterial(), lens.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
   lens.forEach(([x, y, z, yaw, off, g, k], i) => { im.setMatrixAt(i, m4.compose(v.set(x, y, z), q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw), one)); im.setColorAt(i, c.setRGB(off, g, k)); });
-  im.userData.cull = 'detail'; im.userData.noAO = true; im.computeBoundingSphere(); root.add(im);
+  im.userData.cull = 'detail'; im.userData.noAO = true; im.userData.ids = lensIds; im.computeBoundingSphere(); root.add(im);
 }

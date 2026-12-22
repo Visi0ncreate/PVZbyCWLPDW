@@ -4,20 +4,20 @@
 import { hash01 } from './map.js';
 
 // ------------------------------------------------------------------ typy cywilnych aut
-// len – długość (m), w – jak często się trafia, slow – mnożnik prędkości, bus – staje na przystankach
+// len, wid – długość i szerokość nadwozia (m; z nich jest obrys zderzeń), w – jak często się trafia, slow – mnożnik prędkości, bus – staje na przystankach
 export const CIV_TYPES = [
-  { id: 'hatch', body: 'hatch', len: 4.0, w: 3 },
-  { id: 'sedan', body: 'sedan', len: 4.85, w: 3 },
-  { id: 'kombi', body: 'kombi', len: 4.8, w: 3 },
-  { id: 'mikro', body: 'mikro', len: 3.5, w: 3 },
-  { id: 'suv', body: 'suv', len: 4.9, w: 2 },
-  { id: 'pickup', body: 'pickup', len: 5.4, w: 2 },
-  { id: 'coupe', body: 'coupe', len: 4.65, w: 2 },
-  { id: 'van', body: 'van', len: 5.4, w: 2, slow: 0.95 },
-  { id: 'taxi', body: 'sedan', len: 4.85, w: 2 },
-  { id: 'kontener', body: 'kontener', len: 6.6, w: 2, slow: 0.85 },
-  { id: 'autobus', body: 'autobus', len: 8.8, w: 2, slow: 0.8, bus: true },
-  { id: 'muscle', body: 'muscle', len: 5.15, w: 1 },
+  { id: 'hatch', body: 'hatch', len: 4.0, wid: 1.84, w: 3 },
+  { id: 'sedan', body: 'sedan', len: 4.85, wid: 1.88, w: 3 },
+  { id: 'kombi', body: 'kombi', len: 4.8, wid: 1.88, w: 3 },
+  { id: 'mikro', body: 'mikro', len: 3.5, wid: 1.72, w: 3 },
+  { id: 'suv', body: 'suv', len: 4.9, wid: 2.0, w: 2 },
+  { id: 'pickup', body: 'pickup', len: 5.4, wid: 2.0, w: 2 },
+  { id: 'coupe', body: 'coupe', len: 4.65, wid: 1.9, w: 2 },
+  { id: 'van', body: 'van', len: 5.4, wid: 2.06, w: 2, slow: 0.95 },
+  { id: 'taxi', body: 'sedan', len: 4.85, wid: 1.88, w: 2 },
+  { id: 'kontener', body: 'kontener', len: 6.6, wid: 2.14, w: 2, slow: 0.85 },
+  { id: 'autobus', body: 'autobus', len: 8.8, wid: 2.46, w: 2, slow: 0.8, bus: true },
+  { id: 'muscle', body: 'muscle', len: 5.15, wid: 1.96, w: 1 },
 ];
 const DECK = (() => { // talia z powtórzeniami przetasowana tak, żeby kolejne auta były różne
   const out = [], left = CIV_TYPES.map((t) => t.w);

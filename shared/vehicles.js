@@ -122,6 +122,10 @@ export function windowAimOk(v, side, dx, dz) {
   return (ox * dx + oz * dz) / l >= Math.cos(WINDOW_ARC);
 }
 
+// v42: rzeczywiste wymiary nadwozi bez lusterek (połowa szerokości i długości, m; zmierzone na modelach) – zderzenia z autami NPC i znakami.
+const BODY_SIZE = { hatch: [0.92, 2.0], sedan: [0.94, 2.42], coupe: [0.95, 2.32], muscle: [0.98, 2.58], suv: [1.0, 2.44], van: [1.03, 2.7], armored: [1.1, 2.65], super: [0.98, 2.34], lancer: [0.94, 2.32], fiesta: [0.92, 2.0], wywrotka: [1.4, 3.7] };
+export function vehicleSize(def) { const [hw, hl] = BODY_SIZE[def.body] || (def.kind === 'moto' ? [0.4, 1.1] : [1.0, 2.2]); return { hw, hl }; }
+
 export function vehicleRadius(def) {
   if (def.kind === 'moto') return 1.1;
   if (def.kind === 'heli') return 3.2;
