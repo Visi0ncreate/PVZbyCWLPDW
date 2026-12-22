@@ -391,7 +391,7 @@ tests/                    testy node:test
 - **Światła na skrzyżowaniach**: ok. 135 skrzyżowań (centra miast, wjazdy do miast, skrzyżowania szos) ma działającą sygnalizację: zielone 9 s, żółte 2,5 s, na zmianę dla obu osi. Wszyscy widzą to samo, bo faza wynika z czasu rundy. Czasy: `SIGNAL` w `shared/traffic.js`.
 - **Auta NPC przestrzegają przepisów**: stają na czerwonym, na pozostałych skrzyżowaniach ustępują drodze z pierwszeństwem, zwalniają w zakrętach i nie wjeżdżają na skrzyżowanie, za którym jest korek. Graczy światła nie obowiązują i nie ma za nie kar.
 - **Auta NPC jeżdżą też po miastach**, nie tylko szosami. Jest ich 60 zamiast 20 (`npcCars` w `shared/config.js`).
-- **12 rodzajów aut NPC**: hatchback, sedan, kombi, małe miejskie, SUV, pickup, coupe, van, taksówka, dostawczak z kontenerem, autobus i muscle car (lista: `CIV_TYPES`). Wcześniej przez błąd w losowaniu każde auto NPC było sedanem. Nowe nadwozia: `node tools/cars/cars.mjs kombi mikro pickup kontener autobus`.
+- **13 rodzajów aut NPC**: hatchback, sedan, kombi, małe miejskie, SUV, pickup, coupe, van, taksówka, dostawczak z kontenerem, dwa autobusy (v45) i muscle car (lista: `CIV_TYPES`). Wcześniej przez błąd w losowaniu każde auto NPC było sedanem. Nowe nadwozia: `node tools/cars/cars.mjs kombi mikro pickup kontener autobus`.
 - **Przystanki**: wiaty z ławką, plakatem, znakiem i koszem. Autobusy NPC zatrzymują się na nich na 5 s.
 - **Znaki**: ustąp pierwszeństwa, STOP, droga z pierwszeństwem, przejście, ograniczenia, zakaz zatrzymywania, parking, zakręty, uwaga światła, dzikie zwierzęta, teren zabudowany, tablice miejscowości i drogowskazy z odległościami.
 - **Wyposażenie ulic**: więcej koszy, pojemniki na śmieci i do segregacji, paczkomaty, stojaki z rowerami, słupy ogłoszeniowe, gabloty reklamowe, billboardy przy szosach i na dachach.
@@ -441,6 +441,11 @@ tests/                    testy node:test
 * **Znaki, sygnalizatory i tablice** przewracają się po uderzeniu autem lub motocyklem. Pojazd nie dostaje uszkodzeń, tylko lekko zwalnia. Element wraca po 2 minutach (`roadsideRepairSec` w `shared/config.js`), a jeśli stoi na nim auto – gdy odjedzie. Latarnie, wiaty i billboardy dalej nie mają kolizji.
 * **Auta NPC** zderzają się obrysem nadwozia zamiast dużego koła – można przejechać obok na styk. Wymiary: `wid` / `len` w `shared/traffic.js` i `vehicleSize` w `shared/vehicles.js`.
 * Rozmieszczenie znaków jest teraz wspólne dla serwera i klienta: `shared/roadside.js`; przewracanie: `client/js/breakables.js`, `server/systems/roadside.js`. Testy: `tests/roadside.test.js`.
+
+### Nowości v45 – autobusy PGZK Jasiel i MKS Jasło
+
+- **Autobusy NPC** wyglądają jak na zdjęciach: biały autokar **PGZK Jasiel** (dawny niebieski) i czerwono-żółty autobus miejski **MKS Jasło** (dawny czerwony). Zielonego już nie ma. Obu przewoźników jest po równo. Bryły: `node tools/cars/buses.mjs`, napisy, paski i tablice: `client/js/buses.js`. Numery rejestracyjne są zmyślone.
+- **Jubiler**: tabliczka „Salon jubilera…” z holu przebijała ścianę i było ją widać z ulicy jako ucięty napis. Usunięta; pozostałe napisy w holu widać tylko w środku.
 
 ### Nowości v43 – latanie i lotnisko na morzu
 

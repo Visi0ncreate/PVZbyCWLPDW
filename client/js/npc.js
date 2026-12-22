@@ -10,10 +10,9 @@ import { wrapAngle } from '/shared/geom.js';
 
 // 13 lakierów i talia modeli z shared/traffic.js (długości bez wspólnego dzielnika) – powtarza się dopiero co kilkaset aut
 const CIV_PAINTS = [0xb91c1c, 0xe5e7eb, 0x1d4ed8, 0x111827, 0x9ca3af, 0x065f46, 0xd97706, 0x4b5563, 0x7c2d12, 0x0e7490, 0xf1f0ea, 0x4c1d95, 0xc7b48a];
-const BUS_PAINTS = [0xc0271d, 0x1f6fb5, 0x2f8f4e];
 export function civDef(i) {
   const type = civType(i);
-  return { id: 'civ' + i, team: 'civ', kind: 'car', body: type.body, type, paint: type.id === 'taxi' ? 0xf2b705 : type.bus ? BUS_PAINTS[(i / 27 | 0) % 3] : CIV_PAINTS[(i * 5 + 1) % CIV_PAINTS.length] };
+  return { id: 'civ' + i, team: 'civ', kind: 'car', body: type.body, type, paint: type.id === 'taxi' ? 0xf2b705 : type.paint ?? CIV_PAINTS[(i * 5 + 1) % CIV_PAINTS.length] };
 }
 // Kogut taksówki: podświetlana lampa z napisem TAXI i pas w szachownicę na drzwiach.
 let taxiParts = null;
