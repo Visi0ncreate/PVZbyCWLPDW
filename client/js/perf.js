@@ -115,7 +115,7 @@ function splitInstanced(im) {
       im.getMatrixAt(src, m); n.setMatrixAt(k, m);
       if (im.instanceColor) { im.getColorAt(src, c); n.setColorAt(k, c); }
     });
-    n.castShadow = im.castShadow; n.receiveShadow = im.receiveShadow; n.userData = { ...im.userData };
+    n.castShadow = im.castShadow; n.receiveShadow = im.receiveShadow; n.userData = { ...im.userData }; if (im.userData.ids) n.userData.ids = list.map((q) => im.userData.ids[q]);
     n.computeBoundingSphere();
     out.push({ mesh: n, list });
   }

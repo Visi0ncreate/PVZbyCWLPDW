@@ -52,5 +52,4 @@ export function slab(top, trim, pts, uvs, col, trimCol, t = 0.18) {
     trim.quad(lo[i], lo[j], pts[j], pts[i], e, Z4, trimCol);
   }
 }
-// stałe "losowe" cechy obiektu z jego id (każdy klient widzi to samo)
-export const hb = (id, k) => { let h = Math.imul((id + 1) * 374761393 ^ (k + 7) * 668265263, 0x5bd1e995) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x27d4eb2d) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
+export { hb } from '/shared/geom.js';

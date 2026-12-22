@@ -425,6 +425,14 @@ tests/                    testy node:test
 - **Ochroniarz w Rotexie**: 1,8 m/s zamiast 1,45.
 - Testy: `tests/v42.test.js`, `tests/v17.test.js`.
 
+### Nowości v42 – drogi i zderzenia
+
+* **Szerzyny od strony Tatr:** wjazd odchodzi prosto od obwodnicy i trafia na wprost w ulicę miasta (wcześniej wchodził ukośnie po rogu i zostawiał pusty plac asfaltu ze znakami na środku). W rogu stoją teraz domy, a podjazd jest gładki.
+* **Koła** skręcają w tę samą stronę co auto.
+* **Znaki, sygnalizatory i tablice** przewracają się po uderzeniu autem lub motocyklem. Pojazd nie dostaje uszkodzeń, tylko lekko zwalnia. Element wraca po 2 minutach (`roadsideRepairSec` w `shared/config.js`), a jeśli stoi na nim auto – gdy odjedzie. Latarnie, wiaty i billboardy dalej nie mają kolizji.
+* **Auta NPC** zderzają się obrysem nadwozia zamiast dużego koła – można przejechać obok na styk. Wymiary: `wid` / `len` w `shared/traffic.js` i `vehicleSize` w `shared/vehicles.js`.
+* Rozmieszczenie znaków jest teraz wspólne dla serwera i klienta: `shared/roadside.js`; przewracanie: `client/js/breakables.js`, `server/systems/roadside.js`. Testy: `tests/roadside.test.js`.
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |
