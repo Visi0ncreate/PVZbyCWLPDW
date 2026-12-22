@@ -423,7 +423,7 @@ tests/                    testy node:test
 - **Garaż w bazie**: [E] działa 6 m od kręgu (`GARAGE_R` w `shared/bases.js`), wcześniej 13 m, więc nie nachodzi na drzwi bazy.
 - **Dźwięk deszczu**: wyciszenie jest zaplanowane w zegarze audio, więc deszcz milknie o czasie także wtedy, gdy karta z grą jest w tle.
 - **Ochroniarz w Rotexie**: 1,8 m/s zamiast 1,45.
-- Testy: `tests/v42.test.js`, `tests/v17.test.js`.
+- Testy: `tests/ladders.test.js`, `tests/v17.test.js`.
 
 ### Nowości v42 – drogi i zderzenia
 
