@@ -201,20 +201,35 @@ export function playStep(hard = true, vol = 1) {
 }
 
 // v36: deszcz – jasny szum (krople) + niski pomruk; pod dachem ciszej i głucho.
+// left – sekundy do końca deszczu. Wyciszenie i zatrzymanie szumu są zaplanowane z góry w zegarze audio, więc deszcz
+// milknie o czasie także wtedy, gdy karta jest w tle i pętla gry stoi (v42: wcześniej szumiał dalej).
 let rainN = null;
-export function setRain(vol, sheltered = false) {
+const RAIN_FADE = 1.5; // s
+export function setRain(vol, sheltered = false, left = 0) {
   if (!ctx) return;
-  if (!rainN && vol > 0.01) {
+  const t = ctx.currentTime;
+  if (rainN && t >= rainN.end + RAIN_FADE) rainN = null; // zaplanowany koniec już minął
+  if (vol <= 0.001 || left <= 0) {
+    if (rainN && !rainN.off) { rainN.off = true; rainN.end = Math.min(rainN.end, t); fadeRain(rainN); }
+    return;
+  }
+  if (!rainN || rainN.off) {
     const src = ctx.createBufferSource(); src.buffer = loopNoise(); src.loop = true; src.playbackRate.value = 0.83;
     const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 350;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200;
     const g = ctx.createGain(); g.gain.value = 0;
-    src.connect(hp).connect(lp).connect(g).connect(ambBus); src.start(); rainN = { g, lp };
+    src.connect(hp).connect(lp).connect(g).connect(ambBus); src.start(); src.onended = () => g.disconnect();
+    rainN = { src, g, lp, key: '', end: t + left };
   }
-  if (!rainN) return;
-  rainN.g.gain.setTargetAtTime(Math.min(1, vol) * (sheltered ? 0.045 : 0.09), ctx.currentTime, 0.4);
-  rainN.lp.frequency.setTargetAtTime(sheltered ? 900 : 5200, ctx.currentTime, 0.2);
+  const key = `${Math.round(Math.min(1, vol) * 50)}|${sheltered}`;
+  if (key === rainN.key && Math.abs(rainN.end - t - left) < 0.5) return; // bez zmian – nie dokładamy zdarzeń co klatkę
+  rainN.key = key; rainN.end = t + left;
+  rainN.g.gain.cancelScheduledValues(t);
+  rainN.g.gain.setTargetAtTime(Math.min(1, vol) * (sheltered ? 0.045 : 0.09), t, 0.4);
+  rainN.lp.frequency.setTargetAtTime(sheltered ? 900 : 5200, t, 0.2);
+  fadeRain(rainN);
 }
+function fadeRain(r) { r.g.gain.setTargetAtTime(0, r.end, RAIN_FADE / 5); r.src.stop(r.end + RAIN_FADE); }
 
 // Tło: delikatny wiatr (filtrowany szum, którego głośność powoli faluje).
 let wind = null;

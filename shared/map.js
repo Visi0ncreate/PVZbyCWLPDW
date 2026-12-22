@@ -12,6 +12,7 @@ import * as L from './island.js';
 import { PLINTH } from './lysy.js';
 import * as RX from './rotex.js';
 import * as BS from './bases.js';
+import { buildLadders, platformHeight, TOWER_ROOF } from './ladders.js';
 const { storeyHeight } = BS;
 
 export const ROAD_WIDTH = 12;
@@ -818,12 +819,16 @@ function buildMap() {
     for (const c of map.colliders) if (c.id === up.id) { c.floating = true; c.upper = true; }
     { const S = rect(st.x0, st.x1, st.v0 - 0.35, st.v1 + 0.15), lo = b.pv(st.x0, 0), hi = b.pv(st.x1, 0), alongX = !swap;
       map.storeys.push({ base: b, ...rect(P.up[0], P.up[1], 0, P.D), y0: b.y, y: yF, top: yF + P.H2, terrace: rect(-W2, P.up[0], 0, P.D), stairs: { ...S, alongX, a: alongX ? lo.x : lo.z, b: alongX ? hi.x : hi.z } }); }
+    // v42: rzeczy na dachu kryjówki, po którym można chodzić (wygląd: basesExterior.js, „dach”)
+    if (!pol) for (const [x, v, w, d, h] of [[3, 3, 1.8, 1.3, 1.2], [-3.6, 3.4, 1, 1, 1.9], [11.5, P.D - 0.8, 9, 0.4, 3.4], [13.4, 2, 1, 1, 1.4], [15.6, 2.4, 1.4, 1.4, 1.6],
+      ...[[[0, 9, 2.8, 2.8, 4.5]], [0, 1, 2, 3].map((i) => [-3 + i * 2.6, 9, 1.6, 3, 0.9]), [[0.5, 9, 4, 4, 0.8]]][b.index % 3]])
+      map.colliders.push({ ...rect(x - w / 2, x + w / 2, v - d / 2, v + d / 2), y0: yF + P.H2, h, id: up.id, floating: true, upper: true });
     // v35: do bazy wchodzi się przez zamknięte drzwi klawiszem [E] (server/systems/doors.js)
     b.door = { ...b.pv(P.door.x, P.D), y: b.y, out: { ...b.pv(P.door.x, P.D + 1.3), yaw: b.rot }, in: { ...b.pv(P.door.x, P.D - 1.6), yaw: b.rot + Math.PI } };
 
     // plac: wyposażenie z kolizjami i ogrodzenie
     b.yard = P.yard.map(([kind, lx, lz, w, d, h]) => ({ kind, ...b.local(lx, lz), w: swap ? d : w, d: swap ? w : d, lx, lz, lw: w, ld: d, h }));
-    for (const q of b.yard) map.colliders.push({ minX: q.x - q.w / 2, maxX: q.x + q.w / 2, minZ: q.z - q.d / 2, maxZ: q.z + q.d / 2, y0: b.y, h: q.h, id: -5 });
+    for (const q of b.yard) map.colliders.push({ minX: q.x - q.w / 2, maxX: q.x + q.w / 2, minZ: q.z - q.d / 2, maxZ: q.z + q.d / 2, y0: b.y, h: q.kind === 'tower' ? q.h - TOWER_ROOF : q.h, id: -5 }); // v42: na wieżyczkę można wejść
     const [hw, hd] = BS.YARD.half, W = 0.8, g = BS.YARD.gateHalf;
     const wall = (lx, lz, w, d) => { const p = b.local(lx, lz); nb(p.x, p.z, swap ? d : w, swap ? w : d, 2.4, pol ? 0xced4da : 0x6c584c, 'wall', 'stone'); };
     wall(0, -hd, hw * 2, W); wall(-hw, 0, W, hd * 2); wall(hw, 0, W, hd * 2);
@@ -1056,6 +1061,7 @@ function buildMap() {
     map.colliders.push({ minX: x - 0.4 * s, maxX: x + 0.4 * s, minZ: z - 0.4 * s, maxZ: z + 0.4 * s, y0: y, h: 6 * s, id: -2, tree: true });
   }
 
+  buildLadders(map);
   buildGrid(map);
   return map;
 }
@@ -1457,6 +1463,8 @@ export function heightAt(map, x, z, yHint) {
     } else if (q.y > h) h = q.y;
   }
   // v40: bazy – schody, piętro i taras (bez yHint zawsze parter)
+  // v42: podesty, na które wchodzi się po drabinie (schody pożarowe, dach kryjówki, wieżyczka)
+  if (map.platforms && yHint != null) { const y = platformHeight(map, x, z, yHint); if (y != null) return y; }
   const sy = map.storeys;
   if (sy && yHint != null) for (let k = 0; k < sy.length; k++) { const y = storeyHeight(sy[k], x, z, yHint); if (y != null) return y; }
   // v29: piwnica pod Rotexem – postać poniżej posadzki sklepu stoi na podłodze piwnicy (pod terenem)

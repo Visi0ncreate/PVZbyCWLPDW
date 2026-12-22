@@ -1,8 +1,8 @@
 // v17: misja „Na kopaninach” (dla złodziei, jedna na rundę):
 //   1. W willi w środku lasu Kopaniny stoi Łysy [E] – zleca rozwieszenie 5 plakatów wyborczych
 //      (Jasło, Święcany, Gamrat, Szerzyny, Skołyszyn) i obiecuje „furę marzeń”.
-//   2. W każdym z tych miast na placu stoi billboard: [E] u stóp drabiny – wejście na pomost,
-//      [E] przy tablicy – wieszanie plakatu (10 s, trzeba stać na pomoście), [E] przy drabinie – zejście.
+//   2. W każdym z tych miast na placu stoi billboard: na pomost wchodzi się po drabinie (v42: idąc prosto na nią),
+//      [E] przy tablicy – wieszanie plakatu (10 s, trzeba stać na pomoście).
 //      Policja dostaje cynk, gdy złodziej wjedzie do miasta z niewywieszonym plakatem, i przy każdym wieszaniu.
 //      Policjant może wejść na pomost i zerwać plakat (4 s) – trzeba go powiesić jeszcze raz.
 //   3. Po 5 plakatach – powrót do Łysego: $25 000 do sejfu i „fura marzeń”, czyli traktor Ursus C-330
@@ -13,7 +13,6 @@ import { TEAMS } from '../../shared/config.js';
 import { LIMITED_TRACTOR, LIMITED_TRACTOR_POLICE } from '../../shared/vehicles.js';
 import { dist } from '../../shared/geom.js';
 import { heightAt, townAt } from '../../shared/map.js';
-import { CLIMB_SEC, FOOT_R, footPoint, topPoint, platY, clampPerch, nearLadder, boardLocal, ladderPos } from '../../shared/lysy.js';
 
 export const NPC_R = 3.2;
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
@@ -38,7 +37,7 @@ export function accept(g, p) {
   if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: `Łysy: „No dalej, zostało ${left(g)} plakatów!”` });
   Object.assign(M, { state: 'active', by: p.id, no: M.no + 1 });
   M.alerted.clear(); M.crew.clear(); M.crew.add(p.id);
-  g.notifyPlayer(p, { kind: 'mission', text: 'Łysy: „Pięć plakatów, pięć miast: Jasło, Święcany, Gamrat, Szerzyny, Skołyszyn. Na każdym placu stoi billboard – wejdź po drabinie [E] i wieszaj [E]. A potem wracaj po furę, o jakiej ci się nie śniło!”', ttl: 18 });
+  g.notifyPlayer(p, { kind: 'mission', text: 'Łysy: „Pięć plakatów, pięć miast: Jasło, Święcany, Gamrat, Szerzyny, Skołyszyn. Na każdym placu stoi billboard – wejdź po drabinie i wieszaj [E]. A potem wracaj po furę, o jakiej ci się nie śniło!”', ttl: 18 });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} przyjął zlecenie Łysego: „Na kopaninach” – plakaty w 5 miastach (billboardy na mapie [M]).` });
   return true;
 }
@@ -102,26 +101,7 @@ export function noteThiefStopped(g, q, cop) {
   const M = g.lysy;
   if (!M || !cop || cop.team !== TEAMS.POLICE || q.team !== TEAMS.THIEVES) return;
   if (M.state !== 'active' && M.state !== 'return') return;
-  if (M.crew.has(q.id) || q.perch != null || q.climb) noteStop(g, cop);
-}
-
-// [E] przy drabinie: wejście (u stóp) albo zejście (na pomoście, przy drabinie)
-export function climb(g, p) {
-  if (p.state !== 'alive' || p.vehicleId || p.climb || p.stunnedUntil > g.now) return;
-  const boards = L(g).boards;
-  if (p.perch != null) {
-    const b = boards[p.perch];
-    if (!nearLadder(b, p.x, p.z)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do drabiny (prawy koniec pomostu).' });
-    cancelHang(g, p);
-    p.climb = { b: b.i, dir: -1, t0: g.now };
-    const t = topPoint(b); g.teleport(p, t.x, platY(b), t.z, Math.atan2(-b.fx, -b.fz));
-    return true;
-  }
-  const b = boards.find((q) => { const f = footPoint(q); return dist(p.x, p.z, f.x, f.z) <= FOOT_R; });
-  if (!b) return;
-  p.climb = { b: b.i, dir: 1, t0: g.now };
-  const f = footPoint(b); g.teleport(p, f.x, b.y, f.z, Math.atan2(-b.fx, -b.fz));
-  return true;
+  if (M.crew.has(q.id) || q.perch != null || q.climb && L(g).boards[q.climb.l]) noteStop(g, cop);
 }
 
 // [E] na pomoście przy tablicy: złodziej wiesza plakat, policjant zrywa
@@ -129,7 +109,6 @@ export function hang(g, p) {
   const M = g.lysy;
   if (p.state !== 'alive' || p.perch == null || p.climb) return;
   const b = L(g).boards[p.perch];
-  if (nearLadder(b, p.x, p.z)) return climb(g, p);
   if (M.hangs.has(b.i)) return g.notifyPlayer(p, { kind: 'error', text: 'Ktoś już przy tym plakacie pracuje.' });
   if (p.team === TEAMS.THIEVES) {
     if (M.state === 'idle') return g.notifyPlayer(p, { kind: 'error', text: 'Najpierw weź plakaty od Łysego (willa w lesie Kopaniny).' });
@@ -143,13 +122,6 @@ export function hang(g, p) {
   if (M.state === 'done') return g.notifyPlayer(p, { kind: 'info', text: 'Wybory wygrane – plakat może już wisieć.' });
   M.hangs.set(b.i, { b: b.i, pid: p.id, t0: g.now, dur: g.cfg.lysyTearSec, tear: true });
   return true;
-}
-
-function cancelHang(g, p, why) {
-  for (const [k, h] of g.lysy.hangs) if (h.pid === p.id) {
-    g.lysy.hangs.delete(k);
-    if (why) g.notifyPlayer(p, { kind: 'error', text: `${h.tear ? 'Zrywanie' : 'Wieszanie'} przerwane: ${why}.` });
-  }
 }
 
 function complete(g, h) {
@@ -178,27 +150,6 @@ function complete(g, h) {
 export function update(g, now) {
   const M = g.lysy; if (!M) return;
   const boards = L(g).boards;
-  for (const p of g.players.values()) {
-    if (p.perch == null && !p.climb) continue;
-    if (p.perch != null && !p.climb && dist(p.x, p.z, boards[p.perch].x, boards[p.perch].z) > 8) { p.perch = null; cancelHang(g, p); continue; } // przeniesiony (odrodzenie, areszt)
-    // spadł / wsiadł / rozłączył się – koniec stania na pomoście
-    if (!p.connected || p.state !== 'alive' || p.vehicleId) {
-      const b = boards[p.climb ? p.climb.b : p.perch];
-      p.climb = null; p.perch = null; cancelHang(g, p);
-      if (p.state === 'downed' || p.state === 'alive' && !p.vehicleId) { const f = footPoint(b); p.x = f.x; p.z = f.z; p.y = heightAt(g.map, f.x, f.z); if (p.connected) g.teleport(p, f.x, null, f.z, p.yaw); }
-      continue;
-    }
-    if (p.climb) {
-      const b = boards[p.climb.b], k = (now - p.climb.t0) / CLIMB_SEC;
-      const pos = ladderPos(b, p.climb.dir > 0 ? k : 1 - k);
-      p.x = pos.x; p.z = pos.z; p.y = pos.y;
-      if (k >= 1) {
-        const up = p.climb.dir > 0; p.climb = null;
-        if (up) { p.perch = b.i; const t = topPoint(b); g.teleport(p, t.x, platY(b), t.z, p.yaw); }
-        else { p.perch = null; const f = footPoint(b); g.teleport(p, f.x, null, f.z, p.yaw); }
-      }
-    }
-  }
   for (const h of [...M.hangs.values()]) {
     const p = g.players.get(h.pid);
     if (!p || !p.connected || p.state !== 'alive' || p.perch !== h.b) { M.hangs.delete(h.b); if (p) g.notifyPlayer(p, { kind: 'error', text: `${h.tear ? 'Zrywanie' : 'Wieszanie'} przerwane.` }); continue; }
@@ -219,19 +170,6 @@ export function update(g, now) {
   }
 }
 
-// ruch gracza na pomoście / drabinie (wywoływane z Game.onState). Zwraca true, gdy pozycję ustalił serwer.
-export function onMove(g, p, m) {
-  if (p.climb) { if (dist(p.x, p.z, m.x, m.z) > 1.2) g.teleport(p, p.x, p.y, p.z, p.yaw); p.yaw = m.yaw; return true; }
-  if (p.perch == null) return false;
-  const b = L(g).boards[p.perch];
-  const c = clampPerch(b, m.x, m.z);
-  const l = boardLocal(b, m.x, m.z);
-  if (dist(c.x, c.z, m.x, m.z) > 2.5 || Math.abs(l.v) > 4) { g.teleport(p, p.x, platY(b), p.z, p.yaw); return true; }
-  p.x = c.x; p.z = c.z; p.y = platY(b); p.yaw = m.yaw; p.lastMoveAt = g.now; p.jh = 0; p.crouch = !!m.cr;
-  p.speed = Number.isFinite(m.speed) ? Math.min(Math.abs(m.speed), 9) : 0;
-  return true;
-}
-
 export function snapshotCommon(g) {
   const M = g.lysy; if (!M) return undefined;
   return {
@@ -239,9 +177,4 @@ export function snapshotCommon(g) {
     b: M.posted.map((x) => (x ? 1 : 0)).join(''),
     hg: [...M.hangs.values()].map((h) => ({ b: h.b, pid: h.pid, tr: h.tear ? 1 : 0, pr: Math.round(Math.min(1, (g.now - h.t0) / h.dur) * 100) / 100 })),
   };
-}
-export function snapshot(g, p) {
-  if (p.climb) return { pc: p.climb.b, cl: p.climb.dir, k: Math.round(Math.min(1, (g.now - p.climb.t0) / CLIMB_SEC) * 100) / 100 };
-  if (p.perch != null) return { pc: p.perch };
-  return undefined;
 }

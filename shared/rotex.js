@@ -26,7 +26,7 @@ export const PALLETS = 10;
 // Towar na paletach – bez napisów (Patryk: „nie podpisuj ich”), rozpoznaje się go tylko po wyglądzie.
 export const PALLET_LOOKS = ['flour', 'crystal', 'tobacco', 'leaves', 'flour', 'tobacco', 'crystal', 'leaves', 'flour', 'tobacco'];
 // ochroniarz
-export const GUARD_SPEED = 1.45;  // m/s
+export const GUARD_SPEED = 1.8;   // m/s (v42: było 1,45)
 export const STAIRS_SEC = 2.4;    // przejście schodami między sklepem a piwnicą
 export const EYE_H = 1.55;
 export const VIEW_RANGE = 11;     // zasięg latarki (m) – na stojąco

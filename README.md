@@ -416,6 +416,15 @@ tests/                    testy node:test
 - **Wydajność**: jedna siatka na postać, a powyżej 15 m (Artur 30 m) rysuje się prostsza wersja (ok. 5–7 tys. trójkątów zamiast 16–18 tys.).
 - Generator, źródło danych (MakeHuman, licencja CC0) i instrukcja: `tools/characters/real/README.md`. Podgląd: `/dev/postacie.html`.
 
+### Nowości v42 – drabiny, strzelanie, garaż w bazie, deszcz, ochroniarz
+
+- **Drabiny**: wystarczy w drabinę wejść – idąc na nią gracz się wspina, idąc od niej schodzi, spacja = zeskok. Bez [E] i bez odtwarzanej animacji. Działa na 14 drabinach: 5 billboardów i po 3 w każdej kryjówce złodziei (schody pożarowe: ziemia → podest → dach, oraz wieżyczka). Po dachu, podeście i wieżyczce można chodzić. Nowa drabina = wpis w `shared/ladders.js`; serwer sprawdza ruch w `server/systems/ladders.js`.
+- **Kręcenie się postaci przy strzelaniu**: pochylenie tułowia przy celowaniu (PPM) sumowało się co klatkę, więc tułów robił pełne obroty; tak samo nogi po ruchu w bok. Naprawione w `client/js/rig.js`.
+- **Garaż w bazie**: [E] działa 6 m od kręgu (`GARAGE_R` w `shared/bases.js`), wcześniej 13 m, więc nie nachodzi na drzwi bazy.
+- **Dźwięk deszczu**: wyciszenie jest zaplanowane w zegarze audio, więc deszcz milknie o czasie także wtedy, gdy karta z grą jest w tle.
+- **Ochroniarz w Rotexie**: 1,8 m/s zamiast 1,45.
+- Testy: `tests/ladders.test.js`, `tests/v17.test.js`.
+
 ### Nowości v42 – gabloty u jubilera
 
 - **Gabloty zamiast skrzynek** (24 sztuki, 1. i 2. piętro): szyba pęka po 1. i 2. uderzeniu łomem, po 3. rozsypuje się z dźwiękiem tłuczonego szkła. Potem **[E]** zbiera biżuterię.
