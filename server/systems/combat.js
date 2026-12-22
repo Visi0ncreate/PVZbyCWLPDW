@@ -69,9 +69,9 @@ export function accidentDeath(g, p, why) {
   g.stats.accidents = (g.stats.accidents || 0) + 1;
   const what = sea ? 'Skoczyłeś z wyspy do morza i utonąłeś' : 'Skoczyłeś z wysokości bez lotni i zginąłeś';
   if (p.team === TEAMS.THIEVES) {
-    const lost = p.money || 0;
+    const jewels = g._jeweler.takeJewels(g, p), lost = (p.money || 0) + jewels; // v42: biżuteria przepada razem z gotówką
     p.money = 0; p.jwLoot = 0; g.stats.lostLoot += lost;
-    respawnAtBase(g, p, `${what}! ${lost ? `Przepadło ${'$' + Math.round(lost).toLocaleString('pl-PL')} gotówki przy sobie. ` : ''}Wracasz do kryjówki.`);
+    respawnAtBase(g, p, `${what}! ${lost ? `Przepadło ${'$' + Math.round(lost).toLocaleString('pl-PL')} ${jewels ? 'w gotówce i biżuterii' : 'gotówki przy sobie'}. ` : ''}Wracasz do kryjówki.`);
     g.notifyTeam(TEAMS.POLICE, { kind: 'info', text: `${p.name} zginął – ${sea ? 'skok do morza' : 'upadek z wysokości'}.` });
   } else respawnAtBase(g, p, `${what}. Wracasz do komendy.`);
   return true;
@@ -108,7 +108,7 @@ export function shoot(g, p, m) {
   if (win) { p.windowUntil = now + (g.cfg.windowOutSec ?? 2.5); p.yaw = Math.atan2(dx, dz); } // wychylony przez okno – widać go i można go trafić; tułów w stronę celu
   if (!w.melee) a.mag--;
   if (p.team === TEAMS.THIEVES && w.id !== 'crowbar') p.flaggedUntil = Math.max(p.flaggedUntil, now + 10);
-  if (w.id === 'crowbar' && !veh && !g._jeweler?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range)) g._mission?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range); // v19: kłódka łodzi / zamek samolotu, v20: skrzynki jubilera
+  if (w.id === 'crowbar' && !veh && !g._jeweler?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range)) g._mission?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range); // v19: kłódka łodzi / zamek samolotu, v20: gabloty jubilera
 
   const tracers = [], fell = new Set(); // v34: fell – powaleni tym strzałem (reszta śrutu ich nie dobija)
   for (let i = 0; i < w.pellets; i++) {

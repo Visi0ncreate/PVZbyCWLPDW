@@ -26,7 +26,7 @@ export const PALLETS = 10;
 // Towar na paletach – bez napisów (Patryk: „nie podpisuj ich”), rozpoznaje się go tylko po wyglądzie.
 export const PALLET_LOOKS = ['flour', 'crystal', 'tobacco', 'leaves', 'flour', 'tobacco', 'crystal', 'leaves', 'flour', 'tobacco'];
 // ochroniarz
-export const GUARD_SPEED = 1.45;  // m/s
+export const GUARD_SPEED = 1.8;   // m/s (v42: było 1,45)
 export const STAIRS_SEC = 2.4;    // przejście schodami między sklepem a piwnicą
 export const EYE_H = 1.55;
 export const VIEW_RANGE = 11;     // zasięg latarki (m) – na stojąco
@@ -122,7 +122,7 @@ export function buildRotexLayout(b) {
     liftTop: { ...at(13.9, 3.0), y },          // [E] na rampie za sklepem (na zewnątrz, wschodnia ściana)
     lift: { ...at(12.5, 3.0), w: 1.4, d: 2.6, h: 3.4 }, // budka windy przy ścianie (na zewnątrz)
     van: { ...at(17.2, -1.4), yaw: Math.PI },  // dostawczak przodem na północ (do drogi), tyłem do rampy
-    fneg: { ...at(14.6, 6.0), y, yaw: -Math.PI / 2 }, // kierownik zmiany przy rampie, patrzy na zachód (na windę)
+    fneg: { ...at(14.6, 8.0), y, yaw: Math.PI }, // kierownik zmiany za windą (v42: 2 m dalej, żeby nie zasłaniał jej [E]), patrzy na rampę
   };
   // trasa ochroniarza (czasy odcinków)
   const pts = GUARD_ROUTE.map((q) => ({ ...at(q.u, q.v), y: lvlY(q.l), l: q.l, w: q.w }));

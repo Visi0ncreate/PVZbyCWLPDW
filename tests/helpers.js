@@ -1,5 +1,7 @@
 import { Game } from '../server/game.js';
 import { heightAt } from '../shared/map.js';
+import { stepFoot } from '../shared/physics.js';
+import { boardWorld, platY } from '../shared/lysy.js';
 
 export function makeGame({ thieves = 2, police = 2, config = {} } = {}) {
   const clock = { t: 1000 };
@@ -22,4 +24,27 @@ export function makeGame({ thieves = 2, police = 2, config = {} } = {}) {
   const evs = (pid, kind) => msgs(pid, 'ev').map((m) => m.ev).filter((e) => !kind || e.kind === kind);
   const place = (pid, x, z) => { const p = game.players.get(pid); p.x = x; p.z = z; p.y = heightAt(game.map, x, z); return p; };
   return { game, clock, advance, msgs, evs, place, P: (id) => game.players.get(id) };
+}
+
+// v42: gracz po prostu idzie na drabinę – ruch liczy prawdziwa fizyka klienta, serwer dostaje te same wiadomości co w grze
+export function walk(ctx, pid, s, input, sec) {
+  const { game, P } = ctx;
+  for (let t = 0; t < sec; t += 0.05) {
+    stepFoot(s, input, 0.05, game.map); game.clock.t += 0.05;
+    game.handle(pid, { t: 'st', seq: P(pid).tpSeq, x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), yaw: 0, speed: s.speed, jh: s.jh || 0, fl: s.fall ? 1 : 0, ld: s.ladder?.id, pc: s.perch?.i });
+    game.tick();
+  }
+}
+export const toBoard = (b) => ({ f: 1, r: 0, yaw: Math.atan2(-b.fx, -b.fz) });
+export const fromBoard = (b) => ({ f: 1, r: 0, yaw: Math.atan2(b.fx, b.fz) });
+export function climbUp(ctx, pid, b) {
+  const { game, place, P } = ctx;
+  const f = boardWorld(b, 3.15, 4); place(pid, f.x, f.z);
+  const s = { x: f.x, y: P(pid).y, z: f.z }, seq = P(pid).tpSeq;
+  walk(ctx, pid, s, toBoard(b), 2.5);
+  if (P(pid).tpSeq !== seq) throw new Error('serwer poprawiał pozycję na drabinie');
+  if (P(pid).perch !== b.i || Math.abs(P(pid).y - platY(b)) > 0.01) throw new Error('nie stoi na pomoście');
+  // przejdź pod środek plakatu (ruch klienta)
+  const p = P(pid), c = boardWorld(b, 0, 0.9);
+  for (let k = 0; k < 20; k++) { game.clock.t += 0.05; game.handle(pid, { t: 'st', seq: p.tpSeq, x: p.x + (c.x - p.x) * 0.3, y: p.y, z: p.z + (c.z - p.z) * 0.3, yaw: 0, pc: b.i }); }
 }

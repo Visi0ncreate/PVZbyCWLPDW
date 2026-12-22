@@ -4,6 +4,7 @@ import { INV_SIZE, HOTBAR, ITEM_BY_ID } from '../../shared/items.js';
 import { WEAPON_BY_ID, maxReserve } from '../../shared/weapons.js';
 import { heightAt } from '../../shared/map.js';
 import { dist, sameFloor } from '../../shared/geom.js';
+import { TEAMS } from '../../shared/config.js';
 
 export const PICKUP_RANGE = 3;
 export const GROUND_ITEM_TTL = 300; // s – potem przedmiot znika z ziemi
@@ -38,7 +39,7 @@ export function addItem(p, id, qty = 1, ammo = null) {
   }
   while (qty > 0) {
     const pref = p.prefSlots?.[id];
-    let slot = pref != null && pref >= 0 && pref < INV_SIZE && !p.inv[pref] ? pref : p.inv.findIndex((e, i) => !e && i < HOTBAR);
+    let slot = pref != null && pref >= 0 && pref < INV_SIZE && !p.inv[pref] ? pref : p.inv.findIndex((e, i) => !e && (def.kind === 'jewel' ? i >= HOTBAR : i < HOTBAR)); // v42: biżuteria do plecaka, nie na pasek
     if (slot < 0) slot = p.inv.findIndex((e) => !e);
     if (slot < 0) return false;
     const k = Math.min(qty, def.stack);
@@ -147,6 +148,11 @@ export function pickup(g, p, gid) {
   if (p.state !== 'alive' || p.vehicleId) return;
   if (dist(p.x, p.z, gi.x, gi.z) > PICKUP_RANGE + 0.5 || !sameFloor(p, gi)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź bliżej.' });
   const def = ITEM_BY_ID[gi.item];
+  if (def.kind === 'jewel' && p.team === TEAMS.POLICE) { // v42: policja zabezpiecza skradzioną biżuterię
+    g.groundItems.delete(gi.id);
+    g.notifyPlayer(p, { kind: 'info', text: `Zabezpieczono skradziony łup: ${def.name}${gi.qty > 1 ? ` ×${gi.qty}` : ''}.` });
+    return true;
+  }
   if (def.kind === 'weapon' && hasItem(p, gi.item)) return g.notifyPlayer(p, { kind: 'error', text: `Masz już: ${def.name}.` });
   if (!canAdd(p, gi.item, gi.qty)) return g.notifyPlayer(p, { kind: 'error', text: 'Ekwipunek jest pełny.' });
   g.groundItems.delete(gi.id);

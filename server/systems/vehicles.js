@@ -1,4 +1,5 @@
 // Pojazdy: garaż, wyjmowanie, wsiadanie/wysiadanie, uszkodzenia, taranowanie.
+import { GARAGE_R } from '../../shared/bases.js';
 import { VEHICLE_BY_ID, vehicleRadius, freeVehicleFor, isAir } from '../../shared/vehicles.js';
 import { maxPlausibleSpeed, CAR_AIR_MAX, CAR_GRAVITY } from '../../shared/physics.js';
 import { tunedDef, normTune, tunePrice, tunable, PAINTS, ENGINE_LEVELS, ARMOR_LEVELS } from '../../shared/tuning.js';
@@ -44,7 +45,6 @@ export function toggleLock(g, p) {
 }
 
 export const plausibleSpeed = maxPlausibleSpeed;
-const ZONE_R = 10;
 const AIR_ALT = 3;              // od tej wysokości pojazd „leci” (nie da się wsiąść)
 const MAX_AIR_SEC = 8; // v38: tyle najdłużej może trwać skok auta
 const SINK = { heli: 9, plane: 14 }; // m/s – opadanie maszyny bez pilota
@@ -55,7 +55,7 @@ export function defOf(v) { return tunedDef(VEHICLE_BY_ID[v.def], v.tune); }
 
 function garageBaseNear(g, p) {
   const base = baseAt(g.map, p.team, p.x, p.z, 8) || nearestBase(g.map, p.team, p.x, p.z);
-  return dist(p.x, p.z, base.garage.zone.x, base.garage.zone.z) < ZONE_R + 4 && sameFloor(p, base) ? base : null;
+  return dist(p.x, p.z, base.garage.zone.x, base.garage.zone.z) < GARAGE_R + 1.5 && sameFloor(p, base) ? base : null;
 }
 
 // v25: [tuning w garażu bazy] – kolejny poziom silnika / pancerza albo lakier dla modelu z garażu gracza.

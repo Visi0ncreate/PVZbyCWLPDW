@@ -28,7 +28,8 @@ export function sentenceFor(g, seized) {
 export function settle(g, thief, cop, share, heist = null, heistShare = 0) {
   if (thief.settledLife === thief.life) return null;
   thief.settledLife = thief.life;
-  const seized = Math.max(0, Math.floor(thief.money));
+  const jewels = g._jeweler.takeJewels(g, thief); // v42: biżuteria od jubilera przepada i liczy się jak gotówka
+  const seized = Math.max(0, Math.floor(thief.money)) + jewels;
   thief.money = 0; thief.jwLoot = 0; thief.heistBroken = null;
   let reward = 0, bonus = 0;
   if (cop && cop.team === TEAMS.POLICE) {
@@ -38,8 +39,9 @@ export function settle(g, thief, cop, share, heist = null, heistShare = 0) {
     cop.money += reward; cop.seized += seized;
   }
   g.stats.lostLoot += seized;
-  return { seized, reward, bonus, heistValue: heist?.value || 0 };
+  return { seized, jewels, reward, bonus, heistValue: heist?.value || 0 };
 }
+const seizedText = (s) => fmt(s.seized) + (s.jewels ? ` (w tym biżuteria warta ${fmt(s.jewels)})` : '');
 const pct = (v) => Math.round(v * 100) + '%';
 function rewardText(g, s, share, heistShare) {
   if (!s.bonus) return `nagroda ${pct(share)}: +${fmt(s.reward)}`;
@@ -84,9 +86,9 @@ export function arrest(g, thief, cop) {
   g._rotex?.onArrest(g, thief, cop); // v37: cała ekipa złapana = dostawa z Rotexu przepada
   const j = g.map.bases.police.jail;
   g.teleport(thief, j.x + (g.random() - 0.5) * (j.w - 4), null, j.z + (g.random() - 0.5) * (j.d - 4), 0);
-  g.notifyTeam(TEAMS.POLICE, { kind: 'arrest', text: `${cop.name} zatrzymał: ${thief.name}. Przejęto ${fmt(s.seized)}, ${rewardText(g, { ...s, reward: s.reward + bonus }, g.cfg.arrestCashShare, g.cfg.heistArrestShare)}.` });
+  g.notifyTeam(TEAMS.POLICE, { kind: 'arrest', text: `${cop.name} zatrzymał: ${thief.name}. Przejęto ${seizedText(s)}, ${rewardText(g, { ...s, reward: s.reward + bonus }, g.cfg.arrestCashShare, g.cfg.heistArrestShare)}.` });
   const term = unlimited ? 'bez limitu czasu' : `na ${sentence} s`;
-  g.notifyPlayer(thief, { kind: 'arrest', text: `Zostałeś zatrzymany! Straciłeś ${fmt(s.seized)} gotówki. Siedzisz ${term}${unlimited ? ' – wyjdziesz tylko, gdy' : '. Wcześniej, jeśli'} koledzy cię odbiją albo wpłacą kaucję ${fmt(bailAmount(g, thief))}.` });
+  g.notifyPlayer(thief, { kind: 'arrest', text: `Zostałeś zatrzymany! Straciłeś ${s.jewels ? seizedText(s) : `${fmt(s.seized)} gotówki`}. Siedzisz ${term}${unlimited ? ' – wyjdziesz tylko, gdy' : '. Wcześniej, jeśli'} koledzy cię odbiją albo wpłacą kaucję ${fmt(bailAmount(g, thief))}.` });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'arrest', text: `${thief.name} trafił do aresztu ${term}! Kaucja: ${fmt(bailAmount(g, thief))} [B] albo odbij go przy drzwiach aresztu w komendzie.`, pid: thief.id });
 }
 
@@ -101,9 +103,9 @@ export function eliminate(g, thief, killer, why) {
   g.stats.eliminations++;
   if (cop && cop.team === TEAMS.POLICE) cop.elims = (cop.elims || 0) + 1; // v25: ranking
   if (cop && cop.team === TEAMS.POLICE) {
-    g.notifyPlayer(cop, { kind: 'arrest', text: `Wyeliminowano: ${thief.name}. Przejęto ${fmt(s.seized)}, ${rewardText(g, s, g.cfg.killCashShare, g.cfg.heistKillShare)}.` });
+    g.notifyPlayer(cop, { kind: 'arrest', text: `Wyeliminowano: ${thief.name}. Przejęto ${seizedText(s)}, ${rewardText(g, s, g.cfg.killCashShare, g.cfg.heistKillShare)}.` });
   }
-  g._combat.respawnAtBase(g, thief, `${why === 'bleed' ? 'Wykrwawiłeś się' : 'Zostałeś wyeliminowany'}. Straciłeś ${fmt(s.seized)} gotówki przy sobie. Wracasz do najbliższej bazy.`);
+  g._combat.respawnAtBase(g, thief, `${why === 'bleed' ? 'Wykrwawiłeś się' : 'Zostałeś wyeliminowany'}. Straciłeś ${s.jewels ? seizedText(s) : `${fmt(s.seized)} gotówki przy sobie`}. Wracasz do najbliższej bazy.`);
 }
 
 export function payBail(g, payer, targetId, source = 'cash') {

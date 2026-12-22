@@ -21,6 +21,7 @@ import * as inventory from './systems/inventory.js';
 import * as mission from './systems/mission.js';
 import * as volcano from './systems/volcano.js';
 import * as lysy from './systems/lysy.js';
+import * as ladders from './systems/ladders.js';
 import * as jeweler from './systems/jeweler.js';
 import * as doors from './systems/doors.js';
 import * as rotex from './systems/rotex.js';
@@ -30,7 +31,7 @@ import { rainAt } from '../shared/weather.js';
 
 // v34: czego nie robi się sparaliżowanym (taser). Ruch, jazdę i strzelanie blokują osobne sprawdzenia.
 const STUN_BLOCKED = new Set(['interact', 'door', 'enter', 'drop', 'pickup', 'deposit', 'withdraw', 'claimGear', 'issue', 'buyItem', 'buyWeapon', 'buyAmmo',
-  'buyVehicle', 'tune', 'spawnVehicle', 'cityCar', 'mission', 'rotex', 'jw', 'lysy', 'volcano', 'tip', 'lock']);
+  'buyVehicle', 'tune', 'spawnVehicle', 'cityCar', 'mission', 'rotex', 'jw', 'pawn', 'lysy', 'volcano', 'tip', 'lock']);
 
 export class Game {
   /**
@@ -155,10 +156,11 @@ export class Game {
       case 'transfer': return economy.transfer(this, p, msg.to, msg.amount);
       case 'mission': return msg.a === 'deliver' ? mission.deliver(this, p) : msg.a === 'start' ? mission.start(this, p) : undefined;
       case 'rotex': return msg.a === 'accept' ? rotex.accept(this, p) : msg.a === 'stairs' ? rotex.stairs(this, p) : msg.a === 'lift' ? rotex.lift(this, p) : msg.a === 'grab' ? rotex.grab(this, p, msg.i | 0) : msg.a === 'load' ? rotex.load(this, p) : msg.a === 'unpack' ? rotex.unpack(this, p) : undefined; // v29
-      case 'jw': return jeweler.use(this, p); // v20: schody / winda w wieżowcu jubilera
+      case 'jw': return msg.a === 'take' ? jeweler.collect(this, p) : jeweler.use(this, p); // v20: schody / winda, v42: zbieranie z rozbitej gabloty
+      case 'pawn': return jeweler.sell(this, p); // v42: sprzedaż biżuterii w lombardzie
       case 'door': return doors.use(this, p); // v35: drzwi baz pod [E]
       case 'tip': return volcano.tip(this, p);
-      case 'lysy': return msg.a === 'accept' ? lysy.accept(this, p) : msg.a === 'climb' ? lysy.climb(this, p) : msg.a === 'hang' ? lysy.hang(this, p) : undefined;
+      case 'lysy': return msg.a === 'accept' ? lysy.accept(this, p) : msg.a === 'hang' ? lysy.hang(this, p) : undefined;
       case 'volcano': return msg.a === 'accept' ? volcano.accept(this, p) : msg.a === 'take' ? volcano.take(this, p) : msg.a === 'load' ? volcano.load(this, p) : undefined;
       default: return;
     }
@@ -187,7 +189,7 @@ export class Game {
       if (dist(p.x, p.z, m.x, m.z) > 1.5) this.teleport(p, p.x, p.y, p.z, p.yaw);
       return;
     }
-    if (!veh && lysy.onMove(this, p, m)) return; // v17: drabina / pomost billboardu
+    if (!veh && ladders.onMove(this, p, m)) return; // v42: drabina / pomost billboardu
     const def = veh ? vehicles.defOf(veh) : null; // v25: z tuningiem silnika
     const dt = Math.max(0.05, now - p.lastMoveAt);
     const flying = !veh && m.gl && (p.glide || deckAt(this.map, p.x, p.z)) && (inventory.hasItem(p, 'paraglider') || inventory.hasItem(p, 'hangglider')); // v43: lotnia w nurkowaniu jest szybsza niż bieg
@@ -247,6 +249,7 @@ export class Game {
     if (jeweler.use(this, p)) return; // v20: schody / winda u jubilera (obie drużyny)
     if (p.team === TEAMS.THIEVES) {
       if (arrests.tryBreakout(this, p)) return;
+      if (jeweler.collect(this, p) || jeweler.sell(this, p, true)) return; // v42
       return heists.tryStart(this, p);
     }
     return arrests.tryCuff(this, p);
@@ -267,6 +270,7 @@ export class Game {
     inventory.update(this, now);
     mission.update(this, now);
     volcano.update(this, now, dt);
+    ladders.update(this);
     lysy.update(this, now);
     jeweler.update(this, now);
     rotex.update(this, now);
@@ -509,7 +513,7 @@ export class Game {
         dl: p.state === 'downed' ? Math.max(0, Math.ceil(p.downedAt + (p.team === TEAMS.THIEVES ? this.cfg.thiefDownedSec : this.cfg.policeDownedSec) - this.now)) : 0,
         inv: inventory.snapshotInv(p), home: p.homeBase,
         jl: p.state === 'jailed' ? (p.jailUntil ? Math.max(0, Math.ceil(p.jailUntil - this.now)) : -1) : 0,
-        eb: this.enemyBaseAccess(p), ms: mission.snapshot(this, p), vm: volcano.snapshot(this, p), ly: lysy.snapshot(this, p), rx: rotex.snapshot(this, p), lt: lysy.copCanClaim(this, p) ? 1 : undefined,
+        eb: this.enemyBaseAccess(p), ms: mission.snapshot(this, p), vm: volcano.snapshot(this, p), rx: rotex.snapshot(this, p), lt: lysy.copCanClaim(this, p) ? 1 : undefined,
         disc: p.team === TEAMS.THIEVES && this.thiefDiscount ? this.thiefDiscount : undefined,
         seq: p.tpSeq, salaryIn: p.team === TEAMS.POLICE ? Math.max(0, Math.ceil(this.nextSalaryAt - this.now)) : undefined,
         bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q), left: q.jailUntil ? Math.max(0, Math.ceil(q.jailUntil - this.now)) : -1 })) : undefined,

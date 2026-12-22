@@ -146,6 +146,28 @@ export function playCrash(strength = 0.5, vol = 1) {
   for (const fr of [420, 610, 890]) beep(fr * (0.9 + Math.random() * 0.2), 0.12 + s * 0.2, 'square', 0.05 * s * vol);
 }
 
+// v42: szkło. crack – uderzenie, po którym szyba tylko pęka; pełne rozbicie: trzask, brzęk i sypiące się odłamki.
+export function playGlass(vol = 1, shatter = false) {
+  if (!ctx || vol < 0.02) return;
+  const t0 = ctx.currentTime, noise = (dur, hz, gain, at = 0) => {
+    const src = ctx.createBufferSource(); src.buffer = noiseBuffer(dur);
+    const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hz;
+    const g = ctx.createGain(); g.gain.value = gain * vol; src.connect(f).connect(g).connect(sfxBus); src.start(t0 + at);
+  };
+  const ting = (hz, at, dur, gain) => { // pojedynczy odłamek: czysty, szybko gasnący ton i nieharmoniczna nadwyżka
+    for (const [k, a] of [[1, 1], [2.76, 0.4]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = Math.min(15000, hz * k);
+      g.gain.setValueAtTime(0.0001, t0 + at); g.gain.linearRampToValueAtTime(gain * a * vol, t0 + at + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + dur / k);
+      o.connect(g).connect(sfxBus); o.start(t0 + at); o.stop(t0 + at + dur + 0.02);
+    }
+  };
+  const R = (a, b) => a + Math.random() * (b - a);
+  if (!shatter) { noise(0.07, 2600, 0.55); noise(0.05, 5000, 0.3, 0.03); for (let i = 0; i < 4; i++) ting(R(2200, 5200), R(0, 0.05), R(0.06, 0.16), 0.09); return; }
+  noise(0.16, 1800, 0.9); noise(0.55, 4200, 0.55, 0.02); noise(0.3, 6000, 0.25, 0.22);
+  for (let i = 0; i < 9; i++) ting(R(1800, 5200), R(0, 0.09), R(0.18, 0.5), 0.1);
+  for (let i = 0; i < 20; i++) { const at = 0.12 + Math.random() ** 1.6 * 0.95; ting(R(3000, 7800), at, R(0.05, 0.2), 0.07 * (1.2 - at)); }
+}
+
 // Potrącenie przechodnia / upadek: krótki, głuchy dźwięk.
 export function playThud(vol = 1) {
   if (!ctx || vol < 0.02) return;
@@ -179,20 +201,35 @@ export function playStep(hard = true, vol = 1) {
 }
 
 // v36: deszcz – jasny szum (krople) + niski pomruk; pod dachem ciszej i głucho.
+// left – sekundy do końca deszczu. Wyciszenie i zatrzymanie szumu są zaplanowane z góry w zegarze audio, więc deszcz
+// milknie o czasie także wtedy, gdy karta jest w tle i pętla gry stoi (v42: wcześniej szumiał dalej).
 let rainN = null;
-export function setRain(vol, sheltered = false) {
+const RAIN_FADE = 1.5; // s
+export function setRain(vol, sheltered = false, left = 0) {
   if (!ctx) return;
-  if (!rainN && vol > 0.01) {
+  const t = ctx.currentTime;
+  if (rainN && t >= rainN.end + RAIN_FADE) rainN = null; // zaplanowany koniec już minął
+  if (vol <= 0.001 || left <= 0) {
+    if (rainN && !rainN.off) { rainN.off = true; rainN.end = Math.min(rainN.end, t); fadeRain(rainN); }
+    return;
+  }
+  if (!rainN || rainN.off) {
     const src = ctx.createBufferSource(); src.buffer = loopNoise(); src.loop = true; src.playbackRate.value = 0.83;
     const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 350;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200;
     const g = ctx.createGain(); g.gain.value = 0;
-    src.connect(hp).connect(lp).connect(g).connect(ambBus); src.start(); rainN = { g, lp };
+    src.connect(hp).connect(lp).connect(g).connect(ambBus); src.start(); src.onended = () => g.disconnect();
+    rainN = { src, g, lp, key: '', end: t + left };
   }
-  if (!rainN) return;
-  rainN.g.gain.setTargetAtTime(Math.min(1, vol) * (sheltered ? 0.045 : 0.09), ctx.currentTime, 0.4);
-  rainN.lp.frequency.setTargetAtTime(sheltered ? 900 : 5200, ctx.currentTime, 0.2);
+  const key = `${Math.round(Math.min(1, vol) * 50)}|${sheltered}`;
+  if (key === rainN.key && Math.abs(rainN.end - t - left) < 0.5) return; // bez zmian – nie dokładamy zdarzeń co klatkę
+  rainN.key = key; rainN.end = t + left;
+  rainN.g.gain.cancelScheduledValues(t);
+  rainN.g.gain.setTargetAtTime(Math.min(1, vol) * (sheltered ? 0.045 : 0.09), t, 0.4);
+  rainN.lp.frequency.setTargetAtTime(sheltered ? 900 : 5200, t, 0.2);
+  fadeRain(rainN);
 }
+function fadeRain(r) { r.g.gain.setTargetAtTime(0, r.end, RAIN_FADE / 5); r.src.stop(r.end + RAIN_FADE); }
 
 // Tło: delikatny wiatr (filtrowany szum, którego głośność powoli faluje).
 let wind = null;
