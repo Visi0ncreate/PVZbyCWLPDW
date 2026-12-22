@@ -81,6 +81,7 @@ export function arrest(g, thief, cop) {
   thief.state = 'jailed'; thief.jailedAt = g.now; thief.jailUntil = unlimited ? 0 : g.now + sentence;
   thief.hp = g.cfg.playerHp; thief.reloadUntil = 0; thief.stunnedUntil = 0; thief.downedBy = null;
   g.stats.arrests++;
+  g._rotex?.onArrest(g, thief, cop); // v37: cała ekipa złapana = dostawa z Rotexu przepada
   const j = g.map.bases.police.jail;
   g.teleport(thief, j.x + (g.random() - 0.5) * (j.w - 4), null, j.z + (g.random() - 0.5) * (j.d - 4), 0);
   g.notifyTeam(TEAMS.POLICE, { kind: 'arrest', text: `${cop.name} zatrzymał: ${thief.name}. Przejęto ${fmt(s.seized)}, ${rewardText(g, { ...s, reward: s.reward + bonus }, g.cfg.arrestCashShare, g.cfg.heistArrestShare)}.` });

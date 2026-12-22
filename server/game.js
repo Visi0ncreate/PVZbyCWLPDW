@@ -526,7 +526,7 @@ export class Game {
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,
       missionReward: Math.round(c.lootThreshold * c.missionRewardShare), missionRewardShare: c.missionRewardShare, planeCrashShare: c.planeCrashShare, missionCooldownSec: c.missionCooldownSec, missionAlertShare: c.missionAlertShare,
       volcanoReward: Math.round(c.lootThreshold * c.volcanoRewardShare), volcanoDiscount: c.volcanoDiscount, tipSec: c.tipSec,
-      rotexReward: Math.round(c.lootThreshold * c.rotexRewardShare), rotexSilentBonus: c.rotexSilentBonus, // v29
+      rotexReward: Math.round(c.lootThreshold * c.rotexRewardShare), rotexSilentBonus: c.rotexSilentBonus, rotexUnloadSec: c.rotexUnloadSec, rotexCircleR: c.rotexCircleR, rotexCaptureSec: c.rotexCaptureSec, rotexCaptureReward: c.rotexCaptureReward, // v29
       lysyReward: Math.round(c.lootThreshold * c.lysyRewardShare), missionStopReward: c.missionStopReward, lysyHangSec: c.lysyHangSec, lysyTearSec: c.lysyTearSec,
       jewelerCrateValue: c.jewelerCrateValue, jewelerCrateHits: c.jewelerCrateHits, jewelerLaserDamage: c.jewelerLaserDamage, jewelerRestockSec: c.jewelerRestockSec, fallDeathHeight: c.fallDeathHeight,
       breakoutSec: c.breakoutSec, breakoutRadius: c.breakoutRadius, lockpickFactor: c.lockpickFactor,

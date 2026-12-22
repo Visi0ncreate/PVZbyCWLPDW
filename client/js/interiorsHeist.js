@@ -101,15 +101,17 @@ export function cellarRoom(R) {
   const r = new Room({ hw: (C.maxX - C.minX) / 2, hd: (C.maxZ - C.minZ) / 2, H: SH.CELLAR_H - 0.02, amb: [0.36, 0.36, 0.37], seed: 88 });
   const FS = wallsOf(r).map(([x, , z, , L]) => ({ alongX: x === 0, plane: x || z, n: -Math.sign(x || z), a0: -L, a1: L, holes: [] }));
   r.floor('concrete', 0xc9c7c2); r.ceiling('concrete', 0x8f8d89); walls(r, FS, { wall: 'darkBrick', wallC: 0xd8d2cb, low: 'concrete' }, { low: 1.1, base: 0x24272b, cap: 0xd19a1e, crown: 0x3b3e42 });
-  for (const x of [-7.6, -3.8, 0, 3.8, 7.6]) r.box(0.22, 0.26, r.hd * 2, 0x4a4d52, x, r.H - 0.26, 0, 'metal');
-  for (const [u, v] of [[-7, -3], [-7, 3], [0, -3], [0, 3], [7, -3], [7, 3]]) light.tube(r, u, v, 0xf4f7e8, 0.95, 0, r.H - 0.4);
-  for (const [z, c, q] of [[-6.05, 0x9b3d2b, 0.12], [-5.75, 0x7b848c, 0.08], [6.05, 0x7b848c, 0.12], [5.75, 0x2f6b8f, 0.06]]) { r.cyl(q, q, r.hw * 2, c, 0, r.H - 0.55, z, 'metal', [0, 0, PI / 2], 14); for (const x of [-9, -4.5, 0, 4.5]) r.cyl(q + 0.03, q + 0.03, 0.1, 0x3b3e42, x, r.H - 0.55, z, 'metal', [0, 0, PI / 2], 14); }
-  for (const s of [-1, 1]) for (let i = 0; i < 14; i++) r.box(1, 0.012, 0.12, 0xe0ad24, -10.4 + i * 1.4, 0, s * 1.6);
+  for (let x = -r.hw + 3.6; x < r.hw - 1; x += 3.6) r.box(0.22, 0.26, r.hd * 2, 0x4a4d52, x, r.H - 0.26, 0, 'metal');
+  for (const u of [-12.6, -5.4, 1.8, 9]) for (const v of [-6.4, 0, 6.2]) light.tube(r, u, v, 0xf4f7e8, 0.95, 0, r.H - 0.4);
+  for (const [z, c, q] of [[0.35 - r.hd, 0x9b3d2b, 0.12], [0.65 - r.hd, 0x7b848c, 0.08], [r.hd - 0.35, 0x7b848c, 0.12], [r.hd - 0.65, 0x2f6b8f, 0.06]]) { r.cyl(q, q, r.hw * 2, c, 0, r.H - 0.55, z, 'metal', [0, 0, PI / 2], 14); for (const x of [-13.5, -9, -4.5, 0, 4.5, 9]) r.cyl(q + 0.03, q + 0.03, 0.1, 0x3b3e42, x, r.H - 0.55, z, 'metal', [0, 0, PI / 2], 14); }
+  const oz = R.b.z - cz; // żółte linie wzdłuż głównego regału (układ: środek sklepu)
+  for (const s of [-1, 1]) for (let i = 0; i < 14; i++) r.box(1, 0.012, 0.12, 0xe0ad24, R.b.x - cx - 10.4 + i * 1.4, 0, oz + s * 1.6);
   for (const s of R.solid) {
-    const w = s.maxX - s.minX, d = s.maxZ - s.minZ, x = (s.minX + s.maxX) / 2 - cx, z = (s.minZ + s.maxZ) / 2 - cz;
-    r.at(x, 0, z, 0, () => {
+    let w = s.maxX - s.minX, d = s.maxZ - s.minZ; const turn = s.kind === 'rack' && d > w; if (turn) [w, d] = [d, w]; // v37: regał także w poprzek
+    const x = (s.minX + s.maxX) / 2 - cx, z = (s.minZ + s.maxZ) / 2 - cz;
+    r.at(x, 0, z, turn ? PI / 2 : 0, () => {
       r.shade(w, d);
-      if (s.kind === 'rack') { const n = 4, bay = w / n; for (let i = 0; i <= n; i++) for (const q of [-1, 1]) r.box(0.09, s.h, 0.09, 0x1f55c4, -w / 2 + 0.05 + i * (w - 0.1) / n, 0, q * (d / 2 - 0.05), 'gloss'); for (const y of [0.12, 0.98, 1.84]) { for (const q of [-1, 1]) r.box(w, 0.11, 0.05, 0xf2701d, 0, y, q * (d / 2 - 0.04), 'gloss'); r.box(w - 0.1, 0.03, d - 0.1, 0x8f6c43, 0, y + 0.09, 0); for (let i = 0; i < n; i++) for (const q of [0, PI]) r.at(-w / 2 + (i + 0.5) * bay, 0, 0, q, () => (y > 1.5 && i % 2 ? fill.products : fill.cartons)(r, -bay / 2 + 0.12, bay / 2 - 0.12, y + 0.12, d * 0.5, 0.7)); } }
+      if (s.kind === 'rack') { const n = Math.max(2, Math.round(w / 2.9)), bay = w / n; for (let i = 0; i <= n; i++) for (const q of [-1, 1]) r.box(0.09, s.h, 0.09, 0x1f55c4, -w / 2 + 0.05 + i * (w - 0.1) / n, 0, q * (d / 2 - 0.05), 'gloss'); for (const y of [0.12, 0.98, 1.84]) { for (const q of [-1, 1]) r.box(w, 0.11, 0.05, 0xf2701d, 0, y, q * (d / 2 - 0.04), 'gloss'); r.box(w - 0.1, 0.03, d - 0.1, 0x8f6c43, 0, y + 0.09, 0); for (let i = 0; i < n; i++) for (const q of [0, PI]) r.at(-w / 2 + (i + 0.5) * bay, 0, 0, q, () => (y > 1.5 && i % 2 ? fill.products : fill.cartons)(r, -bay / 2 + 0.12, bay / 2 - 0.12, y + 0.12, d * 0.5, 0.7)); } }
       else if (s.kind === 'crates') { for (let i = 0; i < 3; i++) r.at(-w / 2 + 0.4 + i * 0.72, 0, 0, 0, () => P.crate(r, 0.7, 0.75, d - 0.1)); r.at(-w / 2 + 0.8, 0.75, 0, 0.12, () => P.crate(r, 0.75, 0.75, d - 0.3)); }
       else if (s.kind === 'stairs') { const n = 14, H = r.H; for (let i = 0; i < n; i++) { const h = (i + 1) * H / n; r.box(w - 0.1, h, d / n, 0x7d7a75, 0, 0, -d / 2 + (i + 0.5) * d / n); r.box(w - 0.1, 0.03, 0.05, 0xe0ad24, 0, h, -d / 2 + i * d / n + 0.03); } for (const y of [0.55, 1]) r.box(0.05, 0.05, Math.hypot(d, H), 0xe0ad24, -w / 2 + 0.04, y + H / 2, 0, 'metal', [-Math.atan2(H, d), 0, 0]); }
       else if (s.kind === 'lift') { r.box(w, r.H, d, 0x4a5058, 0, 0, 0); r.at(-w / 2, 0, 0, -PI / 2, () => { r.box(d - 0.1, 2.7, 0.05, 0x8d969e, 0, 0, 0.02, 'metal'); for (let k = 0; k < 7; k++) r.box(d - 0.3, 0.05, 0.03, 0x5b636c, 0, 0.35 + k * 0.33, 0.06, 'metal'); r.box(0.05, 2.7, 0.04, 0x1b1d21, 0, 0, 0.05); for (let k = 0; k < 8; k++) r.box((d - 0.1) / 8 - 0.02, 0.18, 0.05, k % 2 ? 0x1b1d21 : 0xf2b41a, -d / 2 + 0.05 + (k + 0.5) * (d - 0.1) / 8, 2.72, 0.05); r.picture(IT.signTexture('WINDA TOWAROWA', { bg: '#2b2f35', edge: '#f2b41a' }), 1.9, 0.42, 0, 3.15, 0.07); r.box(0.18, 0.3, 0.06, BLACK, d / 2 - 0.12, 1.2, 0.06, 'gloss'); r.box(0.07, 0.07, 0.02, 0x4ade80, d / 2 - 0.12, 1.36, 0.1, 'glow'); }); }
@@ -117,8 +119,8 @@ export function cellarRoom(R) {
   }
   // biurko magazyniera, wieszak na narzędzia, tablice, beczki, puste palety
   r.at(-r.hw + 0.35, 0, 0, PI / 2, () => { P.shelf(r, 2.6, 0.5, 2, { body: 0x2f5fa8, back: 0x3b424b, levels: 3, fn: fill.tools, led: false }); });
-  for (const s of [-1, 1]) r.at(s * 4.6, 0, -r.hd, 0, () => r.frame(IT.posterTexture(s > 0 ? 'notice' : 'sale'), 0.8, 1.18, 0, 1.95, 0, BLACK));
-  r.at(4.9, 0, -r.hd + 0.4, 0, () => { for (let i = 0; i < 3; i++) { r.shade(0.6, 0.6, i * 0.68, 0); r.cyl(0.28, 0.28, 0.85, [0x2f6b8f, 0x9b3d2b, 0x2f343b][i], i * 0.68, 0, 0, 'gloss', null, 16); for (const y of [0.25, 0.55]) r.cyl(0.29, 0.29, 0.03, 0x20242a, i * 0.68, y, 0, 'gloss', null, 16); } });
-  r.at(4.6, 0, r.hd - 0.62, 0, () => { for (let i = 0; i < 5; i++) { for (const q of [-0.45, 0, 0.45]) r.box(0.12, 0.09, 1.05, 0x9b7547, q, i * 0.14, 0); for (let k = 0; k < 6; k++) r.box(1.1, 0.03, 0.13, 0xb99466, 0, i * 0.14 + 0.09, -0.46 + k * 0.184); } });
+  for (const s of [-1, 1]) r.at(s * 8.6, 0, -r.hd, 0, () => r.frame(IT.posterTexture(s > 0 ? 'notice' : 'sale'), 0.8, 1.18, 0, 1.95, 0, BLACK));
+  r.at(R.decor[0].minX + 0.35 - cx, 0, -r.hd + 0.4, 0, () => { for (let i = 0; i < 3; i++) { r.shade(0.6, 0.6, i * 0.68, 0); r.cyl(0.28, 0.28, 0.85, [0x2f6b8f, 0x9b3d2b, 0x2f343b][i], i * 0.68, 0, 0, 'gloss', null, 16); for (const y of [0.25, 0.55]) r.cyl(0.29, 0.29, 0.03, 0x20242a, i * 0.68, y, 0, 'gloss', null, 16); } });
+  r.at((R.decor[1].minX + R.decor[1].maxX) / 2 - cx, 0, r.hd - 0.62, 0, () => { for (let i = 0; i < 5; i++) { for (const q of [-0.45, 0, 0.45]) r.box(0.12, 0.09, 1.05, 0x9b7547, q, i * 0.14, 0); for (let k = 0; k < 6; k++) r.box(1.1, 0.03, 0.13, 0xb99466, 0, i * 0.14 + 0.09, -0.46 + k * 0.184); } });
   const g = r.finish(); g.position.set(cx, R.cy + 0.01, cz); g.updateMatrixWorld(true); return g;
 }

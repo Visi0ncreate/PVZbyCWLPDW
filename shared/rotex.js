@@ -2,13 +2,14 @@
 //
 //   1. Kierownik zmiany T. Fnęg stoi za sklepem, przy windzie towarowej. [E] – zlecenie: „przypadkiem” zostawia
 //      otwarte drzwi do piwnicy (schody na zapleczu sklepu) i uruchamia windę towarową.
-//   2. W piwnicy stoi 5 palet towaru. [E] przy palecie – bierzesz wózek paletowy (chodzisz wolniej, bez broni,
+//   2. W piwnicy stoi 10 palet towaru, w każdym zleceniu rozrzuconych inaczej (palletSpots, v37). [E] przy palecie – bierzesz wózek paletowy (chodzisz wolniej, bez broni,
 //      bez skoku i kucania). Winda towarowa [E] wywozi z paletą na rampę za sklepem, gdzie stoi dostawczak:
 //      [E] przy tylnych drzwiach – paleta ląduje w aucie. Po schodach z paletą się nie da.
 //   3. Po sklepie i piwnicy chodzi ochroniarz z latarką. Jeśli cię zobaczy (stożek światła, bez zasłony), włącza
 //      alarm i policja od razu dostaje zgłoszenie. Bez alarmu policja dowiaduje się dopiero po ostatniej palecie.
 //   4. Dostawczakiem trzeba przejechać przez Święcany i dowieźć towar do Simona kicked w Gamracie.
-//      Im więcej szkód na aucie, tym mniej kasy.
+//      Im więcej szkód na aucie, tym mniej kasy. v37: po zatrzymaniu trwa rozładunek, a wokół auta jest kółko,
+//      które policja może przejąć (server/systems/rotex.js).
 //
 // Układ lokalny budynku Rotexu: u = x − środek (na wschód), v = z − środek (na południe, w głąb od frontu).
 // Front sklepu patrzy na północ (face [0, −1]) – tak jest w island.js; inny kierunek = błąd przy budowie mapy.
@@ -21,9 +22,9 @@ export const NPC_R = 3.2;         // rozmowa z T. Fnęgiem
 export const REAR_OFF = 3.6;      // punkt za tylnymi drzwiami dostawczaka (od środka auta)
 export const REAR_R = 2.6;        // jak blisko tylnych drzwi trzeba podjechać wózkiem
 export const PALLET_SPEED = 2.9;  // m/s – chodzenie z wózkiem paletowym
-export const PALLETS = 5;
+export const PALLETS = 10;
 // Towar na paletach – bez napisów (Patryk: „nie podpisuj ich”), rozpoznaje się go tylko po wyglądzie.
-export const PALLET_LOOKS = ['flour', 'crystal', 'tobacco', 'leaves', 'flour'];
+export const PALLET_LOOKS = ['flour', 'crystal', 'tobacco', 'leaves', 'flour', 'tobacco', 'crystal', 'leaves', 'flour', 'tobacco'];
 // ochroniarz
 export const GUARD_SPEED = 1.45;  // m/s
 export const STAIRS_SEC = 2.4;    // przejście schodami między sklepem a piwnicą
@@ -43,24 +44,61 @@ const STORE_FURN = [
 ];
 const BACKROOM = { u: 3.5, v: 3.6, door: 6.5, doorW: 1.8 }; // ścianki: v = 3.6 (u 3.5…11.8, drzwi przy u 6.5) i u = 3.5 (v 3.6…6.8)
 // Piwnica (podłoga y = b.y0 − CELLAR_DEPTH)
-const CELLAR = { u0: -11.4, u1: 11.4, v0: -6.4, v1: 6.4 };
+// v37: 2× większa powierzchnia (32,4 × 18 m zamiast 22,8 × 12,8) – sięga na zachód i północ poza obrys sklepu.
+const CELLAR = { u0: -21, u1: 11.4, v0: -11.6, v1: 6.4 };
 const CELLAR_SOLID = [
   { u0: -8.5, u1: 3, v0: -0.5, v1: 0.5, h: 2.6, kind: 'rack' },         // długi regał przez środek
   { u0: 8.4, u1: 11.4, v0: 4.2, v1: 6.4, h: CELLAR_H, kind: 'stairs' }, // schody (w górę do zaplecza)
   { u0: 9.9, u1: 11.4, v0: -1.3, v1: 1.3, h: CELLAR_H, kind: 'lift' },  // szyb windy towarowej
-  { u0: 1.2, u1: 3.4, v0: -6.4, v1: -5.2, h: 1.6, kind: 'crates' },     // skrzynki pod ścianami (zasłony)
+  { u0: -13.5, u1: -12.5, v0: -8, v1: -1, h: 2.6, kind: 'rack' },       // regał wzdłuż zachodniej części
+  { u0: -3, u1: 5, v0: -6.8, v1: -5.8, h: 2.6, kind: 'rack' },          // regał w północnej części
+  { u0: -18.4, u1: -12.4, v0: 2.2, v1: 3.2, h: 2.6, kind: 'rack' },     // regał w płd.-zach. rogu
+  { u0: 3.4, u1: 5.6, v0: -11.6, v1: -10.4, h: 1.6, kind: 'crates' },   // skrzynki (zasłony)
+  { u0: -9.4, u1: -7.2, v0: -8.2, v1: -7, h: 1.6, kind: 'crates' },
+  { u0: 8.6, u1: 10.8, v0: -7.6, v1: -6.4, h: 1.6, kind: 'crates' },
+  { u0: -21, u1: -18.8, v0: -8, v1: -6.8, h: 1.6, kind: 'crates' },
   { u0: 0.4, u1: 2.6, v0: 5.2, v1: 6.4, h: 1.6, kind: 'crates' },
 ];
-const PALLET_SPOTS = [[-9.6, -4.6], [-6.6, -4.6], [-3.6, -4.6], [-9.6, 4.6], [-6.6, 4.6]];
+// ozdoby przy ścianach (beczki, puste palety, szafka z narzędziami) – bez kolizji, ale paleta tam nie stanie
+const CELLAR_DECOR = [
+  { u0: -0.3, u1: 1.8, v0: -11.6, v1: -10.8 }, { u0: -5.4, u1: -4.2, v0: 5.2, v1: 6.4 }, { u0: -21, u1: -20.3, v0: -4, v1: -1.2 },
+];
 // Trasa ochroniarza (cały czas w piwnicy): l = 1 piwnica; w = postój (s) z rozglądaniem się latarką.
 const GUARD_ROUTE = [
   { u: 9.6, v: 3.2, l: 1, w: 1.2 },   // piwnica, u stóp schodów
   { u: 6.6, v: 2.3, l: 1, w: 0 },
-  { u: -10.3, v: 2.3, l: 1, w: 1.8 },
-  { u: -10.3, v: -2.3, l: 1, w: 1.6 },
-  { u: 6.9, v: -2.3, l: 1, w: 1.2 },
+  { u: -10.3, v: 2.3, l: 1, w: 1.2 },
+  { u: -10.3, v: 4.9, l: 1, w: 0 },
+  { u: -19.6, v: 4.9, l: 1, w: 1.4 },  // płd.-zach. róg
+  { u: -19.6, v: 0.4, l: 1, w: 0 },
+  { u: -16.4, v: 0.4, l: 1, w: 0 },
+  { u: -16.4, v: -9.7, l: 1, w: 1.4 }, // płn.-zach. róg
+  { u: 7, v: -9.7, l: 1, w: 1.4 },     // płn.-wsch. róg
+  { u: 7, v: -3.2, l: 1, w: 0 },
+  { u: -10.3, v: -3.2, l: 1, w: 1.4 }, // środek, między regałami
+  { u: 6.9, v: -2.5, l: 1, w: 1 },
   { u: 8.0, v: 0, l: 1, w: 1.4 },     // przy windzie
 ];
+
+// v37: miejsca palet w piwnicy – losowe, ale zawsze takie same dla tego samego ziarna (serwer losuje je na każde
+// zlecenie i wysyła klientom tylko ziarno). Nigdy w regale, przy schodach i windzie, na trasie ochroniarza ani
+// jedna przy drugiej.
+export function palletSpots(R, seed) {
+  let s = (seed >>> 0) || 1;
+  const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const C = R.cellar, out = [], G = R.guard.pts;
+  const segD = (x, z, a, b) => { const vx = b.x - a.x, vz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.z) * vz) / (vx * vx + vz * vz || 1))); return dist(x, z, a.x + vx * t, a.z + vz * t); };
+  for (let n = 0; out.length < PALLETS; n++) {
+    const gap = Math.max(1.7, 3.4 - n / 400); // gdy ciasno, palety mogą stać trochę bliżej siebie
+    const x = C.minX + 1.1 + rnd() * (C.maxX - C.minX - 2.2), z = C.minZ + 1.1 + rnd() * (C.maxZ - C.minZ - 2.2), yaw = rnd() * Math.PI * 2;
+    if ([...R.solid, ...R.decor].some((c) => x > c.minX - 0.95 && x < c.maxX + 0.95 && z > c.minZ - 0.95 && z < c.maxZ + 0.95)) continue;
+    if (dist(x, z, R.stairsBottom.x, R.stairsBottom.z) < 2.6 || dist(x, z, R.liftBottom.x, R.liftBottom.z) < 2.6) continue;
+    if (G.some((a, i) => segD(x, z, a, G[(i + 1) % G.length]) < 1.1)) continue;
+    if (out.some((q) => dist(q.x, q.z, x, z) < gap)) continue;
+    out.push({ x, y: R.cy, z, yaw, look: PALLET_LOOKS[out.length % PALLET_LOOKS.length] });
+  }
+  return out;
+}
 
 // Buduje układ misji z budynku Rotexu (b – z map.buildings). Wszystko w układzie świata.
 export function buildRotexLayout(b) {
@@ -77,12 +115,12 @@ export function buildRotexLayout(b) {
     storeFurn: STORE_FURN.map((r) => rect(r, y)),
     backroom: { u: b.x + BACKROOM.u, v: b.z + BACKROOM.v, door: b.x + BACKROOM.door, doorW: BACKROOM.doorW },
     solid: CELLAR_SOLID.map((r) => rect(r, cy)),
+    decor: CELLAR_DECOR.map((r) => rect(r, cy)),
     stairsTop: { ...at(9.6, 5.2), y },        // [E] w zapleczu
     stairsBottom: { ...at(9.6, 3.2), y: cy },  // [E] w piwnicy
     liftBottom: { ...at(8.6, 0), y: cy },      // [E] w piwnicy, przed szybem
     liftTop: { ...at(13.9, 3.0), y },          // [E] na rampie za sklepem (na zewnątrz, wschodnia ściana)
     lift: { ...at(12.5, 3.0), w: 1.4, d: 2.6, h: 3.4 }, // budka windy przy ścianie (na zewnątrz)
-    pallets: PALLET_SPOTS.map(([u, v], i) => ({ ...at(u, v), y: cy, yaw: 0, look: PALLET_LOOKS[i] })),
     van: { ...at(17.2, -1.4), yaw: Math.PI },  // dostawczak przodem na północ (do drogi), tyłem do rampy
     fneg: { ...at(14.6, 6.0), y, yaw: -Math.PI / 2 }, // kierownik zmiany przy rampie, patrzy na zachód (na windę)
   };
