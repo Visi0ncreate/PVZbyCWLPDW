@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gameMap, heightAt, resolveCircle } from '../shared/map.js';
 import { trafficOf } from '../shared/traffic.js';
+import { roadLift } from '../shared/surface.js';
 import { NpcSim } from '../shared/npcsim.js';
 
 const map = gameMap(), T = trafficOf(map), rounds = T.nodes.filter((n) => n.round);
@@ -19,6 +20,7 @@ test('v46: trzy ronda bez świateł, płaska jezdnia i podniesiona wyspa z pomni
     const q = n.round; assert.equal(n.sig, null);
     for (let a = 0; a < 6.28; a += 0.3) assert.ok(Math.abs(heightAt(map, q.x + Math.cos(a) * q.lane, q.z + Math.sin(a) * q.lane) - q.y) < 0.02);
     assert.ok(Math.abs(heightAt(map, q.x, q.z) - q.y - q.lift) < 0.02);
+    for (let a = 0; a < 6.28; a += 0.3) assert.equal(roadLift(map, q.x + Math.cos(a) * q.lane, q.z + Math.sin(a) * q.lane), 0.135, 'koła na asfalcie');
     assert.ok(resolveCircle(map, q.x + 2, q.z, 0.4, q.y).hit); assert.ok(!resolveCircle(map, q.x + q.lane, q.z, 1.2, q.y).hit);
   }
 });
