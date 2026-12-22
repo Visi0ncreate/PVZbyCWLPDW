@@ -1,5 +1,5 @@
 // v35: wystrój miejsc większych akcji – piętra jubilera „Diament” w Wieży Wschodniej i piwnica pod Rotexem.
-// Tylko wygląd: skrzynki do rozbicia, lasery, palety i podpowiedzi dalej budują jeweler.js i rotex.js.
+// Tylko wygląd: stan gablot, lasery, palety i podpowiedzi dalej budują jeweler.js i rotex.js.
 import * as THREE from 'three';
 import * as JW from '/shared/jeweler.js';
 import * as SH from '/shared/rotex.js';
@@ -58,8 +58,10 @@ function salon(r, J, k) {
   windows(r, [-8.2, -2.75, 2.75, 8.2]);
   for (const x of [-6, 0, 6]) for (const z of [-3, 3]) if (x) column(r, x, z, b ? 0xd8ccd6 : 0xefe6d4); else light.chandelier(r, x, z, { R: 0.9, p: 1.6, y: r.H - 1.2 });
   for (const x of [-10.5, 10.5]) for (const z of [-9, 0, 9]) light.chandelier(r, x, z, { R: 0.7, p: 1.35, y: r.H - 1 }); for (const c of J.crates) if (c.f === k) light.spot(r, c.x - J.x, c.z - J.z, 0xfff3d6, 0.7);
-  for (const s of [-1, 1]) for (let i = -2; i <= 2; i++) r.at(s * (JW.IN - 0.55), 0, i * 5.5, -s * PI / 2, () => P.vitrine(r, 3, 0.85, 1.15, { body: b ? 0x3a1420 : 0x1c2530, trim: GOLD, velvet: b ? 0x2b1a4a : 0x5a1420, fn: i % 2 ? fill.watches : fill.jewels }));
-  for (const s of [-1, 1]) { r.at(s * 5.4, 0, s > 0 ? r.hd - 0.5 : -r.hd + 0.5, s > 0 ? PI : 0, () => P.shelf(r, 2.4, 0.5, 2.5, { body: b ? 0x3a1420 : 0x1c2530, crown: GOLD, levels: 4, fn: fill.jewels })); r.at(0, 0, s * 12.4, 0, () => P.vitrine(r, 4, 0.95, 1.15, { body: 0x1c2530, trim: GOLD, velvet: 0x173a2c, fn: fill.jewels })); }
+  // v42: przy ścianach nie ma już gablot-ozdób – każda gablota w salonie jest do rozbicia
+  const sofa = b ? 0x4a1626 : 0x23344d;
+  for (const s of [-1, 1]) { for (const i of [-1, 0, 1]) r.at(s * (JW.IN - 0.6), 0, i * 5.5, -s * PI / 2, () => { if (i) P.sofa(r, 2.2, 0.9, sofa); else P.plant(r, 1.9); }); for (const z of [-8.3, 8.3]) r.at(s * (JW.IN - 0.6), 0, z, 0, () => P.plant(r, 1.6)); }
+  for (const s of [-1, 1]) for (const x of [-5.4, 5.4]) r.at(x, 0, s * (r.hd - 0.55), s > 0 ? PI : 0, () => P.sofa(r, 2.2, 0.9, sofa));
 }
 function laserFloor(r, J, k) {
   const c = k === 4 ? 0xb9c6d8 : 0xd3d8df, red = 0xff3b3b; r.floor('grid', 0xffffff); r.ceiling('panels', 0x5b6572);
@@ -86,13 +88,54 @@ export function jewelerRoom(J, k, building) {
   const g = r.finish(); g.position.set(J.x, J.levels[k] + (k ? 0.03 : 0.2), J.z); g.updateMatrixWorld(true); return g;
 }
 
-// Skrzynka z towarem w salonie: postument, szklany klosz, złote okucia (o – grupa ze środkiem na podłodze).
-export function crateBase(color) {
-  const r = new Room({ hw: 40, hd: 40, H: 40, amb: [0.95, 0.93, 0.9], seed: 5 });
-  r.shade(1.4, 1.4); r.rbox(1.42, 0.14, 1.42, 0x15181e, 0, 0, 0, 0.03, 'gloss'); r.box(1.46, 0.03, 1.46, GOLD, 0, 0.13, 0, 'metal'); r.rbox(1.24, 0.86, 1.24, 0x243145, 0, 0.16, 0, 0.05, 'gloss');
-  for (const a of [-1, 1]) for (const c of [-1, 1]) { r.box(0.1, 0.9, 0.1, GOLD, a * 0.6, 0.15, c * 0.6, 'metal'); }
-  for (let i = 0; i < 4; i++) r.at(0, 0, 0, i * PI / 2, () => { r.box(0.86, 0.5, 0.02, 0x31425c, 0, 0.34, 0.625, 'gloss'); r.gem(0.15, color, 0, 0.6, 0.66); r.ring(0.2, 0.018, GOLD, 0, 0.6, 0.64); }); r.box(1.3, 0.04, 1.3, GOLD, 0, 1, 0, 'metal');
-  return r.finish();
+// v42: gablota do rozbicia – wygląd ze zdjęcia Patryka: bordowa podstawa ze złotymi ramkami, granatowy aksamit,
+// złota rama i szkło. Części osobno (układ: środek na podłodze, długi bok wzdłuż x), żeby jeweler.js mógł je przełączać.
+const L = JW.CASE_L, D = JW.CASE_D, H = JW.CRATE_H, BED = H - 0.35; // BED – wysokość aksamitu
+const part = (fn) => { const r = new Room({ hw: 40, hd: 40, H: 40, amb: [0.95, 0.93, 0.9], seed: 5 }); fn(r); return r.finish(); };
+export const caseBase = () => part((r) => {
+  const body = 0x3a1018, n = 3, w = L / n;
+  r.shade(L, D); r.box(L - 0.06, 0.08, D - 0.08, BLACK); r.box(L, BED - 0.08, D, body, 0, 0.08, 0, 'gloss');
+  for (const s of [-1, 1]) { for (let i = 0; i < n; i++) { const x = -L / 2 + (i + 0.5) * w; r.box(w - 0.12, BED - 0.22, 0.012, GOLD, x, 0.15, s * (D / 2 + 0.002), 'metal'); r.box(w - 0.155, BED - 0.255, 0.014, body, x, 0.1675, s * (D / 2 + 0.003), 'gloss'); }
+    r.box(0.012, BED - 0.22, D - 0.12, GOLD, s * (L / 2 + 0.002), 0.15, 0, 'metal'); r.box(0.014, BED - 0.255, D - 0.155, body, s * (L / 2 + 0.003), 0.1675, 0, 'gloss'); }
+  r.box(L + 0.02, 0.03, D + 0.02, GOLD, 0, BED - 0.03, 0, 'metal'); r.box(L - 0.03, 0.012, D - 0.03, 0x2d3a6b, 0, BED, 0);
+  for (const a of [-1, 1]) { for (const c of [-1, 1]) r.box(0.026, H - BED, 0.026, GOLD, a * (L / 2 - 0.013), BED, c * (D / 2 - 0.013), 'metal'); r.box(L, 0.026, 0.026, GOLD, 0, H - 0.026, a * (D / 2 - 0.013), 'metal'); r.box(0.026, 0.026, D, GOLD, a * (L / 2 - 0.013), H - 0.026, 0, 'metal'); P.ledBar(r, L - 0.08, 0, H - 0.042, a * (D / 2 - 0.035), 0xfff6e0); }
+});
+// towar: tyle sztuk, ile trafi do ekwipunku (JW.CRATE_KINDS.qty), w dwóch rzędach, przodem do obu stron
+const bust = (r, x, z) => { r.cyl(0.05, 0.1, 0.16, 0xf1ebdf, x, BED + 0.01, z, 'plain', null, 14); r.cyl(0.032, 0.05, 0.05, 0xf1ebdf, x, BED + 0.17, z, 'plain', null, 14); };
+const ITEM = {
+  diamonds(r, x, z) { r.cyl(0.07, 0.09, 0.05, 0x15181e, x, BED + 0.01, z, 'gloss', null, 16); r.ring(0.05, 0.008, GOLD, x, BED + 0.065, z, 'metal', [PI / 2, 0, 0]); r.gem(0.062, 0xaee3ff, x, BED + 0.115, z); r.gem(0.03, 0xffffff, x, BED + 0.13, z, 'glow'); },
+  gold(r, x, z) { for (const [a, b] of [[-0.05, 0], [0.05, 0], [0, 0.05]]) r.rbox(0.09, 0.045, 0.2, 0xf4c542, x + a, BED + 0.012 + b, z, 0.012, 'metal'); },
+  watches(r, x, z) { r.rbox(0.15, 0.09, 0.14, 0xf1ebdf, x, BED + 0.01, z, 0.03); r.box(0.045, 0.012, 0.15, 0x3b2417, x, BED + 0.1, z, 'gloss'); r.cyl(0.05, 0.05, 0.022, GOLD, x, BED + 0.105, z, 'metal', null, 18); r.cyl(0.04, 0.04, 0.004, 0x14213d, x, BED + 0.127, z, 'plain', null, 18); r.box(0.006, 0.003, 0.03, WHITE, x, BED + 0.131, z - 0.012); },
+  rings(r, x, z) { r.rbox(0.13, 0.05, 0.12, 0x7a1f3a, x, BED + 0.01, z, 0.015); r.ring(0.036, 0.008, GOLD, x, BED + 0.085, z); r.gem(0.022, 0xff6fa8, x, BED + 0.13, z); },
+  pearls(r, x, z) { bust(r, x, z); for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2; r.ball(0.013, 0xffffff, x + Math.sin(a) * 0.078, BED + 0.125 - Math.abs(Math.cos(a)) * 0.03, z + Math.cos(a) * 0.082, 'gloss'); } },
+  necklaces(r, x, z) { bust(r, x, z); for (const s of [-1, 1]) { r.ring(0.076, 0.008, GOLD, x, BED + 0.115, z, 'metal', [PI / 2 + s * 0.35, 0, 0]); r.gem(0.022, 0xff7a3c, x, BED + 0.075, z + s * 0.09); } },
+};
+export const caseLoot = (kind) => part((r) => { const n = JW.KIND_BY_ID[kind].qty, back = Math.floor(n / 2), rows = [[n - back, 0.2], [back, -0.2]]; for (const [m, z] of rows) for (let i = 0; i < m; i++) ITEM[kind](r, (i + 0.5 - m / 2) * (L - 0.35) / m, z); });
+// szyba: płyty z niebieskim odcieniem; stage 1–2 dokłada pęknięcia rozchodzące się od miejsca uderzenia
+const crackTex = (k) => IT.canvasTexture('crack' + k, 512, 256, (x, w, h) => {
+  x.fillStyle = '#000'; x.fillRect(0, 0, w, h); let s = 91 + k; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (const [cx, cy, reach] of [[0.36, 0.5, 1], [0.7, 0.45, 1.2]].slice(0, k)) { const X = cx * w, Y = cy * h, rays = 13, pts = [];
+    for (let i = 0; i < rays; i++) { const a = i / rays * PI * 2 + rnd() * 0.35, len = (70 + rnd() * 130) * reach, p = [[X, Y]]; for (let q = 1; q <= 5; q++) p.push([X + Math.cos(a) * len * q / 5 + (rnd() - 0.5) * 9, Y + Math.sin(a) * len * q / 5 + (rnd() - 0.5) * 9]); pts.push(p); x.strokeStyle = 'rgba(225,240,255,.85)'; x.lineWidth = 1.6; x.beginPath(); x.moveTo(X, Y); for (const q of p) x.lineTo(...q); x.stroke(); }
+    x.lineWidth = 1; for (const q of [1, 2, 3]) for (let i = 0; i < rays; i++) if (rnd() < 0.8) { x.beginPath(); x.moveTo(...pts[i][q]); x.lineTo(...pts[(i + 1) % rays][q]); x.stroke(); }
+    const g = x.createRadialGradient(X, Y, 0, X, Y, 26); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(X - 26, Y - 26, 52, 52); }
+});
+export const caseGlass = (stage) => part((r) => {
+  r.box(L - 0.03, H - BED - 0.03, D - 0.03, 0xbfe2ff, 0, BED + 0.015, 0, 'glass');
+  if (stage) { r.picture(crackTex(stage), L - 0.06, D - 0.06, 0, H + 0.002, 0, { rx: -PI / 2, neon: true }); for (const q of [0, PI]) r.at(0, 0, 0, q, () => r.picture(crackTex(stage), L - 0.06, H - BED - 0.05, 0, (H + BED) / 2, D / 2 - 0.008, { neon: true })); }
+});
+// rozbita szyba: ostre resztki w ramie, odłamki na aksamicie i na podłodze
+let shardMat = null;
+export function caseShards() {
+  let s = 4711; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, p = [], tri = (...v) => { for (const q of v) p.push(...q); };
+  const rim = (len, at) => { for (let a = -len / 2; a < len / 2 - 0.02;) { const w = Math.min(len / 2 - a, 0.06 + rnd() * 0.16); if (rnd() < 0.8) tri(at(a, 0), at(a + w, 0), at(a + w * rnd(), 0.04 + rnd() * 0.13)); a += w; } };
+  for (const q of [-1, 1]) { const z = q * (D / 2 - 0.013), x = q * (L / 2 - 0.013);
+    rim(L - 0.06, (a, h) => [a, BED + 0.01 + h, z]); rim(L - 0.06, (a, h) => [a, H - 0.02 - h * 0.6, z]); rim(L - 0.06, (a, h) => [a, H - 0.005, z - q * h]); rim(D - 0.06, (a, h) => [x, BED + 0.01 + h, a]); rim(D - 0.06, (a, h) => [x - q * h, H - 0.005, a]); }
+  const flat = (x, y, z, r) => { const a = rnd() * 7, v = [0, 2.1 + rnd() * 0.6, 4.1 + rnd() * 0.6].map((k) => [x + Math.cos(a + k) * r, y + rnd() * r * 0.25, z + Math.sin(a + k) * r * (0.5 + rnd() * 0.5)]); tri(...v); };
+  for (let i = 0; i < 34; i++) flat((rnd() - 0.5) * (L - 0.2), BED + 0.02, (rnd() - 0.5) * (D - 0.16), 0.02 + rnd() * 0.045);
+  for (let i = 0; i < 46; i++) { const q = rnd() < 0.5 ? -1 : 1; flat((rnd() - 0.5) * (L + 0.5), 0.05, q * (D / 2 + 0.04 + rnd() ** 1.5 * 0.7), 0.02 + rnd() * 0.05); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  shardMat ||= new THREE.MeshBasicMaterial({ color: 0xd6ecff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
+  const m = new THREE.Mesh(g, shardMat); m.renderOrder = 3; return m;
 }
 
 // ------------------------------------------------------------------ piwnica Rotexu

@@ -2,6 +2,7 @@
 // Ekwipunek ma 20 miejsc: 0–4 to pasek szybkiego dostępu (klawisze 1–5), 5–19 to plecak.
 // Pieniądze NIE są przedmiotem – nie da się ich wyrzucić ani podnieść.
 import { WEAPONS } from './weapons.js';
+import { CRATE_KINDS } from './jeweler.js';
 
 export const INV_SIZE = 20;
 export const HOTBAR = 5;
@@ -29,6 +30,9 @@ export const ITEMS = [
   // v20: nagroda za przejście całego wieżowca jubilera – jednorazowa lotnia (znika po wylądowaniu).
   I({ id: 'hangglider', kind: 'tool', name: 'Lotnia', team: 'thieves', price: 0, model: 'hangglider',
       desc: 'Jednorazowa lotnia z dachu jubilera. Mając ją w ekwipunku, zejdź z krawędzi dachu wieżowca – rozłoży się sama. W/S: szybciej / wolniej, A/D: w bok, kierunek – myszką. Po wylądowaniu znika. Bez lotni skok z wieżowca to śmierć!' }),
+  // v42: łup z gablot jubilera – układa się w stosy, zamienia się na gotówkę dopiero w lombardzie.
+  ...CRATE_KINDS.map((k) => I({ id: k.id, kind: 'jewel', name: k.item, team: 'thieves', stack: 99, model: 'jw_' + k.id,
+    desc: 'Łup od jubilera. Sprzedasz go w dowolnym lombardzie: podejdź do lady i naciśnij [E]. Uważaj – policja odbierze ci go przy zatrzymaniu.' })),
 ];
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 

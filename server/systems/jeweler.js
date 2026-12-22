@@ -1,14 +1,14 @@
 // v20: napad na jubilera w Wieży Wschodniej w Jaśle – największy napad w grze (geometria: shared/jeweler.js).
-//   • 1. i 2. piętro: 24 skrzynki (diamenty, złoto, zegarki…). Łom: 3 uderzenia = skrzynka rozbita,
-//     $1000 gotówki przy sobie dla złodzieja (niezabezpieczone – trzeba donieść do sejfu).
-//   • Po rozbiciu PIERWSZEJ skrzynki policja dostaje alarm (z miejscem na mapie).
+//   • 1. i 2. piętro: 24 szklane gabloty (diamenty, złoto, zegarki…). Łom: 3 uderzenia = szyba rozbita, potem [E]
+//     zbiera biżuterię do ekwipunku. Na gotówkę ($1000 z gabloty) zamienia się ją w lombardzie (v42).
+//   • Po rozbiciu PIERWSZEJ gabloty policja dostaje alarm (z miejscem na mapie).
 //   • 3. i 4. piętro: tor przeszkód z laserami. Trafienie laserem: −HP i powrót na początek piętra
 //     (policjantów lasery nie ruszają – znają kody do systemu).
 //   • Na końcu 4. piętra winda na dach. Złodziej, który przeszedł cały budynek, dostaje na dachu
 //     jednorazową lotnię (raz na „towar” – do ponownego zatowarowania jubilera).
-//   • Jubiler zatowarowuje się po jewelerRestockSec od pierwszej rozbitej skrzynki.
+//   • Jubiler zatowarowuje się po jewelerRestockSec od pierwszej rozbitej gabloty.
 import { TEAMS } from '../../shared/config.js';
-import { dist, rayAabb } from '../../shared/geom.js';
+import { dist, rayAabb, sameFloor } from '../../shared/geom.js';
 import * as JW from '../../shared/jeweler.js';
 
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
@@ -63,7 +63,19 @@ function liftUp(g, p) {
   return true;
 }
 
-// Uderzenie łomem (z combat.shoot). Zwraca true, jeśli trafiono skrzynkę.
+// ---------------------------------------------------------------- biżuteria w ekwipunku (v42)
+const priceOf = (g, id) => JW.jewelPrice(id, g.cfg.jewelerCrateValue);
+const isJewel = (e) => !!e && !!JW.KIND_BY_ID[e.id];
+export function jewelValue(g, p) { return p.inv.reduce((v, e) => v + (isJewel(e) ? e.qty * priceOf(g, e.id) : 0), 0); }
+// Zabiera całą biżuterię (sprzedaż, zatrzymanie, śmierć). Zwraca jej wartość.
+export function takeJewels(g, p) {
+  const v = jewelValue(g, p);
+  p.inv.forEach((e, i) => { if (isJewel(e)) g._inventory.takeFromSlot(p, i); });
+  p.jwLoot = 0;
+  return v;
+}
+
+// Uderzenie łomem (z combat.shoot). Zwraca true, jeśli trafiono gablotę.
 export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
   const JJ = J(g), M = g.jeweler;
   if (!JJ || p.team !== TEAMS.THIEVES) return false;
@@ -72,45 +84,78 @@ export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
   let best = null, bt = Infinity;
   for (const c of JJ.crates) {
     if (c.f !== f || M.hits[c.i] >= g.cfg.jewelerCrateHits) continue;
-    if (dist(p.x, p.z, c.x, c.z) > JW.CRATE_REACH) continue;
-    const h = JW.CRATE_W / 2 + 0.25;
-    const t = rayAabb(ox, oy, oz, dx, dy, dz, c.x - h, c.y, c.z - h, c.x + h, c.y + JW.CRATE_H + 0.4, c.z + h);
+    if (JW.caseDist(c, p.x, p.z) > JW.CRATE_REACH) continue;
+    const hx = JW.CASE_L / 2 + 0.25, hz = JW.CASE_D / 2 + 0.25;
+    const t = rayAabb(ox, oy, oz, dx, dy, dz, c.x - hx, c.y, c.z - hz, c.x + hx, c.y + JW.CRATE_H + 0.4, c.z + hz);
     if (t >= 0 && t <= range + 1.4 && t < bt) { bt = t; best = c; }
   }
   if (!best) return false;
   const need = g.cfg.jewelerCrateHits;
   M.hits[best.i]++;
   g.fx({ k: 'crate', i: best.i, h: M.hits[best.i], x: best.x, y: best.y + JW.CRATE_H, z: best.z });
-  if (M.hits[best.i] < need) { g.notifyPlayer(p, { kind: 'info', text: `Skrzynka (${best.name}): ${M.hits[best.i]}/${need}` }); return true; }
-  const loot = g.cfg.jewelerCrateValue;
-  p.money += loot; p.stolen += loot; g.stats.totalLoot += loot;
-  p.jwLoot = (p.jwLoot || 0) + loot; // v20b: łup z napadu niesiony przy sobie (dla nagrody policji)
+  if (M.hits[best.i] < need) { g.notifyPlayer(p, { kind: 'info', text: `Gablota (${best.name}): ${M.hits[best.i]}/${need}` }); return true; }
   g.stats.jeweler = (g.stats.jeweler || 0) + 1;
   p.flaggedUntil = Math.max(p.flaggedUntil || 0, g.now + 20);
-  const left = M.hits.filter((h) => h < need).length;
-  g.notifyPlayer(p, { kind: 'loot', text: `Skrzynka rozbita – ${best.name}! +${fmt(loot)} (zostało ${left}/24). Zanieś gotówkę do sejfu!` });
+  g.notifyPlayer(p, { kind: 'info', text: `Szyba rozbita – ${best.name}! Naciśnij [E], żeby zebrać łup.` });
   if (!M.alerted) {
     M.alerted = true; M.firstAt = g.now; M.no++;
     p.heistsDone++; g.stats.heists++;
-    g.notifyTeam(TEAMS.POLICE, { kind: 'heistAlert', text: `ALARM! Napad na jubilera w Wieży Wschodniej (Jasło)! Złodzieje rozbijają skrzynki na piętrach – ucieczka możliwa z dachu.`, x: JJ.x, z: JJ.z, ttl: 45 });
-    g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `${p.name} rozbił pierwszą skrzynkę u jubilera – policja dostała alarm!` });
+    g.notifyTeam(TEAMS.POLICE, { kind: 'heistAlert', text: `ALARM! Napad na jubilera w Wieży Wschodniej (Jasło)! Złodzieje rozbijają gabloty na piętrach – ucieczka możliwa z dachu.`, x: JJ.x, z: JJ.z, ttl: 45 });
+    g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `${p.name} rozbił pierwszą gablotę u jubilera – policja dostała alarm!` });
     for (const q of g.players.values()) if (q.team === TEAMS.THIEVES && floorOf(g, q) >= 0) q.flaggedUntil = Math.max(q.flaggedUntil || 0, g.now + 30);
   }
-  if (!left) g.notifyTeam(TEAMS.THIEVES, { kind: 'teamLoot', text: `Jubiler wyczyszczony – wszystkie 24 skrzynki rozbite! Uciekajcie przez lasery na dach po lotnie.` });
   return true;
 }
 
-// v24: lądowanie na lotni = koniec napadu na jubilera. Złodziej zostaje z gotówką, którą zebrał
-// (ile skrzynek, tyle $), a łup przestaje się liczyć jako „trwający napad” (nagroda policji jak za zwykłą gotówkę).
+// [E] przy rozbitej gablocie: cała zawartość do ekwipunku (tylko raz – kto pierwszy, ten lepszy).
+// Stan gabloty w M.hits: 0…need−1 uderzenia, need = rozbita z łupem, need+1 = pusta.
+export function collect(g, p) {
+  const JJ = J(g), M = g.jeweler;
+  if (!JJ || p.team !== TEAMS.THIEVES || p.state !== 'alive' || p.vehicleId || p.stunnedUntil > g.now) return false;
+  const f = floorOf(g, p), need = g.cfg.jewelerCrateHits;
+  if (!JW.CRATE_FLOORS.includes(f)) return false;
+  const c = JW.crateNear(JJ, f, p.x, p.z);
+  if (!c || M.hits[c.i] !== need) return false;
+  const k = JW.KIND_BY_ID[c.kind], value = k.qty * priceOf(g, k.id);
+  if (!g._inventory.addItem(p, k.id, k.qty)) { g.notifyPlayer(p, { kind: 'error', text: 'Ekwipunek jest pełny – wyrzuć coś [TAB].' }); return true; }
+  M.hits[c.i] = need + 1;
+  p.jwLoot = (p.jwLoot || 0) + value; // v20b: łup z trwającego napadu (dla nagrody policji)
+  g.fx({ k: 'jwTake', x: c.x, y: c.y + JW.CRATE_H, z: c.z });
+  const left = M.hits.filter((h) => h <= need).length;
+  g.notifyPlayer(p, { kind: 'loot', text: `Zebrano: ${k.item} ×${k.qty} (wartość ${fmt(value)}, zostało gablot: ${left}/${JJ.crates.length}). Sprzedasz to w lombardzie.` });
+  if (!left) g.notifyTeam(TEAMS.THIEVES, { kind: 'teamLoot', text: `Jubiler wyczyszczony – wszystkie ${JJ.crates.length} gabloty puste! Uciekajcie przez lasery na dach po lotnie.` });
+  return true;
+}
+
+// Lombard, w którym stoi gracz (te same miejsca, które można okraść).
+export function pawnNear(g, p) {
+  return g.map.targets.find((t) => t.type === 'pawn' && dist(p.x, p.z, t.x, t.z) <= g.cfg.heistRadius && sameFloor(p, t)) || null;
+}
+
+// [E] w lombardzie: sprzedaje całą biżuterię za gotówkę. quiet = bez komunikatów, gdy nie ma czego sprzedać.
+export function sell(g, p, quiet = false) {
+  if (p.team !== TEAMS.THIEVES || p.state !== 'alive' || p.vehicleId || p.stunnedUntil > g.now) return false;
+  const t = pawnNear(g, p);
+  if (!t) return false;
+  if (!jewelValue(g, p)) { if (!quiet) g.notifyPlayer(p, { kind: 'error', text: 'Nie masz biżuterii na sprzedaż.' }); return false; }
+  if (g.heists.has(t.id)) { g.notifyPlayer(p, { kind: 'error', text: 'Trwa napad na ten lombard – teraz nic tu nie sprzedasz.' }); return true; }
+  const n = p.inv.reduce((s, e) => s + (isJewel(e) ? e.qty : 0), 0), v = takeJewels(g, p);
+  p.money += v; p.stolen += v; g.stats.totalLoot += v;
+  g.notifyPlayer(p, { kind: 'loot', text: `Lombard: sprzedano biżuterię (${n} szt.) za ${fmt(v)}. Zanieś gotówkę do sejfu!` });
+  return true;
+}
+
+// v24: lądowanie na lotni = koniec napadu na jubilera. Złodziej zostaje z biżuterią, którą zebrał, a łup przestaje
+// się liczyć jako „trwający napad” (nagroda policji jak za zwykłą gotówkę).
 export function landed(g, p) {
   if (p.team !== TEAMS.THIEVES) return;
-  const got = Math.max(0, Math.min(p.jwLoot || 0, Math.floor(p.money || 0)));
+  const got = Math.max(0, Math.min(p.jwLoot || 0, jewelValue(g, p)));
   p.jwLoot = 0;
   if (!got) return;
   g.stats.jewelerEscapes = (g.stats.jewelerEscapes || 0) + 1;
-  g.notifyPlayer(p, { kind: 'missionDone', text: `Napad na jubilera zakończony! Uciekłeś z łupem ${fmt(got)} (${Math.round(got / g.cfg.jewelerCrateValue)} skrzynek). Zanieś gotówkę do sejfu!`, ttl: 12 });
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'teamLoot', text: `${p.name} uciekł od jubilera na lotni z łupem ${fmt(got)}.` });
-  g.notifyTeam(TEAMS.POLICE, { kind: 'heistEnd', text: `Złodziej uciekł z Wieży Wschodniej na lotni z łupem ${fmt(got)}!`, x: p.x, z: p.z });
+  g.notifyPlayer(p, { kind: 'missionDone', text: `Napad na jubilera zakończony! Uciekłeś z biżuterią wartą ${fmt(got)}. Sprzedaj ją w lombardzie [E]!`, ttl: 12 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'teamLoot', text: `${p.name} uciekł od jubilera na lotni z łupem wartym ${fmt(got)}.` });
+  g.notifyTeam(TEAMS.POLICE, { kind: 'heistEnd', text: `Złodziej uciekł z Wieży Wschodniej na lotni z łupem wartym ${fmt(got)}!`, x: p.x, z: p.z });
 }
 
 export function update(g, now) {
@@ -118,7 +163,7 @@ export function update(g, now) {
   if (!JJ) return;
   if (M.alerted && now - M.firstAt >= g.cfg.jewelerRestockSec) {
     M.hits = M.hits.map(() => 0); M.alerted = false; M.firstAt = 0; M.gliders.clear();
-    g.notifyAll({ kind: 'info', text: 'Jubiler w Wieży Wschodniej znów ma pełne skrzynki.' });
+    g.notifyAll({ kind: 'info', text: 'Jubiler w Wieży Wschodniej znów ma pełne gabloty.' });
   }
   // lasery (3. i 4. piętro) – tylko złodzieje
   for (const p of g.players.values()) {

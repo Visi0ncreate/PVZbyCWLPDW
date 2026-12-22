@@ -126,7 +126,7 @@ export class RotexClient {
     for (const s of [-1, 1]) { st.add(box(0.12, 0.02, hd * 2, 0xfacc15, v.x + s * hw, R.y + 0.02, v.z)); }
     st.add(box(hw * 2, 0.02, 0.12, 0xfacc15, v.x, R.y + 0.02, v.z + hd));
     // palety-zasłony i kontener na śmieci przy rampie
-    st.add(box(1.6, 1.3, 1.1, 0x166534, R.liftTop.x + 3.6, R.y + 0.65, R.fneg.z + 1.3));
+    st.add(box(1.6, 1.3, 1.1, 0x166534, R.liftTop.x + 3.6, R.y + 0.65, R.fneg.z - 0.7));
     const baked = bake(st); baked.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); g.scene.add(baked);
     // znacznik dostawy u Simona (dla złodziei z kompletem palet)
     const D = R.drop, gy = heightAt(g.map, D.x, D.z), mk = new THREE.Group();
@@ -275,7 +275,7 @@ export class RotexClient {
         return { text: `[E] Rozpakuj paletę (${rc.u[2] + 1}/${SH.PALLETS})`, action: () => g.net.send({ t: 'rotex', a: 'unpack' }) };
       }
     }
-    if (dist(me.x, me.z, R.fneg.x, R.fneg.z) < SH.NPC_R && Math.abs(me.y - R.y) < 1.5) {
+    if (dist(me.x, me.z, R.fneg.x, R.fneg.z) < SH.NPC_R && Math.abs(me.y - R.y) < 1.5 && !at(R.liftTop, SH.SPOT_R + 0.4)) { // przy drzwiach windy [E] należy do windy
       if (!thief) return { text: '📋 T. Fnęg: „Dzień dobry, panie władzo. Inwentaryzacja, nic ciekawego”.' };
       if (rc.st === 2) return { text: '📋 T. Fnęg: „Simon zadowolony. Na dziś koniec, idź już”.' };
       return { text: '[E] T. Fnęg – zlecenie „Dostawa z Rotexu”', action: () => this.open() };

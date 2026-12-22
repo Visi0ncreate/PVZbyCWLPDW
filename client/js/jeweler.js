@@ -1,14 +1,14 @@
-// v20: klient napadu na jubilera w Wieży Wschodniej (Jasło): wnętrza pięter (hol, dwa salony ze skrzynkami,
+// v20: klient napadu na jubilera w Wieży Wschodniej (Jasło): wnętrza pięter (hol, dwa salony z gablotami,
 // dwa piętra z laserami), szyld nad wejściem, kiosk windy na dachu, lasery zsynchronizowane z zegarem serwera,
-// podpowiedzi [E], panel napadu, ikona na mapie i efekty (rozbita skrzynka, trafienie laserem, śmierć po skoku).
+// podpowiedzi [E], panel napadu, ikona na mapie i efekty (rozbita gablota, trafienie laserem, śmierć po skoku).
 import * as THREE from 'three';
-import { dist } from '/shared/geom.js';
+import { dist, sameFloor } from '/shared/geom.js';
 import { deckAt } from '/shared/map.js';
 import * as JW from '/shared/jeweler.js';
 import { textSprite, placeSign } from './signs.js';
 import { box, bake } from './models.js';
 import * as sfx from './audio.js';
-import { jewelerRoom, crateBase } from './interiorsHeist.js';
+import { jewelerRoom, caseBase, caseGlass, caseShards, caseLoot } from './interiorsHeist.js';
 import { pin, JEWELER_PIN } from './mapIcons.js';
 
 const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
@@ -48,7 +48,7 @@ export class JewelerClient {
     this.floors = [];
     this.crates = [];
     this.lasers = [];
-    this.crateGeo = {}; this.rooms = [];
+    this.rooms = [];
     this.curtain = curtainTex();
     this.laserMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
     this.glowMat = new THREE.MeshBasicMaterial({ color: 0xff0000, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -111,7 +111,7 @@ export class JewelerClient {
       const hint = textSprite('Salon jubilera: 1. i 2. piętro · schody w rogu ▲', { size: 30, color: '#fde68a', bg: 'rgba(17,24,39,0.8)', scale: 0.28 });
       hint.position.set(J.x, y + 4.3, J.z - I + 1); grp.add(hint);
     }
-    if (JW.CRATE_FLOORS.includes(k)) { // salon ze skrzynkami do rozbicia
+    if (JW.CRATE_FLOORS.includes(k)) { // salon z gablotami do rozbicia
       for (const c of J.crates) if (c.f === k) this.buildCrate(grp, c);
     }
     if (k === 4) { // winda na dach
@@ -131,19 +131,17 @@ export class JewelerClient {
     this.floors[k] = grp;
   }
 
+  // v42: gablota = podstawa + towar + jedna z wersji szyby (cała, 2× pęknięta, rozbita). Geometria wspólna dla wszystkich.
   buildCrate(grp, c) {
-    const o = new THREE.Group(); o.position.set(c.x, c.y, c.z);
-    const body = (this.crateGeo[c.kind] ||= crateBase(c.color)).clone(); o.add(body); // wspólna geometria dla skrzynek z tym samym towarem
-    const lid = new THREE.Group(); lid.position.set(-0.65, 1.08, 0);
-    lid.add(box(1.36, 0.14, 1.36, 0x334155, 0.68, 0.07, 0)); lid.add(box(0.5, 0.06, 0.2, 0xd4af37, 0.68, 0.17, 0.5));
-    o.add(lid);
-    const loot = new THREE.Group(); // błyszczący towar (widoczny przy uchylonym wieku)
-    for (let i = 0; i < 6; i++) loot.add(box(0.22, 0.12, 0.22, c.color, -0.35 + (i % 3) * 0.35, 1.02, -0.25 + Math.floor(i / 3) * 0.5, new THREE.MeshLambertMaterial({ color: c.color, emissive: c.color, emissiveIntensity: 0.25 })));
-    o.add(loot);
+    const G = this.caseParts ||= { base: caseBase(), glass: [caseGlass(0), caseGlass(1), caseGlass(2)], shards: caseShards(), loot: {} };
+    const o = new THREE.Group(); o.position.set(c.x, c.y + 0.03, c.z); // 0.03 – tyle nad stropem leży posadzka (jewelerRoom)
+    const add = (m) => { const q = m.clone(); o.add(q); return q; };
+    add(G.base);
+    const glass = G.glass.map(add), shards = add(G.shards), loot = add(G.loot[c.kind] ||= caseLoot(c.kind));
     const tag = textSprite(`${EMO[c.kind] || '💎'} ${c.name}`, { size: 30, color: '#fde68a', bg: 'rgba(17,24,39,0.75)', scale: 0.17 });
-    tag.position.y = 1.65; o.add(tag);
+    tag.position.y = 1.6; o.add(tag);
     grp.add(o);
-    this.crates[c.i] = { c, o, body, lid, loot, tag, h: -1 };
+    this.crates[c.i] = { c, o, glass, shards, loot, tag, h: -1 };
   }
 
   // v23: tor z nieruchomymi laserami – wiązki poziome i ściany laserów na pół korytarza
@@ -193,18 +191,16 @@ export class JewelerClient {
     const J = this.J, near = Math.max(Math.abs(g.me.x - J.x), Math.abs(g.me.z - J.z)) < J.half + 45, cam = g.camera.position, low = cam.y < J.y0 + 60;
     if (near && low && now > (this.nextRoom || 0)) for (let i = 0; i < JW.FLOORS; i++) { const k = f >= 0 ? (f + i) % JW.FLOORS : i; if (!this.rooms[k]) { this.rooms[k] = jewelerRoom(J, k, g.map.buildings.find((b) => b.kind === 'tower' && b.enter)); this.floors[k].add(this.rooms[k]); this.nextRoom = now + (k === f ? 0 : 0.7); break; } }
     this.floors[0].visible = f === 0 || (f < 0 && near && low);
-    // skrzynki
+    // gabloty
     for (const C of this.crates) {
       if (!C) continue;
       const h = this.hits(C.c.i);
       if (h === C.h) continue;
       C.h = h;
-      const broken = h >= this.need;
-      C.lid.rotation.z = broken ? 0 : -0.12 * h;
-      C.lid.visible = !broken;
-      C.loot.visible = !broken && h > 0;
-      C.tag.visible = !broken;
-      C.o.rotation.z = broken ? 0.05 : 0;
+      const need = this.need, broken = h >= need, stage = Math.min(2, Math.ceil(h * 2 / Math.max(1, need - 1)));
+      C.glass.forEach((m, i) => { m.visible = !broken && i === stage; });
+      C.shards.visible = broken;
+      C.loot.visible = C.tag.visible = h <= need; // need + 1 = zebrana
     }
     // lasery (v23: nieruchome – co klatkę pulsuje tylko poświata)
     if (f === 3 || f === 4) {
@@ -216,12 +212,15 @@ export class JewelerClient {
   onFx(m) {
     const g = this.g;
     if (m.k === 'crate') {
-      const d = dist(g.me.x, g.me.z, m.x, m.z), near = d < 60 && Math.abs(g.me.y - m.y) < 6;
+      const d = dist(g.me.x, g.me.z, m.x, m.z), near = d < 60 && Math.abs(g.me.y - m.y) < 6, full = m.h >= this.need;
       if (near) {
-        g.effects.sparks(m.x, m.y, m.z, m.h >= this.need ? 26 : 10, m.h >= this.need ? 7 : 4);
-        sfx.playCrash(0.2, Math.max(0, 1 - d / 60));
-        if (m.h >= this.need) sfx.playCash();
+        g.effects.glass(m.x, m.y - 0.1, m.z, full ? 60 : 8, full ? JW.CASE_L : 0.5, full ? JW.CASE_D : 0.4, m.y - JW.CRATE_H);
+        sfx.playGlass(Math.max(0, 1 - d / 60), full);
       }
+      return true;
+    }
+    if (m.k === 'jwTake') {
+      if (dist(g.me.x, g.me.z, m.x, m.z) < 25 && Math.abs(g.me.y - m.y) < 6) sfx.playCash();
       return true;
     }
     if (m.k === 'laser') {
@@ -247,7 +246,7 @@ export class JewelerClient {
     if (JW.nearRoofLift(J, me.x, me.z, me.y)) return { text: '[E] Winda w dół – 4. piętro (lasery)', action: () => g.net.send({ t: 'jw' }) };
     const f = this.myFloor();
     if (f < 0) {
-      if (Math.abs(me.y - J.y0) < 3 && dist(me.x, me.z, J.door.x, J.door.z) < 5) return { text: `💎 Jubiler „Diament” – wejście. Skrzynki na 1. i 2. piętrze, lasery na 3. i 4., ucieczka lotnią z dachu.` };
+      if (Math.abs(me.y - J.y0) < 3 && dist(me.x, me.z, J.door.x, J.door.z) < 5) return { text: `💎 Jubiler „Diament” – wejście. Gabloty na 1. i 2. piętrze, lasery na 3. i 4., ucieczka lotnią z dachu.` };
       return null;
     }
     const sp = JW.spotNear(J, f, me.x, me.z);
@@ -257,18 +256,27 @@ export class JewelerClient {
       return { text: `[E] Schody ${sp.kind === 'up' ? 'w górę' : 'w dół'} – ${where}`, action: () => g.net.send({ t: 'jw' }) };
     }
     if (JW.CRATE_FLOORS.includes(f)) {
-      let best = null, bd = Infinity;
-      for (const c of J.crates) { if (c.f !== f) continue; const d = dist(me.x, me.z, c.x, c.z); if (d < bd) { bd = d; best = c; } }
-      if (best && bd < JW.CRATE_REACH + 0.3) {
+      const best = JW.crateNear(J, f, me.x, me.z);
+      if (best) {
         const h = this.hits(best.i), need = this.need, emo = EMO[best.kind] || '💎';
-        if (h >= need) return { text: `${emo} Skrzynka (${best.name}) – rozbita i pusta` };
-        if (!thief) return { text: `${emo} Skrzynka jubilera: ${best.name}${h ? ` · ktoś ją rozbija (${h}/${need})` : ''}` };
-        if (S?.cur !== 'crowbar') { const sl = (S?.inv || []).findIndex((e) => e && e[0] === 'crowbar'); return { text: `${emo} Skrzynka: ${best.name} · weź łom${sl >= 0 && sl < 5 ? ` [${sl + 1}]` : ''} i uderzaj [LPM]` }; }
-        return { text: `${emo} Skrzynka: ${best.name} (${h}/${need}) · uderzaj łomem [LPM] → ${fmtM(g.setup?.jewelerCrateValue ?? 1000)}` };
+        if (h > need) return { text: `${emo} Gablota (${best.name}) – pusta` };
+        if (h === need) return thief ? { text: `[E] ${emo} Zbierz: ${best.name} ×${JW.KIND_BY_ID[best.kind].qty}`, action: () => g.net.send({ t: 'jw', a: 'take' }) } : { text: `${emo} Rozbita gablota: ${best.name}` };
+        if (!thief) return { text: `${emo} Gablota jubilera: ${best.name}${h ? ` · ktoś ją rozbija (${h}/${need})` : ''}` };
+        if (S?.cur !== 'crowbar') { const sl = (S?.inv || []).findIndex((e) => e && e[0] === 'crowbar'); return { text: `${emo} Gablota: ${best.name} · weź łom${sl >= 0 && sl < 5 ? ` [${sl + 1}]` : ''} i uderzaj [LPM]` }; }
+        return { text: `${emo} Gablota: ${best.name} (${h}/${need}) · uderzaj łomem [LPM]` };
       }
     }
     if (JW.LASER_FLOORS.includes(f)) return { text: thief ? 'Lasery: przy ziemi – przeskocz [Spacja] · wysokie – kucnij [C] · ściany i skanery – przebiegnij w dobrym momencie' : 'Lasery nie reagują na policję (kody do systemu)' };
     return null;
+  }
+
+  // v42: wartość biżuterii w ekwipunku i sprzedaż w lombardzie
+  lootValue() { const cv = this.g.setup?.jewelerCrateValue ?? 1000; return (this.g.snap?.me?.inv || []).reduce((v, e) => v + (e ? e[1] * JW.jewelPrice(e[0], cv) : 0), 0); }
+  pawnContext() {
+    const g = this.g, v = g.team === 'thieves' ? this.lootValue() : 0; if (!v) return null;
+    const t = g.map.targets.find((q) => q.type === 'pawn' && dist(g.me.x, g.me.z, q.x, q.z) <= g.setup.heistRadius && sameFloor(g.me, q));
+    if (!t || g.heistByTarget.get(t.id)) return null;
+    return { text: `[E] ${t.name} – sprzedaj biżuterię za ${fmtM(v)}`, action: () => g.net.send({ t: 'pawn' }) };
   }
 
   // podpowiedź na dachu wieżowca (niski priorytet – po wszystkich innych [E])
@@ -288,8 +296,8 @@ export class JewelerClient {
     const broken = [...(st.c || '')].filter((ch) => +ch >= this.need).length;
     const rs = st.rs ? ` · nowy towar za ${Math.floor(st.rs / 60)}:${String(st.rs % 60).padStart(2, '0')}` : '';
     const where = f >= 0 ? `Jesteś: <b>${FLOOR_NAME[f]}</b>. ` : '';
-    if (pol) return { title: st.al ? '🚨 NAPAD NA JUBILERA' : '💎 JUBILER „DIAMENT”', pct: broken / 24, html: `${where}Rozbite skrzynki: ${broken}/24${rs}. ${st.al ? 'Złodzieje uciekają przez lasery na dach – po lotnie. Łap ich na piętrach albo pod wieżą!' : ''}` };
-    return { title: '💎 NAPAD NA JUBILERA', pct: broken / 24, html: `${where}Skrzynki: ${broken}/24 rozbite (${fmtM(g.setup?.jewelerCrateValue ?? 1000)} każda, łom ×${this.need})${rs}.<br>${st.al ? '<b style="color:#fca5a5">Policja wie o napadzie!</b> ' : 'Pierwsza rozbita skrzynka = alarm dla policji. '}Ucieczka: lasery na 3. i 4. piętrze → winda → lotnia z dachu.` };
+    if (pol) return { title: st.al ? '🚨 NAPAD NA JUBILERA' : '💎 JUBILER „DIAMENT”', pct: broken / 24, html: `${where}Rozbite gabloty: ${broken}/24${rs}. ${st.al ? 'Złodzieje uciekają przez lasery na dach – po lotnie. Łap ich na piętrach albo pod wieżą!' : ''}` };
+    return { title: '💎 NAPAD NA JUBILERA', pct: broken / 24, html: `${where}Gabloty: ${broken}/24 rozbite (łom ×${this.need}, potem [E])${rs}. Łup przy tobie: <b>${fmtM(this.lootValue())}</b> – sprzedasz go w lombardzie.<br>${st.al ? '<b style="color:#fca5a5">Policja wie o napadzie!</b> ' : 'Pierwsza rozbita gablota = alarm dla policji. '}Ucieczka: lasery na 3. i 4. piętrze → winda → lotnia z dachu.` };
   }
 
   drawMap(ctx, P, inView, upright, k, full, now, PIN = 15 * k) {
