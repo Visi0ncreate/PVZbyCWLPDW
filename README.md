@@ -373,10 +373,11 @@ tests/                    testy node:test
 
 - **Piwnica 2× większa** (32,4 × 18 m) z nowymi regałami i skrzynkami. Ochroniarz obchodzi całą.
 - **10 palet zamiast 5**, w każdym zleceniu w innych, losowych miejscach i pod różnymi kątami (`palletSpots` w `shared/rotex.js`).
-- **Kółko w Gamracie**: gdy dostawczak zatrzyma się przed Simonem, pojawia się wokół niego kółko (promień 8 m) i zaczyna się rozładunek (60 s). Rozładunek idzie, gdy w kółku jest złodziej i nie ma policjanta.
+- **Kółko w Gamracie**: gdy dostawczak zatrzyma się przed Simonem, pojawia się wokół niego kółko (promień 8 m) i złodzieje rozpakowują towar.
+- **Rozpakowywanie palet**: [E] przy tylnych drzwiach, 4 s na paletę, kilku złodziei może robić to naraz. Po 10 paletach złodzieje wygrywają. Gdy policjant jest w kółku, rozpakowywanie stoi. Gdy auto odjedzie, trzeba zacząć od nowa.
 - **Przejęcie przez policję**: policjant pieszo w kółku przez 15 s bez przerwy = złodzieje przegrywają, policja dostaje $15 000 (po równo dla stojących w kółku).
 - **Przegrana** także wtedy, gdy cała ekipa trafi do aresztu albo dostawczak zostanie zniszczony.
-- Ustawienia: `rotexUnloadSec`, `rotexCircleR`, `rotexCaptureSec`, `rotexCaptureReward` w `shared/config.js`.
+- Ustawienia: `rotexUnpackSec`, `rotexCircleR`, `rotexCaptureSec`, `rotexCaptureReward` w `shared/config.js`.
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 

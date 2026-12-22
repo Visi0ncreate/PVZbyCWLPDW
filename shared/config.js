@@ -91,8 +91,8 @@ export const CONFIG = {
   rotexSilentBonus: 0.5,        // +50%, gdy ochroniarz nikogo nie zauważył (bez alarmu)
   rotexCooldownSec: 150,        // po porażce: tyle sekund, zanim T. Fnęg da nowe zlecenie
   rotexAbandonSec: 150,         // dostawczak bez kierowcy i bez złodzieja w pobliżu dłużej niż tyle = porażka
-  // v37: po zatrzymaniu u Simona wokół dostawczaka pojawia się kółko: złodzieje bronią rozładunku, policja może je przejąć
-  rotexUnloadSec: 60,           // tyle trwa rozładunek (stoi, gdy w kółku jest policjant albo nie ma żadnego złodzieja)
+  // v37: po zatrzymaniu u Simona wokół dostawczaka pojawia się kółko: złodzieje rozpakowują palety (i wygrywają), policja może je przejąć
+  rotexUnpackSec: 4,            // [E] przy tylnych drzwiach: tyle trwa rozpakowanie jednej palety (kilku złodziei może naraz)
   rotexCircleR: 8,              // promień kółka (m)
   rotexCaptureSec: 15,          // policjant pieszo w kółku tyle sekund bez przerwy = złodzieje przegrywają
   rotexCaptureReward: 15000,    // dla policji za przejęcie (po równo dla policjantów w kółku)

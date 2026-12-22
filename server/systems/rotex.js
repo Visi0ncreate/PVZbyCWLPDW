@@ -8,16 +8,17 @@
 //      zgłoszenie przychodzi dopiero po ostatniej palecie (ktoś zauważył wyjeżdżający dostawczak).
 //   4. Dostawczakiem z 10 paletami przez Święcany do Simona kicked w Gamracie: zatrzymać się na znaczniku przed nim.
 //      Nagroda do sejfu: rotexRewardShare celu × wytrzymałość auta (im więcej szkód, tym mniej) × 1,5 bez alarmu.
-//   5. v37: po zatrzymaniu wokół dostawczaka pojawia się kółko i zaczyna się rozładunek (rotexUnloadSec). Policjant
-//      stojący w kółku pieszo wstrzymuje go, a po rotexCaptureSec bez przerwy przejmuje towar (rotexCaptureReward).
-//      Gdy auto odjedzie, kółko znika i po powrocie wszystko liczy się od nowa.
+//   5. v37: po zatrzymaniu wokół dostawczaka pojawia się kółko, a złodzieje rozpakowują palety: [E] przy tylnych
+//      drzwiach, rotexUnpackSec na paletę. Wszystkie rozpakowane = wygrana. Policjant stojący w kółku pieszo
+//      wstrzymuje rozpakowywanie, a po rotexCaptureSec bez przerwy przejmuje towar (rotexCaptureReward).
+//      Gdy auto odjedzie, kółko znika i po powrocie rozpakowuje się od nowa.
 // Porażka: dostawczak zniszczony / porzucony, przejęty w kółku, wszyscy z ekipy aresztowani (v37) albo policja
 // zabezpieczy paletę (leżącą na ziemi). Policjant, który do
 // tego doprowadził, dostaje nagrodę za udaremnienie (jak w innych misjach, mission.payStopper).
 import { TEAMS } from '../../shared/config.js';
 import { MISSION_ROTEX_VAN } from '../../shared/vehicles.js';
 import { dist } from '../../shared/geom.js';
-import { heightAt, townAt, collidersInBox } from '../../shared/map.js';
+import { heightAt, townAt, collidersInBox, resolveCircle } from '../../shared/map.js';
 import { PALLETS, SPOT_R, NPC_R, REAR_R, rearPoint, guardPose, guardSees, inCellar, palletSpots } from '../../shared/rotex.js';
 import { payStopper, noteStop } from './mission.js';
 
@@ -142,7 +143,7 @@ export function load(g, p) {
     p.pallet = null; M.loaded++; M.crew.add(p.id);
     g.fx({ k: 'rxLoad', x: v.x, z: v.z, vid: v.id, n: M.loaded });
     if (M.loaded >= PALLETS) {
-      g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Wszystkie ${PALLETS} palet w dostawczaku! Jedź przez Święcany do Simona kicked w Gamracie (trasa na mapie [M]) i broń tam rozładunku. Szanuj auto – każda rysa to mniej kasy.`, ttl: 16 });
+      g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Wszystkie ${PALLETS} palet w dostawczaku! Jedź przez Święcany do Simona kicked w Gamracie (trasa na mapie [M]) i rozpakujcie tam palety. Szanuj auto – każda rysa to mniej kasy.`, ttl: 16 });
       if (!M.alerted) {
         M.alerted = true;
         g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text: 'ZGŁOSZENIE: spod Rotexu odjeżdża podejrzany dostawczak pełen palet z piwnicy! Auto widać na mapie [M].', x: v.x, z: v.z, ttl: 40 });
@@ -218,24 +219,27 @@ function payCapture(g, cops) {
   g.notifyTeam(TEAMS.POLICE, { kind: 'info', text: `Towar z Rotexu przejęty: ${cops.map((c) => c.name).join(', ')} (+${fmt(g.cfg.rotexCaptureReward)}).` });
 }
 
-// v37: rozładunek u Simona i kółko wokół stojącego dostawczaka. un = { x, z, t (rozładunek), cap (przejmowanie), warnAt }
+// v37: rozpakowywanie u Simona i kółko wokół stojącego dostawczaka.
+// un = { x, z, n (rozpakowane palety), work: gracz → s przy obecnej palecie, cap (przejmowanie), st, warnAt }
 const inCircle = (g, q, v) => q.connected && q.state === 'alive' && dist(q.x, q.z, g.rotex.un.x, g.rotex.un.z) <= g.cfg.rotexCircleR && Math.abs((q.y ?? v.y) - v.y) < 4;
 function startUnload(g, v) {
-  const M = g.rotex, sec = g.cfg.rotexUnloadSec, cap = g.cfg.rotexCaptureSec;
-  M.un = { x: v.x, z: v.z, t: 0, cap: 0, warnAt: 0 };
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `Simon kicked: „Rozładowuję, ${sec} sekund. Pilnujcie kółka!” Jeśli policjant postoi w nim ${cap} s, tracicie towar.`, ttl: 14 });
-  g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text: `Dostawczak z Rotexu stoi w Gamracie i jest rozładowywany! Wejdź pieszo w kółko wokół niego i wytrzymaj ${cap} s: ${fmt(g.cfg.rotexCaptureReward)}.`, x: v.x, z: v.z, ttl: 40 });
+  const M = g.rotex, cap = g.cfg.rotexCaptureSec;
+  M.un = { x: v.x, z: v.z, n: 0, work: new Map(), cap: 0, st: 0, warnAt: 0 };
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `Simon kicked: „No to rozpakowujcie!” Wysiądź i [E] przy tylnych drzwiach dostawczaka, ${PALLETS} palet. Jeśli policjant postoi w kółku ${cap} s, tracicie towar.`, ttl: 14 });
+  g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text: `Dostawczak z Rotexu stoi w Gamracie i złodzieje rozpakowują towar! Wejdź pieszo w kółko wokół niego i wytrzymaj ${cap} s: ${fmt(g.cfg.rotexCaptureReward)}.`, x: v.x, z: v.z, ttl: 40 });
 }
 function updateUnload(g, v, dt, now) {
   const M = g.rotex, U = M.un;
   if (dist(v.x, v.z, U.x, U.z) > 4) { // odjechał (albo go wypchnęli) – kółko znika, liczenie od nowa
     M.un = null;
-    return g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Dostawczak odjechał – rozładunek przerwany. Zatrzymaj się znowu przed Simonem.' });
+    for (const P of M.pallets) if (P.at === 'out') P.at = 'van';
+    return g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Dostawczak odjechał – rozpakowywanie przerwane. Zatrzymaj się znowu przed Simonem i zacznijcie od nowa.' });
   }
   const all = [...g.players.values()].filter((q) => inCircle(g, q, v) || (q.vehicleId === v.id && q.connected && q.state === 'alive'));
   const cops = all.filter((q) => q.team === TEAMS.POLICE && !q.vehicleId), thieves = all.filter((q) => q.team === TEAMS.THIEVES);
   for (const q of thieves) M.crew.add(q.id);
-  U.st = cops.length ? 2 : thieves.length ? 0 : 1; // 0 rozładunek, 1 brak złodzieja, 2 policja w kółku
+  U.st = cops.length ? 2 : thieves.length ? 0 : 1; // 0 spokój, 1 brak złodzieja, 2 policja w kółku
+  for (const id of U.work.keys()) if (!canUnpack(g, g.players.get(id), v)) U.work.delete(id); // odszedł od drzwi
   if (cops.length) {
     if (!U.cap && now - U.warnAt > 5) { U.warnAt = now; g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `Policja weszła w kółko przy dostawczaku! Wygońcie ją w ${g.cfg.rotexCaptureSec} s.`, x: v.x, z: v.z }); }
     U.cap += dt;
@@ -243,8 +247,39 @@ function updateUnload(g, v, dt, now) {
     return;
   }
   U.cap = 0;
-  if (thieves.length) U.t += dt;
-  if (U.t >= g.cfg.rotexUnloadSec) succeed(g, v);
+  for (const [id, t] of U.work) {
+    if (t + dt < g.cfg.rotexUnpackSec) { U.work.set(id, t + dt); continue; }
+    U.work.delete(id);
+    putOut(g, v);
+    if (U.n >= PALLETS) return succeed(g, v);
+    g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `Rozpakowana paleta ${U.n}/${PALLETS}.`, ttl: 4 });
+  }
+}
+
+const atRear = (p, v) => { const r = rearPoint(v); return dist(p.x, p.z, r.x, r.z) <= REAR_R && Math.abs((p.y ?? v.y) - v.y) < 2; };
+const canUnpack = (g, p, v) => !!p && p.connected && p.team === TEAMS.THIEVES && p.state === 'alive' && !p.vehicleId && !(p.stunnedUntil > g.now) && atRear(p, v);
+// [E] przy tylnych drzwiach w kółku: złodziej rozpakowuje jedną paletę (musi zostać przy drzwiach)
+export function unpack(g, p) {
+  const M = g.rotex, U = M.un, v = vanOf(g);
+  if (M.state !== 'active' || !U || !v || U.work.has(p.id) || !canUnpack(g, p, v)) return;
+  if (U.st === 2) return g.notifyPlayer(p, { kind: 'error', text: 'Najpierw wygoń policję z kółka!' });
+  if (U.n + U.work.size >= PALLETS) return g.notifyPlayer(p, { kind: 'info', text: 'Ostatnie palety rozpakowują już koledzy.' });
+  U.work.set(p.id, 0); M.crew.add(p.id);
+  return true;
+}
+// rozpakowana paleta ląduje w losowym wolnym miejscu w kółku
+function putOut(g, v) {
+  const M = g.rotex, U = M.un, i = M.pallets.findIndex((P) => P.at !== 'out'), P = M.pallets[i], r = rearPoint(v);
+  let x = v.x, z = v.z;
+  for (let k = 0; k < 80; k++) {
+    const a = g.random() * Math.PI * 2, d = 4.2 + g.random() * Math.max(0, g.cfg.rotexCircleR - 5.2);
+    x = v.x + Math.sin(a) * d; z = v.z + Math.cos(a) * d;
+    if (dist(x, z, r.x, r.z) < 1.9 || dist(x, z, RX(g).simon.x, RX(g).simon.z) < 1.5 || resolveCircle(g.map, x, z, 0.8).hit) continue;
+    if (k > 60 || !M.pallets.some((q) => q.at === 'out' && dist(q.x, q.z, x, z) < 1.7)) break;
+  }
+  Object.assign(P, { at: 'out', pid: null, x, y: heightAt(g.map, x, z), z, yaw: g.random() * Math.PI * 2 });
+  U.n++;
+  g.fx({ k: 'rxLoad', x: v.x, z: v.z, vid: v.id, n: U.n });
 }
 
 // v37: aresztowanie – gdy nikt z ekipy nie jest już na wolności, dostawa przepada
@@ -349,9 +384,9 @@ export function snapshotCommon(g) {
   const pose = guardNow(g), r2 = (x) => Math.round(x * 100) / 100;
   return {
     st: M.state === 'active' ? 1 : M.state === 'done' ? 2 : 0, n: M.loaded, al: M.alarm ? 1 : 0, vid: M.vanId ?? undefined, s: M.seed,
-    u: M.un ? [r2(M.un.x), r2(M.un.z), Math.floor(M.un.t), Math.floor(M.un.cap * 10) / 10, M.un.st || 0] : undefined, // v37: rozładunek i kółko
+    u: M.un ? [r2(M.un.x), r2(M.un.z), M.un.n, Math.floor(M.un.cap * 10) / 10, M.un.st] : undefined, // v37: rozpakowane palety i kółko
     g: [r2(pose.x), r2(pose.y), r2(pose.z), r2(pose.yaw), pose.hidden ? 1 : 0, pose.moving ? 1 : 0],
-    p: M.pallets.map((P) => (P.at === 'carried' ? [2, P.pid] : P.at === 'ground' ? [1, r2(P.x), r2(P.y), r2(P.z), r2(P.yaw)] : P.at === 'cellar' ? [0] : [3])),
+    p: M.pallets.map((P) => (P.at === 'carried' ? [2, P.pid] : P.at === 'ground' ? [1, r2(P.x), r2(P.y), r2(P.z), r2(P.yaw)] : P.at === 'cellar' ? [0] : P.at === 'out' ? [4, r2(P.x), r2(P.y), r2(P.z), r2(P.yaw)] : [3])),
   };
 }
 export function snapshot(g, p) {
@@ -363,6 +398,7 @@ export function snapshot(g, p) {
     else if (M.alerted) o.al = 1;
   }
   if (p.pallet != null) o.pl = p.pallet;
+  const w = M.un?.work.get(p.id); if (w != null) o.up = Math.round((w / g.cfg.rotexUnpackSec) * 100) / 100; // v37: moja paleta
   const s = M.susp.get(p.id); if (s) o.sus = Math.round(s * 100) / 100;
   return o;
 }

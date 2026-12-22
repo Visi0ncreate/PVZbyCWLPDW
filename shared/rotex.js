@@ -8,7 +8,7 @@
 //   3. Po sklepie i piwnicy chodzi ochroniarz z latarką. Jeśli cię zobaczy (stożek światła, bez zasłony), włącza
 //      alarm i policja od razu dostaje zgłoszenie. Bez alarmu policja dowiaduje się dopiero po ostatniej palecie.
 //   4. Dostawczakiem trzeba przejechać przez Święcany i dowieźć towar do Simona kicked w Gamracie.
-//      Im więcej szkód na aucie, tym mniej kasy. v37: po zatrzymaniu trwa rozładunek, a wokół auta jest kółko,
+//      Im więcej szkód na aucie, tym mniej kasy. v37: na miejscu złodzieje rozpakowują palety, a wokół auta jest kółko,
 //      które policja może przejąć (server/systems/rotex.js).
 //
 // Układ lokalny budynku Rotexu: u = x − środek (na wschód), v = z − środek (na południe, w głąb od frontu).

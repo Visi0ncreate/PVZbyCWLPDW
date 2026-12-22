@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeGame } from './helpers.js';
 import { generateMap, resolveCircle, terrainAt } from '../shared/map.js';
-import { palletSpots, guardPose, PALLETS, PALLET_LOOKS, SPOT_R } from '../shared/rotex.js';
+import { palletSpots, rearPoint, guardPose, PALLETS, PALLET_LOOKS, SPOT_R } from '../shared/rotex.js';
 
 const map = generateMap(), R = map.rotex, C = R.cellar;
 
@@ -54,7 +54,7 @@ function parked(opts) {
 test('kółko: policjant stoi 15 s → złodzieje przegrywają, policja dostaje 15k', () => {
   const { game, advance, P, M, inside } = parked(), a = P('c0').money, b = P('c1').money;
   inside('c0'); advance(14);
-  assert.equal(M.state, 'active'); assert.ok(M.un.t < 1, 'rozładunek stoi');
+  assert.equal(M.state, 'active'); assert.equal(M.un.n, 0);
   advance(1.5);
   assert.equal(M.state, 'idle'); assert.equal(M.un, null);
   assert.equal(P('c0').money - a, 15000); assert.equal(P('c1').money, b);
@@ -76,12 +76,34 @@ test('kółko: wyjście zeruje licznik, w radiowozie i poza kółkiem się nie l
   P('c0').state = 'downed'; advance(0.2); assert.equal(M.un.cap, 0, 'powalony nie przejmuje');
 });
 
-test('kółko: bez policji rozładunek kończy się po 60 s wypłatą; odjazd zeruje rozładunek', () => {
-  const { game, advance, M, v } = parked(), bank = game.teamBank;
-  advance(40); assert.equal(M.state, 'active');
-  Object.assign(v, { x: R.drop.x + 30 }); advance(0.1); assert.equal(M.un, null);
-  Object.assign(v, { x: R.drop.x, speed: 0 }); advance(40); assert.equal(M.state, 'active');
-  advance(21); assert.equal(M.state, 'done'); assert.ok(game.teamBank > bank);
+// t (gracz) staje przy tylnych drzwiach i zaczyna rozpakowywać
+function atRear(c, id) { const r = rearPoint(c.v); if (c.P(id).vehicleId) c.game._vehicles.exit(c.game, c.P(id), true); Object.assign(c.P(id), { x: r.x, y: c.v.y, z: r.z }); c.game.handle(id, { t: 'rotex', a: 'unpack' }); }
+
+test('rozpakowywanie: samo czekanie nic nie daje; 10 palet [E] = wygrana i kasa do sejfu', () => {
+  const c = parked(), { game, advance, M } = c, bank = game.teamBank;
+  advance(100); assert.equal(M.state, 'active'); assert.equal(M.un.n, 0);
+  for (let i = 1; i <= PALLETS; i++) {
+    atRear(c, 't0'); advance(game.cfg.rotexUnpackSec + 0.1);
+    if (i < PALLETS) { assert.equal(M.un.n, i); assert.equal(M.pallets.filter((p) => p.at === 'out').length, i); }
+  }
+  assert.equal(M.state, 'done'); assert.ok(game.teamBank > bank);
+});
+
+test('rozpakowywanie: we dwóch naraz szybciej; policjant ani ktoś z dala od drzwi nie rozpakuje', () => {
+  const c = parked(), { game, advance, M, P, v } = c;
+  atRear(c, 't0'); atRear(c, 't1'); game.handle('t0', { t: 'rotex', a: 'unpack' });
+  assert.equal(M.un.work.size, 2); advance(4.2); assert.equal(M.un.n, 2);
+  atRear(c, 't0'); advance(2); Object.assign(P('t0'), { x: v.x + 7 }); advance(3);
+  assert.equal(M.un.n, 2, 'odszedł w połowie'); game.handle('t0', { t: 'rotex', a: 'unpack' }); assert.equal(M.un.work.size, 0);
+  atRear(c, 'c0'); assert.equal(M.un.work.size, 0);
+});
+
+test('rozpakowywanie: policjant w kółku wstrzymuje, odjazd zaczyna od nowa', () => {
+  const c = parked(), { advance, M, v, inside } = c;
+  atRear(c, 't0'); advance(4.2); assert.equal(M.un.n, 1);
+  atRear(c, 't0'); inside('c0'); advance(6); assert.equal(M.un.n, 1);
+  inside('c0', 20); advance(4.2); assert.equal(M.un.n, 2, 'po wygonieniu idzie dalej');
+  v.x += 30; advance(0.1); assert.equal(M.un, null); assert.ok(M.pallets.every((p) => p.at !== 'out'));
 });
 
 test('przegrana: złapana cała ekipa (jeden z dwóch jeszcze nie) i nagroda dla policjanta', () => {
@@ -93,7 +115,7 @@ test('przegrana: złapana cała ekipa (jeden z dwóch jeszcze nie) i nagroda dla
   assert.ok(cop.money - a >= 15000);
 });
 
-test('przegrana: zniszczony dostawczak podczas rozładunku', () => {
+test('przegrana: zniszczony dostawczak podczas rozpakowywania', () => {
   const { game, advance, M, v } = parked();
   game._vehicles.damageVehicle(game, v, 10000, 'c0'); advance(0.1);
   assert.equal(M.state, 'idle'); assert.equal(M.un, null);

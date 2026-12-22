@@ -150,7 +150,7 @@ export class Game {
       case 'bail': return arrests.payBail(this, p, msg.target, msg.source === 'bank' ? 'bank' : 'cash');
       case 'transfer': return economy.transfer(this, p, msg.to, msg.amount);
       case 'mission': return msg.a === 'deliver' ? mission.deliver(this, p) : msg.a === 'start' ? mission.start(this, p) : undefined;
-      case 'rotex': return msg.a === 'accept' ? rotex.accept(this, p) : msg.a === 'stairs' ? rotex.stairs(this, p) : msg.a === 'lift' ? rotex.lift(this, p) : msg.a === 'grab' ? rotex.grab(this, p, msg.i | 0) : msg.a === 'load' ? rotex.load(this, p) : undefined; // v29
+      case 'rotex': return msg.a === 'accept' ? rotex.accept(this, p) : msg.a === 'stairs' ? rotex.stairs(this, p) : msg.a === 'lift' ? rotex.lift(this, p) : msg.a === 'grab' ? rotex.grab(this, p, msg.i | 0) : msg.a === 'load' ? rotex.load(this, p) : msg.a === 'unpack' ? rotex.unpack(this, p) : undefined; // v29
       case 'jw': return jeweler.use(this, p); // v20: schody / winda w wieżowcu jubilera
       case 'door': return doors.use(this, p); // v35: drzwi baz pod [E]
       case 'tip': return volcano.tip(this, p);
@@ -526,7 +526,7 @@ export class Game {
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,
       missionReward: Math.round(c.lootThreshold * c.missionRewardShare), missionRewardShare: c.missionRewardShare, planeCrashShare: c.planeCrashShare, missionCooldownSec: c.missionCooldownSec, missionAlertShare: c.missionAlertShare,
       volcanoReward: Math.round(c.lootThreshold * c.volcanoRewardShare), volcanoDiscount: c.volcanoDiscount, tipSec: c.tipSec,
-      rotexReward: Math.round(c.lootThreshold * c.rotexRewardShare), rotexSilentBonus: c.rotexSilentBonus, rotexUnloadSec: c.rotexUnloadSec, rotexCircleR: c.rotexCircleR, rotexCaptureSec: c.rotexCaptureSec, rotexCaptureReward: c.rotexCaptureReward, // v29
+      rotexReward: Math.round(c.lootThreshold * c.rotexRewardShare), rotexSilentBonus: c.rotexSilentBonus, rotexUnpackSec: c.rotexUnpackSec, rotexCircleR: c.rotexCircleR, rotexCaptureSec: c.rotexCaptureSec, rotexCaptureReward: c.rotexCaptureReward, // v29
       lysyReward: Math.round(c.lootThreshold * c.lysyRewardShare), missionStopReward: c.missionStopReward, lysyHangSec: c.lysyHangSec, lysyTearSec: c.lysyTearSec,
       jewelerCrateValue: c.jewelerCrateValue, jewelerCrateHits: c.jewelerCrateHits, jewelerLaserDamage: c.jewelerLaserDamage, jewelerRestockSec: c.jewelerRestockSec, fallDeathHeight: c.fallDeathHeight,
       breakoutSec: c.breakoutSec, breakoutRadius: c.breakoutRadius, lockpickFactor: c.lockpickFactor,

@@ -196,7 +196,7 @@ export class RotexClient {
       const s = this.spots[i]; if (!s) { P.root.visible = false; return; }
       let x, y, z, yaw, vis = near, jack = false;
       if (e[0] === 0) { x = s.x; y = s.y; z = s.z; yaw = s.yaw; }
-      else if (e[0] === 1) { [, x, y, z, yaw] = e; }
+      else if (e[0] === 1 || e[0] === 4) { [, x, y, z, yaw] = e; vis = near || dist(cam.x, cam.z, x, z) < 160; }
       else if (e[0] === 2) {
         const src = e[1] === g.myId ? me : g.players.get(e[1]);
         if (!src) vis = false; else { yaw = src.yaw ?? 0; x = src.x + Math.sin(yaw) * 0.95; z = src.z + Math.cos(yaw) * 0.95; y = src.y + 0.06; jack = true; vis = true; }
@@ -267,6 +267,14 @@ export class RotexClient {
       if (at(R.stairsBottom)) return { text: 'Z wózkiem po schodach się nie da – winda towarowa jest pod ścianą (żółto-czarna listwa)' };
       return { text: '[E] Odstaw paletę · pchasz wózek: do windy towarowej, potem do tylnych drzwi dostawczaka', action: () => g.net.send({ t: 'rotex', a: 'load' }) };
     }
+    if (thief && rc.st === 1 && rc.u) { // v37: rozpakowywanie w Gamracie
+      const v = this.van(), r = v && SH.rearPoint(v);
+      if (v && dist(me.x, me.z, r.x, r.z) < SH.REAR_R && Math.abs(me.y - v.y) < 2) {
+        if (rc.u[4] === 2) return { text: 'Policja w kółku – najpierw ją wygońcie!' };
+        if (m.up != null) return { text: 'Rozpakowujesz paletę… zostań przy tylnych drzwiach' };
+        return { text: `[E] Rozpakuj paletę (${rc.u[2] + 1}/${SH.PALLETS})`, action: () => g.net.send({ t: 'rotex', a: 'unpack' }) };
+      }
+    }
     if (dist(me.x, me.z, R.fneg.x, R.fneg.z) < SH.NPC_R && Math.abs(me.y - R.y) < 1.5) {
       if (!thief) return { text: '📋 T. Fnęg: „Dzień dobry, panie władzo. Inwentaryzacja, nic ciekawego”.' };
       if (rc.st === 2) return { text: '📋 T. Fnęg: „Simon zadowolony. Na dziś koniec, idź już”.' };
@@ -309,7 +317,7 @@ export class RotexClient {
       <li>📦 <b>[E]</b> przy palecie – wózek paletowy (wolniej, bez broni). Z paletą tylko <b>windą towarową</b> na rampę, potem <b>[E]</b> przy tylnych drzwiach dostawczaka</li>
       <li>🔦 Ochroniarz chodzi po piwnicy. Nie wchodź w światło jego latarki (żółta plama). Kucaj [C] i chowaj się za regałami – jak cię zobaczy, <b>policja od razu dostaje zgłoszenie</b></li>
       <li>🚐 Z ${SH.PALLETS} paletami: <b>przez Święcany do Simona kicked w Gamracie</b> (trasa na mapie [M])</li>
-      <li>⭕ Na miejscu pilnujcie <b>kółka wokół auta</b> przez ${S.rotexUnloadSec ?? 60} s. Policjant, który postoi w nim ${S.rotexCaptureSec ?? 15} s, przejmuje towar</li>
+      <li>⭕ Na miejscu rozpakujcie wszystkie palety: <b>[E]</b> przy tylnych drzwiach. Policjant, który postoi w kółku wokół auta ${S.rotexCaptureSec ?? 15} s, przejmuje towar</li>
       <li>❌ Koniec także, gdy policja złapie całą ekipę albo auto zostanie zniszczone</li>
       <li>💰 Nagroda do sejfu: do <b>${fmtM(full)}</b> – im więcej szkód na aucie, tym mniej. Bez alarmu: <b>+${bonus}%</b></li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
@@ -322,9 +330,9 @@ export class RotexClient {
     const g = this.g, rc = this.rc, m = this.me || {}; if (!this.R || !rc || rc.st !== 1) return null;
     const n = rc.n || 0, pol = g.team === 'police', U = rc.u, S = g.setup;
     if (U) {
-      const sec = S.rotexUnloadSec ?? 60, left = Math.max(0, sec - U[2]), pay = fmtM(S.rotexCaptureReward ?? 15000), cap = S.rotexCaptureSec ?? 15;
-      if (pol) return { title: '⭕ PRZEJMIJ DOSTAWCZAK', pct: U[2] / sec, html: `Rozładunek w Gamracie: zostało <b>${left} s</b>. Stań <b>pieszo w kółku</b> na ${cap} s – <b>${pay}</b> dla policji.` };
-      return { title: '⭕ ROZŁADUNEK U SIMONA', pct: U[2] / sec, html: `Zostało <b>${left} s</b>. ${U[4] === 2 ? '<b style="color:#fca5a5">Policja w kółku – rozładunek stoi!</b>' : U[4] === 1 ? '<b style="color:#fde68a">Ktoś z was musi być w kółku.</b>' : `Nie wpuśćcie policji do kółka na ${cap} s.`}` };
+      const N = SH.PALLETS, pay = fmtM(S.rotexCaptureReward ?? 15000), cap = S.rotexCaptureSec ?? 15;
+      if (pol) return { title: '⭕ PRZEJMIJ DOSTAWCZAK', pct: U[2] / N, html: `Złodzieje rozpakowali <b>${U[2]}/${N}</b> palet. Stań <b>pieszo w kółku</b> na ${cap} s – <b>${pay}</b> dla policji.` };
+      return { title: '📦 ROZPAKUJCIE PALETY', pct: U[2] / N, html: `Rozpakowane: <b>${U[2]}/${N}</b> · [E] przy tylnych drzwiach. ${U[4] === 2 ? '<b style="color:#fca5a5">Policja w kółku – wygońcie ją!</b>' : `Nie wpuśćcie policji do kółka na ${cap} s.`}` };
     }
     if (pol) return m.al ? { title: '🚨 KRADZIEŻ Z ROTEXU', pct: n / SH.PALLETS, html: rc.al ? `Alarm w Rotexie! Złodzieje wynoszą palety z piwnicy do dostawczaka (${n}/${SH.PALLETS}). Zatrzymaj ich albo zniszcz dostawczak (czerwony słup).` : 'Dostawczak pełen palet z Rotexu jedzie na wschód (czerwony słup, mapa [M]). Zatrzymaj go!' } : null;
     const v = this.van(), hp = v ? Math.round((v.hp / (v.def.hp || 400)) * 100) : 100;
@@ -332,11 +340,13 @@ export class RotexClient {
     return { title: '🚐 DOSTAWA DO SIMONA', pct: m.via ? 0.85 : 0.7, html: `${m.via ? '✅ Święcany' : '⬜ Przejazd przez <b>Święcany</b>'} · potem do <b>Simona kicked w Gamracie</b> (zielony słup)<br>Stan auta: <b>${hp}%</b> – każda rysa to mniej kasy. <b style="color:#fca5a5">Policja wie o dostawczaku!</b>` };
   }
   bar() {
+    const up = this.me?.up;
     const U = this.rc?.st === 1 ? this.rc.u : null;
     if (U && U[3] > 0 && (this.g.team === 'thieves' || dist(this.g.me.x, this.g.me.z, U[0], U[1]) < 60)) {
       const cap = this.g.setup.rotexCaptureSec ?? 15, th = this.g.team === 'thieves';
       return { title: th ? '🚨 POLICJA PRZEJMUJE TOWAR' : '⭕ PRZEJMOWANIE DOSTAWCZAKA', pr: Math.min(1, U[3] / cap), text: `${Math.floor(U[3])} / ${cap} s · ${th ? 'wygońcie ją z kółka!' : 'nie wychodź z kółka!'}` };
     }
+    if (U && up != null) return { title: '📦 ROZPAKOWUJESZ PALETĘ', pr: Math.min(1, up), text: `${U[2] + 1} / ${SH.PALLETS} · zostań przy tylnych drzwiach` };
     const s = this.me?.sus; if (!s || this.g.team !== 'thieves' || this.rc?.st !== 1) return null;
     return { title: this.rc?.al ? '🚨 OCHRONIARZ CIĘ WIDZI' : '👁 OCHRONIARZ COŚ ZAUWAŻYŁ', pr: s, text: this.rc?.al ? 'Alarm już wyje – uciekaj z towarem!' : 'Zejdź z jego światła, zanim włączy alarm!' };
   }

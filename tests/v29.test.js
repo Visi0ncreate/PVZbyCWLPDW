@@ -93,6 +93,14 @@ function loadAll(ctx, pid = 't0') {
   }
 }
 
+// v37: w Gamracie złodziej wysiada i rozpakowuje palety przy tylnych drzwiach
+function unpackAll({ game, advance, P }) {
+  const v = game.vehicles.get(game.rotex.vanId), r = rearPoint(v);
+  game._vehicles.exit(game, P('t0'), true);
+  put(game, 't0', r.x, v.y, r.z);
+  for (let i = 0; i < PALLETS; i++) { game.handle('t0', { t: 'rotex', a: 'unpack' }); advance(game.cfg.rotexUnpackSec + 0.2); }
+}
+
 test('dostawa: zlecenie od T. Fnęga, piwnica, 10 palet windą do dostawczaka, przez Święcany do Simona – cicho = +50%', () => {
   const ctx = makeGame({ config: quiet });
   const { game, advance, evs, P } = ctx;
@@ -133,7 +141,7 @@ test('dostawa: zlecenie od T. Fnęga, piwnica, 10 palet windą do dostawczaka, p
   assert.equal(game.rotex.via, true);
   const bank = game.teamBank;
   Object.assign(v, { x: R.drop.x, z: R.drop.z, speed: 0 }); advance(0.2);
-  assert.equal(game.rotex.state, 'active', 'v37: najpierw rozładunek'); advance(game.cfg.rotexUnloadSec + 1);
+  assert.equal(game.rotex.state, 'active', 'v37: najpierw rozpakowanie'); unpackAll(ctx);
   assert.equal(game.rotex.state, 'done');
   assert.equal(game.teamBank - bank, Math.round(game.cfg.lootThreshold * game.cfg.rotexRewardShare * 1.5));
   assert.ok(!game.vehicles.has(v.id), 'dostawczak oddany');
@@ -152,7 +160,7 @@ test('dostawa: im więcej szkód na aucie, tym mniej kasy; alarm zabiera premię
   Object.assign(v, { x: (sw.minX + sw.maxX) / 2, z: (sw.minZ + sw.maxZ) / 2 }); advance(0.2);
   const bank = game.teamBank;
   Object.assign(v, { x: R.drop.x, z: R.drop.z, speed: 0 }); advance(0.2);
-  assert.equal(game.rotex.state, 'active', 'v37: najpierw rozładunek'); advance(game.cfg.rotexUnloadSec + 1);
+  assert.equal(game.rotex.state, 'active', 'v37: najpierw rozpakowanie'); unpackAll(ctx);
   assert.equal(game.teamBank - bank, Math.round(game.cfg.lootThreshold * game.cfg.rotexRewardShare * 0.5));
 });
 
