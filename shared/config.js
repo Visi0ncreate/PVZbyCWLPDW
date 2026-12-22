@@ -131,6 +131,8 @@ export const CONFIG = {
   explosionRadius: 7,     // wybuch pojazdu rani pieszych i uszkadza auta w tym promieniu
   explosionDamage: 45,
 
+  roadsideRepairSec: 120, // v42: po tylu sekundach przewrócony znak / sygnalizator wraca na miejsce
+
   // --- NPC (wspólni dla wszystkich graczy) ---
   npcPedestrians: 70,
   npcCars: 60,            // auta NPC na całej wyspie (ulice miast + szosy)

@@ -9,13 +9,15 @@ import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
 import { setMusicMood } from './music.js';
 import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt, baseDoorNear } from '/shared/map.js';
 import { stepFoot, stepVehicle, PLANE_CRASH, HARD_LANDING } from '/shared/physics.js';
-import { VEHICLE_BY_ID, vehicleRadius, isAir, MISSION_BOAT, MISSION_PLANE, canWindowShoot, windowSeat, windowPos, windowAimOk } from '/shared/vehicles.js';
+import { VEHICLE_BY_ID, vehicleRadius, vehicleSize, isAir, MISSION_BOAT, MISSION_PLANE, canWindowShoot, windowSeat, windowPos, windowAimOk } from '/shared/vehicles.js';
 import { tunedDef, unpackTune, tuneKey } from '/shared/tuning.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
-import { rayAabb, raySphere, rayCapsuleY, dist, wrapAngle, sameFloor } from '/shared/geom.js';
+import { rayAabb, raySphere, rayCapsuleY, dist, wrapAngle, sameFloor, boxHit } from '/shared/geom.js';
 import { CONFIG } from '/shared/config.js';
 import { setTrafficTime } from './roadside.js';
+import { Breakables } from './breakables.js';
+import { roadsideTouching } from '/shared/roadside.js';
 import { buildWorld, textSprite, SWAY_TIME } from './world.js';
 import { SKY_TIME, HORIZON, makeEnvironment } from './sky.js';
 import { Rain, RAIN, RAIN_HORIZON } from './rain.js';
@@ -24,7 +26,7 @@ import { setMaterialDetail } from './materials.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS, buildParaglider, buildHangGlider } from './models.js';
 import { Npcs } from './npc.js';
 import { Effects } from './fx.js';
-import { CIV_CAR_RADIUS, CIV_CAR_MASS, PED } from '/shared/npcsim.js';
+import { CIV_CAR_MASS, PED } from '/shared/npcsim.js';
 import { Hud } from './hud.js';
 import { Shop } from './shop.js';
 import { Inventory } from './inventory.js';
@@ -41,7 +43,7 @@ const $ = (id) => document.getElementById(id);
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _s = { x: 0, y: 0, z: 0, yaw: 0 };
 const _s3 = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(); // v27: wychylenie przez okno
 const TRACERS = 24;
-const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw'], DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc']; // jak w server/game.js
+const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb'], DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc']; // jak w server/game.js
 // Animacja postaci i pojazdów rzadziej z daleka: [odległość, odstęp między aktualizacjami w s]
 const ANIM_LOD = [[30, 0], [70, 1 / 30], [120, 1 / 15], [Infinity, 1 / 8]];
 const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; return 1 / 8; };
@@ -113,6 +115,7 @@ export class GameClient {
     const w = buildWorld(this.map, this.team);
     scene.add(w.root); this.world = w;
     this.npcs = new Npcs(scene, this.map);
+    this.breakables = new Breakables(scene, w.root, this.map); this.breakables.onFall = (q) => this.signFx(q); this._signs = [];
     this.effects = new Effects(scene, this.map);
     this.rain = new Rain(scene); this.rainNow = { k: 0, left: 0 }; RAIN.value = 0;
     this.npcs.onPedDown = (p) => { const d = dist(p.x, p.z, this.me.x, this.me.z); if (d < 80) { sfx.playThud(1 - d / 80); this.effects.dust(p.x, p.y, p.z, { n: 4, size: 1, col: 0xb8b0a0 }); } };
@@ -398,6 +401,7 @@ export class GameClient {
     for (const [id, v] of this.vehicles) if (!vseen.has(id)) { this.scene.remove(v.obj); disposeMaterials(v.obj); this.vehicles.delete(id); }
 
     this.npcs.apply(s.n, performance.now() / 1000);
+    this.breakables.apply(s.rb, performance.now() / 1000);
     { const T = this.setup.roundDurationSec - s.tl, now = performance.now() / 1000; if (this.roundT0 == null || Math.abs(now - this.roundT0 - T) > 0.25) this.roundT0 = now - T; } // czas rundy między snapshotami (światła)
     this.heistByTarget = new Map(s.h.map((h) => [h.tg, h]));
     this.syncGroundItems(s.gi);
@@ -1129,6 +1133,7 @@ export class GameClient {
       const low = this.snap.me.st === 'alive' && hp < 30 ? (0.35 + 0.25 * Math.sin(now * 5)) * (1 - hp / 30) : 0;
       const el = $('hurt'); if (el) el.style.opacity = Math.min(1, Math.max(this.hurt, low)).toFixed(3); }
     this.world.sky.position.copy(this.camera.position);
+    this.breakables.update(dt, this.camera.position, this.world.culler.p.detailDist);
     this.world.culler.update(this.camera.position); // ukrywanie kawałków mapy poza zasięgiem widzenia
     // v35: wnętrza mają sufit; tylko w wieżowcu jubilera (własne piętra) chowamy bryłę wieży
     const room = this.roomAt(this.me.x, this.me.y, this.me.z);
@@ -1203,15 +1208,17 @@ export class GameClient {
   // Zderzenia mojego pojazdu: sprężyste odbicie (wymiana pędu wg mas) z pojazdami graczy i autami NPC,
   // potrącanie przechodniów (bez zwalniania). Uszkodzenia własne zgłaszam serwerowi (crash).
   vehicleCollisions(def, now) {
-    const L = this.local, r = vehicleRadius(def) * 0.8, m = def.mass;
+    const L = this.local, r = vehicleRadius(def) * 0.8, m = def.mass, size = vehicleSize(def);
     if (isAir(def) && L.y - heightAt(this.map, L.x, L.z) > 3) return;
     if (L.vx == null) { L.vx = Math.sin(L.yaw) * (L.speed || 0); L.vz = Math.cos(L.yaw) * (L.speed || 0); }
     const overIt = (y) => !isAir(def) && def.kind !== 'boat' && Math.abs(L.y - y) > 1.7; // v38: w skoku przelatujemy nad autem
     const bump = (ox, oz, ovx, ovz, rr, om) => {
       const d = dist(L.x, L.z, ox, oz);
       if (d >= rr || d < 1e-3) return null;
-      const nx = (L.x - ox) / d, nz = (L.z - oz) / d;
-      L.x = ox + nx * rr; L.z = oz + nz * rr;
+      return bounce((L.x - ox) / d, (L.z - oz) / d, rr - d, ovx, ovz, om);
+    };
+    const bounce = (nx, nz, depth, ovx, ovz, om) => {
+      L.x += nx * depth; L.z += nz * depth;
       const vrel = (L.vx - ovx) * nx + (L.vz - ovz) * nz;
       if (vrel >= 0) return { imp: 0, nx, nz };
       const j = -1.3 * vrel * om / (m + om);
@@ -1230,9 +1237,8 @@ export class GameClient {
     }
     if (!isAir(def) && def.kind !== 'boat') for (const c of this.npcs.liveCars(now)) {
       if (overIt(c.y)) continue;
-      let res = null; // długie auta (autobus, dostawczak) = kilka kół wzdłuż osi
-      const half = c.def.type.len / 2 - 2.2, n = half > 0.6 ? 1 : 0;
-      for (let k = -n; k <= n && !res; k++) res = bump(c.x + Math.sin(c.yaw) * half * k, c.z + Math.cos(c.yaw) * half * k, Math.sin(c.yaw) * c.speed, Math.cos(c.yaw) * c.speed, r + CIV_CAR_RADIUS * 0.8, CIV_CAR_MASS);
+      const T = c.def.type, h = boxHit({ x: L.x, z: L.z, yaw: L.yaw, ...size }, { x: c.x, z: c.z, yaw: c.yaw, hw: T.wid / 2, hl: T.len / 2 }); // v42: obrys nadwozia zamiast koła
+      const res = h && bounce(h.nx, h.nz, h.depth, Math.sin(c.yaw) * c.speed, Math.cos(c.yaw) * c.speed, CIV_CAR_MASS);
       if (!res || res.imp < 1) continue;
       if ((this.npcHitT.get('c' + c.i) || 0) < now - 0.4) {
         this.npcHitT.set('c' + c.i, now);
@@ -1240,6 +1246,14 @@ export class GameClient {
         c.tx -= res.nx * Math.min(2, res.imp * 0.08); c.tz -= res.nz * Math.min(2, res.imp * 0.08); // natychmiastowe odepchnięcie (serwer potwierdzi)
       }
       this.onCrash(res.self, now, L.x - res.nx * r, L.z - res.nz * r);
+    }
+    // v42: znaki i sygnalizatory przewracają się, auto tylko trochę zwalnia – bez uszkodzeń (naprawia je serwer po 2 minutach)
+    if (!isAir(def) && def.kind !== 'boat') for (const q of roadsideTouching(this.map, L, size, this._signs)) {
+      if (this.breakables.isDown(q.i) || L.y - q.y > 2.5) continue;
+      const v = Math.hypot(L.vx, L.vz), dir = v > 0.5 ? Math.atan2(L.vx, L.vz) : Math.atan2(q.x - L.x, q.z - L.z), k = q.kind === 'post' ? 0.97 : 0.9;
+      L.vx *= k; L.vz *= k; L.speed *= k;
+      this.breakables.knock(q.i, dir, now); this.net.send({ t: 'sign', i: q.i, dir: +dir.toFixed(2) });
+      this.signFx(q, v); this.shake = Math.max(this.shake, Math.min(0.25, v / 90));
     }
     // przechodnie: przewracają się, auto jedzie dalej
     if (!isAir(def) && def.kind !== 'boat' && Math.abs(L.speed) > 2.5) for (const p of this.npcs.livePeds(now)) {
@@ -1256,6 +1270,11 @@ export class GameClient {
       const impact = Math.abs(L.speed);
       if (impact > 4 && (this.ramTimes.get('p' + p.id) || 0) < now - 1) { this.ramTimes.set('p' + p.id, now); this.net.send({ t: 'ram', kind: 'p', id: p.id, impact }); }
     }
+  }
+
+  signFx(q, v = 12) {
+    const vol = Math.max(0, 1 - dist(q.x, q.z, this.me.x, this.me.z) / 90); if (!vol) return;
+    sfx.playCrash(Math.min(0.5, 0.12 + v / 60), vol); this.effects.sparks(q.x, q.y + 0.4, q.z, 8, 4);
   }
 
   // Uderzenie mojego pojazdu (budynek, auto): dźwięk, iskry, wstrząs kamery, zgłoszenie uszkodzeń.

@@ -24,6 +24,7 @@ import * as lysy from './systems/lysy.js';
 import * as jeweler from './systems/jeweler.js';
 import * as doors from './systems/doors.js';
 import * as rotex from './systems/rotex.js';
+import * as roadside from './systems/roadside.js';
 import { PALLET_SPEED } from '../shared/rotex.js';
 import { rainAt } from '../shared/weather.js';
 
@@ -71,6 +72,7 @@ export class Game {
     this.events = []; // log (przydaje się w testach)
     // referencje między systemami (unikamy cyklicznych importów)
     this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory; this._mission = mission; this._jeweler = jeweler; this._economy = economy; this._rotex = rotex;
+    roadside.init(this);
     mission.initMission(this);
     volcano.initVolcano(this);
     lysy.initLysy(this);
@@ -131,6 +133,7 @@ export class Game {
       case 'win': if (p.vehicleId && msg.on) { p.windowUntil = Math.max(p.windowUntil || 0, this.now + 0.6); if (Number.isFinite(msg.yaw)) p.yaw = msg.yaw; } return; // v27: pasażer celuje (PPM) – wychyla się przez okno
       case 'crash': return vehicles.crash(this, p, msg.impact);
       case 'ram': return vehicles.ram(this, p, msg);
+      case 'sign': return roadside.hit(this, p, msg);
       case 'npcHit': return vehicles.npcHit(this, p, msg);
       case 'select': return inventory.select(this, p, msg.slot);
       case 'invMove': return inventory.move(this, p, msg.from, msg.to);
@@ -267,6 +270,7 @@ export class Game {
     lysy.update(this, now);
     jeweler.update(this, now);
     rotex.update(this, now);
+    roadside.update(this, now);
     this.updateWeather();
     this.stepNpcs(dt, now);
     this.updateChase(now);
@@ -482,6 +486,7 @@ export class Game {
       ly: lysy.snapshotCommon(this),
       jw: jeweler.snapshotCommon(this),
       rx: rotex.snapshotCommon(this), // v29: ochroniarz, palety, stan dostawy z Rotexu
+      rb: roadside.snapshotCommon(this), // v42: przewrócone znaki i sygnalizatory
       cd: Object.fromEntries([...this.targetReadyAt].filter(([, t]) => t > now).map(([k, t]) => [k, Math.ceil(t - now)])),
     };
   }
@@ -548,7 +553,7 @@ function r2(v) { return Math.round(v * 100) / 100; }
 
 // Zasięg wysyłania pojazdów innym graczom (dalej i tak giną we mgle) i pola wysyłane tylko po zmianie.
 export const VEHICLE_SEND_RANGE = 700;
-const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw'];
+const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb'];
 const DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc'];
 function omitSame(obj, k, last) {
   const j = JSON.stringify(obj[k]) ?? 'u';

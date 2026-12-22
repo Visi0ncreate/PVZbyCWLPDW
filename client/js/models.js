@@ -322,7 +322,7 @@ export function animateVehicle(obj, def, dt, t, st) {
   if (!u.glb) return animateVehicleBox(obj, def, dt, t, st);
   const spin = (st.speed || 0) * dt / (def.kind === 'moto' ? 0.33 : 0.36);
   for (const w of u.wheels) w.rotation.x += spin * (w.userData.rk || 1);
-  for (const w of u.frontWheels) w.rotation.y = THREE.MathUtils.clamp(st.steer || 0, -0.5, 0.5);
+  for (const w of u.frontWheels) w.rotation.y = -THREE.MathUtils.clamp(st.steer || 0, -0.5, 0.5); // steer > 0 = w prawo, a dodatni obrót wokół osi Y skręca w lewo
   if (u.lights.length) {
     const phase = st.siren ? Math.floor(t * 7) % 2 : -1;
     for (const L of u.lights) {
