@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeGame } from './helpers.js';
-import { heightAt, isOnRoad, DEEP_WATER } from '../shared/map.js';
+import { heightAt, isOnRoad } from '../shared/map.js';
 import { stepGround, CAR_AIR_MAX } from '../shared/physics.js';
 import { VEHICLE_BY_ID } from '../shared/vehicles.js';
 import { tunePrice, PAINT_PRICE } from '../shared/tuning.js';
@@ -75,19 +75,6 @@ test('serwer: przyjmuje wysokość w skoku, ale nie pozwala wisieć ani latać',
   for (let i = 0; i < 40; i++) { ctx.advance(0.05); ctx.game.handle('t0', st(p, { y: g0 + 500 })); assert.ok(v.y <= g0 + CAR_AIR_MAX + 0.01); }
   for (let i = 0; i < 160; i++) { ctx.advance(0.05); ctx.game.handle('t0', st(p, { y: g0 + 10 })); }
   assert.ok(v.y - g0 < 0.01, 'po 8 s wraca na ziemię');
-});
-
-test('serwer: auto, które wpadło do wody, wraca na brzeg z uszkodzeniem', () => {
-  // znajdź brzeg: suchy punkt i głęboka woda do 20 m od niego
-  let dry, wet;
-  for (const [x, z] of M.coast) { for (let a = 0; a < 6.28 && !wet; a += 0.4) { const d = { x: x + Math.cos(a) * 12, z: z + Math.sin(a) * 12 }, w = { x: x - Math.cos(a) * 12, z: z - Math.sin(a) * 12 }; if (heightAt(M, d.x, d.z) > 0.5 && heightAt(M, w.x, w.z) < DEEP_WATER - 0.5) { dry = d; wet = w; } } if (wet) break; }
-  const ctx = makeGame(); const { p, v } = putInCar(ctx, dry.x, dry.z);
-  ctx.advance(0.1); ctx.game.handle('t0', st(p, {}));
-  ctx.advance(1); ctx.game.handle('t0', st(p, { x: wet.x, z: wet.z, y: 3 }));
-  assert.ok(Math.hypot(v.x - wet.x, v.z - wet.z) < 0.1, 'lot nad wodą jest dozwolony');
-  ctx.advance(0.1); ctx.game.handle('t0', st(p, { x: wet.x, z: wet.z, y: -0.6 }));
-  assert.ok(Math.hypot(v.x - dry.x, v.z - dry.z) < 0.1, 'wrócił na brzeg'); assert.ok(Math.hypot(p.x - dry.x, p.z - dry.z) < 0.1);
-  assert.ok(v.hp < 150 && v.hp > 100, `hp ${v.hp}`); assert.equal(p.vehicleId, 'vx');
 });
 
 test('serwer: auto bez kierowcy w powietrzu opada', () => {

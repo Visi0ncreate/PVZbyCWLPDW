@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeGame } from './helpers.js';
-import { heightAt, generateMap, isSea, resolveCircle } from '../shared/map.js';
+import { heightAt, generateMap, resolveCircle } from '../shared/map.js';
 import { stepFoot } from '../shared/physics.js';
 import * as JW from '../shared/jeweler.js';
 
@@ -233,28 +233,3 @@ test('skok z wieżowca bez lotni = śmierć (gotówka przepada); z lotnią – l
   assert.ok(!game.map.thiefBases.some((b) => Math.hypot(q.x - b.spawn.x, q.z - b.spawn.z) < 12), 'nie teleportowany do bazy');
 });
 
-test('skok z wyspy do morza = śmierć; rzeka dalej tylko blokuje', () => {
-  const ctx = makeGame({ thieves: 1, police: 1 });
-  const { game } = ctx;
-  // punkt na brzegu i kawałek dalej w morzu
-  let shore = null;
-  for (const [x, z] of game.map.coast) {
-    for (let k = 0; k < 60 && !shore; k++) {
-      const a = (k / 60) * Math.PI * 2, sx = x + Math.cos(a) * 25, sz = z + Math.sin(a) * 25;
-      if (!isSea(game.map, sx, sz)) continue;
-      const lx = x - Math.cos(a) * 25, lz = z - Math.sin(a) * 25;
-      if (heightAt(game.map, lx, lz) > 0.5) shore = { lx, lz, sx, sz };
-    }
-    if (shore) break;
-  }
-  assert.ok(shore, 'jest brzeg');
-  const p = put(ctx, 't0', shore.lx, shore.lz); p.money = 700;
-  for (let k = 1; k <= 25 && p.money; k++) step(ctx, 't0', shore.lx + (shore.sx - shore.lx) * k / 25, shore.lz + (shore.sz - shore.lz) * k / 25, { y: 0 });
-  assert.equal(p.money, 0);
-  assert.match(evs(ctx, 't0'), /morza/);
-  // fizyka: w morze da się wejść (serwer zabija), w głęboką rzekę nie
-  const s = { x: shore.lx, z: shore.lz, y: heightAt(map, shore.lx, shore.lz), vx: 0, vz: 0 };
-  const yaw = Math.atan2(shore.sx - shore.lx, shore.sz - shore.lz);
-  for (let i = 0; i < 200 && !isSea(map, s.x, s.z); i++) stepFoot(s, { f: 1, r: 0, yaw, sprint: true }, 0.05, map);
-  assert.ok(isSea(map, s.x, s.z), 'wszedł do morza');
-});

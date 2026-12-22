@@ -319,6 +319,7 @@ export function buildVehicle(def) {
   return g;
 }
 
+const _wp = new THREE.Vector3();
 export function animateVehicle(obj, def, dt, t, st) {
   const u = obj.userData;
   if (!u.glb) return animateVehicleBox(obj, def, dt, t, st);
@@ -349,9 +350,14 @@ export function animateVehicle(obj, def, dt, t, st) {
   u.body.rotation.z = st.lean || st.roll || 0;
   u.body.rotation.x = st.pitch || 0;
   // v38: zawieszenie – nadwozie siada przy lądowaniu, a w locie koła opadają (koła są dziećmi nadwozia, stąd korekta w drugą stronę)
-  if (st.sus !== undefined && !u.boat) {
-    u.body.position.y = st.sus;
-    for (const w of u.wheels) { if (w.userData.y0 === undefined) w.userData.y0 = w.position.y; w.position.y = w.userData.y0 - st.sus; }
+  if ((st.sus !== undefined || st.ground) && !u.boat && def.kind !== 'heli' && def.kind !== 'plane') {
+    const sus = u.body.position.y = st.sus || 0;
+    for (const w of u.wheels) { if (w.userData.y0 === undefined) w.userData.y0 = w.position.y; w.position.y = w.userData.y0 - sus; }
+    // v46: każde koło stoi na nawierzchni pod sobą – przy hamowaniu i na garbach nie wchodzi w drogę ani nie wisi
+    if (st.ground) {
+      obj.updateWorldMatrix(true, false); u.body.updateMatrix(); u.body.matrixWorld.multiplyMatrices(obj.matrixWorld, u.body.matrix);
+      for (const w of u.wheels) if (w.parent === u.body) { _wp.copy(w.position).applyMatrix4(u.body.matrixWorld); w.position.y += THREE.MathUtils.clamp(st.ground(_wp.x, _wp.z) + w.userData.y0 - _wp.y, -0.12, 0.3); }
+    }
   }
 }
 

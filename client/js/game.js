@@ -8,7 +8,8 @@ import { settings } from './settings.js';
 import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
 import { setMusicMood } from './music.js';
 import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt, baseDoorNear } from '/shared/map.js';
-import { stepFoot, stepVehicle, PLANE_CRASH, HARD_LANDING, GLIDERS } from '/shared/physics.js';
+import { stepFoot, stepVehicle, PLANE_CRASH, HARD_LANDING, GLIDERS, isSwimming } from '/shared/physics.js';
+import { roadLift } from '/shared/surface.js';
 import { VEHICLE_BY_ID, vehicleRadius, vehicleSize, isAir, MISSION_BOAT, MISSION_PLANE, canWindowShoot, windowSeat, windowPos, windowAimOk } from '/shared/vehicles.js';
 import { tunedDef, unpackTune, tuneKey } from '/shared/tuning.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
@@ -403,7 +404,7 @@ export class GameClient {
         v = { id: sv.id, d: sv.d, def, tk, obj: buildVehicle(def), x: sv.x, y: sv.y, z: sv.z, yaw: sv.yaw, track: new Track(), animAcc: 0 };
         this.scene.add(v.obj); this.vehicles.set(sv.id, v);
       }
-      Object.assign(v, { tx: sv.x, ty: sv.y, tz: sv.z, tyaw: sv.yaw, s: sv.s, ln: sv.ln, pt: sv.pt, rl: sv.rl, hp: sv.hp, drv: sv.drv, occ: sv.occ, sir: sv.sir, own: sv.own, lk: sv.lk, tp: sv.tp, kh: sv.kh });
+      Object.assign(v, { tx: sv.x, ty: sv.y, tz: sv.z, tyaw: sv.yaw, s: sv.s, ln: sv.ln, pt: sv.pt, rl: sv.rl, hp: sv.hp, drv: sv.drv, occ: sv.occ, sir: sv.sir, own: sv.own, lk: sv.lk, tp: sv.tp, kh: sv.kh, fl: sv.fl });
       v.track.push(ts, sv.x, sv.y, sv.z, sv.yaw);
     }
     for (const [id, v] of this.vehicles) if (!vseen.has(id)) { this.scene.remove(v.obj); disposeMaterials(v.obj); this.vehicles.delete(id); }
@@ -538,12 +539,16 @@ export class GameClient {
   }
 
   // ---------------------------------------------------------------- wejście
+  surfaceY = (x, z) => heightAt(this.map, x, z) + roadLift(this.map, x, z); // v46: rysowana nawierzchnia pod kołem
   bindInput() {
     const canvas = this.renderer.domElement;
-    this.requestLock = () => { if (!this.shop.open && !this.inv?.open && document.pointerLockElement !== canvas) canvas.requestPointerLock?.(); };
+    this.requestLock = () => { if (!this.shop.open && !this.inv?.open && document.pointerLockElement !== canvas) canvas.requestPointerLock?.()?.catch?.(() => {}); };
+    // v46: Esc zamyka otwarte menu i wraca do gry. Przeglądarka po samym Esc nie oddaje kursora od razu, więc do pierwszego
+    // klawisza albo kliknięcia gra działa bez przechwyconej myszy (freeLook), zamiast pokazywać menu gry.
+    this.freeLook = false;
     $('missionClose').onclick = $('missionCancel').onclick = () => this.closeMission();
     // v14: menu gry (Esc) – powrót, ustawienia, klawisze
-    $('pmResume').onclick = () => { sfx.initAudio(); this.requestLock(); };
+    $('pmResume').onclick = () => { sfx.initAudio(); this.freeLook = true; this.requestLock(); };
     $('pmSettings').onclick = () => openSettings('audio');
     $('pmKeys').onclick = () => openSettings('keys');
     setQualityHook((q) => this.onGfxChange(q));
@@ -551,7 +556,7 @@ export class GameClient {
     this.h = {
       click: () => { sfx.initAudio(); this.requestLock(); },
       mousemove: (e) => {
-        if (document.pointerLockElement !== canvas) return;
+        if (document.pointerLockElement !== canvas && !(this.freeLook && !this.menuOpen())) return;
         const st = settings();
         const sens = (this.camera.fov / (st.fov || 70)) * (st.sens || 1); // przy przybliżeniu mysz jest proporcjonalnie wolniejsza
         this.camYaw -= e.movementX * 0.0025 * sens;
@@ -564,6 +569,12 @@ export class GameClient {
       keydown: (e) => this.onKey(e, true),
       keyup: (e) => this.onKey(e, false),
       blur: () => this.releaseKeys(),
+      lock: () => {
+        if (document.pointerLockElement === canvas) { this.freeLook = false; return; }
+        this.unlockAt = performance.now();
+        if (this.closeOverlay()) this.freeLook = true; // mapa, kamery i czat działają z przechwyconą myszą – Esc zamyka najpierw je
+      },
+      setEsc: () => { this.freeLook = true; },
     };
     canvas.addEventListener('click', this.h.click);
     document.addEventListener('mousemove', this.h.mousemove);
@@ -573,6 +584,30 @@ export class GameClient {
     document.addEventListener('keydown', this.h.keydown);
     document.addEventListener('keyup', this.h.keyup);
     window.addEventListener('blur', this.h.blur);
+    document.addEventListener('pointerlockchange', this.h.lock);
+    document.addEventListener('settings-esc', this.h.setEsc);
+  }
+
+  // Okna, przy których kursor jest potrzebny albo które zasłaniają grę.
+  menuOpen() { return this.shop.open || this.inv.open || this.cctv.on || !$('bigmap').classList.contains('hidden'); }
+  closeOverlay() {
+    if (this.chat?.open) { this.chat.close(); return true; }
+    if (this.cctv.on) { this.cctv.close(); return true; }
+    if (!$('bigmap').classList.contains('hidden')) { $('bigmap').classList.add('hidden'); return true; }
+    return false;
+  }
+  onEscape() {
+    if (document.pointerLockElement === this.renderer.domElement || performance.now() - (this.unlockAt || -1e9) < 250) return; // ten sam Esc właśnie oddał kursor
+    this.freeLook = this.closeMenus() || !this.freeLook; // menu → gra → menu gry → gra
+    if (!this.freeLook) this.releaseKeys();
+  }
+  closeMenus() {
+    if (!$('missionModal').classList.contains('hidden')) this.closeMission();
+    else if (this.inv.open) this.inv.toggle(false);
+    else if (this.shop.mode) this.shop.close();
+    else if (!$('bailModal').classList.contains('hidden')) this.shop.closeBail();
+    else return this.closeOverlay();
+    return true;
   }
 
   onKey(e, down) {
@@ -580,7 +615,8 @@ export class GameClient {
     const k = e.code;
     // skróty przeglądarki z Ctrl (zapis strony, zakładka…) przeszkadzały przy opadaniu [Ctrl] w helikopterze
     if (e.ctrlKey && this.myVehicle && /^Key[ASDEQ]$/.test(k)) e.preventDefault();
-    if (down && this.cctv.on && this.cctv.onKey(k, e)) return; // v45: przełączanie kamer
+    if (down && /^(Key[WASD]|Space|ShiftLeft)$/.test(k) && this.freeLook && !this.menuOpen()) this.requestLock();
+    if (down && k !== 'Escape' && this.cctv.on && this.cctv.onKey(k, e)) return; // v45: przełączanie kamer
     if (k === 'Tab') { e.preventDefault(); if (down && !e.repeat) this.inv.toggle(); return; }
     if (k === 'KeyP') { this.hud.scoreboard(down); }
     if (down) this.keys.add(k); else { this.keys.delete(k); return; }
@@ -594,7 +630,7 @@ export class GameClient {
       $('toasts')?.appendChild(el); setTimeout(() => el.remove(), 2500);
       return;
     }
-    if (k === 'Escape') { if (!$('missionModal').classList.contains('hidden')) { this.closeMission(); return; } if (this.inv.open) this.inv.toggle(false); else if (this.shop.mode) this.shop.close(); else if (!$('bailModal').classList.contains('hidden')) this.shop.closeBail(); return; }
+    if (k === 'Escape') { this.onEscape(); return; }
     if (this.shop.open) return;
     const slot = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4 }[k];
     if (slot != null) { this.selectSlot(slot); return; }
@@ -674,6 +710,7 @@ export class GameClient {
           return { text: '[E] Oddaj bus – dostarcz tajny towar', action: () => this.net.send({ t: 'mission', a: 'deliver' }) };
         }
       }
+      if (v?.fl) return { text: '💧 Silnik zalany – [E] wysiądź i płyń do brzegu', action: () => this.net.send({ t: 'exit' }) };
       const heli = v && v.def.kind === 'heli', plane = v && v.def.kind === 'plane', boat = v && v.def.kind === 'boat';
       const car = v && v.drv === this.myId && !heli && !plane && !boat;
       if (plane && v.drv === this.myId) {
@@ -771,6 +808,7 @@ export class GameClient {
     const v = this.nearestVehicle();
     if (v) {
       const mine = v.own === this.myId, enemy = v.def.team !== this.team;
+      if (v.fl) return { text: `💧 ${v.def.name} – zalany silnik` };
       if (v.lk && v.def.lockHits) { // v19: łódź / samolot Ślusarza – kłódka do rozbicia łomem
         const nm = v.def.kind === 'plane' ? 'Samolot – zamek' : 'Łódź – kłódka', k = `${v.kh || 0}/${v.def.lockHits}`;
         if (this.team !== 'thieves') return { text: `🔒 ${nm} (${k})` };
@@ -806,7 +844,7 @@ export class GameClient {
   // ---------------------------------------------------------------- strzelanie
   tryShoot(now) {
     const me = this.snap?.me; const myP = this.players.get(this.myId);
-    if (!me || !myP || me.st !== 'alive' || this.shop.open || this.inv.open || me.stun > 0 || this.rotex.carrying() || this.kombajn.hauling() != null) return; // v29: z wózkiem paletowym bez strzelania
+    if (!me || !myP || me.st !== 'alive' || this.shop.open || this.inv.open || me.stun > 0 || (!myP.v && this.me.swim) || this.rotex.carrying() || this.kombajn.hauling() != null) return; // v29: z wózkiem paletowym bez strzelania
     if (me.cur === 'medkit') {
       if (now - this.lastShotT < 1 || myP.v) return;
       this.lastShotT = now;
@@ -978,7 +1016,8 @@ export class GameClient {
       if (this.driving) {
         const def = myVeh.def || VEHICLE_BY_ID[myVeh.d]; // v25: z tuningiem silnika
         this.local.defId = myVeh.d;
-        const px = this.local.x, pz = this.local.z;
+        const px = this.local.x, pz = this.local.z, wasWet = this.local.splash;
+        inp.dead = !!myVeh.fl; // v46: zalany silnik
         const impact = stepVehicle(this.local, def, inp, dt, this.map);
         if (def.tipper && (myVeh.tp || 0) > 0.05 && Math.abs(this.local.speed) > 2.5) { // podniesiona paka: tylko powolutku
           const f = 2.5 / Math.abs(this.local.speed); this.local.speed *= f; if (this.local.vx != null) { this.local.vx *= f; this.local.vz *= f; }
@@ -989,6 +1028,7 @@ export class GameClient {
           if (!this.planeCrashSent || now - this.planeCrashSent > 1) { this.planeCrashSent = now; this.net.send({ t: 'crash', impact: PLANE_CRASH }); this.shake = 1; }
           this.local.speed = 0; this.local.vy = 0;
         } else if (impact > 2.5) this.onCrash(impact, now, this.local.x, this.local.z);
+        if (this.local.splash && !wasWet) this.splashFx(this.local, Math.abs(this.local.speed));
         if (this.local.land > 2) this.onLanding(this.local.land, now); // v38: lądowanie po skoku
         this.local.land = 0;
         Object.assign(this.me, { x: this.local.x, y: this.local.y, z: this.local.z, yaw: this.local.yaw, speed: this.local.speed });
@@ -1002,12 +1042,13 @@ export class GameClient {
         this.me.pallet = this.rotex.carrying(); // v29: wózek paletowy – wolniej, bez skoku i kucania
         if (this.me.pallet) this.crouched = false;
         this.me.haul = this.kombajn.hauling() != null; // v44: duża rzecz w rękach – wolniej, bez skoku i biegu
-        const wasGlide = !!this.me.glide, wasFall = !!this.me.fall;
+        const wasSwim = this.me.swim, wasGlide = !!this.me.glide, wasFall = !!this.me.fall;
         if (!wasGlide) this.me.hang = !this.hasParaglider(); // v43: lotnia i paralotnia latają inaczej
         const gy0 = this.me.gYaw;
         stepFoot(this.me, inp, dt, this.map);
         // A/D w locie: kamera skręca razem ze skrzydłem (inaczej po puszczeniu klawisza kurs wracałby na stary)
         if (this.me.glide && wasGlide && inp.r) this.camYaw += wrapAngle(this.me.gYaw - gy0) + wrapAngle(this.me.gYaw - this.camYaw) * Math.min(1, dt * 2);
+        if (this.me.swim && !wasSwim) this.splashFx(this.me, 2);
         if (this.me.glide && !wasGlide) sfx.playStep(true, 0.5);
         if (this.me.fall && !wasFall) { sfx.playHurt(); this.shake = Math.max(this.shake, 0.3); } // v20: skok z dachu bez lotni
         if (wasFall && !this.me.fall && (this.me.fellH || 0) > 10) { this.shake = 1; sfx.playThud(1); }
@@ -1055,11 +1096,15 @@ export class GameClient {
       if (mine) { Object.assign(v, { x: this.local.x, y: this.local.y, z: this.local.z, yaw: this.local.yaw, ln: this.local.lean || 0, pt: this.local.pitch || 0, rl: this.local.roll || 0, s: this.local.speed }); }
       else if (rt != null && v.track.sample(rt, _s)) { v.x = _s.x; v.y = _s.y; v.z = _s.z; v.yaw = _s.yaw; }
       else { v.x += (v.tx - v.x) * a; v.y += (v.ty - v.y) * a; v.z += (v.tz - v.z) * a; v.yaw += wrapAngle(v.tyaw - v.yaw) * a; }
-      v.obj.position.set(v.x, v.y, v.z); v.obj.rotation.y = v.yaw;
+      // v46: asfalt jest narysowany kilkanaście cm nad terenem z fizyki – auto stoi na nim, a nie w nim
+      const near = Math.hypot(v.x - cam.x, v.z - cam.z) < 90, air = this.alt(v) > 0.3;
+      const lift = v.fl || air || v.def.kind === 'boat' || v.def.kind === 'plane' ? 0 : near || v.lift == null ? roadLift(this.map, v.x, v.z) : v.lift;
+      v.lift = v.lift == null ? lift : v.lift + (lift - v.lift) * Math.min(1, dt * 12);
+      v.obj.position.set(v.x, v.y + v.lift, v.z); v.obj.rotation.y = v.yaw;
       // koła, syreny, wirniki: z bliska co klatkę, z daleka rzadziej
       v.animAcc += dt;
       if (mine || v.animAcc >= animStep(Math.hypot(v.x - cam.x, v.z - cam.z))) {
-        animateVehicle(v.obj, v.def, v.animAcc, now, { speed: v.s, siren: v.sir, alt: this.alt(v), lean: v.ln, pitch: v.pt, roll: v.rl, driven: !!v.drv, locked: !!v.lk, steer: mine ? (this.local.st ?? inp.steer ?? 0) * 0.45 : 0, sus: mine ? this.local.sus || 0 : v.def.kind === 'car' || v.def.kind === 'moto' ? 0 : undefined });
+        animateVehicle(v.obj, v.def, v.animAcc, now, { ground: near && !air && !v.fl ? this.surfaceY : null, speed: v.s, siren: v.sir, alt: this.alt(v), lean: v.ln, pitch: v.pt, roll: v.rl, driven: !!v.drv, locked: !!v.lk, steer: mine ? (this.local.st ?? inp.steer ?? 0) * 0.45 : 0, sus: mine ? this.local.sus || 0 : v.def.kind === 'car' || v.def.kind === 'moto' ? 0 : undefined });
         v.animAcc = 0;
       }
     }
@@ -1092,7 +1137,7 @@ export class GameClient {
         // v38: kierowca pochyla się razem z maszyną (podjazdy, skoki), siedzi dokładnie na siodle
         p.obj.quaternion.setFromAxisAngle(_Y, veh.yaw).multiply(_qa.setFromAxisAngle(_X, veh.pt || 0)).multiply(_qb.setFromAxisAngle(_Z, veh.ln || veh.rl || 0));
         p.obj.position.set(0, (veh.obj.userData.seatY || 0.6) - (glb ? HUMAN_SIT_PELVIS : 0.55) + (veh.obj.userData.body?.position.y || 0), back).applyQuaternion(p.obj.quaternion);
-        p.obj.position.x += veh.x; p.obj.position.y += veh.y; p.obj.position.z += veh.z;
+        p.obj.position.x += veh.x; p.obj.position.y += veh.y + (veh.lift || 0); p.obj.position.z += veh.z;
       } else {
         p.obj.position.set(p.x, p.y + this.floorLift(p.x, p.y, p.z), p.z); p.obj.rotation.set(0, p.yaw, 0);
       }
@@ -1101,7 +1146,7 @@ export class GameClient {
       if (gl) this.tiltGlider(p, isMe, hang, dt); else p.gB = p.gP = p.gR = 0;
       const wid = isMe ? meS.cur : p.w;
       const w = WEAPON_BY_ID[wid];
-      setCharacterWeapon(p.obj, gl || this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id) ? null : w ? w.model : ITEM_BY_ID[wid]?.model || null); // v29: z wózkiem – ręce na dyszlu
+      setCharacterWeapon(p.obj, gl || (!veh && isSwimming(this.map, p)) || this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id) ? null : w ? w.model : ITEM_BY_ID[wid]?.model || null); // v29: z wózkiem – ręce na dyszlu
       p.recoil = Math.max(0, (p.recoil || 0) - dt * 8);
       p.melee = Math.max(0, (p.melee || 0) - dt * 3);
       const reloadLeft = isMe ? this.reloadingUntil - now : (p.rl ? 1 : -1);
@@ -1118,11 +1163,12 @@ export class GameClient {
       p.lx = p.x; p.lz = p.z;
       const stn = isMe ? meS.stun > 0 : !!p.stn;
       const air = !veh && (isMe ? (this.me.jh || 0) > 0.05 || !!this.me.glide || !!this.me.fall : !!p.gl || !!p.fl || (p.ty - heightAt(this.map, p.tx, p.tz, p.ty)) > 0.12 && !this.map.ladders.some((L) => Math.abs(p.tx - L.x) < 0.6 && Math.abs(p.tz - L.z) < 0.6) && !this.lysy.elevated(p.tx, p.tz, p.ty));
+      const swim = !veh && !gl && isSwimming(this.map, p); // v46
       const crouch = !veh && (isMe ? !!this.me.crouch : !!p.cr);
       p.animAcc += dt;
       if (isMe || (p.obj.visible && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
         animateCharacter(p.obj, p.animAcc, { speed: veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh && !lean, noAim: stn,
-          driver: !!veh && veh.drv === p.id, crouch, air, turn, fly: gl ? (hang ? 'hang' : 'para') : null, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0 });
+          driver: !!veh && veh.drv === p.id, crouch, air: air && !swim, turn, fly: gl ? (hang ? 'hang' : 'para') : swim && p.st === 'alive' ? 'swim' : null, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0 });
         p.animAcc = 0;
       }
       if (stn && !veh) { p.obj.rotation.z = Math.sin(now * 40) * 0.05; p.obj.rotation.x = 0.25; }
@@ -1130,7 +1176,8 @@ export class GameClient {
       if (gl && hang && !p.hangGlider) { p.hangGlider = buildHangGlider(); p.obj.add(p.hangGlider); }
       if (p.glider) p.glider.visible = gl && !hang;
       if (p.hangGlider) p.hangGlider.visible = gl && hang;
-      if (p.shadow) p.shadow.visible = !veh && !gl;
+      if (swim && spd > 1 && Math.random() < dt * 5) this.effects.splash(p.x + (Math.random() - 0.5), 0.02, p.z + (Math.random() - 0.5));
+      if (p.shadow) p.shadow.visible = !veh && !gl && !swim;
       p.spotRing.visible = this.team === 'police' && !!p.sp && p.team === 'thieves';
       p.tag.visible = !isMe && (p.team === this.team || dist(p.x, p.z, this.me.x, this.me.z) < 45);
     }
@@ -1219,15 +1266,14 @@ export class GameClient {
     }
     sfx.setAmbient(0.5 + Math.min(0.5, Math.max(0, this.me.y - 20) / 120) + (this.me.glide && !this.myVehicle ? (this.me.gv || 0) / 12 : 0)); // v43: szum powietrza w skrzydle
     const kind = this.driving ? VEHICLE_BY_ID[this.local.defId]?.kind : 'car';
-    sfx.setEngine(this.driving ? this.local.speed * (this.local.air && this.local.airT > 0.15 && this.keys.has('KeyW') ? 1.12 : 1) : 0, !!this.driving, kind);
+    sfx.setEngine(this.driving ? this.local.speed * (this.local.air && this.local.airT > 0.15 && this.keys.has('KeyW') ? 1.12 : 1) : 0, !!this.driving && !this.myVehicle?.fl, kind);
     sfx.setSkid(this.driving && kind !== 'heli' ? Math.min(1, Math.max(0, ((this.local.drift || 0) - 2.5) / 6) + (this.local.slip || 0) * Math.min(1, Math.abs(this.local.speed) / 10) * 0.6) : 0);
 
     // --- HUD ---
     const ctx = this.interactionContext();
     this.hintText = ctx ? ctx.text : '';
     const locked = document.pointerLockElement === this.renderer.domElement;
-    $('clickToPlay').classList.toggle('hidden', locked || this.shop.open || this.inv.open || settingsOpen() ||
-      !$('missionModal').classList.contains('hidden') || !$('bailModal').classList.contains('hidden') || !$('bigmap').classList.contains('hidden'));
+    $('clickToPlay').classList.toggle('hidden', locked || this.freeLook || this.menuOpen() || settingsOpen());
     // muzyka: akcja w pościgu, przy napadzie i przy odbijaniu z aresztu
     const mmS = this.snap.me;
     setMusicMood(mmS.ch || (this.snap.h || []).some((hh) => hh.by === this.myId) ? 2 : 1);
@@ -1313,11 +1359,15 @@ export class GameClient {
   // v38: auto wylądowało po skoku. Miękko = stuknięcie i kurz, mocno (> HARD_LANDING m/s w dół) = uszkodzenia.
   onLanding(v, now) {
     const L = this.local;
-    if (L.splash) { sfx.playCrash(0.3, 1); for (let i = 0; i < 12; i++) this.effects.spray(L.x, L.y + 0.4, L.z, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12); return; }
+    if (L.splash) return;
     sfx.playThud(Math.min(1, v / 9));
     this.shake = Math.max(this.shake, Math.min(0.45, (v - 2) * 0.035));
     if (v > 3.5) this.effects.dust(L.x, L.y - 0.1, L.z, { n: Math.min(10, Math.round(v)), size: 1.7, spread: 2.6, col: isOnRoad(this.map, L.x, L.z) ? 0xa8a29e : 0x9c8a6a });
     if (v > HARD_LANDING) this.onCrash(4 + (v - HARD_LANDING), now, L.x, L.z);
+  }
+  splashFx(q, v) { // v46: wpadnięcie do wody
+    sfx.playSplash(Math.min(1, 0.35 + v / 15));
+    for (let i = 0; i < 6 + v; i++) this.effects.spray(q.x, 0.1, q.z, (Math.random() - 0.5) * (4 + v), (Math.random() - 0.5) * (4 + v));
   }
   onCrash(impact, now, x, z) {
     if (!(impact > 2.5) || now - this.lastCrash < 0.25) return;
@@ -1466,6 +1516,7 @@ export class GameClient {
     const pos = _p.copy(target).addScaledVector(f, -distC);
     const gy = heightAt(this.map, pos.x, pos.z, this.me.y) + 0.5; // v20: w wieżowcu jubilera – podłoga piętra
     if (pos.y < gy) pos.y = gy;
+    if (pos.y < 0.45 && this.me.y < 3 && heightAt(this.map, pos.x, pos.z) < 0.3) pos.y = 0.45; // v46: kamera nie zanurza się pod taflę
     if (this.shake > 0.01) { const k = this.shake * 0.35; pos.x += (Math.random() - 0.5) * k; pos.y += (Math.random() - 0.5) * k; pos.z += (Math.random() - 0.5) * k; }
     this.camera.position.copy(pos);
     this.camera.lookAt(pos.add(f));
@@ -1496,7 +1547,7 @@ export class GameClient {
   // podłogi wnętrz są 20 cm nad terenem – postacie rysujemy na podłodze, a nie w niej
   floorLift(x, y, z) { const e = this.roomAt(x, y, z); return e && e.floorY != null ? Math.max(0, e.floorY - e.b.y0) : 0; }
 
-  alt(v) { return v.def?.kind === 'boat' ? 0 : v.y - heightAt(this.map, v.x, v.z); }
+  alt(v) { return v.def?.kind === 'boat' || v.fl ? 0 : v.y - heightAt(this.map, v.x, v.z); }
   hasParaglider() { return (this.snap?.me?.inv || []).some((e) => e && e[0] === 'paraglider'); }
   canGlide() { return (this.snap?.me?.inv || []).some((e) => e && (e[0] === 'paraglider' || e[0] === 'hangglider')); }
 
@@ -1514,6 +1565,7 @@ export class GameClient {
     document.removeEventListener('keydown', this.h.keydown);
     document.removeEventListener('keyup', this.h.keyup);
     window.removeEventListener('blur', this.h.blur);
+    document.removeEventListener('pointerlockchange', this.h.lock); document.removeEventListener('settings-esc', this.h.setEsc);
     window.removeEventListener('resize', this.onResize);
     document.exitPointerLock?.();
     this.shop.dispose(); this.inv.dispose();

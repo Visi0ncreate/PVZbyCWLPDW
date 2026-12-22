@@ -3,7 +3,7 @@
 // Konwencja: yaw = 0 -> przód w +Z, przód = (sin yaw, cos yaw), prawo = (-cos yaw, sin yaw).
 // Wysokość y jest bezwzględna (poziom terenu + wysokość nad nim).
 import { clamp, wrapAngle } from './geom.js';
-import { resolveCircle, isOnRoad, heightAt, slopeAt, DEEP_WATER, WATER_LEVEL, deckAt, isSea } from './map.js';
+import { resolveCircle, isOnRoad, heightAt, slopeAt, DEEP_WATER, WATER_LEVEL, deckAt, terrainAt } from './map.js';
 import { KMH, vehicleRadius } from './vehicles.js';
 import { clampPerch, platY } from './lysy.js';
 import { ladderAt, ladderBelow, ladderYaw, CLIMB_SPEED } from './ladders.js';
@@ -29,6 +29,9 @@ export const PLANE_CRASH = 999;   // zwracane jako „uderzenie”, gdy samolot 
 // v20: skok z dachu wieżowca bez lotni / paralotni = swobodny spadek i śmierć po upadku z wysokości
 export const FALL_GRAVITY = 9.81;
 export const FALL_DEATH_H = 10;   // upadek z większej wysokości (m) zabija
+// v46: pływanie (morze i rzeki). y pływaka = stopy pod powierzchnią; auto w wodzie trzyma się tuż pod nią, żeby było je widać.
+export const SWIM_Y = -1.2, SWIM_SPEED = 2.4, SWIM_FAST = 3.8, CAR_WATER_Y = -0.75;
+export const isSwimming = (map, p) => p.y < -0.9 && terrainAt(map, p.x, p.z) < DEEP_WATER;
 const G = 9.81;
 // v38: skoki aut i motocykli
 export const CAR_GRAVITY = 11;    // m/s² w locie
@@ -45,10 +48,12 @@ export function stepFoot(s, input, dt, map) {
   if (s.glide) return stepGlide(s, input, dt, map);
   if (s.fall) return stepFall(s, dt, map);
   if (tryLadder(s, input, map)) return stepLadder(s, input, dt);
+  const swim = s.swim = heightAt(map, s.x, s.z, s.y) < DEEP_WATER; // v46
   const air = (s.jh || 0) > 0 || (s.vy || 0) > 0;
-  s.crouch = !!input.crouch && !air && !s.pallet; // v29: z wózkiem paletowym bez kucania i skoków
-  if (input.jump && !air && !s.crouch && !s.perch && !s.pallet && !s.haul) { s.vy = JUMP_SPEED; s.jh = 0.001; s.jumped = true; }
+  s.crouch = !!input.crouch && !air && !swim && !s.pallet; // v29: z wózkiem paletowym bez kucania i skoków
+  if (input.jump && !air && !swim && !s.crouch && !s.perch && !s.pallet && !s.haul) { s.vy = JUMP_SPEED; s.jh = 0.001; s.jumped = true; }
   let spd = s.pallet ? PALLET_SPEED : s.haul ? (s.crouch ? HAUL_CROUCH : HAUL_SPEED) : s.crouch ? CROUCH_SPEED : input.sprint ? SPRINT_SPEED : FOOT_SPEED;
+  if (swim) spd = input.sprint ? SWIM_FAST : SWIM_SPEED;
   let f = input.f || 0, r = input.r || 0;
   const len = Math.hypot(f, r);
   if (len > 1) { f /= len; r /= len; }
@@ -59,9 +64,9 @@ export function stepFoot(s, input, dt, map) {
   const yh = s.y; // v20: wysokość postaci – w wieżowcu z piętrami wybiera podłogę jej piętra
   const sl = slopeAt(map, s.x, s.z, 1.5, yh);
   const up = (vx * sl.dx + vz * sl.dz) / Math.max(0.01, spd);
-  if (up > 0.35) { vx *= 0.5; vz *= 0.5; }
+  if (up > 0.35 && !swim) { vx *= 0.5; vz *= 0.5; }
   // płynne przyspieszanie (w powietrzu słabe sterowanie – skok zachowuje rozpęd)
-  const acc = air ? 2.5 : 12;
+  const acc = air ? 2.5 : swim ? 3 : 12;
   s.vx = (s.vx || 0) + (vx - (s.vx || 0)) * Math.min(1, dt * acc);
   s.vz = (s.vz || 0) + (vz - (s.vz || 0)) * Math.min(1, dt * acc);
   // v17: na pomoście billboardu – ruch tylko po pomoście (s.perch = billboard z map.lysy.boards)
@@ -75,12 +80,11 @@ export function stepFoot(s, input, dt, map) {
   }
   // w skoku można przeskoczyć niskie przeszkody (płotki, ławki, żywopłoty)
   const res = resolveCircle(map, s.x + s.vx * dt, s.z + s.vz * dt, PLAYER_RADIUS, heightAt(map, s.x, s.z, yh) + 0.5 + (s.jh || 0));
-  // głęboka woda: rzeki – nie wchodzimy (chyba że już w niej stoimy – wtedy można wyjść);
-  // v20: otwarte morze za brzegiem wyspy – można wskoczyć, ale to śmierć (liczy serwer)
-  if (heightAt(map, res.x, res.z) < DEEP_WATER && heightAt(map, res.x, res.z) < heightAt(map, s.x, s.z) && !isSea(map, res.x, res.z)) { res.x = s.x; res.z = s.z; s.vx = 0; s.vz = 0; }
   // v19/v20: krawędź dachu wieżowca: z lotnią / paralotnią w ekwipunku startujemy w lot, bez niej – skok w dół (śmierć).
   // Krawędź mostu dalej zatrzymuje.
-  const g0 = heightAt(map, s.x, s.z, yh), g1 = heightAt(map, res.x, res.z, yh);
+  // v46: dno nie liczy się jako uskok – z brzegu i nabrzeża wchodzi się do wody; z wózkiem albo łupem w rękach nie
+  const h1 = heightAt(map, res.x, res.z, yh), g0 = Math.max(heightAt(map, s.x, s.z, yh), SWIM_Y), g1 = Math.max(h1, SWIM_Y);
+  if ((s.pallet || s.haul) && h1 < DEEP_WATER && !swim) { res.x = s.x; res.z = s.z; s.vx = 0; s.vz = 0; }
   if (g0 - g1 > EDGE_DROP) {
     const dk = deckAt(map, s.x, s.z), roof = dk && dk.kind === 'roof' && g0 >= dk.y - 1;
     if (dk && s.canGlide && g0 >= dk.y - 1) { s.glide = true; s.gv = null; s.y = g0 + (s.jh || 0); s.jh = 0; s.vy = 0; s.x = res.x; s.z = res.z; s.crouch = false; s.speed = Math.hypot(s.vx, s.vz); return s; }
@@ -94,7 +98,7 @@ export function stepFoot(s, input, dt, map) {
     s.jh = Math.min(MAX_JUMP_H, (s.jh || 0) + s.vy * dt);
     if (s.jh <= 0) { s.jh = 0; s.landed = s.vy < -2; s.vy = 0; }
   } else { s.jh = 0; s.vy = 0; }
-  s.y = heightAt(map, s.x, s.z, yh) + s.jh;
+  s.y = Math.max(heightAt(map, s.x, s.z, yh), SWIM_Y) + s.jh;
   s.speed = Math.hypot(s.vx, s.vz);
   if (s.speed > 0.3) s.moveYaw = Math.atan2(s.vx, s.vz);
   return s;
@@ -181,7 +185,7 @@ export function stepGlide(s, input, dt, map) {
   const g = heightAt(map, s.x, s.z, y), floor = Math.max(g, WATER_LEVEL - 0.6);
   s.landed = false;
   s.speed = Math.hypot(s.vx, s.vz);
-  if (y <= floor) { s.glide = false; s.gv = null; s.y = g; s.jh = 0; s.vy = 0; s.landed = true; s.vx *= 0.45; s.vz *= 0.45; s.speed *= 0.45; } // dobieg
+  if (y <= floor) { s.glide = false; s.gv = null; s.y = floor; s.jh = 0; s.vy = 0; s.landed = true; s.vx *= 0.45; s.vz *= 0.45; s.speed *= 0.45; } // dobieg
   else s.y = y;
   if (s.speed > 0.3) s.moveYaw = Math.atan2(s.vx, s.vz);
   return s;
@@ -201,9 +205,12 @@ export function stepGround(s, def, input, dt, map) {
   return impact;
 }
 
+const FLAT = { dx: 0, dz: 0 };
 function groundStep(s, def, input, dt, map) {
   const moto = def.kind === 'moto';
-  const groundY = heightAt(map, s.x, s.z);
+  // v46: w wodzie (s.splash) auto stoi na CAR_WATER_Y, a most nad nim nie jest podłożem
+  const hint = s.splash ? CAR_WATER_Y : undefined, ground = (x, z) => { const h = heightAt(map, x, z, hint); return h < DEEP_WATER ? Math.max(h, CAR_WATER_Y) : h; };
+  const groundY = ground(s.x, s.z);
   if (!s.air || s.y == null) s.y = groundY;
   s.land = 0;
   // kontakt kół z podłożem: 1 = pełny, 0 = w powietrzu (mały podskok na nierówności nie odbiera panowania nad autem)
@@ -214,7 +221,7 @@ function groundStep(s, def, input, dt, map) {
   const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -fz, rz = fx;
   let vx = s.vx ?? fx * (s.speed || 0), vz = s.vz ?? fz * (s.speed || 0);
   let vF = vx * fx + vz * fz, vR = vx * rx + vz * rz;
-  const thr = clamp(input.throttle || 0, -1, 1);
+  const thr = input.dead ? 0 : clamp(input.throttle || 0, -1, 1); // dead: zalany silnik
   const wet = clamp(input.wet || 0, 0, 1);
   // skręt kierownicy narasta płynnie, a wraca szybciej (klawisze są zero-jedynkowe)
   const want = clamp(input.steer || 0, -1, 1), st0 = s.st || 0;
@@ -236,7 +243,7 @@ function groundStep(s, def, input, dt, map) {
   if (input.brake) accel += -Math.sign(vF) * Math.min(Math.abs(vF) / dt, (moto ? 7 : 4.5) * (1 - WET.brake * wet));
   if (vF > vmax) accel = Math.min(accel, -clamp(1.5 + (vF - vmax) * 0.9, 1.5, 9));
   // grawitacja na zboczu
-  const sl = slopeAt(map, s.x, s.z, 2);
+  const sl = s.splash ? FLAT : slopeAt(map, s.x, s.z, 2);
   const slopeF = sl.dx * fx + sl.dz * fz, slopeR = sl.dx * rx + sl.dz * rz;
   accel -= G * slopeF * 0.75;
   vF += accel * c * dt;
@@ -261,6 +268,7 @@ function groundStep(s, def, input, dt, map) {
   const keep = (1 - Math.max(moto ? 0.08 : 0.2, (moto ? 0.5 : 0.85) * s.slip, (moto ? WET.slideMoto : WET.slideCar) * wet)) * c;
   const ox = fx * vF + rx * vR, oz = fz * vF + rz * vR;
   vx = ox + (nfx * vF + nrx * vR - ox) * keep; vz = oz + (nfz * vF + nrz * vR - oz) * keep;
+  if (s.splash) { const k = Math.exp(-2.6 * dt); vx *= k; vz *= k; } // woda szybko hamuje
   // ruch + kolizje (w locie auto przelatuje nad niskimi przeszkodami)
   const res = resolveCircle(map, s.x + vx * dt, s.z + vz * dt, vehicleRadius(def) * 0.85, s.y + 0.5);
   let impact = 0;
@@ -276,13 +284,8 @@ function groundStep(s, def, input, dt, map) {
       if (Math.abs(off) < 0.9) s.yaw += off * Math.min(1, 10 * dt);
     }
   }
-  // brzeg głębokiej wody działa jak ściana (z wyjątkiem wyjazdu z wody); w locie można przeskoczyć rzekę
-  let hNew = heightAt(map, res.x, res.z);
-  if (!s.air && hNew < DEEP_WATER && hNew < groundY) {
-    const sp = Math.hypot(vx, vz);
-    impact = Math.max(impact, sp * 0.6);
-    res.x = s.x; res.z = s.z; vx *= -0.2; vz *= -0.2; hNew = groundY;
-  }
+  // v46: woda nie zatrzymuje auta na brzegu – wjeżdża się do niej (silnik gaśnie, patrz drown w vehicles.js)
+  const deep = heightAt(map, res.x, res.z, hint) < DEEP_WATER, hNew = ground(res.x, res.z);
   s.x = res.x; s.z = res.z;
   const sp = Math.hypot(vx, vz);
   // --- pion: wyskok ze wzniesienia, lot, lądowanie
@@ -298,18 +301,17 @@ function groundStep(s, def, input, dt, map) {
       } else s.vg = vg + (climb - vg) * Math.min(1, dt * AIR_FOLLOW);
     }
   }
-  const sl2 = slopeAt(map, s.x, s.z, moto ? 1 : 2);
+  const sl2 = deep ? FLAT : slopeAt(map, s.x, s.z, moto ? 1 : 2);
   if (s.air) {
     s.airT += dt;
     s.y += s.vy * dt - 0.5 * CAR_GRAVITY * dt * dt;
     s.vy -= CAR_GRAVITY * dt;
-    const deep = hNew < DEEP_WATER, floor = deep ? WATER_LEVEL - 0.6 : hNew;
-    if (s.y <= floor) {
+    if (s.y <= hNew) {
       const along = deep ? 0 : clamp(sl2.dx * vx + sl2.dz * vz, -sp * 0.7, sp * 0.7);
       s.land = Math.max(0, along - s.vy); // zeskok na zbocze opadające w kierunku jazdy jest miękki, na płaskie – twardy
       s.air = false; s.vy = 0; s.vg = along;
       s.susV = (s.susV || 0) - s.land * 0.42;
-      if (deep) { s.splash = true; vx *= 0.1; vz *= 0.1; }
+      if (deep) { s.splash = true; vx *= 0.3; vz *= 0.3; }
       else {
         const f = 1 - clamp((s.land - 5) * 0.02, 0, 0.3); vx *= f; vz *= f;
         // lądowanie bokiem: opony chwytają stopniowo (ślizg), zamiast natychmiast prostować auto
@@ -317,8 +319,8 @@ function groundStep(s, def, input, dt, map) {
         if (side > 3 && s.airT > 0.25) s.slip = Math.max(s.slip, Math.min(moto ? 0.5 : 0.8, side / 14));
       }
     }
-  } else if (hNew >= DEEP_WATER) s.splash = false;
-  if (!s.air) s.y = hNew < DEEP_WATER ? Math.max(hNew, WATER_LEVEL - 0.6) : hNew;
+  } else s.splash = deep;
+  if (!s.air) s.y = hNew;
   s.vx = vx; s.vz = vz;
   s.speed = vx * nfx + vz * nfz;
   // --- nadwozie: nachylenie terenu + „zawieszenie” (kiwnięcie przy przyspieszaniu, przechył w zakręcie)

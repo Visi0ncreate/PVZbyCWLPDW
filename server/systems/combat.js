@@ -1,4 +1,5 @@
 // Walka: strzały hitscan liczone na serwerze, obrażenia, przeładowanie, powalenie.
+import { isSwimming } from '../../shared/physics.js';
 import { WEAPON_BY_ID, maxReserve } from '../../shared/weapons.js';
 import { VEHICLE_BY_ID, vehicleRadius, canWindowShoot, windowSeat, windowPos, windowAimOk } from '../../shared/vehicles.js';
 import { bulletFactor } from '../../shared/tuning.js';
@@ -58,21 +59,20 @@ export function respawnAtBase(g, p, text) {
   if (text) g.notifyPlayer(p, { kind: 'info', text });
 }
 
-// v20: śmierć bez udziału policji – upadek z wysokości (skok z dachu bez lotni) albo skok z wyspy do morza.
+// v20: śmierć bez udziału policji – upadek z wysokości (skok z dachu bez lotni). v46: morze już nie zabija, pływa się.
 // Złodziej traci gotówkę przy sobie (inaczej skok byłby darmowym „teleportem” z łupem do kryjówki).
-export function accidentDeath(g, p, why) {
+export function accidentDeath(g, p) {
   if (p.state !== 'alive') return;
-  const sea = why === 'sea';
   g._heists.cancelFor(g, p, 'downed');
   if (p.vehicleId) g._vehicles.exit(g, p, true);
-  g.fx({ k: 'accident', why: sea ? 'sea' : 'fall', x: p.x, y: p.y, z: p.z, pid: p.id });
+  g.fx({ k: 'accident', why: 'fall', x: p.x, y: p.y, z: p.z, pid: p.id });
   g.stats.accidents = (g.stats.accidents || 0) + 1;
-  const what = sea ? 'Skoczyłeś z wyspy do morza i utonąłeś' : 'Skoczyłeś z wysokości bez lotni i zginąłeś';
+  const what = 'Skoczyłeś z wysokości bez lotni i zginąłeś';
   if (p.team === TEAMS.THIEVES) {
     const jewels = g._jeweler.takeJewels(g, p), lost = (p.money || 0) + jewels; // v42: biżuteria przepada razem z gotówką
     p.money = 0; p.jwLoot = 0; g.stats.lostLoot += lost;
     respawnAtBase(g, p, `${what}! ${lost ? `Przepadło ${'$' + Math.round(lost).toLocaleString('pl-PL')} ${jewels ? 'w gotówce i biżuterii' : 'gotówki przy sobie'}. ` : ''}Wracasz do kryjówki.`);
-    g.notifyTeam(TEAMS.POLICE, { kind: 'info', text: `${p.name} zginął – ${sea ? 'skok do morza' : 'upadek z wysokości'}.` });
+    g.notifyTeam(TEAMS.POLICE, { kind: 'info', text: `${p.name} zginął – upadek z wysokości.` });
   } else respawnAtBase(g, p, `${what}. Wracasz do komendy.`);
   return true;
 }
@@ -81,6 +81,7 @@ export function shoot(g, p, m) {
   const now = g.now;
   if (p.state !== 'alive' || p.stunnedUntil > now) return;
   if (p.haul != null) return; // v44: ręce zajęte łupem z domku
+  if (!p.vehicleId && isSwimming(g.map, p)) return; // v46: w wodzie ręce płyną
   if (p.pallet != null) return; // v29: pchając wózek paletowy nie strzela się
   if (p.cur === 'medkit') return useMedkit(g, p);
   const w = WEAPON_BY_ID[p.cur], a = p.weapons[p.cur];
