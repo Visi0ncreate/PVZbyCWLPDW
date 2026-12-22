@@ -2,7 +2,7 @@
 // przechyły nadwozia (zawieszenie), helikopter z bezwładnością.
 // Konwencja: yaw = 0 -> przód w +Z, przód = (sin yaw, cos yaw), prawo = (-cos yaw, sin yaw).
 // Wysokość y jest bezwzględna (poziom terenu + wysokość nad nim).
-import { clamp } from './geom.js';
+import { clamp, wrapAngle } from './geom.js';
 import { resolveCircle, isOnRoad, heightAt, slopeAt, DEEP_WATER, WATER_LEVEL, deckAt, isSea } from './map.js';
 import { KMH, vehicleRadius } from './vehicles.js';
 import { clampPerch, platY } from './lysy.js';
@@ -30,6 +30,14 @@ export const PLANE_CRASH = 999;   // zwracane jako „uderzenie”, gdy samolot 
 export const FALL_GRAVITY = 9.81;
 export const FALL_DEATH_H = 10;   // upadek z większej wysokości (m) zabija
 const G = 9.81;
+// v38: skoki aut i motocykli
+export const CAR_GRAVITY = 11;    // m/s² w locie
+export const CAR_AIR_MAX = 40;    // m nad ziemią – tyle najwyżej przyjmuje serwer
+export const HARD_LANDING = 9;    // m/s – mocniejsze lądowanie uszkadza pojazd
+const AIR_MIN_SPEED = 9;          // m/s – wolniej auto zawsze trzyma się podłoża
+const AIR_FOLLOW = 12;            // 1/s – jak szybko zawieszenie nadąża za podłożem
+const AIR_HOLD = 4;               // m/s² – zapas zawieszenia, żeby auto nie odrywało się na każdej nierówności
+const SIDE_ACC = 17;              // m/s² – granica przyspieszenia bocznego w zakręcie (+12 · handling)
 
 // Pieszy. input: { f, r, yaw (kamera), sprint, jump (wybicie), crouch }
 // Stan: x,y,z, vx,vz, jh (wysokość nad ziemią w skoku), vy, crouch.
@@ -131,16 +139,37 @@ export function stepGlide(s, input, dt, map) {
 
 // Auto / motocykl. input: { throttle, steer (prawo=+1), brake (ręczny), wet 0..1 (v36: mokra droga – shared/weather.js) }.
 // Stan: x,y,z,yaw, vx,vz (prędkość w świecie), speed (składowa do przodu), yawRate, pitch, roll, lean.
+// v38: air (w powietrzu), vy (prędkość pionowa), airT (czas lotu), land (siła lądowania w tym kroku, m/s),
+//      sus (ugięcie zawieszenia w m, ujemne = dobite), splash (wpadł do głębokiej wody – serwer wyławia).
 // Zwraca siłę uderzenia w przeszkodę (m/s).
 export function stepGround(s, def, input, dt, map) {
-  const onRoad = isOnRoad(map, s.x, s.z);
-  const vmax = def.maxSpeed * KMH * (onRoad ? 1 : def.offroad);
+  // stały, krótki krok – jazda i skoki wychodzą tak samo przy 25 i przy 144 FPS
+  const n = Math.max(1, Math.ceil(dt / 0.0201)), h = dt / n;
+  let impact = 0, land = 0;
+  for (let i = 0; i < n; i++) { impact = Math.max(impact, groundStep(s, def, input, h, map)); land = Math.max(land, s.land); }
+  s.land = land;
+  return impact;
+}
+
+function groundStep(s, def, input, dt, map) {
+  const moto = def.kind === 'moto';
+  const groundY = heightAt(map, s.x, s.z);
+  if (!s.air || s.y == null) s.y = groundY;
+  s.land = 0;
+  // kontakt kół z podłożem: 1 = pełny, 0 = w powietrzu (mały podskok na nierówności nie odbiera panowania nad autem)
+  const c = s.air ? 1 - clamp((s.y - groundY - 0.12) / 0.35, 0, 1) : 1;
+  const road = isOnRoad(map, s.x, s.z) ? 1 : 0;
+  s.rd = s.rd == null ? road : s.rd + clamp(road - s.rd, -3 * dt, 3 * dt); // zjazd na pobocze hamuje płynnie, bez szarpnięcia
+  const vref = def.maxSpeed * KMH, vmax = vref * (def.offroad + (1 - def.offroad) * s.rd);
   const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -fz, rz = fx;
   let vx = s.vx ?? fx * (s.speed || 0), vz = s.vz ?? fz * (s.speed || 0);
   let vF = vx * fx + vz * fz, vR = vx * rx + vz * rz;
   const thr = clamp(input.throttle || 0, -1, 1);
-  const moto = def.kind === 'moto';
   const wet = clamp(input.wet || 0, 0, 1);
+  // skręt kierownicy narasta płynnie, a wraca szybciej (klawisze są zero-jedynkowe)
+  const want = clamp(input.steer || 0, -1, 1), st0 = s.st || 0;
+  const turnIn = (moto ? 7 : 6) * (1 - 0.4 * clamp(Math.abs(vF) / vref, 0, 1)), back = Math.abs(want) < Math.abs(st0) || want * st0 < 0;
+  s.st = st0 + clamp(want - st0, -(back ? 10 : turnIn) * dt, (back ? 10 : turnIn) * dt);
   let accel = 0;
   if (thr > 0) {
     if (vF < -0.5) accel = 14;
@@ -148,73 +177,135 @@ export function stepGround(s, def, input, dt, map) {
   } else if (thr < 0) {
     if (vF > 0.5) accel = -15 * (1 - WET.brake * wet);
     else if (vF > -vmax * 0.3) accel = -def.accel * 0.6 * -thr;
-  } else accel = -Math.sign(vF) * Math.min(Math.abs(vF) / dt, 1.5 + Math.abs(vF) * 0.06);
+  } else accel = -Math.sign(vF) * Math.min(Math.abs(vF) / dt, 1.2 + Math.abs(vF) * 0.05);
   // hamulec ręczny: blokuje tylne koła – auto mniej hamuje, ale traci przyczepność boczną (drift).
   // Poślizg (slip) narasta szybko, a po puszczeniu spacji zanika powoli – z gazem i kontrą można go utrzymać.
   const hb = !!input.brake && Math.abs(vF) > 3;
   const slideKeep = thr > 0 && Math.abs(vR) > 3;
   s.slip = hb ? Math.min(1, (s.slip || 0) + dt * 6) : Math.max(0, (s.slip || 0) - dt * (slideKeep ? 0.7 : 2) * (1 - WET.recover * wet));
   if (input.brake) accel += -Math.sign(vF) * Math.min(Math.abs(vF) / dt, (moto ? 7 : 4.5) * (1 - WET.brake * wet));
-  if (vF > vmax) accel = Math.min(accel, -6);
+  if (vF > vmax) accel = Math.min(accel, -clamp(1.5 + (vF - vmax) * 0.9, 1.5, 9));
   // grawitacja na zboczu
   const sl = slopeAt(map, s.x, s.z, 2);
   const slopeF = sl.dx * fx + sl.dz * fz, slopeR = sl.dx * rx + sl.dz * rz;
   accel -= G * slopeF * 0.75;
-  vF += accel * dt;
+  vF += accel * c * dt;
   // przyczepność boczna: wysoka normalnie, niska na ręcznym i poza drogą -> poślizg
-  let grip = (moto ? 10 : 7.5) * (0.6 + def.handling * 0.6) * (onRoad ? 1 : 0.65) * (1 - WET.grip * wet);
+  let grip = (moto ? 10 : 7.5) * (0.6 + def.handling * 0.6) * (0.65 + 0.35 * s.rd) * (1 - WET.grip * wet);
   grip *= 1 - (moto ? 0.6 : 0.88) * s.slip;
-  vR *= Math.exp(-grip * dt);
-  vR -= G * slopeR * 0.3 * dt;
+  vR *= Math.exp(-grip * c * dt);
+  vR -= G * slopeR * 0.3 * c * dt;
   // skręt
   const absV = Math.abs(vF);
-  const vref = def.maxSpeed * KMH;
-  const steerAmt = clamp(input.steer || 0, -1, 1);
   const steerGrip = clamp(absV / 4, 0, 1) * (1 - 0.55 * clamp(absV / vref, 0, 1)) * (1 - WET.steer * wet * clamp(absV / vref, 0, 1));
-  const targetRate = -steerAmt * def.handling * (moto ? 2.5 : 2.0) * steerGrip * Math.sign(vF || 1) * (1 + (moto ? 0.35 : 0.8) * s.slip);
-  s.yawRate = (s.yawRate || 0) + (targetRate - (s.yawRate || 0)) * Math.min(1, dt * ((moto ? 9 : 6) + 4 * s.slip));
+  let rate = def.handling * (moto ? 2.5 : 2.0) * steerGrip;
+  // przy dużej prędkości ogranicza go przyczepność (przyspieszenie boczne) – auto nie jest nerwowe na prostej
+  if (absV > 1) rate = Math.min(rate, (SIDE_ACC + 12 * def.handling + (moto ? 4 : 0)) / absV);
+  const targetRate = -s.st * rate * Math.sign(vF || 1) * (1 + (moto ? 0.35 : 0.8) * s.slip);
+  s.yawRate = (s.yawRate || 0) + (targetRate - (s.yawRate || 0)) * Math.min(1, dt * ((moto ? 9 : 7) + 4 * s.slip)) * c;
+  if (c < 1) s.yawRate *= Math.exp(-0.35 * (1 - c) * dt); // w locie auto dalej się obraca, tylko powoli wytraca obrót
   s.yaw += s.yawRate * dt;
   const nfx = Math.sin(s.yaw), nfz = Math.cos(s.yaw), nrx = -nfz, nrz = nfx;
-  // przy pełnej przyczepności prędkość obraca się razem z autem; w poślizgu pęd zostaje w starym kierunku
-  const keep = 1 - Math.max((moto ? 0.5 : 0.85) * s.slip, (moto ? WET.slideMoto : WET.slideCar) * wet);
+  // przy pełnej przyczepności prędkość obraca się prawie razem z autem (reszta = lekki uślizg w zakręcie);
+  // w poślizgu pęd zostaje w starym kierunku, a w powietrzu nie zmienia się wcale
+  const keep = (1 - Math.max(moto ? 0.08 : 0.2, (moto ? 0.5 : 0.85) * s.slip, (moto ? WET.slideMoto : WET.slideCar) * wet)) * c;
   const ox = fx * vF + rx * vR, oz = fz * vF + rz * vR;
   vx = ox + (nfx * vF + nrx * vR - ox) * keep; vz = oz + (nfz * vF + nrz * vR - oz) * keep;
-  // ruch + kolizje
-  const groundY = heightAt(map, s.x, s.z);
-  const res = resolveCircle(map, s.x + vx * dt, s.z + vz * dt, vehicleRadius(def) * 0.85, groundY + 0.5);
+  // ruch + kolizje (w locie auto przelatuje nad niskimi przeszkodami)
+  const res = resolveCircle(map, s.x + vx * dt, s.z + vz * dt, vehicleRadius(def) * 0.85, s.y + 0.5);
   let impact = 0;
   if (res.hit) {
     const vn = vx * res.nx + vz * res.nz; // składowa w stronę ściany (ujemna)
     impact = Math.max(0, -vn);
-    if (vn < 0) { vx -= vn * 1.25 * res.nx; vz -= vn * 1.25 * res.nz; }
-    vx *= 0.7; vz *= 0.7;
+    if (vn < 0) { vx -= vn * 1.2 * res.nx; vz -= vn * 1.2 * res.nz; }
+    // otarcie o ścianę tylko trochę zwalnia i prostuje auto wzdłuż niej; mocne uderzenie zabiera dużo pędu
+    const f = (1 - clamp(impact * 0.03, 0, 0.4)) * Math.exp(-0.8 * dt);
+    vx *= f; vz *= f;
+    if (vF > 4 && Math.hypot(vx, vz) > 3) {
+      const off = wrapAngle(Math.atan2(vx, vz) - s.yaw);
+      if (Math.abs(off) < 0.9) s.yaw += off * Math.min(1, 10 * dt);
+    }
   }
-  // brzeg głębokiej wody działa jak ściana (z wyjątkiem wyjazdu z wody)
-  const hNew = heightAt(map, res.x, res.z);
-  if (hNew < DEEP_WATER && hNew < groundY) {
+  // brzeg głębokiej wody działa jak ściana (z wyjątkiem wyjazdu z wody); w locie można przeskoczyć rzekę
+  let hNew = heightAt(map, res.x, res.z);
+  if (!s.air && hNew < DEEP_WATER && hNew < groundY) {
     const sp = Math.hypot(vx, vz);
     impact = Math.max(impact, sp * 0.6);
-    res.x = s.x; res.z = s.z; vx *= -0.2; vz *= -0.2;
+    res.x = s.x; res.z = s.z; vx *= -0.2; vz *= -0.2; hNew = groundY;
   }
   s.x = res.x; s.z = res.z;
+  const sp = Math.hypot(vx, vz);
+  // --- pion: wyskok ze wzniesienia, lot, lądowanie
+  const dh = hNew - groundY, climb = dh / dt; // tak szybko koła musiałyby iść w górę / w dół, żeby trzymać się podłoża
+  if (!s.air) {
+    if (dh > 0.4 + sp * dt * 1.2) s.vg = 0; // pionowy uskok (krawędź mostu, rampa) – to nie jest skocznia
+    else {
+      const vg = s.vg ?? climb;
+      const ledge = dh < -0.5 - sp * dt * 1.2;
+      if (ledge || (sp > AIR_MIN_SPEED && (vg - climb) * AIR_FOLLOW > CAR_GRAVITY + AIR_HOLD)) {
+        // podłoże ucieka spod kół szybciej, niż auto może opadać – lecimy z prędkością pionową sprzed grzbietu
+        s.air = true; s.airT = 0; s.vy = Math.min(vg, sp * 0.5, 14); s.pr = 0; s.rr = 0;
+      } else s.vg = vg + (climb - vg) * Math.min(1, dt * AIR_FOLLOW);
+    }
+  }
+  const sl2 = slopeAt(map, s.x, s.z, moto ? 1 : 2);
+  if (s.air) {
+    s.airT += dt;
+    s.y += s.vy * dt - 0.5 * CAR_GRAVITY * dt * dt;
+    s.vy -= CAR_GRAVITY * dt;
+    const deep = hNew < DEEP_WATER, floor = deep ? WATER_LEVEL - 0.6 : hNew;
+    if (s.y <= floor) {
+      const along = deep ? 0 : clamp(sl2.dx * vx + sl2.dz * vz, -sp * 0.7, sp * 0.7);
+      s.land = Math.max(0, along - s.vy); // zeskok na zbocze opadające w kierunku jazdy jest miękki, na płaskie – twardy
+      s.air = false; s.vy = 0; s.vg = along;
+      s.susV = (s.susV || 0) - s.land * 0.42;
+      if (deep) { s.splash = true; vx *= 0.1; vz *= 0.1; }
+      else {
+        const f = 1 - clamp((s.land - 5) * 0.02, 0, 0.3); vx *= f; vz *= f;
+        // lądowanie bokiem: opony chwytają stopniowo (ślizg), zamiast natychmiast prostować auto
+        const side = Math.abs(vx * nrx + vz * nrz);
+        if (side > 3 && s.airT > 0.25) s.slip = Math.max(s.slip, Math.min(moto ? 0.5 : 0.8, side / 14));
+      }
+    }
+  } else if (hNew >= DEEP_WATER) s.splash = false;
+  if (!s.air) s.y = hNew < DEEP_WATER ? Math.max(hNew, WATER_LEVEL - 0.6) : hNew;
   s.vx = vx; s.vz = vz;
   s.speed = vx * nfx + vz * nfz;
-  s.y = heightAt(map, s.x, s.z);
-  // nadwozie: nachylenie terenu + "zawieszenie" (kiwnięcie przy przyspieszaniu, przechył w zakręcie)
-  const sl2 = slopeAt(map, s.x, s.z, moto ? 1 : 2);
+  // --- nadwozie: nachylenie terenu + „zawieszenie” (kiwnięcie przy przyspieszaniu, przechył w zakręcie)
   const terrPitch = Math.atan(sl2.dx * nfx + sl2.dz * nfz);
   const terrRoll = Math.atan(sl2.dx * nrx + sl2.dz * nrz);
-  const latAcc = s.yawRate * s.speed;
-  s.pitch = (s.pitch || 0) + ((-terrPitch + clamp(-accel * 0.012, -0.08, 0.08)) - (s.pitch || 0)) * Math.min(1, dt * 8);
-  if (moto) {
-    s.lean = (s.lean || 0) + (clamp(-latAcc * 0.06, -0.7, 0.7) - (s.lean || 0)) * Math.min(1, dt * 8);
-    s.roll = s.lean - terrRoll * 0.3;
+  const hAir = s.air ? s.y - hNew : 0;
+  if (s.air && hAir > 0.12) {
+    // w locie nadwozie ma własny obrót: przód powoli opada za torem lotu, gaz lekko unosi maskę, hamulec ją opuszcza,
+    // a tuż nad ziemią auto układa się do zbocza, na które spada
+    const near = s.vy < 0 ? 1 - clamp((hAir + s.vy * 0.25) / 1.5, 0, 1) : 0;
+    const path = clamp(-Math.atan2(s.vy, Math.max(sp, 8)) * 0.8 - thr * 0.07, -0.6, 0.6);
+    const tp = path + (-terrPitch - path) * near, k = 5 + 45 * near, d = 2.6 + 9 * near;
+    s.pr = (s.pr || 0) + ((tp - (s.pitch || 0)) * k - (s.pr || 0) * d) * dt;
+    s.pitch = clamp((s.pitch || 0) + s.pr * dt, -0.9, 0.9);
+    const tr = -terrRoll * near + s.st * (moto ? 0.3 : 0.1);
+    s.rr = (s.rr || 0) + ((tr - (s.roll || 0)) * (3 + 45 * near) - (s.rr || 0) * (2 + 9 * near)) * dt;
+    s.roll = clamp((s.roll || 0) + s.rr * dt, -0.7, 0.7);
+    s.lean = moto ? s.roll : 0;
   } else {
-    s.roll = (s.roll || 0) + ((-terrRoll + clamp(latAcc * 0.008, -0.09, 0.09)) - (s.roll || 0)) * Math.min(1, dt * 8);
-    s.lean = 0;
+    const latAcc = s.yawRate * s.speed;
+    s.pitch = (s.pitch || 0) + ((-terrPitch + clamp(-accel * 0.012, -0.08, 0.08)) - (s.pitch || 0)) * Math.min(1, dt * 9);
+    if (moto) {
+      s.lean = (s.lean || 0) + (clamp(-latAcc * 0.06, -0.7, 0.7) - (s.lean || 0)) * Math.min(1, dt * 8);
+      s.roll = s.lean - terrRoll * 0.3;
+    } else {
+      s.roll = (s.roll || 0) + ((-terrRoll + clamp(latAcc * 0.008, -0.09, 0.09)) - (s.roll || 0)) * Math.min(1, dt * 8);
+      s.lean = 0;
+    }
+    s.pr = 0; s.rr = 0;
   }
-  s.drift = Math.abs(vR) > 2.5 ? Math.abs(vR) : 0;
-  s.vRight = vR;
+  // sprężyna zawieszenia: w locie koła opadają, przy lądowaniu nadwozie siada i raz się odbija
+  const rest = hAir > 0.12 ? 0.07 : 0;
+  s.susV = (s.susV || 0) + ((rest - (s.sus || 0)) * 170 - (s.susV || 0) * 15) * dt;
+  s.sus = clamp((s.sus || 0) + s.susV * dt, -0.2, 0.12);
+  const side = vx * nrx + vz * nrz;
+  s.drift = c > 0.5 && Math.abs(side) > 2.5 ? Math.abs(side) : 0;
+  s.vRight = side;
   return impact;
 }
 

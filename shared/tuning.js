@@ -3,19 +3,20 @@
 // Tuning należy do gracza i modelu z jego garażu – zostaje do końca rundy, także po wybuchu auta.
 // Stan tuningu jednego modelu: { e: poziom silnika 0..3, a: poziom pancerza 0..3, c: lakier 0..PAINTS.length-1 }.
 
+// v38: ceny o połowę niższe (silnik było 6000/12000/22000, pancerz 5000/10000/18000, lakier 1500).
 // Poziomy kupuje się po kolei. Mnożniki są łączne (poziom 2 = wartości z poziomu 2, nie suma).
 export const ENGINE_LEVELS = [
-  { price: 6000,  speed: 1.07, accel: 1.12 },
-  { price: 12000, speed: 1.14, accel: 1.25 },
-  { price: 22000, speed: 1.22, accel: 1.40 },
+  { price: 3000,  speed: 1.07, accel: 1.12 },
+  { price: 6000,  speed: 1.14, accel: 1.25 },
+  { price: 11000, speed: 1.22, accel: 1.40 },
 ];
 export const ARMOR_LEVELS = [
-  { price: 5000,  hp: 1.20, bullet: 0.85 },
-  { price: 10000, hp: 1.45, bullet: 0.70 },
-  { price: 18000, hp: 1.75, bullet: 0.55 },
+  { price: 2500,  hp: 1.20, bullet: 0.85 },
+  { price: 5000,  hp: 1.45, bullet: 0.70 },
+  { price: 9000,  hp: 1.75, bullet: 0.55 },
 ];
 // 0 = lakier fabryczny (darmowy powrót). Reszta kosztuje PAINT_PRICE.
-export const PAINT_PRICE = 1500;
+export const PAINT_PRICE = 500;
 export const PAINTS = [
   { name: 'Fabryczny', hex: null },
   { name: 'Czarny mat', hex: 0x1b1b1f },

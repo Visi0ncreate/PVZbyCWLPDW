@@ -328,6 +328,11 @@ export function animateVehicle(obj, def, dt, t, st) {
   if (u.shadow) { u.shadow.position.y = -alt + 0.08; u.shadow.material.opacity = Math.max(0.15, 1 - alt / 60); }
   u.body.rotation.z = st.lean || st.roll || 0;
   u.body.rotation.x = st.pitch || 0;
+  // v38: zawieszenie – nadwozie siada przy lądowaniu, a w locie koła opadają (koła są dziećmi nadwozia, stąd korekta w drugą stronę)
+  if (st.sus !== undefined && !u.boat) {
+    u.body.position.y = st.sus;
+    for (const w of u.wheels) { if (w.userData.y0 === undefined) w.userData.y0 = w.position.y; w.position.y = w.userData.y0 - st.sus; }
+  }
 }
 
 // v15: wywrotka – paka, siłownik teleskopowy i klapa (geometria jak w tools/wywrotka/truck.mjs: RIG/solveRig).

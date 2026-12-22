@@ -320,9 +320,9 @@ tests/                    testy node:test
 
 ### Nowości v25 – tuning w bazach i ranking rundy
 - **Tuning** w garażu każdej bazy (komenda policji i 3 kryjówki złodziei): w menu garażu [E] wybierz pojazd z garażu i kup
-  - **Silnik** – 3 poziomy: +7 / +14 / +22% prędkości max i +12 / +25 / +40% przyspieszenia ($6 000 / $12 000 / $22 000),
-  - **Pancerz** – 3 poziomy: +20 / +45 / +75% wytrzymałości i −15 / −30 / −45% obrażeń od kul ($5 000 / $10 000 / $18 000),
-  - **Lakier** – 13 kolorów po $1 500, powrót do fabrycznego za darmo.
+  - **Silnik** – 3 poziomy: +7 / +14 / +22% prędkości max i +12 / +25 / +40% przyspieszenia ($3 000 / $6 000 / $11 000),
+  - **Pancerz** – 3 poziomy: +20 / +45 / +75% wytrzymałości i −15 / −30 / −45% obrażeń od kul ($2 500 / $5 000 / $9 000),
+  - **Lakier** – 13 kolorów po $500, powrót do fabrycznego za darmo.
   Tuning należy do gracza i modelu, zostaje do końca rundy (też po wybuchu auta) i działa od razu na wyjętym pojeździe. Płaci się gotówką przy sobie; złodzieje mają zniżkę po wulkanie. Ceny i mnożniki: `shared/tuning.js`.
 - **Ranking na koniec rundy**: MVP rundy, MVP każdej drużyny, „Twoje miejsce”, wyróżnienia (Król łupu, Skarbnik, Mistrz skoku, Fachowiec, Wyzwoliciel, Szeryf, Łowca nagród, Psuj zabawy, Snajper, Mechanik) i tabela z miejscami 🥇🥈🥉. Punkty liczą teraz też zlecenia złodziei (+40) oraz eliminacje (+50) i udaremnione misje (+60) policji.
 
@@ -378,6 +378,15 @@ tests/                    testy node:test
 - **Przejęcie przez policję**: policjant pieszo w kółku przez 15 s bez przerwy = złodzieje przegrywają, policja dostaje $15 000 (po równo dla stojących w kółku).
 - **Przegrana** także wtedy, gdy cała ekipa trafi do aresztu albo dostawczak zostanie zniszczony.
 - Ustawienia: `rotexUnpackSec`, `rotexCircleR`, `rotexCaptureSec`, `rotexCaptureReward` w `shared/config.js`.
+
+### Nowości v38 – jazda, skoki i tańszy tuning
+
+- **Prowadzenie**: skręt narasta płynnie i szybko wraca, przy dużej prędkości auto jest stabilniejsze (limit przyspieszenia bocznego), a w zakręcie lekko się uślizguje. Otarcie o ścianę tylko trochę zwalnia i prostuje auto, dopiero mocne uderzenie zatrzymuje. Zjazd na pobocze hamuje stopniowo.
+- **Skoki**: auta i motocykle odrywają się od ziemi na wzniesieniach, gdy jadą dość szybko. Im szybciej, tym dalej (Lancer przy 215 km/h leci na drodze ok. 3 m nad ziemią przez ponad sekundę). W locie nie działa gaz, hamulec ani skręt kół, auto zachowuje pęd i obrót, przód opada za torem lotu, a W / S lekko unosi / opuszcza maskę.
+- **Lądowanie**: zawieszenie się ugina, kamera nadąża z opóźnieniem. Lądowanie bokiem kończy się poślizgiem. Uderzenie w ziemię szybciej niż 9 m/s (`HARD_LANDING`) uszkadza pojazd. W skoku można przelecieć nad niskimi przeszkodami, innym autem i rzeką.
+- **Woda**: auto, które wpadnie w locie do rzeki albo morza, traci 20% wytrzymałości i wraca na ostatnie suche miejsce.
+- **Tuning o połowę tańszy**: silnik $3 000 / $6 000 / $11 000, pancerz $2 500 / $5 000 / $9 000, lakier $500 (`shared/tuning.js`).
+- Stałe skoków: `CAR_GRAVITY`, `AIR_HOLD`, `AIR_MIN_SPEED` w `shared/physics.js`. Serwer pilnuje wysokości i czasu lotu (`groundVehicleY` w `server/systems/vehicles.js`).
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
