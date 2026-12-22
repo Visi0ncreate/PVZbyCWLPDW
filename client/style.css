@@ -561,3 +561,23 @@ kbd { font-family: var(--disp); font-size: 15px; border-radius: 4px; }
 
 /* v36: deszcz – pasek pod zegarem */
 #rainChip { padding: 2px 16px; background: rgba(30,58,95,.85); color: #dbeafe; font: 700 16px var(--disp); letter-spacing: 1px; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+
+/* v45: monitoring miejski – obraz z kamery na cały ekran */
+#cctv { position: absolute; inset: 0; pointer-events: none; color: #e8f2f4; font-weight: 600; text-shadow: 0 1px 3px rgba(0,0,0,.9); box-shadow: inset 0 0 160px rgba(0,0,0,.6); }
+#cctv.hidden { display: none; }
+#cctv .cc-lines { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,.1) 0 2px, transparent 2px 4px); }
+#cctv.cut .cc-lines { animation: ccCut .28s steps(4); }
+@keyframes ccCut { from { background-color: rgba(220,232,236,.75); } to { background-color: rgba(220,232,236,0); } }
+#cctv .cc-head { position: absolute; left: 34px; top: 28px; display: flex; gap: 18px; align-items: center; font-size: 22px; }
+#cctv .cc-rec { color: #ff4b42; font-size: 18px; }
+#cctv .cc-alarm { display: none; background: #dc2626; color: #fff; padding: 2px 12px; font-size: 18px; animation: ccBlink 1s steps(2) infinite; }
+#cctv.alarm .cc-alarm { display: inline-block; } #cctv.alarm { box-shadow: inset 0 0 0 5px rgba(220,38,38,.85), inset 0 0 160px rgba(0,0,0,.6); }
+@keyframes ccBlink { 50% { opacity: .35; } }
+#cctv .cc-time { position: absolute; right: 34px; top: 30px; font-size: 18px; font-variant-numeric: tabular-nums; }
+#cctv .cc-foot { position: absolute; left: 0; right: 0; bottom: 26px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+#cctv .cc-list { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+#cctv .cc-list span { background: rgba(8,14,20,.72); border: 1px solid rgba(255,255,255,.18); padding: 6px 14px 6px 10px; font-size: 16px; display: flex; align-items: baseline; gap: 8px; }
+#cctv .cc-list span.on { background: #e8f2f4; color: #0c141b; text-shadow: none; } #cctv .cc-list span.al { border-color: #ff4b42; box-shadow: inset 0 -3px 0 #ff4b42; }
+#cctv .cc-list i { font-style: normal; font-weight: 500; opacity: .75; font-size: 14px; }
+#cctv .cc-keys { font-size: 15px; font-weight: 500; }
+body.cctv #crosshair, body.cctv #hint, body.cctv #weaponBox, body.cctv #hudBottomLeft, body.cctv #teamCard, body.cctv #hudTop, body.cctv #minimapWrap, body.cctv #heistBox, body.cctv #missionBox, body.cctv #scope { display: none !important; }

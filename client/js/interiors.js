@@ -188,7 +188,7 @@ export function buildInterior(b, map) {
   const F = frameOf(b), theme = b.enter.theme, T = THEMES[theme];
   const r = new Room({ hw: F.W / 2 - WALL_T - 0.01, hd: F.D / 2 - WALL_T - 0.01, H: b.enter.ceil - FLOOR_Y - 0.05, amb: T ? T.amb : BASE_THEMES[theme] ? BASE_THEMES[theme] : theme === 'truckGarage' ? [0.44, 0.45, 0.47] : [0.78, 0.7, 0.63], seed: b.id });
   if (BASE_THEMES[theme]) buildBaseRoom(r, b, F, map); else if (theme === 'truckGarage') buildTruckGarage(r, b, F); else buildShop(r, b, F, T || THEMES.grocery, theme);
-  const g = r.finish(); g.position.set(b.x, b.y0 + FLOOR_Y, b.z); g.rotation.y = F.yaw; g.updateMatrixWorld(true);
+  const g = r.finish(); g.userData.cctv = r.cctv; g.position.set(b.x, b.y0 + FLOOR_Y, b.z); g.rotation.y = F.yaw; g.updateMatrixWorld(true);
   return { group: g, F, staff: T && T.staff ? T : null };
 }
 

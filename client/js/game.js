@@ -35,6 +35,8 @@ import { Shop } from './shop.js';
 import { Inventory } from './inventory.js';
 import * as sfx from './audio.js';
 import { VolcanoClient } from './volcano.js';
+import { CctvClient } from './cctv.js';
+import { FLASH_OFF } from './speedcam.js';
 import { LysyClient } from './lysy.js';
 import { JewelerClient } from './jeweler.js';
 import { Interiors, FLOOR_Y } from './interiors.js';
@@ -129,6 +131,7 @@ export class GameClient {
     this.lysy = new LysyClient(this);
     this.jeweler = new JewelerClient(this); // v20: napad na jubilera w Wieży Wschodniej
     this.rotex = new RotexClient(this); // v29: dostawa z Rotexu (piwnica, palety, ochroniarz)
+    this.cctv = new CctvClient(this); // v45: monitoring miejski w komendzie
     this.camFlash = new Map();
     this.tracerMat = new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9 });
     // pula smug pocisków (jedna geometria na smugę, pozycje nadpisywane)
@@ -165,18 +168,18 @@ export class GameClient {
     this.sun.intensity = SUN_I * (1 - 0.78 * k); this.scene.environmentIntensity = ENV_I * (1 - 0.35 * k);
   }
   updateRain(dt) {
-    const S = this.setup, k0 = this.rainNow.k;
+    const S = this.setup, k0 = this.rainNow.k, me = this.cctv.eye;
     this.rainNow = rainAt(S.roundDurationSec - this.snap.tl, S.rainEverySec, S.rainDurationSec);
     const k = this.rainNow.k, c = this.camera.position;
     if (k !== k0) this.applyWeather();
-    const roof = !!this.roomAt(this.me.x, this.me.y, this.me.z) || !!this.roomAt(c.x, c.y, c.z) || this.me.y < heightAt(this.map, this.me.x, this.me.z) - 2; // pod dachem / w piwnicy
+    const roof = !!this.roomAt(me.x, me.y, me.z) || !!this.roomAt(c.x, c.y, c.z) || me.y < heightAt(this.map, me.x, me.z) - 2; // pod dachem / w piwnicy
     const V = this.myVehicle, sp = V ? V.s || 0 : 0;
     this.rain.update(k, dt, c, V ? Math.sin(V.yaw) * sp : 0, V ? Math.cos(V.yaw) * sp : 0, this.effects.density, roof);
-    sfx.setRain(k, roof, this.rainNow.left);
+    sfx.setRain(k, roof || this.cctv.on, this.rainNow.left);
     if (k > 0 && !roof) { // rozpryski kropel na ziemi wokół gracza
       this.splashT = Math.min(6, (this.splashT || 0) + dt * 110 * k);
       for (; this.splashT >= 1; this.splashT--) {
-        const a = Math.random() * 6.283, r = 1.5 + Math.random() * 14, x = this.me.x + Math.sin(a) * r, z = this.me.z + Math.cos(a) * r;
+        const a = Math.random() * 6.283, r = 1.5 + Math.random() * 14, x = me.x + Math.sin(a) * r, z = me.z + Math.cos(a) * r;
         this.effects.splash(x, Math.max(0, heightAt(this.map, x, z)), z);
       }
     }
@@ -523,6 +526,7 @@ export class GameClient {
   onEvent(ev) {
     this.hud.feed(ev);
     this.hud.addMarker(ev);
+    this.cctv.onEvent(ev);
     if (ev.x != null && ['heistAlert', 'camera', 'spot', 'downed', 'missionAlert'].includes(ev.kind)) this.addBeacon(ev);
     if (ev.kind === 'heistAlert' || ev.kind === 'missionAlert') sfx.playAlert();
     else if (ev.kind === 'missionDone') sfx.playCash();
@@ -574,6 +578,7 @@ export class GameClient {
     const k = e.code;
     // skróty przeglądarki z Ctrl (zapis strony, zakładka…) przeszkadzały przy opadaniu [Ctrl] w helikopterze
     if (e.ctrlKey && this.myVehicle && /^Key[ASDEQ]$/.test(k)) e.preventDefault();
+    if (down && this.cctv.on && this.cctv.onKey(k, e)) return; // v45: przełączanie kamer
     if (k === 'Tab') { e.preventDefault(); if (down && !e.repeat) this.inv.toggle(); return; }
     if (k === 'KeyP') { this.hud.scoreboard(down); }
     if (down) this.keys.add(k); else { this.keys.delete(k); return; }
@@ -694,6 +699,8 @@ export class GameClient {
     if (rctx) return rctx;
     // v17: Łysy, drabina i pomost billboardu
     const lctx = this.lysy.context(); if (lctx) return lctx;
+    // v45: pokój monitoringu w komendzie
+    const cctx = this.cctv.context(); if (cctx) return cctx;
     // v15: właściciel wywrotki, Artur, tylna klapa wywrotki
     const vctx = this.volcano.context(); if (vctx) return vctx;
     // v11/v19: Ślusarz w porcie – zlecenie
@@ -912,6 +919,7 @@ export class GameClient {
     SWAY_TIME.value = now; SKY_TIME.value = now; if (this.roundT0 != null) setTrafficTime(now - this.roundT0);
     const t1 = performance.now();
     this.renderer.info.reset();
+    this.cctv.renderWall(now); // v45: monitory w pokoju monitoringu
     this.fx.render();
     const t2 = performance.now();
     this.perf.frame(t1 - nowMs, t2 - t1);
@@ -954,7 +962,7 @@ export class GameClient {
     const myP = this.players.get(this.myId);
     const meS = this.snap.me;
     const stunned = meS.stun > 0;
-    const inp = this.shop.open || this.inv.open || stunned ? { f: 0, r: 0, yaw: this.camYaw, throttle: 0, steer: 0, up: 0, strafe: 0 } : this.input();
+    const inp = this.shop.open || this.inv.open || this.cctv.on || stunned ? { f: 0, r: 0, yaw: this.camYaw, throttle: 0, steer: 0, up: 0, strafe: 0 } : this.input();
     inp.wet = this.rainNow.k; // v36: mokra droga
     let myVeh = this.myVehicle;
     this.jumpQueued = false;
@@ -1027,7 +1035,7 @@ export class GameClient {
       if (sig !== this.lastSt || now - this.lastSend >= 0.5) { this.lastSend = now; this.lastSt = sig; this.net.send(m); }
     }
 
-    if (this.mouseDown) this.tryShoot(now);
+    if (this.mouseDown && !this.cctv.on) this.tryShoot(now);
     // v27: pasażer celuje przez okno (PPM) – serwer ma wiedzieć, że jest wychylony (widać go i można go trafić)
     if (this.aiming && this.windowSeat() && now - (this.winSent || 0) > 0.3) { this.winSent = now; this.net.send({ t: 'win', on: 1, yaw: +this.camYaw.toFixed(2) }); }
 
@@ -1127,7 +1135,7 @@ export class GameClient {
       ring.material.color.setHex(h ? 0xef4444 : this.cooldowns[id] ? 0x6b7280 : 0xfacc15);
       ring.material.opacity = h ? 0.5 + 0.4 * Math.sin(now * 8) : 0.6;
     }
-    for (const [id, light] of this.world.camLights) light.material.color.setHex((this.camFlash.get(id) || 0) > now && Math.floor(now * 12) % 2 ? 0xffffff : 0x550000);
+    for (const [id, light] of this.world.camLights) light.material.color.setHex((this.camFlash.get(id) || 0) > now && Math.floor(now * 12) % 2 ? 0xffffff : FLASH_OFF);
 
     // --- smugi pocisków ---
     for (const t of this.tracerPool) if (t.line.visible && t.until <= now) t.line.visible = false;
@@ -1140,7 +1148,9 @@ export class GameClient {
     }
 
     // --- kamera ---
-    this.updateCamera(dt);
+    this.cctv.update();
+    if (this.cctv.on) this.cctv.pose(this.camera); else this.updateCamera(dt);
+    const eye = this.cctv.eye; // moja postać albo kamera miejska
     // trafienie mnie: czerwony błysk na krawędziach ekranu i drgnięcie kamery; przy niskim HP pulsowanie
     { const hp = this.snap.me.hp;
       if (this.lastHp != null && hp < this.lastHp - 0.5) { this.hurt = Math.min(1, (this.hurt || 0) + 0.35 + (this.lastHp - hp) / 60); this.shake = Math.max(this.shake, 0.25); sfx.playHurt(); }
@@ -1151,9 +1161,9 @@ export class GameClient {
     this.breakables.update(dt, this.camera.position, this.world.culler.p.detailDist);
     this.world.culler.update(this.camera.position); // ukrywanie kawałków mapy poza zasięgiem widzenia
     // v35: wnętrza mają sufit; tylko w wieżowcu jubilera (własne piętra) chowamy bryłę wieży
-    const room = this.roomAt(this.me.x, this.me.y, this.me.z);
+    const room = this.roomAt(eye.x, eye.y, eye.z);
     for (const e of this.world.enterables) if (e.floorY == null) e.upper.visible = room !== e;
-    this.interiors.update(this.camera.position.x, this.me.y, this.camera.position.z);
+    this.interiors.update(this.camera.position.x, eye.y, this.camera.position.z);
     this.hemi.intensity += (HEMI * (room && room.floorY != null ? 1.75 : 1 - 0.1 * RAIN.value) - this.hemi.intensity) * Math.min(1, dt * 5);
     { // słońce (i obszar cieni) podąża za kamerą; pozycja zaokrąglona, żeby cienie nie migotały
       const cp = this.camera.position, d = this.world.sunDir;
@@ -1484,7 +1494,7 @@ export class GameClient {
 
   dispose() {
     setQualityHook(null);
-    this.alive = false;
+    this.alive = false; this.cctv.dispose();
     this.npcs?.dispose(); this.effects?.dispose(); this.rain?.dispose();
     sfx.setSiren(0); sfx.setEngine(0, false); sfx.setSkid(0); sfx.setAmbient(0); sfx.setRain(0);
     const canvas = this.renderer.domElement;

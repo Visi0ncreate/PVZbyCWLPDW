@@ -185,10 +185,10 @@ export class JewelerClient {
   // ---------------------------------------------------------------- co klatkę
   update(dt, now) {
     if (!this.J) return;
-    const g = this.g, f = this.myFloor();
+    const g = this.g, eye = g.cctv.eye, f = JW.floorAt(this.J, eye.x, eye.z, eye.y); // v45: piętro, na które patrzę (także przez kamerę miejską)
     for (let k = 1; k < JW.FLOORS; k++) this.floors[k].visible = f === k;
     // v35: wystrój piętra powstaje, gdy ktoś podejdzie do wieży (po jednym na raz, żeby gra nie przycinała)
-    const J = this.J, near = Math.max(Math.abs(g.me.x - J.x), Math.abs(g.me.z - J.z)) < J.half + 45, cam = g.camera.position, low = cam.y < J.y0 + 60;
+    const J = this.J, near = Math.max(Math.abs(eye.x - J.x), Math.abs(eye.z - J.z)) < J.half + 45, cam = g.camera.position, low = cam.y < J.y0 + 60;
     if (near && low && now > (this.nextRoom || 0)) for (let i = 0; i < JW.FLOORS; i++) { const k = f >= 0 ? (f + i) % JW.FLOORS : i; if (!this.rooms[k]) { this.rooms[k] = jewelerRoom(J, k, g.map.buildings.find((b) => b.kind === 'tower' && b.enter)); this.floors[k].add(this.rooms[k]); this.nextRoom = now + (k === f ? 0 : 0.7); break; } }
     this.floors[0].visible = f === 0 || (f < 0 && near && low);
     // gabloty

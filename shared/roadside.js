@@ -74,6 +74,11 @@ function buildLayout(map) {
     }
   }
 
+  // --- fotoradary: znak D-51 i ograniczenie do 80 przed urządzeniem, z obu stron drogi
+  for (const c of map.cameras) for (const s of cameraSigns(map, c, (x, z) => !nearHwy(x, z, 6.4) && !inBuilding(x, z, 0.4) && !onBridge(x, z, 1) && !inTown(x, z, 0) && !inBase(x, z))) {
+    put('post', s.x, ground(s.x, s.z), s.z, s.yaw, { signs: ['radar', 'l80'], cam: c.id });
+  }
+
   // --- szosy: ograniczenia, zakręty, zwierzęta
   map.roadLines.forEach((rl) => {
     const pts = rl.pts;
@@ -91,6 +96,24 @@ function buildLayout(map) {
   const grid = new Map();
   for (const q of items) for (const [x, z] of q.legs) { const k = `${Math.floor(x / CELL)}:${Math.floor(z / CELL)}`; if (!grid.has(k)) grid.set(k, new Set()); grid.get(k).add(q); }
   return { items, grid };
+}
+
+// Miejsca znaków przed fotoradarem: po jednym dla każdego kierunku jazdy, wzdłuż drogi (także za zakrętem), ok. 110 m wcześniej.
+export const CAMERA_SIGN_DIST = 110;
+function cameraSigns(map, c, free) {
+  let best = null;
+  for (const rl of map.roadLines) { let s = 0; for (let i = 1; i < rl.pts.length; i++) {
+    const [ax, az] = rl.pts[i - 1], [bx, bz] = rl.pts[i], L = Math.hypot(bx - ax, bz - az) || 1e-6, t = Math.max(0, Math.min(1, ((c.rx - ax) * (bx - ax) + (c.rz - az) * (bz - az)) / (L * L)));
+    const d = Math.hypot(ax + (bx - ax) * t - c.rx, az + (bz - az) * t - c.rz); if (!best || d < best.d) best = { d, rl, s: s + L * t }; s += L;
+  } }
+  const at = (q) => { let s = 0; const P = best.rl.pts; for (let i = 1; i < P.length; i++) { const L = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (q >= s && q <= s + L) { const dx = (P[i][0] - P[i - 1][0]) / L, dz = (P[i][1] - P[i - 1][1]) / L; return { x: P[i - 1][0] + dx * (q - s), z: P[i - 1][1] + dz * (q - s), dx, dz }; } s += L; } return null; };
+  const out = [];
+  for (const k of [1, -1]) for (const D of [0, 10, -10, 20, -20, 30, -30, 40, -40, 50, -50, 60, -60, 70, -70]) { // k = 1: jadący zgodnie z linią drogi
+    const p = at(best.s - k * (CAMERA_SIGN_DIST + D)); if (!p) continue;
+    const dx = p.dx * k, dz = p.dz * k, x = p.x - dz * 8.3, z = p.z + dx * 8.3; // prawe pobocze
+    if (free(x, z)) { out.push({ x, z, yaw: Math.atan2(-dx, -dz) }); break; }
+  }
+  return out;
 }
 
 // Elementy, których słupki dotyka pojazd (prostokąt: s = { x, z, yaw }, size = { hw, hl }).

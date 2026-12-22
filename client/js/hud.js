@@ -150,7 +150,6 @@ export class Hud {
     const upright = (x, y, fn) => { ctx.save(); ctx.translate(x, y); ctx.rotate(-rot); fn(); ctx.restore(); };
     // v21: ikony-pinezki (czubek = miejsce na mapie); PIN = wysokość ikony
     const PIN = (full ? 26 : 24) * k; // v27: większe pinezki na minimapie (było 17)
-    for (const c of m.cameras) { const [x, y] = P(c.x, c.z); if (inView(x, y)) upright(x, y, () => pin(ctx, 'fotoradar', PIN * 0.85)); }
     // napady: małe (sklepy) – zielona pinezka, średnie (lombard, Orlen, Rotex) – bank; trwający = czerwony pierścień, odnowienie = szara
     for (const t of m.targets) {
       const [x, y] = P(t.x, t.z); if (!inView(x, y)) continue;

@@ -32,10 +32,17 @@ const SIGNS = {
   bus: (x) => { rrect(x, 28, 8, 200, 240, 14, BLUE); rrect(x, 50, 34, 156, 188, 8, '#fff'); rrect(x, 78, 62, 100, 110, 12, INK); rrect(x, 88, 80, 80, 44, 4, '#fff'); for (const a of [98, 158]) { disc(x, 8, '#fff', a, 148); x.fillStyle = INK; x.fillRect(a - 10, 168, 20, 18); } },
   parking: (x) => { rrect(x, 8, 8, 240, 240, 16, BLUE); label(x, 'P', 128, 142, 210, '#fff'); },
   noStop: (x) => { disc(x, 122, RED); disc(x, 98, BLUE); x.strokeStyle = RED; x.lineWidth = 22; x.beginPath(); x.moveTo(58, 58); x.lineTo(198, 198); x.moveTo(198, 58); x.lineTo(58, 198); x.stroke(); },
-  l40: limit('40'), l50: limit('50'), l70: limit('70'), l90: limit('90'),
+  l40: limit('40'), l50: limit('50'), l70: limit('70'), l80: limit('80'), l90: limit('90'),
   right: warn(bend(1)), left: warn(bend(-1)),
   lights: warn((x) => { rrect(x, 106, 92, 44, 104, 10, INK); disc(x, 14, '#e02020', 128, 110); disc(x, 14, '#ffb000', 128, 144); disc(x, 14, '#19a34a', 128, 178); }),
   deer: warn((x) => { x.lineWidth = 9; poly(x, [[86, 150], [150, 136], [164, 104], [178, 108], [172, 124], [160, 160], [96, 170]], INK); x.beginPath(); for (const [a, b, c, d] of [[94, 164, 80, 194], [104, 166, 112, 196], [150, 156, 174, 184], [142, 158, 146, 194], [166, 106, 154, 84], [168, 106, 178, 82]]) { x.moveTo(a, b); x.lineTo(c, d); } x.stroke(); }),
+  // D-51 „automatyczna kontrola prędkości”: niebieska, pionowa tablica z białym aparatem i falami radaru
+  radar: (x) => {
+    rrect(x, 26, 2, 204, 252, 14, '#fff'); rrect(x, 32, 8, 192, 240, 10, BLUE);
+    rrect(x, 50, 66, 118, 78, 10, '#fff'); rrect(x, 84, 50, 50, 24, 6, '#fff'); disc(x, 30, BLUE, 109, 106); disc(x, 20, '#fff', 109, 106); disc(x, 10, BLUE, 109, 106); x.fillStyle = BLUE; x.fillRect(146, 76, 14, 10);
+    x.strokeStyle = '#fff'; x.lineWidth = 8; x.lineCap = 'round'; for (const r of [16, 32]) { x.beginPath(); x.arc(172, 106, r, -0.8, 0.8); x.stroke(); }
+    label(x, 'KONTROLA', 128, 178, 40, '#fff', 172); label(x, 'PRĘDKOŚCI', 128, 214, 40, '#fff', 172);
+  },
   town: (x) => { rrect(x, 4, 48, 248, 160, 12, '#fff'); x.strokeStyle = INK; x.lineWidth = 5; x.strokeRect(14, 58, 228, 140); houses(x); },
   townEnd: (x) => { SIGNS.town(x); x.strokeStyle = RED; x.lineWidth = 16; x.beginPath(); x.moveTo(20, 194); x.lineTo(236, 62); x.stroke(); },
 };

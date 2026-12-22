@@ -16,6 +16,8 @@ import { buildBaseExterior } from './basesExterior.js';
 import { buildTrees, buildGrass, swayShader, TREE_LOD, CAM_POS } from './nature.js';
 export { SWAY_TIME, TREE_LOD, CAM_POS } from './nature.js';
 import { optimizeWorld } from './perf.js';
+import { buildSpeedCamera, buildCctvMast } from './speedcam.js';
+import { cctvOf } from '/shared/cctv.js';
 import { buildSeaAirport } from './seaAirport.js';
 import { textSprite, placeSign, boardSprite } from './signs.js';
 
@@ -105,18 +107,13 @@ export function buildWorld(map, myTeam) {
   // Fotoradary
   const camLights = new Map();
   for (const c of map.cameras) {
-    const g0 = new THREE.Group();
-    g0.add(cyl(0.12, 0.12, 4, 0x9ca3af, 0, 2, 0));
-    g0.add(box(0.6, 0.6, 0.9, 0xfacc15, 0, 4.2, 0));
-    g0.add(box(0.5, 0.5, 0.05, 0x111111, 0, 4.2, 0.46));
-    const g = bake(g0);
-    const light = box(0.25, 0.25, 0.1, 0, 0, 4.6, 0.46, new THREE.MeshBasicMaterial({ color: 0x550000 }));
-    g.add(light);
+    const { group: g, flash: light } = buildSpeedCamera();
     g.position.set(c.x, c.y ?? hAt(c.x, c.z), c.z);
-    g.rotation.y = Math.atan2(c.rx - c.x, c.rz - c.z);
-    const lbl = textSprite(`📷 ${c.id + 1}`, { size: 32, scale: 0.8 }); lbl.position.y = 6; g.add(lbl);
+    const r = map.roads[c.roadId]; g.rotation.y = Math.atan2(r.ax - r.bx, r.az - r.bz) - 0.16; // przodem do nadjeżdżających, lekko w stronę jezdni
     root.add(g); camLights.set(c.id, light);
   }
+
+  for (const c of cctvOf(map).cams) root.add(buildCctvMast(c)); // v45: kamery monitoringu miejskiego
 
   for (const b of map.allBases) buildBaseExterior(root, map, b, myTeam);
   void H;
