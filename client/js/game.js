@@ -703,7 +703,7 @@ export class GameClient {
       if (!atCar) return { text: '[E] Garaż miejski – wyjmij swoje auto', action: () => this.openShop('city') };
     }
     const b = baseAt(this.map, this.team, this.me.x, this.me.z, 5);
-    if (b) {
+    if (b && sameFloor(this.me, b)) { // v40: na piętrze bazy nie działa to, co jest piętro niżej
       if (d(b.npc) < this.setup.npcRadius) return { text: this.team === 'police' ? '[E] Kwatermistrz – wydawanie broni i sprzętu' : '[E] Magazynier – wydawanie broni', action: () => this.openShop('npc') };
       if (b.safe && d(b.safe.zone) < this.setup.safeRadius) return { text: `[E] Sejf drużyny (${'$' + Math.round(this.snap.loot).toLocaleString('pl-PL')}) – wpłać / wypłać`, action: () => this.openShop('safe') };
       // stojąc tuż przy własnym pojeździe, E = wsiadanie (garaż jest obok, więc ma niższy priorytet)
@@ -713,7 +713,7 @@ export class GameClient {
     }
     if (this.team === 'thieves') {
       const door = this.map.bases.police.jailDoor;
-      if (d(door) < this.setup.breakoutRadius) {
+      if (d(door) < this.setup.breakoutRadius && sameFloor(this.me, this.map.bases.police)) {
         const jailed = (me.bail || []).length;
         if (this.snap.bo) return { text: this.snap.bo.by === this.myId ? 'Wyważasz drzwi… zostań przy nich!' : 'Ktoś już wyważa drzwi aresztu' };
         return jailed ? { text: `[E] Odbij kolegów z aresztu (${jailed}) – ${this.setup.breakoutSec} s przy drzwiach`, action: () => this.net.send({ t: 'interact' }) } : { text: 'Drzwi aresztu – nikt z drużyny nie siedzi' };
