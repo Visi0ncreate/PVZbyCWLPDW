@@ -60,7 +60,7 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 | B | kaucja (gotówką lub z sejfu) i przelewy (złodzieje) |
 | M | duża mapa |
 | P | tabela graczy (przytrzymaj) |
-| Esc | zamknij sklep / uwolnij kursor |
+| Esc | zamknij otwarte okno i wróć do gry; w grze – menu gry |
 
 ### Zasady w skrócie
 * **Mapa:** wyspa z rysunku – Skołyszyn, Jasło i Gamrat (trzy duże miasta), Szerzyny (na wzgórzu) i Święcany, komenda policji, 3 kryjówki złodziei, Orlen, Rotex, Bieździadka, Krosno, Kopaniny, góry Tatry, latarnia morska na wysepce, dwie rzeki z mostami i sieć dróg. Głęboka woda zatrzymuje pieszych i pojazdy.
@@ -434,6 +434,13 @@ tests/                    testy node:test
 - **Policja:** przy skuciu albo eliminacji biżuteria przepada i liczy się do nagrody jak gotówka (podczas napadu 100% / 50%). Podniesiona z ziemi przez policjanta jest zabezpieczana.
 - **Rotex:** T. Fnęg stoi 2 m dalej od windy towarowej, więc [E] przy jej drzwiach zawsze uruchamia windę.
 - Testy: `tests/v42.test.js`.
+
+### Nowości v46 – pływanie, Esc i koła aut
+
+- **Pływanie** w morzu i rzekach: wystarczy wejść do wody (Shift – szybciej). W wodzie nie ma skoku, kucania ani strzelania; morze już nie zabija. Z wózkiem paletowym i łupem z domku do wody się nie wejdzie.
+- **Auto lub motocykl w głębokiej wodzie** ma zalany silnik: nie wybucha i nie traci wytrzymałości, ale już nie pojedzie (`drown` w `server/systems/vehicles.js`). Nowy egzemplarz bierze się z garażu.
+- **Esc** zamyka otwarte okno i wraca do gry, dopiero następny otwiera menu gry (`onEscape` w `client/js/game.js`).
+- **Koła** stoją na narysowanym asfalcie, a nie w nim (`shared/surface.js`). Testy: `tests/v46.test.js`.
 
 ### Nowości v45 – fotoradary i monitoring miejski
 

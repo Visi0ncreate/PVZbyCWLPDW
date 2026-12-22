@@ -82,6 +82,18 @@ const FLY = {
   hang: { arm: -2.17, out: 0.2, fore: -0.35, neck: -0.6, head: -0.55, pos: [0, 1.42, -1.12], tilt: 1.5 },
   para: { arm: -2.75, out: 0.2, fore: -0.4, neck: 0.05, head: 0, pos: [0, 0, 0], tilt: -0.16 },
 };
+// v46: pływanie – kraul (ręce na zmianę, nogi biją), a w miejscu pionowe utrzymywanie się na wodzie
+function swimPose(u, dt, sp) {
+  const bone = (n) => (u.bones ||= {})[n] ||= u.model.getObjectByName(n), set = (n, x, y = 0, z = 0) => bone(n)?.quaternion.setFromEuler(_e.set(x, y, z));
+  const k = u.swimK = approach(u.swimK || 0, clamp01((sp - 0.4) / 1.2), dt * 4), t = u.swimT = (u.swimT || 0) + dt * (2.6 + sp * 1.1), mix = (a, b) => a + (b - a) * k;
+  for (const [s, q] of [['L', 1], ['R', -1]]) {
+    const p = t + (q > 0 ? 0 : Math.PI), kick = Math.sin(t * 2.2 + (q > 0 ? 0 : Math.PI));
+    set('UpperArm_' + s, k > 0.5 ? -(p % (Math.PI * 2)) : -1.0 + Math.sin(t) * 0.25, 0, q * mix(0.75, 0.12)); set('LowerArm_' + s, mix(-0.5, -0.25 - 0.35 * Math.max(0, Math.sin(p)))); set('Hand_' + s, 0);
+    set('UpperLeg_' + s, mix(-0.35 + kick * 0.3, kick * 0.28)); set('LowerLeg_' + s, mix(0.6 - kick * 0.25, 0.22 - kick * 0.15)); set('Foot_' + s, mix(0.3, 0.8));
+  }
+  set('Spine', 0); set('Chest', 0, Math.sin(t) * 0.12 * k); set('Neck', -0.45 * k); set('Head', -0.45 * k);
+  u.model.rotation.x = mix(0.12, 1.42); u.model.position.set(0, mix(-0.28, 1.0) + Math.sin(t * 0.8) * 0.04, mix(0, -0.9));
+}
 function flyPose(u, kind) {
   const F = FLY[kind], bone = (n) => (u.bones ||= {})[n] ||= u.model.getObjectByName(n);
   const set = (n, x, y = 0, z = 0) => bone(n)?.quaternion.setFromEuler(_e.set(x, y, z));
@@ -92,7 +104,7 @@ function flyPose(u, kind) {
 }
 
 export function animateRig(ch, dt, a) {
-  if (a.fly) a = { ...a, air: false, crouch: false, seated: a.fly === 'para', speed: 0, noAim: true, reload: -1, melee: 0 };
+  if (a.fly) a = { ...a, air: false, crouch: false, seated: a.fly === 'para', swimSpeed: a.speed, speed: 0, noAim: true, reload: -1, melee: 0 };
   const u = ch.userData, A = u.act;
   const set = (k, w) => { if (A[k]) A[k].setEffectiveWeight(w); };
   const seat = a.seated ? 1 : 0, dn = a.downed && !a.seated ? 1 : 0;
@@ -178,5 +190,5 @@ export function animateRig(ch, dt, a) {
     if (u.weapon.userData.flash) u.weapon.userData.flash.visible = (a.recoil || 0) > 0.7;
   }
   u.model.rotation.x = 0; u.model.position.set(0, 0, 0);
-  if (a.fly) flyPose(u, a.fly);
+  if (a.fly === 'swim') swimPose(u, dt, a.swimSpeed || 0); else if (a.fly) flyPose(u, a.fly);
 }
