@@ -1,10 +1,10 @@
 // v17: misja „Na kopaninach” – willa Łysego, billboardy w 5 miastach, drabina, wieszanie, cynki, traktor.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeGame } from './helpers.js';
+import { makeGame, walk, climbUp, toBoard, fromBoard } from './helpers.js';
 import { generateMap, heightAt, townAt, isOnRoad, resolveCircle } from '../shared/map.js';
 import { VEHICLE_BY_ID, vehiclesForTeam } from '../shared/vehicles.js';
-import { footPoint, topPoint, platY, boardWorld, CLIMB_SEC, PLAT_U, PLAT_V1 } from '../shared/lysy.js';
+import { footPoint, topPoint, platY, boardWorld, PLAT_U, PLAT_V1 } from '../shared/lysy.js';
 import { stepFoot } from '../shared/physics.js';
 
 const map = generateMap();
@@ -44,19 +44,6 @@ test('traktor: limitowany, 140 km/h (teren 130), nie do kupienia w salonie', () 
   assert.ok(!vehiclesForTeam('thieves').some((v) => v.id === 'l_ursus'));
 });
 
-function climbUp(ctx, pid, b) {
-  const { game, place, advance, P } = ctx;
-  const f = footPoint(b); place(pid, f.x, f.z);
-  game.handle(pid, { t: 'lysy', a: 'climb' });
-  assert.ok(P(pid).climb, 'wchodzi po drabinie');
-  advance(CLIMB_SEC + 0.1);
-  assert.equal(P(pid).perch, b.i, 'stoi na pomoście');
-  assert.ok(Math.abs(P(pid).y - platY(b)) < 0.01);
-  // przejdź pod środek plakatu (ruch klienta)
-  const p = P(pid), c = boardWorld(b, 0, 0.9);
-  for (let k = 0; k < 20; k++) { game.clock.t += 0.05; game.handle(pid, { t: 'st', seq: p.tpSeq, x: p.x + (c.x - p.x) * 0.3, y: p.y, z: p.z + (c.z - p.z) * 0.3, yaw: 0 }); }
-}
-
 test('misja: Łysy → 5 plakatów (10 s, cynki dla policji) → nagroda 20% celu + traktor', () => {
   const ctx = makeGame();
   const { game, P, evs, advance, place } = ctx;
@@ -85,7 +72,7 @@ test('misja: Łysy → 5 plakatów (10 s, cynki dla policji) → nagroda 20% cel
     assert.ok(game.lysy.posted[b.i], `${b.town}: plakat wisi`);
     // zejście po drabinie
     const t = topPoint(b); P('t0').x = t.x; P('t0').z = t.z;
-    game.handle('t0', { t: 'lysy', a: 'climb' }); advance(CLIMB_SEC + 0.1);
+    walk(ctx, 't0', { x: t.x, y: platY(b), z: t.z, perch: b }, fromBoard(b), 2.5);
     assert.equal(P('t0').perch, null);
     assert.ok(Math.abs(P('t0').y - heightAt(game.map, P('t0').x, P('t0').z)) < 0.01, 'na ziemi');
   }
@@ -120,9 +107,31 @@ test('policja zrywa plakat, przerwane wieszanie, spadnięcie z pomostu po powale
 
 test('pomost: ruch tylko po pomoście (fizyka i serwer)', () => {
   const b = LY.boards[2];
-  const s = { x: topPoint(b).x, z: topPoint(b).z, y: platY(b), perch: b };
+  const m = boardWorld(b, 0, 0.9), s = { x: m.x, z: m.z, y: platY(b), perch: b };
   for (let i = 0; i < 60; i++) stepFoot(s, { f: 1, r: 1, yaw: Math.atan2(b.fx, b.fz) }, 0.05, map); // pod prąd: w stronę widza i w bok
   const lu = (s.x - b.x) * b.tx + (s.z - b.z) * b.tz, lv = (s.x - b.x) * b.fx + (s.z - b.z) * b.fz;
   assert.ok(Math.abs(lu) <= PLAT_U && lv <= PLAT_V1, 'nie schodzi z pomostu');
   assert.equal(s.y, platY(b));
+});
+
+test('drabina: w dół i w górę tyłem, zeskok, bez oszustw (v42)', () => {
+  const ctx = makeGame(), { game, P, place } = ctx, b = LY.boards[0];
+  // samo stanie albo przejście obok nie wciąga na drabinę
+  const f = footPoint(b), s = { x: f.x, y: heightAt(map, f.x, f.z), z: f.z };
+  stepFoot(s, { f: 0, r: 0, yaw: 0 }, 0.05, map); assert.ok(!s.ladder);
+  stepFoot(s, fromBoard(b), 0.05, map); assert.ok(!s.ladder);
+  place('t0', f.x, f.z);
+  Object.assign(s, { x: f.x, z: f.z, vx: 0, vz: 0 });
+  walk(ctx, 't0', s, toBoard(b), 0.8);
+  assert.ok(P('t0').climb && P('t0').y > b.y + 1 && P('t0').y < platY(b), 'w połowie drabiny');
+  walk(ctx, 't0', s, { f: 0, r: 0, yaw: 0 }, 0.5); assert.ok(s.ladder && P('t0').climb, 'puszczone klawisze – wisi w miejscu');
+  walk(ctx, 't0', s, { ...toBoard(b), f: 0, jump: true }, 0.05); walk(ctx, 't0', s, { f: 0, r: 0, yaw: 0 }, 1.5);
+  assert.ok(!P('t0').climb && P('t0').state === 'alive' && Math.abs(P('t0').y - b.y) < 0.3, 'zeskok: cały i na ziemi');
+  // klient nie przeniesie się od razu na pomost ani na daleki billboard
+  place('t0', f.x, f.z); let q = P('t0').tpSeq;
+  game.handle('t0', { t: 'st', seq: q, x: topPoint(b).x, y: platY(b), z: topPoint(b).z, yaw: 0, pc: b.i });
+  assert.equal(P('t0').perch ?? null, null); assert.equal(P('t0').tpSeq, q + 1);
+  q++; const c = LY.boards[1];
+  game.handle('t0', { t: 'st', seq: q, x: c.x, y: c.y + 1, z: c.z, yaw: 0, ld: c.i });
+  assert.ok(!P('t0').climb); assert.equal(P('t0').tpSeq, q + 1);
 });

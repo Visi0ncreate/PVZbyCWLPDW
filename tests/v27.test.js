@@ -1,24 +1,13 @@
 // v27: policyjny traktor od Łysego, odstępy między specjalnymi miejscami w miastach, strzelanie pasażera przez okno.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeGame } from './helpers.js';
+import { makeGame, climbUp } from './helpers.js';
 import { generateMap, heightAt } from '../shared/map.js';
 import { VEHICLE_BY_ID, vehiclesForTeam, LIMITED_VEHICLES, windowPos, windowSeat, canWindowShoot } from '../shared/vehicles.js';
-import { footPoint, platY, boardWorld, CLIMB_SEC } from '../shared/lysy.js';
 import { tunable } from '../shared/tuning.js';
 
 const map = generateMap();
 const LY = map.lysy;
-
-function climbUp(ctx, pid, b) {
-  const { game, place, advance, P } = ctx;
-  const f = footPoint(b); place(pid, f.x, f.z);
-  game.handle(pid, { t: 'lysy', a: 'climb' });
-  advance(CLIMB_SEC + 0.1);
-  assert.equal(P(pid).perch, b.i, 'stoi na pomoście');
-  const p = P(pid), c = boardWorld(b, 0, 0.9);
-  for (let k = 0; k < 20; k++) { game.clock.t += 0.05; game.handle(pid, { t: 'st', seq: p.tpSeq, x: p.x + (c.x - p.x) * 0.3, y: platY(b), z: p.z + (c.z - p.z) * 0.3, yaw: 0 }); }
-}
 
 test('traktor policyjny: limitowany, tylko dla policji, da się go tuningować', () => {
   const t = VEHICLE_BY_ID.l_ursus_p;
@@ -42,8 +31,7 @@ test('misja Łysego: policjant, który zerwał plakat, odbiera u Łysego traktor
   game.handle('t0', { t: 'lysy', a: 'hang' });
   advance(game.cfg.lysyHangSec + 0.2);
   assert.ok(game.lysy.posted[b.i]);
-  game.handle('t0', { t: 'lysy', a: 'climb' }); advance(CLIMB_SEC + 0.2);
-  place('t0', LY.npc.x + 40, LY.npc.z);
+  place('t0', LY.npc.x + 40, LY.npc.z); advance(0.1);
   // policjant zrywa plakat
   climbUp(ctx, 'c0', b);
   game.handle('c0', { t: 'lysy', a: 'hang' });
@@ -51,10 +39,9 @@ test('misja Łysego: policjant, który zerwał plakat, odbiera u Łysego traktor
   assert.ok(!game.lysy.posted[b.i], 'plakat zerwany');
   assert.ok(game.lysy.stoppers.has('c0'));
   assert.ok(evs('c0', 'missionDone').some((e) => /willi/.test(e.text)), 'dostał wskazówkę: jedź do Łysego');
-  game.handle('c0', { t: 'lysy', a: 'climb' }); advance(CLIMB_SEC + 0.2);
   // snapshot mówi klientowi, że może odebrać
   // u Łysego: traktor do garażu i przed willą
-  place('c0', LY.npc.x, LY.npc.z + 1);
+  place('c0', LY.npc.x, LY.npc.z + 1); advance(0.1);
   game.handle('c0', { t: 'lysy', a: 'accept' });
   const cop = P('c0');
   assert.ok(cop.garage.has('l_ursus_p'), 'traktor w garażu');

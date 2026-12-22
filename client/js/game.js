@@ -20,6 +20,8 @@ import { buildWorld, textSprite, SWAY_TIME } from './world.js';
 import { SKY_TIME, HORIZON, makeEnvironment } from './sky.js';
 import { Rain, RAIN, RAIN_HORIZON } from './rain.js';
 import { rainAt } from '/shared/weather.js';
+import { GARAGE_R } from '/shared/bases.js';
+import { attachAt } from '/shared/ladders.js';
 import { setMaterialDetail } from './materials.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS, buildParaglider, buildHangGlider } from './models.js';
 import { Npcs } from './npc.js';
@@ -166,7 +168,7 @@ export class GameClient {
     const roof = !!this.roomAt(this.me.x, this.me.y, this.me.z) || !!this.roomAt(c.x, c.y, c.z) || this.me.y < heightAt(this.map, this.me.x, this.me.z) - 2; // pod dachem / w piwnicy
     const V = this.myVehicle, sp = V ? V.s || 0 : 0;
     this.rain.update(k, dt, c, V ? Math.sin(V.yaw) * sp : 0, V ? Math.cos(V.yaw) * sp : 0, this.effects.density, roof);
-    sfx.setRain(k, roof);
+    sfx.setRain(k, roof, this.rainNow.left);
     if (k > 0 && !roof) { // rozpryski kropel na ziemi wokół gracza
       this.splashT = Math.min(6, (this.splashT || 0) + dt * 110 * k);
       for (; this.splashT >= 1; this.splashT--) {
@@ -423,7 +425,7 @@ export class GameClient {
 
   onTeleport(m) {
     this.seq = m.seq;
-    Object.assign(this.me, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0, glide: false, fall: false, fallTop: null, vx: 0, vz: 0, jh: 0, vy: 0 });
+    Object.assign(this.me, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0, glide: false, fall: false, fallTop: null, vx: 0, vz: 0, jh: 0, vy: 0, ladder: null, perch: null }, attachAt(this.map, m.x, m.y, m.z));
     if (this.local) Object.assign(this.local, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0, vx: 0, vz: 0, vy: 0, yawRate: 0, air: false, vg: 0, splash: false });
   }
 
@@ -709,7 +711,7 @@ export class GameClient {
       // stojąc tuż przy własnym pojeździe, E = wsiadanie (garaż jest obok, więc ma niższy priorytet)
       const nv = this.nearestVehicle();
       const atCar = nv && dist(this.me.x, this.me.z, nv.x, nv.z) < vehicleRadius(nv.def) + 2.2;
-      if (!atCar && d(b.garage.zone) < 13) return { text: '[E] Garaż – wyjmij pojazd', action: () => this.openShop('garage') };
+      if (!atCar && d(b.garage.zone) < GARAGE_R) return { text: '[E] Garaż – wyjmij pojazd', action: () => this.openShop('garage') };
     }
     if (this.team === 'thieves') {
       const door = this.map.bases.police.jailDoor;
@@ -761,6 +763,9 @@ export class GameClient {
       if (foe) return { text: `${v.def.name} – w środku jest przeciwnik` };
       return { text: `[E] ${enemy ? 'Ukradnij' : 'Wsiądź'}: ${v.def.name}${v.drv ? ' (pasażer)' : ''}${!mine && v.own ? ` · auto gracza ${this.names.get(v.own) || ''}` : ''}${mine ? ' · [U] zamknij' : ''}`, action: () => this.net.send({ t: 'enter', id: v.id }) };
     }
+    // v42: drabina – bez [E], wystarczy w nią wejść
+    const ld = this.map.ladders.find((L) => d(L.foot) < 1.8 && Math.abs(this.me.y - L.y0) < 1.5);
+    if (ld) return { text: `Drabina ${ld.name} – idź prosto na nią` };
     // v20: dach wieżowca – bez lotni / paralotni skok to śmierć
     return this.jeweler.roofHint();
   }
@@ -948,6 +953,7 @@ export class GameClient {
 
     // --- ruch lokalny ---
     if (myP && meS.st === 'alive') {
+      if (myVeh) this.me.ladder = this.me.perch = null;
       if (this.driving) {
         const def = myVeh.def || VEHICLE_BY_ID[myVeh.d]; // v25: z tuningiem silnika
         this.local.defId = myVeh.d;
@@ -969,8 +975,7 @@ export class GameClient {
         if (now - this.lastMouseMove > 1.2 && Math.abs(this.local.speed) > 2) this.camYaw += wrapAngle(this.local.yaw - this.camYaw) * Math.min(1, dt * 2.5);
       } else if (myVeh) {
         Object.assign(this.me, { x: myVeh.x, y: myVeh.y, z: myVeh.z, yaw: this.camYaw }); // v27: pasażer patrzy (i celuje) za kamerą
-      } else if (this.lysy.localMove(now)) { // v17: wspinaczka po drabinie billboardu
-      } else {
+            } else {
         const px = this.me.x, pz = this.me.z;
         this.me.canGlide = this.canGlide();
         this.me.pallet = this.rotex.carrying(); // v29: wózek paletowy – wolniej, bez skoku i kucania
@@ -980,16 +985,16 @@ export class GameClient {
         if (this.me.glide && !wasGlide) sfx.playStep(true, 0.5);
         if (this.me.fall && !wasFall) { sfx.playHurt(); this.shake = Math.max(this.shake, 0.3); } // v20: skok z dachu bez lotni
         if (wasFall && !this.me.fall && (this.me.fellH || 0) > 10) { this.shake = 1; sfx.playThud(1); }
-        if (!this.me.perch) {
+        if (!this.me.perch && !this.me.ladder) {
           this.pushOutOfVehicles();
           if (this.blockedBase(px, pz, this.me.x, this.me.z, now)) { this.me.x = px; this.me.z = pz; this.me.vx = 0; this.me.vz = 0; }
         }
-        this.me.yaw = this.camYaw;
+        this.me.yaw = this.me.ladder ? this.me.moveYaw : this.camYaw; // v42: na drabinie przodem do szczebli
         if (this.me.jumped) { this.me.jumped = false; sfx.playStep(true, 0.7); }
         if (this.me.landed) { sfx.playStep(true, 1.6); sfx.playThud(0.25); this.shake = Math.max(this.shake, 0.06); }
       }
     } else if (myP && meS.st === 'jailed') {
-      this.me.perch = null;
+      this.me.perch = this.me.ladder = null;
       stepFoot(this.me, inp, dt, this.map);
       const j = this.map.bases.police.jail;
       this.me.x = Math.max(j.x - j.w / 2 + 1, Math.min(j.x + j.w / 2 - 1, this.me.x));
@@ -1001,9 +1006,10 @@ export class GameClient {
     if (now - this.lastSend >= 1 / SEND_HZ) {
       const L = this.driving ? this.local : this.me;
       const m = { t: 'st', seq: this.seq, x: +L.x.toFixed(2), y: +(L.y || 0).toFixed(2), z: +L.z.toFixed(2), yaw: +L.yaw.toFixed(3), speed: +(L.speed || 0).toFixed(2), lean: +(L.lean || 0).toFixed(2), pitch: +(L.pitch || 0).toFixed(2), roll: +(L.roll || 0).toFixed(2),
-        jh: this.driving ? 0 : +(this.me.jh || 0).toFixed(2), cr: !this.driving && this.me.crouch ? 1 : 0, gl: !this.driving && this.me.glide ? 1 : 0, fl: !this.driving && this.me.fall ? 1 : 0 };
+        jh: this.driving ? 0 : +(this.me.jh || 0).toFixed(2), cr: !this.driving && this.me.crouch ? 1 : 0, gl: !this.driving && this.me.glide ? 1 : 0, fl: !this.driving && this.me.fall ? 1 : 0,
+        ld: this.me.ladder?.id, pc: this.me.perch?.i }; // v42: drabina, której się trzymam / billboard, na którego pomoście stoję
       // stojąc w miejscu nie wysyłamy tego samego co 50 ms – wystarczy raz na pół sekundy
-      const sig = `${m.seq}|${m.x}|${m.y}|${m.z}|${m.yaw}|${m.speed}|${m.jh}|${m.cr}|${m.lean}|${m.pitch}|${m.roll}`;
+      const sig = `${m.seq}|${m.x}|${m.y}|${m.z}|${m.yaw}|${m.speed}|${m.jh}|${m.cr}|${m.lean}|${m.pitch}|${m.roll}|${m.ld}|${m.pc}`;
       if (sig !== this.lastSt || now - this.lastSend >= 0.5) { this.lastSend = now; this.lastSt = sig; this.net.send(m); }
     }
 
@@ -1075,12 +1081,12 @@ export class GameClient {
       if (isMe) turn = spd > 0.5 && this.me.moveYaw != null ? wrapAngle(this.me.moveYaw - this.me.yaw) : 0;
       else {
         const mx = p.x - (p.lx ?? p.x), mz = p.z - (p.lz ?? p.z);
-        if (Math.hypot(mx, mz) > dt * 0.5) p.mv = Math.atan2(mx, mz);
+        if (Math.hypot(mx, mz) > dt * 0.5) p.mv = Math.atan2(mx, mz); else p.mv = null; // stoi albo jest na drabinie – nogi prosto
         turn = p.mv != null ? wrapAngle(p.mv - p.yaw) : 0;
       }
       p.lx = p.x; p.lz = p.z;
       const stn = isMe ? meS.stun > 0 : !!p.stn;
-      const air = !veh && (isMe ? (this.me.jh || 0) > 0.05 || !!this.me.glide || !!this.me.fall : !!p.gl || !!p.fl || (p.ty - heightAt(this.map, p.tx, p.tz, p.ty)) > 0.12 && !this.lysy.elevated(p.tx, p.tz, p.ty));
+      const air = !veh && (isMe ? (this.me.jh || 0) > 0.05 || !!this.me.glide || !!this.me.fall : !!p.gl || !!p.fl || (p.ty - heightAt(this.map, p.tx, p.tz, p.ty)) > 0.12 && !this.map.ladders.some((L) => Math.abs(p.tx - L.x) < 0.6 && Math.abs(p.tz - L.z) < 0.6) && !this.lysy.elevated(p.tx, p.tz, p.ty));
       const crouch = !veh && (isMe ? !!this.me.crouch : !!p.cr);
       p.animAcc += dt;
       if (isMe || (p.obj.visible && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {

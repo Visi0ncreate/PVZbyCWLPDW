@@ -302,7 +302,6 @@ export class LysyClient {
   }
 
   get lc() { return this.g.snap?.ly; }        // wspólny stan: st, b (np. „01000”), hg (trwające wieszanie / zrywanie)
-  get me() { return this.g.snap?.me?.ly; }    // ja: pc (billboard), cl (wspinaczka ±1), k (postęp wspinaczki)
   posted(i) { const s = this.lc?.b; return !!s && s[i] === '1'; }
 
   // ---------------------------------------------------------------- co klatkę
@@ -330,23 +329,6 @@ export class LysyClient {
     return false;
   }
 
-  // Ruch lokalnego gracza: wspinaczka (pozycja z drabiny) albo chodzenie po pomoście. Zwraca true = pozycję ustalono tutaj.
-  localMove(now) {
-    const g = this.g, m = this.me;
-    if (m && m.cl) {
-      const b = this.LY.boards[m.pc], key = `${m.pc}:${m.cl}`;
-      if (this.climbKey !== key) { this.climbKey = key; this.climbT0 = now - (m.k || 0) * SH.CLIMB_SEC; }
-      const k = Math.min(1, (now - this.climbT0) / SH.CLIMB_SEC);
-      const p = SH.ladderPos(b, m.cl > 0 ? k : 1 - k);
-      Object.assign(g.me, { x: p.x, y: p.y, z: p.z, vx: 0, vz: 0, speed: 0, jh: 0, perch: null });
-      g.me.yaw = g.camYaw;
-      return true;
-    }
-    this.climbKey = null;
-    g.me.perch = m && m.pc != null ? this.LY.boards[m.pc] : null;
-    return false;
-  }
-
   onFx(m) {
     if (m.k === 'poster') return true;
     if (m.k !== 'lysyGift') return false;
@@ -358,21 +340,20 @@ export class LysyClient {
   // ---------------------------------------------------------------- [E]
   context() {
     const g = this.g, LY = this.LY; if (!LY) return null;
-    const lc = this.lc || {}, me = g.me, m = this.me, thief = g.team === 'thieves';
-    if (m && m.cl) return { text: m.cl > 0 ? 'Wchodzisz po drabinie…' : 'Schodzisz po drabinie…' };
-    if (m && m.pc != null) {
-      const b = LY.boards[m.pc], down = { text: '[E] Zejdź po drabinie', action: () => g.net.send({ t: 'lysy', a: 'climb' }) };
-      if (SH.nearLadder(b, me.x, me.z)) return down;
+    const lc = this.lc || {}, me = g.me, thief = g.team === 'thieves';
+    if (me.ladder) return { text: 'Drabina: do przodu – w górę, do tyłu – w dół, spacja – zeskocz' };
+    if (me.perch) {
+      const b = me.perch;
       const hg = (lc.hg || []).find((h) => h.b === b.i);
       if (hg) return { text: hg.pid === g.myId ? (hg.tr ? 'Zrywasz plakat… nie schodź z pomostu!' : 'Wieszasz plakat… nie schodź z pomostu!') : 'Ktoś pracuje przy plakacie' };
       const on = this.posted(b.i);
       if (thief) {
-        if (on) return { text: `Plakat Łysego wisi (${b.town}) · podejdź do drabiny, żeby zejść` };
+        if (on) return { text: `Plakat Łysego wisi (${b.town}) · zejście: wejdź na drabinę tyłem do tablicy` };
         if (lc.st !== 1) return { text: lc.st === 0 ? 'Najpierw weź plakaty od Łysego (willa w lesie Kopaniny)' : 'Plakat? Misja Łysego jest już zakończona' };
         return { text: `[E] Powieś plakat Łysego (${g.setup.lysyHangSec ?? 10} s)`, action: () => g.net.send({ t: 'lysy', a: 'hang' }) };
       }
       if (on && lc.st !== 3) return { text: `[E] Zerwij plakat Łysego (${g.setup.lysyTearSec ?? 4} s)`, action: () => g.net.send({ t: 'lysy', a: 'hang' }) };
-      return { text: on ? 'Plakat Łysego – wybory już rozstrzygnięte' : 'Pusta tablica · podejdź do drabiny, żeby zejść' };
+      return { text: on ? 'Plakat Łysego – wybory już rozstrzygnięte' : 'Pusta tablica · zejście: wejdź na drabinę tyłem do tablicy' };
     }
     const n = LY.npc;
     if (dist(me.x, me.z, n.x, n.z) < NPC_R) {
@@ -381,10 +362,6 @@ export class LysyClient {
       if (lc.st === 2) return { text: '[E] Łysy – odbierz nagrodę i „furę marzeń”', action: () => g.net.send({ t: 'lysy', a: 'accept' }) };
       if (lc.st === 3) return { text: '👨‍🦲 Łysy: „Jak tam traktorek? Głosujcie na Łysego!”' };
       return { text: '[E] Łysy – zlecenie „Na kopaninach”', action: () => this.open() };
-    }
-    for (const b of LY.boards) {
-      const f = SH.footPoint(b);
-      if (dist(me.x, me.z, f.x, f.z) < SH.FOOT_R) return { text: `[E] Wejdź po drabinie na billboard (${b.town})`, action: () => g.net.send({ t: 'lysy', a: 'climb' }) };
     }
     return null;
   }
@@ -405,7 +382,7 @@ export class LysyClient {
     else { status = 'Łysy czeka na odpowiedź. Bierzesz?'; can = true; }
     $('missionBody').innerHTML = `<p class="mission-quote">„Słuchaj, wybory za pasem, a ja potrzebuję, żeby cały powiat zobaczył moją łysinę. Rozwieś mi plakaty w pięciu miastach. Zrobisz to porządnie – dostaniesz furę, o jakiej ci się nie śniło. Czerwona jak Ferrari, 140 na liczniku, limitowana, a w całym powiecie drugiej takiej nie ma. Słowo Łysego!”</p>
       <ul class="mission-list"><li>🪧 Billboardy: <b>Jasło, Święcany, Gamrat, Szerzyny, Skołyszyn</b> – na placu w każdym mieście (zielone promienie, mapa [M])</li>
-      <li>🪜 <b>[E]</b> u stóp drabiny – wejście na pomost, <b>[E]</b> przy tablicy – wieszanie plakatu (${S.lysyHangSec ?? 10} s, nie schodź z pomostu)</li>
+      <li>🪜 Idź prosto na drabinę – sam się po niej wspinasz, <b>[E]</b> przy tablicy – wieszanie plakatu (${S.lysyHangSec ?? 10} s, nie schodź z pomostu)</li>
       <li>🚨 Policja dostaje cynk, gdy wjedziesz do miasta z billboardem, i przy każdym wieszaniu – może wejść na pomost i zerwać plakat</li>
       <li>💰 Nagroda: <b>${fmtM(S.lysyReward ?? 25000)}</b> do sejfu i <b>limitowana fura</b> do twojego garażu</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;

@@ -6,6 +6,7 @@
 //   furn:  [rodzaj, x, v, szer., głęb., wys., solid = true]
 //   win:   [strona 'F' front | 'B' tył | 'L' lewa | 'R' prawa, środek, szer., y0, y1] – prawdziwe okna
 export const YARD = { half: [32, 27], gateHalf: 9 };
+export const GARAGE_R = 6;      // m – tak blisko kręgu garażu działa [E]; nie sięga drzwi bazy (v42: było 13)
 export const RAIL_H = 1.1;      // balustrady schodów i tarasu
 export const FLOOR_LIFT = 0.2;  // podłogi wnętrz są 20 cm nad poziomem, po którym liczy się ruch
 

@@ -57,6 +57,7 @@ export function buildRigCharacter(team, opts = {}) {
     headTopY: C.top + 0.06, gun: 0, cr: 0, jt: -1,
     chest: model.getObjectByName('Chest'), spine: model.getObjectByName('Spine'), hips: model.getObjectByName('Hips'), legs: ['UpperLeg_L', 'UpperLeg_R'].map((n) => model.getObjectByName(n)).filter(Boolean),
   };
+  root.userData.posed = [root.userData.spine, root.userData.chest, ...root.userData.legs].filter(Boolean).map((b) => ({ b, q: b.quaternion.clone() }));
   root.traverse((o) => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
   return root;
 }
@@ -131,7 +132,8 @@ export function animateRig(ch, dt, a) {
   let legTarget = 0, dir = 1;
   if (sp > 0.6 && Number.isFinite(a.turn) && !ov) {
     let r = a.turn;
-    if (Math.abs(r) > Math.PI * 0.6) { dir = -1; r = r > 0 ? r - Math.PI : r + Math.PI; }
+    // próg z zapasem (v42) – nogi nie przeskakują tam i z powrotem przy ruchu w bok-w tył
+    if (Math.abs(r) > Math.PI * (u.dir < 0 ? 0.55 : 0.65)) { dir = -1; r = r > 0 ? r - Math.PI : r + Math.PI; }
     legTarget = Math.max(-1.2, Math.min(1.2, r));
   }
   u.legYaw = approach(u.legYaw || 0, legTarget, dt * 8);
@@ -140,7 +142,11 @@ export function animateRig(ch, dt, a) {
   ts('Walk', dir * Math.max(0.6, Math.min(2.2, sp / 1.3)));
   ts('Run', dir * Math.max(0.8, Math.min(2.1, sp / 3.4)));
   ts('Crouch_Walk', dir * Math.max(0.6, Math.min(2.4, sp / 0.9)));
+  // v42: mikser zapisuje kość tylko wtedy, gdy jej klatka się zmieniła. Tułów w klipach stoi nieruchomo, więc nasz
+  // obrót (celowanie, skręt nóg) zostawał i sumował się co klatkę – postać kręciła się w kółko. Najpierw go cofamy.
+  for (const o of u.posed) o.b.quaternion.copy(o.q);
   u.mixer.update(dt);
+  for (const o of u.posed) o.q.copy(o.b.quaternion);
   // tułów zostaje nieruchomy – skręcają tylko nogi (obrót ud wokół pionu w stawie biodrowym)
   if (Math.abs(u.legYaw) > 0.01 && u.legs) { _q.setFromAxisAngle(_up, u.legYaw); for (const b of u.legs) b.quaternion.premultiply(_q); }
 
