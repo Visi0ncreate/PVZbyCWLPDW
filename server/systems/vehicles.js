@@ -1,9 +1,9 @@
 // Pojazdy: garaż, wyjmowanie, wsiadanie/wysiadanie, uszkodzenia, taranowanie.
 import { VEHICLE_BY_ID, vehicleRadius, freeVehicleFor, isAir } from '../../shared/vehicles.js';
-import { maxPlausibleSpeed } from '../../shared/physics.js';
+import { maxPlausibleSpeed, CAR_AIR_MAX, CAR_GRAVITY } from '../../shared/physics.js';
 import { tunedDef, normTune, tunePrice, tunable, PAINTS, ENGINE_LEVELS, ARMOR_LEVELS } from '../../shared/tuning.js';
 import { dist, sameFloor } from '../../shared/geom.js';
-import { heightAt, baseAt, nearestBase, deckAt, resolveCircle, isSea, WATER_LEVEL } from '../../shared/map.js';
+import { heightAt, baseAt, nearestBase, deckAt, resolveCircle, isSea, WATER_LEVEL, DEEP_WATER } from '../../shared/map.js';
 
 const alt = (g, v) => (VEHICLE_BY_ID[v.def]?.kind === 'boat' ? 0 : v.y - heightAt(g.map, v.x, v.z));
 export const LOCK_RANGE = 40; // zasięg pilota w kluczykach (m)
@@ -46,6 +46,7 @@ export function toggleLock(g, p) {
 export const plausibleSpeed = maxPlausibleSpeed;
 const ZONE_R = 10;
 const AIR_ALT = 3;              // od tej wysokości pojazd „leci” (nie da się wsiąść)
+const MAX_AIR_SEC = 8; // v38: tyle najdłużej może trwać skok auta
 const SINK = { heli: 9, plane: 14 }; // m/s – opadanie maszyny bez pilota
 
 // v25: tuning gracza dla modelu (silnik / pancerz / lakier) i definicja pojazdu po tuningu.
@@ -363,6 +364,29 @@ export function crash(g, p, impact) {
   damageVehicle(g, v, dmg, null);
 }
 
+// v38: wysokość auta / motocykla. W skoku bierzemy ją od klienta, ale z limitem wysokości i czasu lotu
+// (auto nie może „wisieć” w powietrzu ani się w nim wznosić bez końca).
+export function groundVehicleY(g, v, ground, y) {
+  if (!Number.isFinite(y) || y - ground < 0.15) { v.airSince = null; return ground; }
+  if (v.airSince == null) v.airSince = g.now;
+  if (g.now - v.airSince > MAX_AIR_SEC) return ground;
+  return Math.min(y, ground + CAR_AIR_MAX, Math.max(ground, v.y ?? ground) + 4);
+}
+
+// v38: skok do rzeki albo morza – auto traci część wytrzymałości i wraca na ostatnie suche miejsce, z którego wyskoczyło.
+export function fishOut(g, p, v, ground) {
+  if (!['car', 'moto'].includes(VEHICLE_BY_ID[v.def].kind)) return false;
+  if (ground >= DEEP_WATER) { if (v.y - ground < 0.15) v.dry = { x: v.x, z: v.z, yaw: v.yaw }; return false; }
+  if (!v.dry || v.y > WATER_LEVEL) return false;
+  const q = v.dry;
+  Object.assign(v, { x: q.x, z: q.z, yaw: q.yaw, y: heightAt(g.map, q.x, q.z), speed: 0, lean: 0, pitch: 0, roll: 0, airSince: null });
+  g.teleport(p, q.x, v.y, q.z, q.yaw);
+  syncOccupants(g, v);
+  g.notifyPlayer(p, { kind: 'info', text: 'Wpadłeś do wody – pojazd wrócił na brzeg uszkodzony.' });
+  damageVehicle(g, v, defOf(v).hp * 0.2, null);
+  return true;
+}
+
 // Potrącenie przechodnia lub zderzenie z autem NPC. Serwer sprawdza odległość i prędkość.
 export function npcHit(g, p, m) {
   const v = p.vehicleId && g.vehicles.get(p.vehicleId);
@@ -421,7 +445,17 @@ export function update(g, now, dt = 0.05) {
     v.speed = 0;
     const kind = VEHICLE_BY_ID[v.def].kind;
     if (SINK[kind]) sink(g, v, kind, dt);
+    else if (kind !== 'boat') settle(g, v, dt);
   }
+}
+// v38: kierowca zniknął w trakcie skoku – auto samo spada na ziemię (w wodzie wraca na brzeg)
+function settle(g, v, dt) {
+  let ground = heightAt(g.map, v.x, v.z);
+  if (v.y - ground < 0.05) { v.fallV = 0; return; }
+  v.fallV = (v.fallV || 0) + CAR_GRAVITY * dt;
+  v.y = Math.max(ground, v.y - v.fallV * dt); v.pitch = v.roll = v.lean = 0;
+  if (ground < DEEP_WATER && v.y <= WATER_LEVEL && v.dry) { v.x = v.dry.x; v.z = v.dry.z; v.y = heightAt(g.map, v.x, v.z); }
+  syncOccupants(g, v);
 }
 // v34: helikopter / samolot bez pilota opada: na ląd siada helikopter, w morzu i przy twardym lądowaniu samolotu – wybuch
 function sink(g, v, kind, dt) {

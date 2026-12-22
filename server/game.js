@@ -200,9 +200,10 @@ export class Game {
     if (veh) {
       p.y = def.kind === 'heli' ? Math.max(ground, Math.min(ground + 125, m.y))
         : def.kind === 'plane' ? Math.max(ground, Math.min(PLANE_MAX_ALT, m.y))
-        : def.kind === 'boat' ? WATER_LEVEL : ground;
+        : def.kind === 'boat' ? WATER_LEVEL : vehicles.groundVehicleY(this, veh, ground, m.y); // v38: auta i motocykle skaczą
       Object.assign(veh, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, speed: p.speed,
         lean: +m.lean || 0, pitch: +m.pitch || 0, roll: +m.roll || 0 });
+      if (vehicles.fishOut(this, p, veh, ground)) return; // v38: auto, które wpadło w locie do wody, wraca na brzeg
       this.enforceBases(p, prev);
       vehicles.syncOccupants(this, veh);
     } else {

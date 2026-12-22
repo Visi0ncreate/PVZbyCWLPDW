@@ -8,7 +8,7 @@ import { settings } from './settings.js';
 import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
 import { setMusicMood } from './music.js';
 import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt, baseDoorNear } from '/shared/map.js';
-import { stepFoot, stepVehicle, PLANE_CRASH } from '/shared/physics.js';
+import { stepFoot, stepVehicle, PLANE_CRASH, HARD_LANDING } from '/shared/physics.js';
 import { VEHICLE_BY_ID, vehicleRadius, isAir, MISSION_BOAT, MISSION_PLANE, canWindowShoot, windowSeat, windowPos, windowAimOk } from '/shared/vehicles.js';
 import { tunedDef, unpackTune, tuneKey } from '/shared/tuning.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
@@ -38,7 +38,7 @@ const SEND_HZ = 20;
 const $ = (id) => document.getElementById(id);
 // wektory pomocnicze (bez tworzenia nowych obiektów w każdej klatce)
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _s = { x: 0, y: 0, z: 0, yaw: 0 };
-const _s3 = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(); // v27: wychylenie przez okno
+const _s3 = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(); // v27: wychylenie przez okno
 const TRACERS = 24;
 const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw'], DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc']; // jak w server/game.js
 // Animacja postaci i pojazdów rzadziej z daleka: [odległość, odstęp między aktualizacjami w s]
@@ -422,7 +422,7 @@ export class GameClient {
   onTeleport(m) {
     this.seq = m.seq;
     Object.assign(this.me, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0, glide: false, fall: false, fallTop: null, vx: 0, vz: 0, jh: 0, vy: 0 });
-    if (this.local) Object.assign(this.local, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0 });
+    if (this.local) Object.assign(this.local, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0, vx: 0, vz: 0, vy: 0, yawRate: 0, air: false, vg: 0, splash: false });
   }
 
   // v34: łącze wróciło w trakcie tej samej rundy
@@ -960,6 +960,8 @@ export class GameClient {
           if (!this.planeCrashSent || now - this.planeCrashSent > 1) { this.planeCrashSent = now; this.net.send({ t: 'crash', impact: PLANE_CRASH }); this.shake = 1; }
           this.local.speed = 0; this.local.vy = 0;
         } else if (impact > 2.5) this.onCrash(impact, now, this.local.x, this.local.z);
+        if (this.local.land > 2) this.onLanding(this.local.land, now); // v38: lądowanie po skoku
+        this.local.land = 0;
         Object.assign(this.me, { x: this.local.x, y: this.local.y, z: this.local.z, yaw: this.local.yaw, speed: this.local.speed });
         // kamera wraca za pojazd, gdy nie ruszamy myszą
         if (now - this.lastMouseMove > 1.2 && Math.abs(this.local.speed) > 2) this.camYaw += wrapAngle(this.local.yaw - this.camYaw) * Math.min(1, dt * 2.5);
@@ -1021,7 +1023,7 @@ export class GameClient {
       // koła, syreny, wirniki: z bliska co klatkę, z daleka rzadziej
       v.animAcc += dt;
       if (mine || v.animAcc >= animStep(Math.hypot(v.x - cam.x, v.z - cam.z))) {
-        animateVehicle(v.obj, v.def, v.animAcc, now, { speed: v.s, siren: v.sir, alt: this.alt(v), lean: v.ln, pitch: v.pt, roll: v.rl, driven: !!v.drv, locked: !!v.lk, steer: mine ? (inp.steer || 0) * 0.45 : 0 });
+        animateVehicle(v.obj, v.def, v.animAcc, now, { speed: v.s, siren: v.sir, alt: this.alt(v), lean: v.ln, pitch: v.pt, roll: v.rl, driven: !!v.drv, locked: !!v.lk, steer: mine ? (this.local.st ?? inp.steer ?? 0) * 0.45 : 0, sus: mine ? this.local.sus || 0 : v.def.kind === 'car' || v.def.kind === 'moto' ? 0 : undefined });
         v.animAcc = 0;
       }
     }
@@ -1051,8 +1053,10 @@ export class GameClient {
         const sz = veh.obj.userData.seatZ ?? -0.3; // punkt siodła z modelu (z tyłu za bakiem)
         const back = seat > 0 ? sz - 0.32 : sz + 0.02;
         const glb = p.obj.userData.glb;
-        p.obj.position.set(veh.x + Math.sin(veh.yaw) * back, veh.y + (veh.obj.userData.seatY || 0.6) - (glb ? HUMAN_SIT_PELVIS : 0.55), veh.z + Math.cos(veh.yaw) * back);
-        p.obj.rotation.set(0, veh.yaw, veh.ln || 0);
+        // v38: kierowca pochyla się razem z maszyną (podjazdy, skoki), siedzi dokładnie na siodle
+        p.obj.quaternion.setFromAxisAngle(_Y, veh.yaw).multiply(_qa.setFromAxisAngle(_X, veh.pt || 0)).multiply(_qb.setFromAxisAngle(_Z, veh.ln || veh.rl || 0));
+        p.obj.position.set(0, (veh.obj.userData.seatY || 0.6) - (glb ? HUMAN_SIT_PELVIS : 0.55) + (veh.obj.userData.body?.position.y || 0), back).applyQuaternion(p.obj.quaternion);
+        p.obj.position.x += veh.x; p.obj.position.y += veh.y; p.obj.position.z += veh.z;
       } else {
         p.obj.position.set(p.x, p.y + this.floorLift(p.x, p.y, p.z), p.z); p.obj.rotation.set(0, p.yaw, 0);
       }
@@ -1176,7 +1180,7 @@ export class GameClient {
     }
     sfx.setAmbient(0.5 + Math.min(0.5, Math.max(0, this.me.y - 20) / 120));
     const kind = this.driving ? VEHICLE_BY_ID[this.local.defId]?.kind : 'car';
-    sfx.setEngine(this.driving ? this.local.speed : 0, !!this.driving, kind);
+    sfx.setEngine(this.driving ? this.local.speed * (this.local.air && this.local.airT > 0.15 && this.keys.has('KeyW') ? 1.12 : 1) : 0, !!this.driving, kind);
     sfx.setSkid(this.driving && kind !== 'heli' ? Math.min(1, Math.max(0, ((this.local.drift || 0) - 2.5) / 6) + (this.local.slip || 0) * Math.min(1, Math.abs(this.local.speed) / 10) * 0.6) : 0);
 
     // --- HUD ---
@@ -1200,6 +1204,7 @@ export class GameClient {
     const L = this.local, r = vehicleRadius(def) * 0.8, m = def.mass;
     if (isAir(def) && L.y - heightAt(this.map, L.x, L.z) > 3) return;
     if (L.vx == null) { L.vx = Math.sin(L.yaw) * (L.speed || 0); L.vz = Math.cos(L.yaw) * (L.speed || 0); }
+    const overIt = (y) => !isAir(def) && def.kind !== 'boat' && Math.abs(L.y - y) > 1.7; // v38: w skoku przelatujemy nad autem
     const bump = (ox, oz, ovx, ovz, rr, om) => {
       const d = dist(L.x, L.z, ox, oz);
       if (d >= rr || d < 1e-3) return null;
@@ -1215,13 +1220,14 @@ export class GameClient {
       return { imp: -vrel, nx, nz, self: -vrel * 2 * om / (m + om) };
     };
     for (const v of this.vehicles.values()) {
-      if (v.id === L.vid || this.alt(v) > 3) continue;
+      if (v.id === L.vid || this.alt(v) > 3 || overIt(v.y)) continue;
       const res = bump(v.x, v.z, Math.sin(v.yaw) * (v.s || 0), Math.cos(v.yaw) * (v.s || 0), r + vehicleRadius(v.def) * 0.8, v.def.mass);
       if (!res || res.imp <= 0) continue;
       if (res.imp > 4 && (this.ramTimes.get('v' + v.id) || 0) < now - 1) { this.ramTimes.set('v' + v.id, now); this.net.send({ t: 'ram', kind: 'v', id: v.id, impact: res.imp }); }
       this.onCrash(res.self, now, L.x - res.nx * r, L.z - res.nz * r);
     }
     if (!isAir(def) && def.kind !== 'boat') for (const c of this.npcs.liveCars(now)) {
+      if (overIt(c.y)) continue;
       const res = bump(c.x, c.z, Math.sin(c.yaw) * c.speed, Math.cos(c.yaw) * c.speed, r + CIV_CAR_RADIUS * 0.8, CIV_CAR_MASS);
       if (!res || res.imp < 1) continue;
       if ((this.npcHitT.get('c' + c.i) || 0) < now - 0.4) {
@@ -1233,7 +1239,7 @@ export class GameClient {
     }
     // przechodnie: przewracają się, auto jedzie dalej
     if (!isAir(def) && def.kind !== 'boat' && Math.abs(L.speed) > 2.5) for (const p of this.npcs.livePeds(now)) {
-      if (p.st === PED.DOWN || p.localDown > now || dist(L.x, L.z, p.x, p.z) > r + 0.5) continue;
+      if (p.st === PED.DOWN || p.localDown > now || dist(L.x, L.z, p.x, p.z) > r + 0.5 || overIt(p.y)) continue;
       if ((this.npcHitT.get('p' + p.i) || 0) > now - 1) continue;
       this.npcHitT.set('p' + p.i, now);
       this.npcs.knockLocal(p, now);
@@ -1242,17 +1248,26 @@ export class GameClient {
     }
     for (const p of this.players.values()) {
       if (p.team === this.team || p.v || p.st !== 'alive') continue;
-      if (dist(L.x, L.z, p.x, p.z) > r + 0.6 || !sameFloor(L, p)) continue;
+      if (dist(L.x, L.z, p.x, p.z) > r + 0.6 || !sameFloor(L, p) || overIt(p.y)) continue;
       const impact = Math.abs(L.speed);
       if (impact > 4 && (this.ramTimes.get('p' + p.id) || 0) < now - 1) { this.ramTimes.set('p' + p.id, now); this.net.send({ t: 'ram', kind: 'p', id: p.id, impact }); }
     }
   }
 
   // Uderzenie mojego pojazdu (budynek, auto): dźwięk, iskry, wstrząs kamery, zgłoszenie uszkodzeń.
+  // v38: auto wylądowało po skoku. Miękko = stuknięcie i kurz, mocno (> HARD_LANDING m/s w dół) = uszkodzenia.
+  onLanding(v, now) {
+    const L = this.local;
+    if (L.splash) { sfx.playCrash(0.3, 1); for (let i = 0; i < 12; i++) this.effects.spray(L.x, L.y + 0.4, L.z, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12); return; }
+    sfx.playThud(Math.min(1, v / 9));
+    this.shake = Math.max(this.shake, Math.min(0.45, (v - 2) * 0.035));
+    if (v > 3.5) this.effects.dust(L.x, L.y - 0.1, L.z, { n: Math.min(10, Math.round(v)), size: 1.7, spread: 2.6, col: isOnRoad(this.map, L.x, L.z) ? 0xa8a29e : 0x9c8a6a });
+    if (v > HARD_LANDING) this.onCrash(4 + (v - HARD_LANDING), now, L.x, L.z);
+  }
   onCrash(impact, now, x, z) {
     if (!(impact > 2.5) || now - this.lastCrash < 0.25) return;
     this.lastCrash = now;
-    const y = heightAt(this.map, x, z) + 0.8;
+    const y = (this.local?.air ? this.local.y : heightAt(this.map, x, z)) + 0.8;
     sfx.playCrash(impact / 25, 1);
     this.effects.sparks(x, y, z, Math.min(40, 4 + impact * 1.5), 4 + impact * 0.4);
     if (impact > 8) this.effects.dust(x, y - 0.6, z, { n: 4, size: 1.6, col: 0x9ca3af });
@@ -1303,7 +1318,7 @@ export class GameClient {
     // mój pojazd: poślizg = dym spod tylnych kół + czarne ślady
     const L = this.local, def = L && VEHICLE_BY_ID[L.defId];
     let skidding = false;
-    if (this.driving && def && !isAir(def) && def.kind !== 'boat') {
+    if (this.driving && def && !isAir(def) && def.kind !== 'boat' && !(L.air && this.alt({ def, x: L.x, y: L.y, z: L.z }) > 0.3)) {
       const sliding = (L.drift || 0) > 3 || ((L.slip || 0) > 0.3 && Math.abs(L.speed) > 5);
       skidding = sliding && !isOnRoad(this.map, L.x, L.z) ? false : sliding;
       const fx = Math.sin(L.yaw), fz = Math.cos(L.yaw), rx = -fz, rz = fx;
@@ -1359,7 +1374,12 @@ export class GameClient {
     const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
     const f = _f.set(Math.sin(this.camYaw) * cp, -sp, Math.cos(this.camYaw) * cp);
     const right = _r.set(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw));
-    const target = _t.set(this.me.x, this.me.y + h, this.me.z).addScaledVector(right, shoulder);
+    // v38: w aucie kamera nadąża za wysokością z małym opóźnieniem – widać, jak auto wyskakuje i siada
+    if (this.driving && !isAir(v.def)) {
+      const y0 = this.camY ?? this.me.y;
+      this.camY = Math.max(this.me.y - 0.9, Math.min(this.me.y + 0.9, y0 + (this.me.y - y0) * (1 - Math.exp(-9 * dt))));
+    } else this.camY = null;
+    const target = _t.set(this.me.x, (this.camY ?? this.me.y) + h, this.me.z).addScaledVector(right, shoulder);
     // v27: pasażer celuje przez okno – kamera przesuwa się nad jego ramię (przy oknie), bliżej
     const ws = v && this.aiming ? this.windowSeat() : null;
     this.winCam = (this.winCam || 0) + ((ws ? 1 : 0) - (this.winCam || 0)) * Math.min(1, dt * 8);
