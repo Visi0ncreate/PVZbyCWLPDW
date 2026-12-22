@@ -60,7 +60,7 @@ export const MISSION_VAN = V({ id: 'm_van', team: 'thieves', kind: 'car', name: 
 
 // v29: dostawczak z misji „Dostawa z Rotexu” – stoi za sklepem przy rampie, otwiera się po rozmowie z T. Fnęgiem.
 export const MISSION_ROTEX_VAN = V({ id: 'm_rotex', team: 'thieves', kind: 'car', name: 'Dostawczak z Rotexu', price: null, mission: true,
-  maxSpeed: 100, accel: 3.8, handling: 0.45, hp: 400, seats: 2, mass: 2.6, offroad: 0.5, body: 'van', paint: 0xf8fafc, desc: 'Dostawczak z rampy Rotexu – 5 palet do Simona w Gamracie.' });
+  maxSpeed: 100, accel: 3.8, handling: 0.45, hp: 400, seats: 2, mass: 2.6, offroad: 0.5, body: 'van', paint: 0xf8fafc, desc: 'Dostawczak z rampy Rotexu – 10 palet do Simona w Gamracie.' });
 
 // v15: wywrotka z misji „Artur do wulkanu” (model od Patryka, tools/wywrotka). Stoi zamknięta w garażu
 // w Święcanach – otwiera się po rozmowie z właścicielem. [Y] podnosi / opuszcza pakę.

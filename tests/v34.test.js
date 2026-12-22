@@ -189,9 +189,9 @@ test('v34: Artur i paleta zostają tam, gdzie padł niosący (nie lecą z nim do
   const R = game.map.rotex, q = P('t1');
   game.teleport(q, R.fneg.x, R.fneg.y ?? null, R.fneg.z, 0); game.handle('t1', { t: 'rotex', a: 'accept' });
   const pal = game.rotex.pallets[0]; game.teleport(q, pal.x, pal.y, pal.z, 0); game.handle('t1', { t: 'rotex', a: 'grab', i: 0 });
-  assert.equal(q.pallet, 0);
+  assert.equal(q.pallet, 0); game.rotex.crew.add('t0'); const at = { x: pal.x, z: pal.z }; // v37: wolny kolega w ekipie, więc dostawa trwa
   game._arrests.arrest(game, q, P('c0'));
-  assert.equal(pal.at, 'ground'); assert.ok(dist(pal.x, pal.z, R.pallets[0].x, R.pallets[0].z) < 3, 'paleta nie trafia do aresztu');
+  assert.equal(pal.at, 'ground'); assert.ok(dist(pal.x, pal.z, at.x, at.z) < 3, 'paleta nie trafia do aresztu');
 });
 
 test('v34: lądowanie samolotem liczy się załodze jako jedno zlecenie', () => {

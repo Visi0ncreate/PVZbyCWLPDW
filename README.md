@@ -369,6 +369,16 @@ tests/                    testy node:test
 - **Mokra droga** (auta i motocykle obu drużyn): dłuższe hamowanie (z 72 km/h ok. 22 m zamiast 13 m), słabsze przyspieszenie, a w szybkich zakrętach auto wynosi na zewnątrz. Siła efektu: `WET` w `shared/weather.js`. Auta NPC jeżdżą bez zmian.
 - **Wygląd**: krople, rozpryski, szare niebo, bliższa mgła, mokry asfalt z kałużami, woda spod kół i szum deszczu; pod dachem nie pada (`client/js/rain.js`).
 
+### Nowości v37 – poprawiona „Dostawa z Rotexu”
+
+- **Piwnica 2× większa** (32,4 × 18 m) z nowymi regałami i skrzynkami. Ochroniarz obchodzi całą.
+- **10 palet zamiast 5**, w każdym zleceniu w innych, losowych miejscach i pod różnymi kątami (`palletSpots` w `shared/rotex.js`).
+- **Kółko w Gamracie**: gdy dostawczak zatrzyma się przed Simonem, pojawia się wokół niego kółko (promień 8 m) i złodzieje rozpakowują towar.
+- **Rozpakowywanie palet**: [E] przy tylnych drzwiach, 4 s na paletę, kilku złodziei może robić to naraz. Po 10 paletach złodzieje wygrywają. Gdy policjant jest w kółku, rozpakowywanie stoi. Gdy auto odjedzie, trzeba zacząć od nowa.
+- **Przejęcie przez policję**: policjant pieszo w kółku przez 15 s bez przerwy = złodzieje przegrywają, policja dostaje $15 000 (po równo dla stojących w kółku).
+- **Przegrana** także wtedy, gdy cała ekipa trafi do aresztu albo dostawczak zostanie zniszczony.
+- Ustawienia: `rotexUnpackSec`, `rotexCircleR`, `rotexCaptureSec`, `rotexCaptureReward` w `shared/config.js`.
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |
