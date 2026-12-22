@@ -425,14 +425,6 @@ tests/                    testy node:test
 - **Ochroniarz w Rotexie**: 1,8 m/s zamiast 1,45.
 - Testy: `tests/ladders.test.js`, `tests/v17.test.js`.
 
-### Nowości v42 – drogi i zderzenia
-
-* **Szerzyny od strony Tatr:** wjazd odchodzi prosto od obwodnicy i trafia na wprost w ulicę miasta (wcześniej wchodził ukośnie po rogu i zostawiał pusty plac asfaltu ze znakami na środku). W rogu stoją teraz domy, a podjazd jest gładki.
-* **Koła** skręcają w tę samą stronę co auto.
-* **Znaki, sygnalizatory i tablice** przewracają się po uderzeniu autem lub motocyklem. Pojazd nie dostaje uszkodzeń, tylko lekko zwalnia. Element wraca po 2 minutach (`roadsideRepairSec` w `shared/config.js`), a jeśli stoi na nim auto – gdy odjedzie. Latarnie, wiaty i billboardy dalej nie mają kolizji.
-* **Auta NPC** zderzają się obrysem nadwozia zamiast dużego koła – można przejechać obok na styk. Wymiary: `wid` / `len` w `shared/traffic.js` i `vehicleSize` w `shared/vehicles.js`.
-* Rozmieszczenie znaków jest teraz wspólne dla serwera i klienta: `shared/roadside.js`; przewracanie: `client/js/breakables.js`, `server/systems/roadside.js`. Testy: `tests/roadside.test.js`.
-
 ### Nowości v42 – gabloty u jubilera
 
 - **Gabloty zamiast skrzynek** (24 sztuki, 1. i 2. piętro): szyba pęka po 1. i 2. uderzeniu łomem, po 3. rozsypuje się z dźwiękiem tłuczonego szkła. Potem **[E]** zbiera biżuterię.
@@ -441,6 +433,14 @@ tests/                    testy node:test
 - **Policja:** przy skuciu albo eliminacji biżuteria przepada i liczy się do nagrody jak gotówka (podczas napadu 100% / 50%). Podniesiona z ziemi przez policjanta jest zabezpieczana.
 - **Rotex:** T. Fnęg stoi 2 m dalej od windy towarowej, więc [E] przy jej drzwiach zawsze uruchamia windę.
 - Testy: `tests/v42.test.js`.
+
+### Nowości v42 – drogi i zderzenia
+
+* **Szerzyny od strony Tatr:** wjazd odchodzi prosto od obwodnicy i trafia na wprost w ulicę miasta (wcześniej wchodził ukośnie po rogu i zostawiał pusty plac asfaltu ze znakami na środku). W rogu stoją teraz domy, a podjazd jest gładki.
+* **Koła** skręcają w tę samą stronę co auto.
+* **Znaki, sygnalizatory i tablice** przewracają się po uderzeniu autem lub motocyklem. Pojazd nie dostaje uszkodzeń, tylko lekko zwalnia. Element wraca po 2 minutach (`roadsideRepairSec` w `shared/config.js`), a jeśli stoi na nim auto – gdy odjedzie. Latarnie, wiaty i billboardy dalej nie mają kolizji.
+* **Auta NPC** zderzają się obrysem nadwozia zamiast dużego koła – można przejechać obok na styk. Wymiary: `wid` / `len` w `shared/traffic.js` i `vehicleSize` w `shared/vehicles.js`.
+* Rozmieszczenie znaków jest teraz wspólne dla serwera i klienta: `shared/roadside.js`; przewracanie: `client/js/breakables.js`, `server/systems/roadside.js`. Testy: `tests/roadside.test.js`.
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
