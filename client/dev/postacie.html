@@ -1,0 +1,31 @@
+<!doctype html><html><body style="margin:0;background:#9ab">
+<script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three-addons/" } }</script>
+<script type="module">
+// Podgląd postaci: /dev/postacie.html?w=police,thieves,artur&ry=0.4&y=1&d=5&a=walk&gun=rifle&fov=30&seed=0
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { loadAssets } from '/js/assets.js';
+import { buildCharacter, animateCharacter, setCharacterWeapon, buildArtur } from '/js/models.js';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setPixelRatio(devicePixelRatio); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+r.toneMapping = THREE.NeutralToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+const s = new THREE.Scene(); s.background = new THREE.Color(0xa9bccb);
+s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture; s.environmentIntensity = 0.45;
+s.add(new THREE.HemisphereLight(0xdfeaf5, 0x6a6a55, 0.9)); const sun = new THREE.DirectionalLight(0xfff0dc, 2.4); sun.position.set(3, 6, 5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.01; Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); s.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x8b9096, roughness: 0.95 })); floor.receiveShadow = true; s.add(floor);
+await loadAssets();
+window.shot = (o = {}) => {
+  const { w = 'police,thieves', ry = 0.4, y = 1, d = 5, a = 'idle', gun = '', fov = 30, seed = 0, sp = 1.1, t = 0.4, h = 0, cx = 0 } = o;
+  for (const c of [...s.children]) if (c.userData.dev) s.remove(c);
+  const L = w.split(','), G = gun.split(','), A = a.split(',');
+  L.forEach((k, i) => {
+    let c; if (k === 'artur') c = buildArtur(3.6); else {
+      c = buildCharacter(k, { seed: +seed }); const g = G[i % G.length]; if (g) setCharacterWeapon(c, g);
+      const an = A[i % A.length], st = { idle: {}, walk: { speed: 1.6 }, run: { speed: 6 }, crouch: { crouch: true }, sit: { seated: true, driver: true }, down: { downed: true }, jump: { air: true }, cuffed: { jailed: true }, salute: { salute: true } }[an] || {};
+      for (let q = 0; q < 40 + t * 20; q++) animateCharacter(c, 0.05, { speed: 0, reload: -1, ...st });
+    }
+    const p = new THREE.Group(); p.userData.dev = true; p.add(c); p.position.x = (i - (L.length - 1) / 2) * sp; p.rotation.y = +ry; s.add(p);
+  });
+  const cam = new THREE.PerspectiveCamera(+fov, innerWidth / innerHeight, 0.05, 100); cam.position.set(+cx, +y + +h, +d); cam.lookAt(+cx, +y, 0); r.render(s, cam); return r.info.render.triangles;
+};
+const o = Object.fromEntries(new URLSearchParams(location.search)); window.shot(o); window.done = true;
+</script></body></html>
