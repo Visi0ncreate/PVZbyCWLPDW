@@ -13,11 +13,16 @@ import { PLINTH } from './lysy.js';
 import * as RX from './rotex.js';
 import { buildMarket, inHome } from './kombajn.js';
 import * as BS from './bases.js';
+import { buildFences, FARM_STYLE } from './fences.js';
+import { buildLightYard } from './lightyard.js';
 import { buildLadders, platformHeight, TOWER_ROOF } from './ladders.js';
 const { storeyHeight } = BS;
 
 export const ROAD_WIDTH = 12;
 export const STREET_WIDTH = 11;
+// v45: mosty – chodnik po obu stronach jezdni i barierka na krawędzi; pomost w fizyce jest tak szeroki jak widoczny
+export const BRIDGE_WALK = ROAD_WIDTH / 2 + 0.35; // stąd (od osi) zaczyna się podniesiony chodnik
+export const BRIDGE_W = ROAD_WIDTH + 8.2, BRIDGE_RAIL = 0.35, WALK_LIFT = 0.17;
 export const MAP_HALF = 1450;
 export const WATER_LEVEL = 0;
 export const DEEP_WATER = -1.0;
@@ -463,7 +468,9 @@ function buildMap() {
       cand.push(b);
       const gx = cx - fx * (cw / 2 - 3), gz = cz - fz * (cd / 2 - 3);
       if (rand() < 0.7) addTree(gx, gz, rand() < 0.5 ? 'oak' : 'birch', rr(0.6, 0.9));
-      map.fences.push({ x: cx, z: cz, w: cw - 1.5, d: cd - 1.5, y: t.plateau, gapSide: [fx, fz] });
+      // v45: od ulicy płot stoi 0,75 m od granicy kwartału, między działkami – dokładnie na wspólnej granicy
+      const E = 0.75, fx0 = cx - cw / 2 + (i ? 0 : E), fx1 = cx + cw / 2 - (i < nx - 1 ? 0 : E), fz0 = cz - cd / 2 + (j ? 0 : E), fz1 = cz + cd / 2 - (j < nz - 1 ? 0 : E);
+      map.fences.push({ x: (fx0 + fx1) / 2, z: (fz0 + fz1) / 2, w: fx1 - fx0, d: fz1 - fz0, y: t.plateau, gapSide: [fx, fz], b: b.id });
     }
   }
   function industrialBlock(t, x0, x1, z0, z1, rand) {
@@ -838,6 +845,16 @@ function buildMap() {
   }
 
   // ---------- 11. Bieździadka ----------
+  // v45: pole, które wchodziło na szosę, przycinamy z tej strony, z której ubywa najmniej ziemi (4 m od jezdni = pobocze i miedza)
+  const clearOfRoads = (q) => {
+    const gap = (r) => { let m = 1e9; for (let i = 0; i <= 80; i++) { const x = lerp(r.ax, r.bx, i / 80), z = lerp(r.az, r.bz, i / 80); m = Math.min(m, Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.z0 - z, 0, z - q.z1))); } return m - r.w / 2; };
+    for (const r of highways) while (gap(r) < 4) {
+      const cut = [['x0', 1], ['x1', -1], ['z0', 1], ['z1', -1]].map(([k, s]) => { const o = q[k], g0 = gap(r); q[k] += s; const gain = gap(r) - g0; q[k] = o; return [gain / (k[0] === 'x' ? q.z1 - q.z0 : q.x1 - q.x0), k, s]; }).sort((a, b) => b[0] - a[0])[0];
+      if (cut[0] <= 0) break;
+      q[cut[1]] += cut[2];
+    }
+    return { x: (q.x0 + q.x1) / 2, z: (q.z0 + q.z1) / 2, w: q.x1 - q.x0, d: q.z1 - q.z0 };
+  };
   {
     const y = farm.y;
     map.farms.push({ x: farm.x, z: farm.z, y, name: farm.name });
@@ -846,11 +863,11 @@ function buildMap() {
     map.props.push({ type: 'silo', x: farm.x + 18, z: farm.z - 6, y, h: 14 });
     map.props.push({ type: 'windmill', x: farm.x + 30, z: farm.z + 10, y, h: 16 });
     map.colliders.push({ minX: farm.x + 15, maxX: farm.x + 21, minZ: farm.z - 9, maxZ: farm.z - 3, y0: y, h: 14, id: -1 });
-    map.fences.push({ x: farm.x + 4, z: farm.z, w: 64, d: 40, y, gapSide: [0, 1] });
+    map.fences.push({ x: farm.x + 4, z: farm.z, w: 64, d: 40, y, gapSide: [0, 1], style: FARM_STYLE, gx: farm.x - 14, gate: 3.2 });
     const crops = ['wheat', 'green', 'plowed', 'corn', 'rapeseed', 'wheat'];
     [[822, 208, 880, 254], [890, 206, 958, 238], [966, 210, 1034, 262], [832, 294, 900, 340], [912, 296, 986, 340], [994, 294, 1040, 332]].forEach((r, k) => {
       const [ax, az] = L.px(r[0], r[1]), [bx, bz] = L.px(r[2], r[3]);
-      map.fields.push({ x: (ax + bx) / 2, z: (az + bz) / 2, w: bx - ax, d: bz - az, crop: crops[k], rot: 0 });
+      map.fields.push({ ...clearOfRoads({ x0: ax, x1: bx, z0: az, z1: bz }), crop: crops[k], rot: 0 });
     });
     // żniwa: wschodnia część pierwszego pola pszenicy jest już skoszona (ściernisko z belami siana),
     // na granicy pracuje kombajn, przy stodole stoi ciągnik z przyczepą i sterta kostek
@@ -886,6 +903,7 @@ function buildMap() {
     addBuilding(null, hut.x, hut.z, 8, 7, 4, 0x5c4033, 'house', { y0: Math.max(0.5, hy), roof: 'gable', roofAxis: 'x', style: 'wood', facing: [1, 0] });
     map.props.push({ type: 'boardwalk', x: hut.x + 22, z: hut.z, y: 0.35, w: 32, d: 3 });
   }
+  buildLightYard(map, light);
   buildPort(map, addBuilding, light);
   map.areas.push({ kind: 'swamp', name: map.swamp.name, ellipse: map.swamp });
   map.areas.push({ kind: 'forest', name: map.forest.name, poly: map.forest.area });
@@ -1063,6 +1081,7 @@ function buildMap() {
     map.colliders.push({ minX: x - 0.4 * s, maxX: x + 0.4 * s, minZ: z - 0.4 * s, maxZ: z + 0.4 * s, y0: y, h: 6 * s, id: -2, tree: true });
   }
 
+  buildFences(map);
   buildLadders(map);
   buildGrid(map);
   return map;
@@ -1258,7 +1277,7 @@ function buildHeight(map) {
           // v10: przęsło dochodzące do wierzchołka łamanej wychodzi kilka metrów poza niego, żeby
           // na zakręcie mostu (wstęga drogi jest tam zaokrąglona) nie było szczeliny między przęsłami
           const t0 = (run.s < 1 ? -6 : Math.max(0, run.s - 2)) / len, t1 = (run.e > len - 2 ? len + 6 : Math.min(len, run.e + 2)) / len;
-          map.bridges.push({ ax: lerp(r.ax, r.bx, t0), az: lerp(r.az, r.bz, t0), bx: lerp(r.ax, r.bx, t1), bz: lerp(r.az, r.bz, t1), w: ROAD_WIDTH + 4,
+          map.bridges.push({ ax: lerp(r.ax, r.bx, t0), az: lerp(r.az, r.bz, t0), bx: lerp(r.ax, r.bx, t1), bz: lerp(r.az, r.bz, t1), w: BRIDGE_W, walk: true,
             y0: rl.profileAt(rl.cum[si] + t0 * len), y1: rl.profileAt(rl.cum[si] + t1 * len), roadId: r.id });
         }
         run = null;
@@ -1272,8 +1291,9 @@ function buildHeight(map) {
     });
   }
   for (const b of map.bridges) {
-    b.minX = Math.min(b.ax, b.bx) - b.w; b.maxX = Math.max(b.ax, b.bx) + b.w;
-    b.minZ = Math.min(b.az, b.bz) - b.w; b.maxZ = Math.max(b.az, b.bz) + b.w;
+    const m = ROAD_WIDTH + 4; // obrys jak przed v45 – od niego zależą odstępy znaków i przystanków
+    b.minX = Math.min(b.ax, b.bx) - m; b.maxX = Math.max(b.ax, b.bx) + m;
+    b.minZ = Math.min(b.az, b.bz) - m; b.maxZ = Math.max(b.az, b.bz) + m;
     b.len = dist(b.ax, b.az, b.bx, b.bz);
   }
 }
@@ -1474,7 +1494,7 @@ export function heightAt(map, x, z, yHint) {
     const t = ((x - b.ax) * vx + (z - b.az) * vz) / (b.len * b.len);
     if (t < 0 || t > 1) continue;
     const d = Math.hypot(x - (b.ax + vx * t), z - (b.az + vz * t));
-    if (d <= b.w / 2) { const y = lerp(b.y0, b.y1, t); if (y > h) h = y; }
+    if (d <= b.w / 2) { const y = lerp(b.y0, b.y1, t) + (b.walk && d > BRIDGE_WALK ? WALK_LIFT : 0); if (y > h) h = y; }
   }
   const dk = map.decks;
   if (dk) for (let k = 0; k < dk.length; k++) {
@@ -1578,6 +1598,12 @@ export function isOnRoad(map, x, z) {
   return false;
 }
 
+// Punkt nad przęsłem: o – odległość od osi (ze znakiem), (nx, nz) – kierunek w poprzek, y – wysokość jezdni; null = poza przęsłem.
+function onDeck(b, x, z) {
+  const ux = (b.bx - b.ax) / b.len, uz = (b.bz - b.az) / b.len, s = (x - b.ax) * ux + (z - b.az) * uz;
+  return s < 0 || s > b.len ? null : { o: (z - b.az) * ux - (x - b.ax) * uz, nx: -uz, nz: ux, y: lerp(b.y0, b.y1, s / b.len) };
+}
+
 export function resolveCircle(map, x, z, r, y = null) {
   let hit = false, nx = 0, nz = 0;
   const H = r <= 0.5 && map.home && inHome(map.home, x, z) ? map.home : null; // v44: pieszy w okradanym domku – ściany i meble zamiast pełnej bryły
@@ -1600,6 +1626,14 @@ export function resolveCircle(map, x, z, r, y = null) {
         x += ox * (pen + r); z += oz * (pen + r); nx = ox; nz = oz;
       }
     }
+  }
+  if (y != null) for (const b of map.bridges || []) { // v45: barierki mostów
+    if (!b.walk || x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+    const q = onDeck(b, x, z), inner = b.w / 2 - BRIDGE_RAIL - r, outer = b.w / 2 + r;
+    if (!q || Math.abs(q.o) <= inner || Math.abs(q.o) >= outer || y < q.y - 0.6 || y > q.y + 2.4) continue;
+    if (map.bridges.some((o) => { if (o === b || !o.walk) return false; const p = onDeck(o, x, z); return p && Math.abs(p.o) <= o.w / 2 - BRIDGE_RAIL - r; })) continue; // zakręt: przęsła zachodzą na siebie
+    const s = Math.sign(q.o), out = Math.abs(q.o) > b.w / 2 - BRIDGE_RAIL / 2, move = (out ? outer : inner) - Math.abs(q.o);
+    x += q.nx * s * move; z += q.nz * s * move; hit = true; nx = q.nx * s * Math.sign(move); nz = q.nz * s * Math.sign(move);
   }
   const lim = map.half - 5;
   if (x < -lim || x > lim || z < -lim || z > lim) { hit = true; x = clamp(x, -lim, lim); z = clamp(z, -lim, lim); }

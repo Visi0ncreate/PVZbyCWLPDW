@@ -864,6 +864,7 @@ export class GameClient {
     let best = start + range;
     const ex = o.x + d.x * best, ez = o.z + d.z * best;
     for (const c of collidersInBox(this.map, Math.min(o.x, ex), Math.min(o.z, ez), Math.max(o.x, ex), Math.max(o.z, ez))) {
+      if (c.fence) continue; // v45: jak na serwerze
       const t = rayAabb(o.x, o.y, o.z, d.x, d.y, d.z, c.minX, c.y0, c.minZ, c.maxX, c.y0 + c.h, c.maxZ);
       if (t > start && t < best) best = t;
     }
@@ -1475,7 +1476,7 @@ export class GameClient {
     let best = len;
     const room = this.roomAt(this.me.x, this.me.y, this.me.z);
     for (const c of [...collidersInBox(this.map, Math.min(t.x, ex) - 0.5, Math.min(t.z, ez) - 0.5, Math.max(t.x, ex) + 0.5, Math.max(t.z, ez) + 0.5), ...(room && room.floorY != null ? room.camBoxes : [])]) {
-      if (c.tree || c.furn) continue;
+      if (c.tree || c.furn || c.fence) continue;
       // przecięcie odcinka (t -> t - f*len) z prostopadłościanem kolizji (lekko powiększonym)
       const m = 0.25, mn = [c.minX - m, c.y0, c.minZ - m], mx = [c.maxX + m, c.y0 + c.h, c.maxZ + m];
       const o = [t.x, t.y, t.z], d = [-f.x, -f.y, -f.z];

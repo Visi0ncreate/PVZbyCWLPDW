@@ -7,6 +7,7 @@ import { roadsideOf } from '/shared/roadside.js';
 import { trafficOf, streetClearance, SIGNAL, SIGNAL_CYCLE } from '/shared/traffic.js';
 import { Geo, WHITE, Z4, hb } from './geo.js';
 import { lam } from './materials.js';
+import { baldHead } from './lysy.js';
 
 export const TRAFFIC_TIME = { value: 0 }; // czas rundy modulo cykl świateł (s)
 export const setTrafficTime = (t) => { TRAFFIC_TIME.value = ((t % SIGNAL_CYCLE) + SIGNAL_CYCLE) % SIGNAL_CYCLE; };
@@ -85,6 +86,19 @@ function adAtlas() {
   return texture(c);
 }
 
+// v45: plakat Łysego w poziomie – ten sam plakat, który wiesza się w misji, a obok hasło i rysunkowa głowa
+function lysyWideTexture() {
+  const W = 1024, H = 420, [c, x] = canvas(W, H), t = texture(c), img = new Image();
+  const draw = () => {
+    grad(x, W, H, '#f8fafc', '#dbe4ee'); x.fillStyle = '#b91c1c'; x.fillRect(0, H - 74, W, 74); x.fillStyle = '#0b1f44'; x.fillRect(0, H - 84, W, 10);
+    label(x, 'GŁOSUJ NA', 500, 92, 66, '#0b1f44', 380); label(x, 'ŁYSEGO!', 500, 200, 118, '#b91c1c', 400); label(x, 'Nr 1 na liście · Kopaniny', 500, 288, 34, '#0b1f44', 380); label(x, 'Liczę na TWÓJ głos', W / 2 + 90, H - 34, 44, '#fff', 640);
+    baldHead(x, 850, 158, 112);
+    if (img.complete && img.naturalWidth) { const h = H - 28, w = h * img.naturalWidth / img.naturalHeight; x.fillStyle = 'rgba(11,31,68,0.35)'; x.fillRect(22, 20, w, h); x.drawImage(img, 14, 14, w, h); }
+    t.needsUpdate = true;
+  };
+  img.onload = draw; img.src = '/img/plakat-lysy.jpg'; draw(); return t;
+}
+
 // ------------------------------------------------------------------ sygnalizatory: soczewki
 // Kolor instancji to dane: r – przesunięcie fazy skrzyżowania, g – oś (0/1), b – która lampa (0 czerwona, 1 żółta, 2 zielona).
 function lensMaterial() {
@@ -125,7 +139,7 @@ export function buildRoadside(root, map, add, cityAds = []) {
   const inTown = (x, z, m = 12) => map.towns.some((t) => x > t.minX - m && x < t.maxX + m && z > t.minZ - m && z < t.maxZ + m), inBase = (x, z, m = 10) => map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + m && Math.abs(z - b.z) < b.halfD + m);
   const onBridge = (x, z, m = 6) => map.bridges.some((b) => x > b.minX - m && x < b.maxX + m && z > b.minZ - m && z < b.maxZ + m);
   // tarcze i reklamy w kawałkach mapy (jeden kawałek = jedno wywołanie rysowania)
-  const cells = { sign: new Map(), ad: new Map(), poster: new Map(), dir: new Map() };
+  const cells = { sign: new Map(), ad: new Map(), lysy: new Map(), poster: new Map(), dir: new Map() };
   const face = (id, kind, x, y, z, yaw, w, h, uv, fwd = 0.05) => {
     const k = `${Math.floor(x / 260)},${Math.floor(z / 260)}`; if (!cells[kind].has(k)) cells[kind].set(k, Object.assign(new Geo(), { ids: [] })); cells[kind].get(k).ids.push(id);
     faceQuad(cells[kind].get(k), x, y, z, yaw, w, h, uv, fwd);
@@ -176,7 +190,8 @@ export function buildRoadside(root, map, add, cityAds = []) {
   // --- billboardy: przy szosach (ok. co 300 m) i na dachach kamienic w centrach
   const used = map.props.filter((p) => p.type === 'billboard').map((p) => [p.x, p.z]); let ad = 0;
   const flat = (x, z) => map.flats.some((f) => Math.abs(x - f.x) < f.hw + 6 && Math.abs(z - f.z) < f.hd + 6), farm = (x, z) => map.fields.some((f) => Math.abs(x - f.x) < f.w / 2 + 5 && Math.abs(z - f.z) < f.d / 2 + 5);
-  const wide = (x, y, z, yaw, cy, w = 7.7) => { for (const k of [0, 1]) face(-1, 'ad', x, y + cy, z, yaw + k * Math.PI, w, w * 0.411, wideUV(ad++ % 8), 0.2); };
+  let nb = 0; // v45: co trzecia tablica (przy szosie albo na dachu) wisi z plakatem Łysego
+  const wide = (x, y, z, yaw, cy, w = 7.7) => { if (nb++ % 3 === 1) { for (const k of [0, 1]) face(-1, 'lysy', x, y + cy, z, yaw + k * Math.PI, w, w * 0.411, [0, 0, 1, 1], 0.2); return; } for (const k of [0, 1]) face(-1, 'ad', x, y + cy, z, yaw + k * Math.PI, w, w * 0.411, wideUV(ad++ % 8), 0.2); };
   for (const rl of map.roadLines) if (!rl.mountain) for (const sg of rl.segs) {
     const L = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az), dx = (sg.bx - sg.ax) / L, dz = (sg.bz - sg.az) / L;
     for (let d = 45; d < L - 40; d += 24) {
@@ -196,8 +211,8 @@ export function buildRoadside(root, map, add, cityAds = []) {
   // --- siatki
   const mesh = (g, m, cull) => { const o = new THREE.Mesh(g, m); o.userData.cull = cull; o.userData.noAO = true; root.add(o); return o; };
   const back = (m, key) => { m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = vec3(0.32, 0.34, 0.36);'); }; m.customProgramCacheKey = () => key; return m; };
-  const mats = { sign: back(lam({ map: signAtlas(), alphaTest: 0.5, side: THREE.DoubleSide }), 'sign-back'), dir: lam({ map: cells.dirTex }), ad: lam({ map: adAtlas() }) }; mats.poster = mats.ad;
-  for (const k of ['sign', 'dir', 'ad', 'poster']) for (const g of cells[k].values()) mesh(g.build(), mats[k], k === 'sign' || k === 'poster' ? 'detail' : 'prop').userData.quadIds = g.ids;
+  const mats = { sign: back(lam({ map: signAtlas(), alphaTest: 0.5, side: THREE.DoubleSide }), 'sign-back'), dir: lam({ map: cells.dirTex }), ad: lam({ map: adAtlas() }), lysy: lam({ map: lysyWideTexture() }) }; mats.poster = mats.ad;
+  for (const k of ['sign', 'dir', 'ad', 'lysy', 'poster']) for (const g of cells[k].values()) mesh(g.build(), mats[k], k === 'sign' || k === 'poster' ? 'detail' : 'prop').userData.quadIds = g.ids;
   root.userData.signMats = mats;
   if (!lines.empty) mesh(lines.build(), lam({ polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -10, side: THREE.DoubleSide }), 'prop').receiveShadow = true;
   const im = new THREE.InstancedMesh(new THREE.CircleGeometry(0.115, 14), lensMaterial(), lens.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color();

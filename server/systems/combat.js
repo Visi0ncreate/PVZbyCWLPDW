@@ -181,6 +181,7 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range) {
   const maxT = best ? best.t : range;
   const ex = ox + dx * maxT, ez = oz + dz * maxT;
   for (const c of collidersInBox(g.map, Math.min(ox, ex), Math.min(oz, ez), Math.max(ox, ex), Math.max(oz, ez))) {
+    if (c.fence) continue; // v45: płot zatrzymuje ludzi i auta, kule nie
     const t = rayAabb(ox, oy, oz, dx, dy, dz, c.minX, c.y0, c.minZ, c.maxX, c.y0 + c.h, c.maxZ);
     if (t >= 0 && t < maxT - 0.01 && (!best || t < best.t)) best = { t, wall: true };
   }

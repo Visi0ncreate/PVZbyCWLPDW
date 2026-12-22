@@ -24,7 +24,7 @@ function canvasTex(w, h, draw, repeat = false) {
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
   return t;
 }
-function baldHead(x, cx, cy, r) { // rysunkowy Łysy na plakatach i tabliczkach
+export function baldHead(x, cx, cy, r) { // rysunkowy Łysy na plakatach i tabliczkach
   x.fillStyle = '#f1c7a5'; x.beginPath(); x.ellipse(cx, cy, r * 0.82, r, 0, 0, Math.PI * 2); x.fill();
   x.fillStyle = 'rgba(255,255,255,.55)'; x.beginPath(); x.ellipse(cx - r * 0.25, cy - r * 0.62, r * 0.28, r * 0.12, -0.3, 0, Math.PI * 2); x.fill();
   x.fillStyle = '#1f2937'; x.beginPath(); x.arc(cx - r * 0.3, cy - r * 0.05, r * 0.08, 0, 7); x.arc(cx + r * 0.3, cy - r * 0.05, r * 0.08, 0, 7); x.fill();
