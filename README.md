@@ -129,10 +129,8 @@ tests/                    testy node:test
   `client/models/`. Lancer i Fiesta mają osobny generator `node tools/cars/photo.mjs`:
   są odwzorowane ze zdjęć prawdziwych aut Patryka (czerwony Lancer X, czarna Fiesta), a tablice rejestracyjne są zmyślone.
 - **Broń:** `weapons.js`. **Cywile i NPC:** `people.js` (płeć, 6 strojów, fryzury, zarost, okulary, plecaki – losowane z numeru NPC),
-  na dotychczasowym szkielecie i animacjach. **Policjant i złodziej** są budowani w tym samym pliku (`teamGeometry`)
-  na szkielecie i animacjach z `police.glb` / `thief.glb`. Bez zmian zostały Artur i wywrotka.
-- Policjant: jasnoniebieska koszula, granatowe spodnie, czapka z odznaką, okulary, wąsy, krawat, pas.
-  Złodziej: czarna bluza z kapturem i suwakiem, czarna maska, rękawiczki, ciemnozielone spodnie.
+  na dotychczasowym szkielecie i animacjach. **Policjant, złodziej i Artur** – od v41 nowe, realistyczne modele,
+  zob. „Nowości v41”. Bez zmian została wywrotka.
 - Oświetlenie: światło nieba (półsfera) + słońce widoczne na niebie (ok. 45°) z prawdziwymi cieniami
   w promieniu ~90 m wokół kamery (`game.js → initRender`). Na słabym komputerze cienie można wyłączyć,
   ustawiając tam `sun.castShadow = false`.
@@ -188,7 +186,7 @@ tests/                    testy node:test
   kołyszące się na wietrze drzewa i zboże.
 
 ### Nowe postacie, skakanie i kucanie (v8)
-- **Modele:** policjant i złodziej to modele od Patryka (`client/models/police.glb`, `thief.glb`).
+- **Modele:** szkielet i animacje policjanta i złodzieja są od Patryka (`client/models/police.glb`, `thief.glb`); wygląd od v41 pochodzi z `tools/characters/real`.
   Źródło jest w `tools/characters/`: `characters.mjs` (modele), `animations.mjs` (animacje z modelami),
   `extra-animations.mjs` (animacje dorobione do gry) i `export.mjs`. Ponowny eksport: `cd tools/characters && node export.mjs`.
   Cywile (NPC) dalej używają starego modelu człowieka.
@@ -408,6 +406,15 @@ tests/                    testy node:test
 - **Z zewnątrz**: portyk, okna, neony, markizy, graffiti, schody pożarowe, brama wjazdowa, ogrodzenie, wartownia, flagi, pomnik, lądowisko, kontenery, wieżyczka, zieleń.
 - **Zasady bez zmian**: drzwi pod [E], garaż, wydawanie broni, sejf, areszt i odbijanie działają jak wcześniej. Z piętra nie da się sięgnąć przez podłogę do sejfu, magazyniera ani drzwi aresztu, a strop zatrzymuje kule.
 - Plan pokoi, mebli i okien: `shared/bases.js`. Wygląd z zewnątrz: `client/js/basesExterior.js`, wnętrza: `client/js/baseRooms.js`. Testy: `tests/v40.test.js`.
+
+### Nowości v41 – realistyczne postacie
+
+- **Policjant**: ludzkie proporcje i twarz, jasnoniebieska koszula, kamizelka z napisem POLICJA, odznaką, radiem i ładownicami, granatowa czapka w szachownicę, pas z kaburą, czarne buty.
+- **Złodziej**: czarna bluza z kapturem na głowie, kominiarka z odsłoniętymi oczami, rękawiczki, oliwkowe bojówki, buty sportowe.
+- **Artur**: ten sam gruby chłopak, 2× wyższy od gracza, w tym samym stylu: prawdziwa twarz i włosy, błękitna koszulka, granatowe spodnie, zegarek.
+- **Bez zmian**: szkielet i animacje Patryka, wzrost, trafienia i zasady. Odcień skóry dalej zależy od gracza.
+- **Wydajność**: jedna siatka na postać, a powyżej 15 m (Artur 30 m) rysuje się prostsza wersja (ok. 5–7 tys. trójkątów zamiast 16–18 tys.).
+- Generator, źródło danych (MakeHuman, licencja CC0) i instrukcja: `tools/characters/real/README.md`. Podgląd: `/dev/postacie.html`.
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 

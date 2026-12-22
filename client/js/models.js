@@ -353,9 +353,8 @@ export function setTipperPose(obj, k) {
 }
 export const TIPPER_BED = { hinge: RIG.hinge, maxTilt: RIG.maxTilt };
 
-// v15: Artur – model od Patryka (chlopak_gruby.glb, 5,67 m wysokości w pliku). h = docelowa wysokość w metrach.
-// v16: postać z misji to Artur; napis z koszulki usunięty z pliku (client/models/artur.glb).
-// (w grze 3,6 m – 2× gracz). Bez szkieletu: stoi, a niesiony / leżący jest obracany w całości.
+// v15: Artur – 2× większy od gracza (w grze 3,6 m). v41: realistyczny model z tools/characters/real (client/models/artur.glb).
+// h = docelowa wysokość w metrach. Bez szkieletu: stoi, a niesiony / leżący jest obracany w całości.
 export function buildArtur(h = 3.6) {
   const src = ASSETS.props.artur;
   const g = new THREE.Group();
@@ -363,7 +362,7 @@ export function buildArtur(h = 3.6) {
     const m = src.clone(true);
     const bb = new THREE.Box3().setFromObject(m), H = bb.max.y - bb.min.y || 1;
     m.scale.multiplyScalar(h / H); m.position.y = -bb.min.y * (h / H);
-    m.traverse((o) => { if (o.isMesh) { o.castShadow = true; if (o.material) { o.material = o.material.clone(); o.material.roughness = 0.85; o.material.metalness = 0; } } });
+    m.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     g.add(m);
   } else { // zapasowy, gdy model się nie wczytał
     const k = h / 1.8;

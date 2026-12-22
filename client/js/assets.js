@@ -3,12 +3,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { teamGeometry } from './people.js';
 
 export const ASSETS = { human: null, chars: {}, vehicles: {}, vehiclesFlat: {}, props: {}, ready: false };
-// v15: modele pojedynczych postaci/obiektów (bez szkieletu) – Artur od Patryka (chlopak_gruby.glb).
+// v15: modele pojedynczych postaci/obiektów (bez szkieletu) – Artur (tools/characters/real).
 const PROP_FILES = { artur: 'artur' };
-// Postacie graczy (modele od Patryka, tools/characters → client/models/police.glb, thief.glb).
+// Postacie graczy (szkielet i animacje od Patryka, wygląd z tools/characters/real → client/models/police.glb, thief.glb).
 const CHAR_FILES = { police: 'police', thieves: 'thief' };
 const VEHICLE_FILES = {
   hatch: 'car_hatch', sedan: 'car_sedan', coupe: 'car_coupe', suv: 'car_suv', van: 'car_van', super: 'car_super', lancer: 'car_lancer', fiesta: 'car_fiesta', muscle: 'car_muscle', armored: 'car_armored',
@@ -27,8 +26,8 @@ export function loadAssets(onProgress = () => {}) {
   let done = 0;
   promise = Promise.all(jobs.map(([key, url]) => loader.loadAsync(url).then((g) => {
     if (key === 'human') ASSETS.human = prepareHuman(g);
-    else if (key.startsWith('c:')) ASSETS.chars[key.slice(2)] = prepareRig(g, key.slice(2));
-    else if (key.startsWith('p:')) ASSETS.props[key.slice(2)] = g.scene;
+    else if (key.startsWith('c:')) ASSETS.chars[key.slice(2)] = prepareRig(g);
+    else if (key.startsWith('p:')) { splitLods(g.scene, 2 * LOD_DIST); ASSETS.props[key.slice(2)] = g.scene; }
     else { const k = key.slice(2), flat = PATRYK.has(k); ASSETS.vehiclesFlat[k] = optimizeVehicle(g.scene.clone(true), false, flat); ASSETS.vehicles[k] = optimizeVehicle(g.scene, true, flat); }
   }).catch((e) => console.warn('Nie wczytano modelu', url, e)).finally(() => onProgress(++done / jobs.length)))).then(() => { ASSETS.ready = true; return ASSETS; });
   return promise;
@@ -132,21 +131,23 @@ function prepareHuman(g) {
   return { scene: g.scene, clips };
 }
 
-// Postać z nowym szkieletem (Hips/Spine/Chest/…/Weapon_R): wszystkie części w jednej siatce
-// z kolorami wierzchołków (1 wywołanie rysowania), płaskie cieniowanie jak reszta gry.
+// v41: siatki LOD0/LOD1 z pliku → THREE.LOD (renderer sam wybiera poziom wg odległości od kamery)
+const LOD_DIST = 15; // m: dalej rysowana jest prostsza siatka (LOD1)
+export function splitLods(scene, dist = LOD_DIST) {
+  const meshes = []; scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  const near = meshes.find((o) => /LOD0/.test(o.name)) || meshes[0], far = meshes.find((o) => /LOD1/.test(o.name)), parent = near.parent, lod = new THREE.LOD();
+  for (const o of meshes) { o.frustumCulled = false; if (o.material.alphaTest > 0) o.material.alphaToCoverage = true; } // gładsze końcówki włosów
+  lod.addLevel(near, 0); if (far) lod.addLevel(far, dist, 0.1);
+  parent.add(lod); return lod;
+}
+// Postać z nowym szkieletem (Hips/Spine/Chest/…/Weapon_R): jedna siatka i jeden
+// materiał z teksturami (1 wywołanie rysowania) – generator: tools/characters/real.
 // Klipy dzielimy na nogi+tułów (":lower") i ręce (":arms"), żeby ręce mogły przeładowywać / bić
 // niezależnie od chodu.
 export const RIG_ARM_BONES = new Set(['UpperArm_L', 'LowerArm_L', 'Hand_L', 'UpperArm_R', 'LowerArm_R', 'Hand_R', 'Weapon_R']);
-function prepareRig(g, team) {
-  const skinned = []; g.scene.traverse((o) => { if (o.isSkinnedMesh) skinned.push(o); });
-  const first = skinned[0], merged = teamGeometry(team, first.skeleton); // v31: nowy wygląd na szkielecie i animacjach z pliku
-  const mesh = new THREE.SkinnedMesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, side: THREE.DoubleSide }));
-  mesh.name = 'RigBody';
-  first.parent.add(mesh);
-  mesh.bind(first.skeleton, new THREE.Matrix4());
-  for (const o of skinned) o.parent.remove(o);
-  mesh.frustumCulled = false;
-  const box = new THREE.Box3().setFromBufferAttribute(merged.attributes.position);
+function prepareRig(g) {
+  const lod = splitLods(g.scene), box = new THREE.Box3().setFromBufferAttribute(lod.levels[0].object.geometry.attributes.position);
+  lod.name = 'RigBody';
   const clips = {};
   for (const c of g.animations) {
     clips[c.name] = c;

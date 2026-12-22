@@ -11,6 +11,7 @@ import * as sfx from './audio.js';
 const $ = (id) => document.getElementById(id);
 const OWNER_R = 3.2, ARTUR_R = 3.6, REAR_R = 3.6, REAR_OFF = 4.6; // jak w server/systems/volcano.js
 const H = 3.6; // Artur: 2× wzrost gracza
+const BACK = 0.28, DRAG = 0.25; // v41: m od osi modelu do pleców (gdy leży, dotyka ziemi) i wysokość stóp, gdy jest ciągnięty
 const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
 
 export class VolcanoClient {
@@ -101,7 +102,7 @@ export class VolcanoClient {
     if (at === 'ground') { // leży na plecach
       detach();
       r.position.set(vc.x, heightAt(g.map, vc.x, vc.z), vc.z); r.rotation.set(0, vc.yaw, 0);
-      p.rotation.set(-Math.PI / 2, 0, 0); p.position.set(0, 0.62, 1.8);
+      p.rotation.set(-Math.PI / 2, 0, 0); p.position.set(0, BACK, 1.8);
       this.tag.position.set(0, 1.9, 0);
       return;
     }
@@ -111,17 +112,17 @@ export class VolcanoClient {
       r.visible = r.visible && !!src && !(q && q.v);
       if (!src) return;
       r.position.set(src.x, src.y, src.z); r.rotation.set(0, src.yaw ?? vc.yaw, 0);
-      const a = Math.PI / 2 - 0.22; p.rotation.set(a, 0, 0); p.position.set(0, 0.62, -0.55 - H * Math.sin(a));
+      const a = Math.PI / 2 - 0.28; p.rotation.set(a, 0, 0); p.position.set(0, DRAG, -0.55 - H * Math.sin(a));
       this.model.rotation.z = Math.sin(now * 9) * 0.03 * Math.min(1, Math.abs(src.speed || q?.s || 0)); // podskakuje na nierównościach
       this.tag.position.set(0, 2.2, -2.2);
       return;
     }
     if (at === 'bed') { // na pace wywrotki (przechyla się razem z nią)
       const tr = this.truck(), bed = tr?.obj.userData.tipper?.Bed;
-      if (!bed) { detach(); r.position.set(vc.x, vc.y, vc.z); r.rotation.set(0, vc.yaw, 0); p.rotation.set(-Math.PI / 2, 0, 0); p.position.set(0, 0.6, 1.8); return; }
+      if (!bed) { detach(); r.position.set(vc.x, vc.y, vc.z); r.rotation.set(0, vc.yaw, 0); p.rotation.set(-Math.PI / 2, 0, 0); p.position.set(0, BACK, 1.8); return; }
       if (this.attached !== bed) { detach(); bed.add(r); this.attached = bed; }
       r.position.set(0, 0, 0); r.rotation.set(0, 0, 0);
-      p.rotation.set(-Math.PI / 2, 0, 0); p.position.set(0, 0.85, 4.25); // nogi przy przedniej ścianie, głowa przy klapie
+      p.rotation.set(-Math.PI / 2, 0, 0); p.position.set(0, 0.24 + BACK, 4.25); // nogi przy przedniej ścianie, głowa przy klapie
     }
   }
 

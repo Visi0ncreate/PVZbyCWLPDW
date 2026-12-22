@@ -1,0 +1,30 @@
+# Realistyczne postacie (v41)
+
+Generator wyglądu policjanta, złodzieja i Artura. Wynik: `client/models/police.glb`, `thief.glb`, `artur.glb`.
+
+## Skąd są dane
+Ciało bazowe, kształty, skóra, włosy i część ubrań pochodzą z projektu **MakeHuman** na licencji **CC0 1.0** (domena publiczna:
+Data Collection AB, Joel Palmius, Jonas Hauquier; włosy i ubrania społeczności MakeHuman, też CC0). Bierzemy je z paczki npm
+`ara3d-data` 1.4.0 – używane są tylko pliki z danymi, bez uruchamiania kodu z paczki. Danych nie ma w repozytorium.
+Kamizelka, czapka, pas, kabura, radio, odznaka, kominiarka i napisy powstają w `kit.py` / `build.py`.
+**Szkielet i animacje** policjanta i złodzieja są nadal od Patryka (`tools/characters/animations.mjs`).
+
+## Jak zbudować
+Potrzebne: Python 3 z `numpy scipy pillow trimesh embreex` oraz `meshoptimizer` z npm (tylko do budowania, gra ich nie używa).
+
+```bash
+mkdir -p /tmp/mh && cd /tmp/mh && npm pack ara3d-data@1.4.0 && tar xzf ara3d-data-1.4.0.tgz && npm install meshoptimizer
+cd <repo> && git show dce8e94:client/models/police.glb > /tmp/mh/police-anim.glb   # źródło szkieletu i animacji
+git show dce8e94:client/models/thief.glb > /tmp/mh/thief-anim.glb
+cd tools/characters/real
+export MH_DATA=/tmp/mh/package/assets MESHOPT=/tmp/mh/node_modules/meshoptimizer/index.js
+python3 build.py police /tmp/mh/w_police && node simplify.mjs /tmp/mh/w_police && python3 pack.py /tmp/mh/w_police ../../../client/models/police.glb /tmp/mh/police-anim.glb
+python3 build.py thief  /tmp/mh/w_thief  && node simplify.mjs /tmp/mh/w_thief  && python3 pack.py /tmp/mh/w_thief  ../../../client/models/thief.glb  /tmp/mh/thief-anim.glb
+python3 build.py artur  /tmp/mh/w_artur  && node simplify.mjs /tmp/mh/w_artur  && python3 pack.py /tmp/mh/w_artur  ../../../client/models/artur.glb   # Artur nie ma szkieletu
+```
+
+- `mh.py` – czyta dane MakeHuman, `kit.py` – narzędzia (dopasowanie ubrań, wyposażenie, cieniowanie), `build.py` – postacie i tekstury (atlas 2048×2048),
+  `simplify.mjs` – dwa poziomy szczegółów, `pack.py` + `glb.py` – plik GLB.
+- Ręce w pozach z bronią, przeładowaniu, kajdankach, salucie i siedzeniu są dopasowywane tak, żeby dłonie były tam, gdzie wcześniej.
+- Podgląd: `npm start` i strona `/dev/postacie.html`.
+- **Uwaga:** `tools/characters/export.mjs` zapisuje do tych samych plików stary wygląd (sam szkielet i animacje są wtedy dobre – można go użyć zamiast plików `*-anim.glb`).

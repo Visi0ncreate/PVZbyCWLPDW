@@ -74,14 +74,14 @@ const TAU = Math.PI * 2, FRONT = Math.PI / 2;
 const S = [0.168, 1.408, 0], E = [0.27, 1.17, -0.02], W = [0.33, 0.93, 0.02]; // bark, łokieć, nadgarstek (z human.glb)
 const pt = (s, a, b, t) => [s * lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
-function build(bones, { sex, outfit, hair, beard, glasses, pack, team }) {
-  const cop = team === 'police', thief = team === 'thieves', b = new Body(bones), f = sex === 'f', T = TORSO[sex], long = outfit !== 'tee' && outfit !== 'dress', dress = outfit === 'dress', loose = outfit === 'hoodie' ? 0.014 : outfit === 'jacket' || outfit === 'suit' ? 0.01 : 0.002, H = one('head');
+function build(bones, { sex, outfit, hair, beard, glasses, pack }) {
+  const b = new Body(bones), f = sex === 'f', T = TORSO[sex], long = outfit !== 'tee' && outfit !== 'dress', dress = outfit === 'dress', loose = outfit === 'hoodie' ? 0.014 : outfit === 'jacket' || outfit === 'suit' ? 0.01 : 0.002, H = one('head');
   // ---- tułów
   const hem = outfit === 'shirt' ? 0.955 : outfit === 'suit' ? 0.86 : 0.9;
   b.patch(T, POW, [0, TAU], [hem, outfit === 'tee' || dress ? 1.468 : 1.482], (a, v, y) => loose + (outfit === 'shirt' || dress ? 0 : 0.007 * ss(1.06, 0.95, y)), 'Shirt', wTorso, 20, 11);
   b.limb([[[0, 1.44, -0.002], f ? 0.05 : 0.06, f ? 0.05 : 0.06], [[0, 1.49, 0], f ? 0.044 : 0.054, f ? 0.046 : 0.056], [[0, 1.56, 0.004], f ? 0.043 : 0.053, f ? 0.046 : 0.056]], 'Skin', (x, y) => [['chest', 1 - ss(1.45, 1.5, y)], ['head', ss(1.45, 1.5, y)]], 12, false);
   if (outfit === 'tee') b.patch(T, POW, [0, TAU], [1.462, 1.476], 0.007, 'Shirt', wTorso, 20, 1).patch(T, POW, [FRONT - 0.5, FRONT + 0.5], [1.24, 1.34], 0.0065, 'Accent', wTorso, 6, 3);
-  if (outfit === 'shirt' && !cop) { b.patch(T, POW, [FRONT - 0.09, FRONT + 0.09], [0.96, 1.46], 0.005, 'Shirt', wTorso, 1, 9); for (let y = 1.0; y < 1.45; y += 0.075) { const [, rz, cz] = at(T, y); b.skin(new THREE.SphereGeometry(0.006, 6, 4).translate(0, y, rz + cz + 0.007), 'White', wTorso); } }
+  if (outfit === 'shirt') { b.patch(T, POW, [FRONT - 0.09, FRONT + 0.09], [0.96, 1.46], 0.005, 'Shirt', wTorso, 1, 9); for (let y = 1.0; y < 1.45; y += 0.075) { const [, rz, cz] = at(T, y); b.skin(new THREE.SphereGeometry(0.006, 6, 4).translate(0, y, rz + cz + 0.007), 'White', wTorso); } }
   if (outfit === 'jacket') {
     b.patch(T, POW, [(v) => FRONT - 0.13 - 0.2 * v, (v) => FRONT + 0.13 + 0.2 * v], [0.932, 1.475], (a, v) => 0.0135 + 0.006 * (1 - v), 'Accent', wTorso, 5, 10); // koszulka pod rozpiętą kurtką
     for (const s of [-1, 1]) b.patch(T, POW, [(v) => FRONT + s * (0.13 + 0.2 * v), (v) => FRONT + s * (0.19 + 0.24 * v)], [0.932, 1.475], 0.02, 'Shirt', wTorso, 1, 10).patch(T, POW, [FRONT + s * 0.62 - 0.14, FRONT + s * 0.62 + 0.14], [1.0, 1.018], 0.013, 'Dark', wTorso, 3, 1);
@@ -94,14 +94,14 @@ function build(bones, { sex, outfit, hair, beard, glasses, pack, team }) {
   }
   if (outfit === 'hoodie') {
     b.patch(T, POW, [FRONT - 0.5, FRONT + 0.5], [1.0, 1.12], 0.021, 'Shirt', wTorso, 6, 3).patch(T, POW, [0, TAU], [0.885, 0.925], 0.022, 'Shirt', wTorso, 20, 1);
-    if (!thief) b.grid(16, 6, (u, v) => { const a = u * TAU, q = v * Math.PI * 2, back = sat(0.5 - Math.sin(a) * 0.6), R = 0.072 + back * 0.022, r = 0.017 + back * 0.022; return [Math.cos(a) * (R + r * Math.cos(q)), 1.476 + r * 0.8 * Math.sin(q) + back * 0.012, Math.sin(a) * (R + r * Math.cos(q)) - 0.008 - back * 0.012]; }, 'Shirt', one('chest'));
+    b.grid(16, 6, (u, v) => { const a = u * TAU, q = v * Math.PI * 2, back = sat(0.5 - Math.sin(a) * 0.6), R = 0.072 + back * 0.022, r = 0.017 + back * 0.022; return [Math.cos(a) * (R + r * Math.cos(q)), 1.476 + r * 0.8 * Math.sin(q) + back * 0.012, Math.sin(a) * (R + r * Math.cos(q)) - 0.008 - back * 0.012]; }, 'Shirt', one('chest'));
     for (const s of [-1, 1]) b.limb([[[s * 0.03, 1.462, 0.09], 0.0035, 0.0035], [[s * 0.034, 1.4, 0.122], 0.0035, 0.0035], [[s * 0.036, 1.34, 0.134], 0.0045, 0.0045]], 'White', one('chest'), 5);
   }
   if (outfit === 'shirt' || outfit === 'suit' || outfit === 'jacket') for (const s of [-1, 1]) b.grid(6, 2, (u, v) => { const a = FRONT + s * (0.16 + u * 2.95), k = v < 0.5 ? 0 : 1, m = v === 0.5 ? 1 : 0; return [Math.cos(a) * (0.062 + k * 0.014 + m * 0.002), 1.476 + m * 0.03 - k * 0.012 * (u < 0.1 ? 2.4 : 1) + (k ? 0 : 0.004), Math.sin(a) * (0.064 + k * 0.016 + m * 0.002) - 0.002]; }, outfit === 'suit' ? 'White' : 'Shirt', one('chest'), false);
   // ---- miednica, nogi / sukienka
   const legSkin = dress, L = f ? 0.92 : 1;
   if (!dress) b.patch([[0.83, 0.02, 0.03], [0.85, 0.1, 0.07], [0.88, 0.152, 0.1], [0.93, f ? 0.158 : 0.154, 0.106], [0.99, f ? 0.142 : 0.149, 0.101]], POW, [0, TAU], [0.83, 0.985], 0, 'Pants', wTorso, 16, 5);
-  if (outfit === 'shirt') { b.patch(T, POW, [0, TAU], [0.95, cop ? 0.998 : 0.982], cop ? 0.012 : 0.007, 'Dark', wTorso, 20, 1); const [, rz, cz] = at(T, 0.966); b.skin(new THREE.BoxGeometry(0.036, 0.028, 0.006).translate(0, cop ? 0.974 : 0.966, rz + cz + (cop ? 0.014 : 0.008)), cop ? 'Gold' : 'Metal', wTorso); }
+  if (outfit === 'shirt') { b.patch(T, POW, [0, TAU], [0.95, 0.982], 0.007, 'Dark', wTorso, 20, 1); const [, rz, cz] = at(T, 0.966); b.skin(new THREE.BoxGeometry(0.036, 0.028, 0.006).translate(0, 0.966, rz + cz + 0.008), 'Metal', wTorso); }
   if (dress) b.patch([[0.52, 0.215, 0.18], [0.7, 0.197, 0.155], [0.86, 0.172, 0.124], [0.93, 0.16, 0.112], [1.0, 0.146, 0.104]], 2.1, [0, TAU], [0.52, 0.98], (a, v) => (1 - v) * 0.012 * Math.sin(a * 9), 'Shirt', wSkirt, 36, 6).patch(T, POW, [0, TAU], [1.045, 1.075], 0.007, 'Accent', wTorso, 20, 1);
   for (const s of [-1, 1]) {
     const k = legSkin ? 0.78 : 1, q = (y) => s * (y > 0.52 ? lerp(0.105, 0.09, (y - 0.52) / 0.42) : lerp(0.11, 0.105, (y - 0.1) / 0.42)), z = (y) => (y > 0.52 ? 0.01 * (0.94 - y) / 0.42 : lerp(-0.016, 0.01, (y - 0.1) / 0.42));
@@ -127,7 +127,7 @@ function build(bones, { sex, outfit, hair, beard, glasses, pack, team }) {
     if (long) b.limb([1.86, 1.97].map((t) => ring(t, g + 0.004)), outfit === 'suit' ? 'White' : outfit === 'jacket' ? 'Dark' : 'Shirt', wArm, 10);
     // dłoń: śródręcze, palce lekko ugięte, kciuk
     const d = new THREE.Vector3(W[0] - E[0], W[1] - E[1], W[2] - E[2]).normalize(), hb = one('hand' + Q), h = (l, z = 0, x = 0) => [s * (W[0] + d.x * l + x), W[1] + d.y * l, W[2] + d.z * l + z], hs = f ? 0.88 : 1;
-    b.limb([[h(-0.012), 0.02 * hs, 0.026 * hs], [h(0.02), 0.018 * hs, 0.036 * hs], [h(0.055), 0.0155 * hs, 0.039 * hs], [h(0.075), 0.013 * hs, 0.036 * hs]].map((q) => (thief ? [q[0], q[1] + 0.003, q[2] + 0.003] : q)), thief ? 'Dark' : 'Skin', hb, 10);
+    b.limb([[h(-0.012), 0.02 * hs, 0.026 * hs], [h(0.02), 0.018 * hs, 0.036 * hs], [h(0.055), 0.0155 * hs, 0.039 * hs], [h(0.075), 0.013 * hs, 0.036 * hs]], 'Skin', hb, 10);
     for (let i = 0; i < 4; i++) { const z = (-0.0265 + i * 0.0175) * hs, l = [0.03, 0.041, 0.044, 0.038][i]; b.limb([[h(0.066, z), 0.0085, 0.0085], [h(0.072 + l * 0.6, z, -0.003), 0.008, 0.008], [h(0.076 + l * 1.15, z, -0.014), 0.0065, 0.0065]], 'Skin', hb, 6); }
     b.limb([[h(0.012, 0.03), 0.011, 0.011], [h(0.045, 0.05, -0.008), 0.0095, 0.0095], [h(0.074, 0.052, -0.014), 0.007, 0.007]], 'Skin', hb, 6);
   }
@@ -159,46 +159,12 @@ function build(bones, { sex, outfit, hair, beard, glasses, pack, team }) {
     b.grid(10, 2, (u, v) => { const a = FRONT + (u - 0.5) * 2.1, k = Math.sin((u) * Math.PI) * 0.075 * v; return [Math.cos(a) * (0.1 + k * 0.4), 1.702 - v * 0.012 - k * 0.12, Math.sin(a) * (0.112 + k)]; }, 'Accent', H, false).ball('Accent', 'head', [0, 1.8, -0.008], 0.008);
   }
   if (hair === 'beanie') { cover(line(1.7, 1.655, 1.575), (a, v) => 0.002 + 0.004 * v); cover(() => 1.69, (a, v) => 0.013 + 0.012 * v + 0.0012 * Math.sin(a * 14), 'Accent', 7).patch(HEAD, 2.1, [0, TAU], [1.678, 1.712], 0.02, 'Accent', H, 28, 1); }
-  if (cop) policeKit(b, T, wTorso, H);
-  if (thief) thiefKit(b, T, wTorso, H);
   if (glasses) { for (const s of [-1, 1]) b.prim(new THREE.TorusGeometry(0.0195, 0.0022, 5, 14), 'Dark', 'head', [s * 0.0335, 1.651, 0.104], [1.1, 0.88, 1], [0, s * 0.2, 0]).limb([[[s * 0.055, 1.656, 0.098], 0.002, 0.002], [[s * 0.089, 1.656, 0.05], 0.002, 0.002], [[s * 0.095, 1.65, -0.005], 0.002, 0.002]], 'Dark', H, 5); b.box('Dark', 'head', [0, 1.655, 0.108], [0.02, 0.003, 0.003]); }
   if (pack) {
     b.grid(16, 6, (u, v) => { const [c, d] = se(u * TAU, 4), e = Math.sin(Math.min(1, Math.min(v, 1 - v) * 3.2 + 0.02) * Math.PI / 2); return [c * 0.13 * e, 1.08 + v * 0.34, -0.175 + d * 0.062 * e]; }, 'Accent', one('chest')).box('Accent', 'chest', [0, 1.16, -0.244], [0.17, 0.12, 0.03]);
     for (const s of [-1, 1]) b.patch(T, POW, [FRONT + s * 0.62 - 0.1, FRONT + s * 0.62 + 0.1], [1.1, 1.45], loose + 0.007, 'Dark', wTorso, 2, 7).patch(T, POW, [-FRONT + s * 0.62 - 0.1, -FRONT + s * 0.62 + 0.1], [1.36, 1.45], loose + 0.007, 'Dark', wTorso, 2, 3);
   }
   return b.done();
-}
-
-// Policjant: krawat, odznaka, pagony, pas z kaburą i ładownicami, radio, czapka, okulary, wąsy (jak w modelu Patryka)
-function policeKit(b, T, W3, H) {
-  b.patch(T, POW, [(v) => FRONT - 0.17 + 0.07 * v, (v) => FRONT + 0.17 - 0.07 * v], [1.09, 1.455], 0.007, 'Dark', W3, 2, 8).box('Dark', 'chest', [0, 1.462, 0.083], [0.036, 0.032, 0.022], [-0.5, 0, 0]);
-  b.patch(T, POW, [FRONT - 0.66, FRONT - 0.42], [1.315, 1.375], (a, v) => 0.008 + 0.006 * Math.sin(v * Math.PI), 'Gold', W3, 4, 4).patch(T, POW, [FRONT - 0.6, FRONT - 0.48], [1.332, 1.36], 0.0165, 'Accent', W3, 2, 2).patch(T, POW, [FRONT + 0.4, FRONT + 0.68], [1.36, 1.373], 0.008, 'Gold', W3, 3, 1);
-  for (const s of [-1, 1]) {
-    b.patch(T, POW, [FRONT + s * 0.55 - 0.19, FRONT + s * 0.55 + 0.19], [1.27, 1.285], 0.007, 'Shirt', W3, 3, 1).patch(T, POW, [FRONT + s * 0.55 - 0.17, FRONT + s * 0.55 + 0.17], [1.2, 1.272], 0.0045, 'Shirt', W3, 3, 1);
-    b.box('Accent', 'chest', [s * 0.128, 1.468, 0], [0.085, 0.01, 0.05], [0, 0, s * -0.5]).ball('Gold', 'chest', [s * 0.102, 1.486, 0], 0.007);
-    b.patch(T, POW, [FRONT - s * 0.95 - 0.13, FRONT - s * 0.95 + 0.13], [0.935, 1.005], 0.03, 'Dark', W3, 3, 3); // ładownice
-  }
-  b.box('Dark', 'Bone', [-0.182, 0.925, -0.005], [0.04, 0.15, 0.075], [0.08, 0, 0]).box('Metal', 'Bone', [-0.188, 1.01, -0.018], [0.02, 0.035, 0.045], [0.25, 0, 0]); // kabura
-  b.box('Dark', 'Bone', [0.178, 0.985, -0.03], [0.034, 0.1, 0.055]).limb([[[0.185, 1.03, -0.045], 0.005, 0.005], [[0.186, 1.1, -0.045], 0.004, 0.004]], 'Dark', one('Bone'), 5).box('Dark', 'chest', [0.115, 1.41, 0.098], [0.032, 0.045, 0.02], [-0.25, 0.3, 0]);
-  // okulary przeciwsłoneczne i wąsy
-  for (const s of [-1, 1]) b.ball('Dark', 'head', [s * 0.0345, 1.65, 0.0985], 0.0225, [1.2, 0.86, 0.42], [0, s * 0.3, 0]).limb([[[s * 0.055, 1.657, 0.097], 0.003, 0.003], [[s * 0.091, 1.657, 0.05], 0.003, 0.003], [[s * 0.096, 1.65, -0.005], 0.003, 0.003]], 'Dark', H, 5);
-  b.box('Dark', 'head', [0, 1.658, 0.108], [0.026, 0.005, 0.005]).patch(HEAD, 2.1, [FRONT - 0.42, FRONT + 0.42], [(a) => 1.586 - Math.abs(a - FRONT) * 0.03, 1.604], (a, v) => 0.001 + 0.009 * Math.sin(v * Math.PI), 'Hair', H, 10, 3);
-  // czapka: otok, rozszerzane denko, daszek, odznaka
-  const ring = (rows, part) => b.grid(24, rows.length - 1, (u, v) => { const [y, rx, rz, cz] = rows[Math.round(v * (rows.length - 1))], a = u * TAU; return [Math.cos(a) * rx, y + Math.sin(a) * rz * 0.16, Math.sin(a) * rz + cz]; }, part, H);
-  ring([[1.705, 0.098, 0.115, -0.004], [1.742, 0.101, 0.118, -0.004]], 'Accent'); ring([[1.7415, 0.101, 0.118, -0.004], [1.765, 0.118, 0.137, 0], [1.79, 0.137, 0.157, 0.004], [1.802, 0.134, 0.154, 0.004], [1.81, 0.1, 0.115, 0.002], [1.812, 0.001, 0.001, 0]], 'Pants'); ring([[1.788, 0.1385, 0.1585, 0.004], [1.795, 0.1385, 0.1585, 0.004]], 'Accent');
-  b.grid(14, 3, (u, v) => { const a = FRONT + (u - 0.5) * 2.3, k = Math.sin(u * Math.PI) ** 0.7 * 0.062 * v; return [Math.cos(a) * (0.1 + k * 0.5), 1.722 - k * 0.42, Math.sin(a) * (0.117 + k) - 0.004]; }, 'Dark', H, false);
-  b.box('Gold', 'head', [0, 1.79, 0.151], [0.036, 0.034, 0.012], [0.45, 0, 0]).box('Gold', 'head', [0, 1.744, 0.118], [0.13, 0.006, 0.006]);
-}
-// Złodziej: kominiarka ze szparą na oczy, kaptur na głowie, suwak, bojówki
-const HOOD = [[1.455, 0.098, 0.1, -0.012], [1.54, 0.107, 0.12, -0.008], [1.65, 0.117, 0.136, -0.008], [1.73, 0.108, 0.128, -0.012], [1.785, 0.077, 0.094, -0.018], [1.812, 0.035, 0.045, -0.022], [1.82, 0.001, 0.001, -0.022]];
-function thiefKit(b, T, W3, H) {
-  b.patch(HEAD, 2.1, [0, TAU], [1.515, 1.632], (a, v, y) => 0.004 + 0.027 * Math.exp(-(((a - FRONT) / 0.2) ** 2) - ((y - 1.614) / 0.024) ** 2), 'Dark', H, 36, 9).patch(HEAD, 2.1, [0, TAU], [1.69, 1.778], 0.004, 'Dark', H, 20, 5);
-  b.limb([[[0, 1.45, -0.002], 0.068, 0.068], [[0, 1.53, 0.004], 0.062, 0.066]], 'Dark', (x, y) => [['chest', 1 - ss(1.45, 1.52, y)], ['head', ss(1.45, 1.52, y)]], 12, false);
-  const w = (x, y) => [['chest', 1 - ss(1.46, 1.56, y)], ['head', ss(1.46, 1.56, y)]], half = (v) => 0.98 * (1 - ss(0.66, 0.85, v));
-  b.patch(HOOD, 2.2, [(v) => FRONT + half(v), (v) => FRONT + TAU - half(v)], [1.455, 1.82], (a, v) => 0.0025 * Math.sin(a * 5 + v * 7), 'Shirt', w, 26, 14);
-  for (const s of [-1, 1]) b.limb([0.02, 0.12, 0.25, 0.4, 0.55, 0.68, 0.76, 0.84].map((v) => { const y = lerp(1.455, 1.82, v), [rx, rz, cz] = at(HOOD, y), [c, d] = se(FRONT + s * half(v), 2.2); return [[c * rx, y, d * rz + cz], 0.0125, 0.0125]; }), 'Shirt', w, 7);
-  b.patch(T, POW, [FRONT - 0.045, FRONT + 0.045], [0.89, 1.462], 0.0245, 'Metal', W3, 1, 12).box('Metal', 'chest', [0, 1.405, 0.148], [0.012, 0.03, 0.008]);
-  for (const s of [-1, 1]) b.box('Pants', s > 0 ? 'thighL' : 'thighR', [s * 0.176, 0.69, 0.004], [0.026, 0.13, 0.105], [0, 0, s * 0.03]).box('Pants', s > 0 ? 'thighL' : 'thighR', [s * 0.182, 0.745, 0.004], [0.024, 0.035, 0.112], [0, 0, s * 0.03]);
 }
 
 const cache = new Map();
@@ -219,35 +185,3 @@ export function personMesh(model, spec, colors) {
   return mesh;
 }
 let mat = null;
-
-// ---- Gracze: ten sam budulec, ale na szkielecie policjanta/złodzieja od Patryka (police.glb, thief.glb), więc wszystkie
-// jego animacje zostają. Kształt cywila jest dopasowywany do proporcji tamtego szkieletu.
-const TEAM = {
-  police: { spec: { sex: 'm', outfit: 'shirt', hair: 'short', beard: '', team: 'police' }, col: { Skin: 0xe9b58f, Hair: 0x5a3521, Shirt: 0x4b82c4, Pants: 0x243a63, Shoes: 0x17181a, Accent: 0x16223a, Sole: 0x101113, White: 0x17181a } },
-  thieves: { spec: { sex: 'm', outfit: 'hoodie', hair: 'none', beard: '', team: 'thieves' }, col: { Skin: 0xd9a882, Hair: 0x1a1410, Shirt: 0x2b2c30, Pants: 0x455a30, Shoes: 0x1d1d1f, Accent: 0x232325, Dark: 0x121214, Iris: 0x3a2616 } },
-};
-const RIG = { Bone: 'Hips', spine: 'Spine', chest: 'Chest', head: 'Head', thigh: 'UpperLeg_', shin: 'LowerLeg_', foot: 'Foot_', upperarm: 'UpperArm_', forearm: 'LowerArm_', hand: 'Hand_' };
-export function teamGeometry(team, skeleton) {
-  const { spec, col } = TEAM[team], civ = ['Bone', 'spine', 'chest', 'head', ...['L', 'R'].flatMap((s) => ['thigh', 'shin', 'foot', 'upperarm', 'forearm', 'hand'].map((n) => n + s))];
-  const rigName = (n) => RIG[n] || RIG[n.slice(0, -1)] + n.slice(-1), at3 = (n) => { const i = skeleton.bones.findIndex((o) => o.name === n); return new THREE.Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert()); };
-  const g = build(civ, spec), p = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, map = civ.map((n) => skeleton.bones.findIndex((o) => o.name === rigName(n)));
-  // tułów, nogi i głowa: przeskalowane wysokości i szerokości
-  const sh = at3('UpperArm_L'), hip = at3('UpperLeg_L'), knee = at3('LowerLeg_L'), ank = at3('Foot_L'), neck = sh.y + 0.105, HS = 1.12;
-  const Y = [[0, 0], [0.1, ank.y + 0.015], [0.52, knee.y], [0.94, hip.y + 0.01], [1.408, sh.y], [1.508, neck]], XW = [[0, 1], [0.94, 1.1], [1.15, 1.2], [1.36, 1.3], [1.44, 1.3], [1.5, HS]], ZW = [[0, 1], [0.94, 1.18], [1.36, 1.2], [1.5, HS]];
-  const li = (t, y) => { let i = 0; while (i < t.length - 2 && y > t[i + 1][0]) i++; return lerp(t[i][1], t[i + 1][1], sat((y - t[i][0]) / (t[i + 1][0] - t[i][0]))); };
-  const body = (v) => new THREE.Vector3(v.x * li(XW, v.y), v.y > 1.508 ? neck + (v.y - 1.508) * HS : li(Y, v.y), v.z * (v.y < 0.2 ? 1.08 : li(ZW, v.y)));
-  // ręce: odcinek kości → odcinek kości
-  const arm = {}; for (const [q, s] of [['L', 1], ['R', -1]]) {
-    const A = [S, E, W].map((v) => new THREE.Vector3(s * v[0], v[1], v[2])), B = [at3('UpperArm_' + q), at3('LowerArm_' + q), at3('Hand_' + q)], seg = (a0, a1, b0, b1, cross, ax) => { const da = a1.clone().sub(a0), db = b1.clone().sub(b0), k = ax ?? db.length() / da.length(), u = da.normalize(), rot = new THREE.Quaternion().setFromUnitVectors(u, db.normalize()); return (v) => { const d = v.clone().sub(a0), l = d.dot(u); return d.addScaledVector(u, -l).multiplyScalar(cross).addScaledVector(u, l * k).applyQuaternion(rot).add(b0); }; };
-    arm['upperarm' + q] = seg(A[0], A[1], B[0], B[1], 1.22); arm['forearm' + q] = seg(A[1], A[2], B[1], B[2], 1.18); arm['hand' + q] = seg(A[2], A[2].clone().multiplyScalar(2).sub(A[1]), B[2], B[2].clone().multiplyScalar(2).sub(B[1]), 1.12, 1.12);
-  }
-  const v = new THREE.Vector3(), out = new THREE.Vector3(), part = new Float32Array(p.count), color = new Float32Array(p.count * 3), old = g.attributes.part, pal = PARTS.map((k) => new THREE.Color(k === 'Lip' ? col.Skin : col[k] ?? FIXED[k] ?? 0x888888));
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i); out.set(0, 0, 0);
-    for (let k = 0; k < 4; k++) { const w = sw.array[i * 4 + k], j = si.array[i * 4 + k]; if (w) out.addScaledVector((arm[civ[j]] || body)(v), w); si.array[i * 4 + k] = w ? map[j] : 0; }
-    p.setXYZ(i, out.x, out.y, out.z); const q = PARTS[old.getX(i)]; part[i] = q === 'Skin' ? 1 : q === 'Lip' ? 2 : 0; pal[old.getX(i)].toArray(color, i * 3);
-  }
-  g.setAttribute('part', new THREE.BufferAttribute(part, 1)); g.setAttribute('color', new THREE.BufferAttribute(color, 3));
-  // normalne po dopasowaniu: liczone na wspólnych wierzchołkach każdej części (szwy zostają gładkie, bo siatki są indeksowane)
-  g.computeVertexNormals(); return g;
-}

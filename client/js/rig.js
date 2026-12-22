@@ -6,7 +6,21 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { ASSETS } from './assets.js';
 
-const SKINS = [0xe9b58f, 0xd9a882, 0xc68b62, 0x9c6b4a, 0x70482f, 0xf0cfb4];
+const SKINS = [0xffffff, 0xf0e2d6, 0xdcc0aa, 0xae917c, 0x7c6355, 0xfff6ee].map((c) => new THREE.Color(c)); // mnożniki tekstury skóry
+const tonedCache = new WeakMap(); // geometria → wersje z odcieniem (wspólne dla wszystkich graczy o tym odcieniu)
+function toned(g, k) {
+  if (!k || !g.attributes._skin) return g;
+  if (!tonedCache.has(g)) tonedCache.set(g, []);
+  const list = tonedCache.get(g);
+  if (!list[k]) {
+    const out = new THREE.BufferGeometry(), src = g.attributes.color, n = src.count, col = new Float32Array(n * 3), t = SKINS[k];
+    for (const [name, a] of Object.entries(g.attributes)) out.setAttribute(name, a);
+    out.setIndex(g.index);
+    for (let i = 0; i < n; i++) { const s = g.attributes._skin.getX(i) > 0.5, a = src.getX(i); col.set(s ? [a * t.r, a * t.g, a * t.b] : [a, a, a], i * 3); }
+    out.setAttribute('color', new THREE.BufferAttribute(col, 3)); list[k] = out;
+  }
+  return list[k];
+}
 const LOCO = ['Idle', 'Walk', 'Run', 'Crouch_Idle', 'Crouch_Walk'];
 const FULL = ['Jump', 'Sit', 'Downed'];
 const ARMS_ONLY = ['Reload', 'Melee', 'Cuffed', 'Salute'];
@@ -19,14 +33,8 @@ export function buildRigCharacter(team, opts = {}) {
   const root = new THREE.Group();
   const model = SkeletonUtils.clone(C.scene);
   root.add(model);
-  const body = model.getObjectByName('RigBody');
-  // odcień skóry zależny od gracza (stały dla danego id)
-  if (body && opts.seed != null) {
-    const tone = new THREE.Color(SKINS[Math.abs(Math.floor(opts.seed)) % SKINS.length]);
-    const g = body.geometry.clone(), part = g.attributes.part, col = g.attributes.color.clone();
-    for (let i = 0; i < part.count; i++) { const k = part.getX(i); if (k === 1) col.setXYZ(i, tone.r, tone.g, tone.b); else if (k === 2) col.setXYZ(i, tone.r * 0.72, tone.g * 0.4, tone.b * 0.36); }
-    g.setAttribute('color', col); body.geometry = g;
-  }
+  // odcień skóry zależny od gracza (stały dla danego id): mnożnik koloru na wierzchołkach skóry (_skin = 1)
+  if (opts.seed != null) for (const { object } of model.getObjectByName('RigBody').levels) object.geometry = toned(object.geometry, Math.abs(Math.floor(opts.seed)) % SKINS.length);
   const mixer = new THREE.AnimationMixer(model);
   const act = {};
   const add = (key, clip, manual = false) => {
