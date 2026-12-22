@@ -116,7 +116,7 @@ export function buildStreets(root, map) {
   hwy.forEach((pts, li) => {
     for (let i = 1; i < pts.length; i++) {
       const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
-      const side = (d, o, key, yaw) => { const x = ax + dx * d - dz * o, z = az + dz * d + dx * o; if (inTown(x, z) || inBase(x, z) || onBridge(x, z) || hwy.some((q, qi) => qi !== li && nearLine(q, x, z) < 9)) return; add(key, x, H(x, z), z, yaw); };
+      const side = (d, o, key, yaw) => { const x = ax + dx * d - dz * o, z = az + dz * d + dx * o; if (inTown(x, z) || inBase(x, z) || onBridge(x, z) || map.roundabouts.some((q) => Math.hypot(q.x - x, q.z - z) < q.R + 4) || hwy.some((q, qi) => qi !== li && nearLine(q, x, z) < 9)) return; add(key, x, H(x, z), z, yaw); };
       for (let d = 25; d < L - 20; d += 50) for (const o of [-7.3, 7.3]) side(d, o, 'delineator', Math.atan2(dx, dz));
     }
   });

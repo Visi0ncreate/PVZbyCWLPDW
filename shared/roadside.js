@@ -32,6 +32,7 @@ function buildLayout(map) {
   for (const n of T.nodes) for (const a of n.arms) {
     if (n.arms.length < 3) continue;
     const st = a.e.street, [x, z, yaw] = by(n, a, a.stop + 0.3, st ? 0.6 : 1.9);
+    if (n.round) { sign(...by(n, a, a.stop + 1, 2), 'rondo', 'yield'); continue; } // v46
     if (n.sig) {
       if (nearHwy(x, z, 6.4) || inBuilding(x, z, 0.3)) continue;
       put(st ? 'signal' : 'signalHw', x, ground(x, z), z, yaw, { sig: { off: n.sig.off, group: a.group, arm: st ? 3.35 : 4.9 } });

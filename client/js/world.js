@@ -12,6 +12,7 @@ import { buildSky, SUN_DIR } from './sky.js';
 import { RAIN } from './rain.js';
 import { buildBuildings } from './buildings.js';
 import { buildStreets } from './street.js';
+import { buildRoundabouts } from './roundabouts.js';
 import { buildFenceMeshes } from './fences.js';
 import { buildLightYardProps } from './lightyard.js';
 import { buildBaseExterior } from './basesExterior.js';
@@ -47,6 +48,7 @@ export function buildWorld(map, myTeam) {
   buildViewpointProps(root, map);
 
   buildStreets(root, map);
+  buildRoundabouts(root, map);
   const grass = buildGrass(root, map);
 
   // Niebo: gradient, słońce i chmury w jednym shaderze (sky.js)
@@ -422,7 +424,7 @@ export function filletPath(pts, radius, step) {
 // 2) drogi są dzielone w każdym skrzyżowaniu na osobne odcinki,
 // 3) każde skrzyżowanie ma ramiona (kierunki dróg); krawędzie sąsiednich ramion łączy łuk,
 //    a odcinki dróg są ucinane dokładnie tam, gdzie zaczyna się łata – bez nakładek i schodków.
-export function roadNetwork(lines) {
+export function roadNetwork(lines, rounds = []) {
   const key = (x, z) => `${Math.round(x * 2) / 2}:${Math.round(z * 2) / 2}`;
   // 0) wjazd do bazy i szosa nachodzą na siebie końcami – wjazd kończy się tam, gdzie zaczyna się szosa
   for (const l of lines) {
@@ -485,7 +487,8 @@ export function roadNetwork(lines) {
       const a = arms[k], b = arms[(k + 1) % m], th = gap(a, b);
       if (th < Math.PI - 0.05) { const t = Math.max(a.h, b.h) / Math.tan(th / 2) + 2; a.T = Math.max(a.T, t); b.T = Math.max(b.T, t); }
     }
-    for (const a of arms) a.T = Math.min(a.T, a.len * 0.45, H * 8);
+    const rnd = rounds.find((q) => Math.hypot(q.x - n.x, q.z - n.z) < 3); // v46: rondo – obrys to okrąg z lejkami wjazdów
+    for (const a of arms) a.T = rnd ? Math.min(rnd.R + 8, a.len * 0.85) : Math.min(a.T, a.len * 0.45, H * 8);
     // obrys: prawy i lewy róg każdego ramienia + łuk do następnego ramienia
     const ring = [], arcs = [];
     const P = (a, side) => [n.x + a.dx * a.T - a.dz * a.h * side, n.z + a.dz * a.T + a.dx * a.h * side]; // side +1 = w stronę następnego (CCW)
@@ -504,7 +507,11 @@ export function roadNetwork(lines) {
       }
       const C = I || [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
       const raw = [];
-      if (th > Math.PI) { raw.push(A); if (I) raw.push(I); raw.push(B); }
+      const p0 = Math.atan2(a.dz, a.dx), hb0 = rnd && Math.asin(a.h / rnd.R), c0 = rnd && p0 + hb0 + 0.35, c1 = rnd && p0 + th - Math.asin(b.h / rnd.R) - 0.35;
+      if (rnd && c1 > c0) { // lejek wjazdu, łuk okręgu, lejek zjazdu
+        const on = (q) => [n.x + Math.cos(q) * rnd.R, n.z + Math.sin(q) * rnd.R], bez = (p, c, e) => { for (let q = 0; q <= 10; q++) { const t = q / 10, u = 1 - t; raw.push([u * u * p[0] + 2 * u * t * c[0] + t * t * e[0], u * u * p[1] + 2 * u * t * c[1] + t * t * e[1]]); } };
+        bez(A, on(c0 - 0.35), on(c0)); const m2 = Math.ceil((c1 - c0) / 0.12); for (let q = 1; q < m2; q++) raw.push(on(c0 + (c1 - c0) * q / m2)); bez(on(c1), on(c1 + 0.35), B);
+      } else if (th > Math.PI) { raw.push(A); if (I) raw.push(I); raw.push(B); }
       else for (let q = 0; q <= 6; q++) {
         const t = q / 6, u = 1 - t;
         raw.push([u * u * A[0] + 2 * u * t * C[0] + t * t * B[0], u * u * A[1] + 2 * u * t * C[1] + t * t * B[1]]);
@@ -551,11 +558,11 @@ function buildRoads(root, map, hAt) {
   // a skrzyżowania przykrywa osobna łata asfaltu – bez szczelin i migotania na łączeniach.
   const lines = map.roadLines.map((rl) => ({ pts: rl.pts.map((p) => [...p]), w: ROAD_W, hwy: true }));
   for (const r of map.roads) if (r.kind === 'base') lines.push({ pts: [[r.ax, r.az], [r.bx, r.bz]], w: r.w, hwy: false });
-  const { pieces, junctions } = roadNetwork(lines);
+  const { pieces, junctions } = roadNetwork(lines, map.roundabouts);
   const nearBaseRoad = (x, z) => map.roads.some((q) => q.kind === 'base' && segDist(x, z, [q.ax, q.az], [q.bx, q.bz]) < 2);
   // Asfalt musi leżeć na terenie (siatka co 4 m): gdzie płaski kawałek rozjechałby się z gruntem, dzielimy go drobniej,
   // żeby trawa nie przebijała przez drogę.
-  const off = (a, b) => { let d = 0; for (const t of [0.17, 0.33, 0.5, 0.67, 0.83]) d = Math.max(d, Math.abs(hAt(a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t) - hAt(a[0], a[2]) * (1 - t) - hAt(b[0], b[2]) * t)); return d; };
+  const off = (a, b, hF = hAt) => { let d = 0; for (const t of [0.17, 0.33, 0.5, 0.67, 0.83]) d = Math.max(d, Math.abs(hF(a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t) - hF(a[0], a[2]) * (1 - t) - hF(b[0], b[2]) * t)); return d; };
   const drape = (geo, a, b, c, d, uv, col, lift) => { // a-b w poprzek na początku, d-c na końcu
     if (Math.max(off(a, b), off(d, c), off(a, d), off(b, c), off(a, c), off(b, d)) < 0.03) { geo.quad(a, b, c, d, [0, 1, 0], uv, col); return; }
     const nu = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / 1)), nv = Math.max(1, Math.ceil(Math.hypot(d[0] - a[0], d[2] - a[2]) / 1));
@@ -619,14 +626,17 @@ function buildRoads(root, map, hAt) {
     if (inTown(j.x, j.z, -2) || j.ring.length < 3) continue;
     let tris = [];
     // triangulacja wielokąta (earcut) – działa też dla obrysów, które nie są gwiaździste względem środka
-    try { tris = THREE.ShapeUtils.triangulateShape(j.ring.map(([x, z]) => new THREE.Vector2(x, z)), []); } catch { tris = []; }
-    tris = tris.length ? tris.map((t) => t.map((q) => j.ring[q])) : j.ring.map((q, k) => [[j.x, j.z], j.ring[(k + 1) % j.ring.length], q]);
+    const isle = map.roundabouts.find((q) => Math.hypot(q.x - j.x, q.z - j.z) < 3), hole = isle ? Array.from({ length: 40 }, (_, k) => [isle.x + Math.cos(k * Math.PI / 20) * (isle.r - 0.2), isle.z + Math.sin(k * Math.PI / 20) * (isle.r - 0.2)]) : []; // v46: otwór na wyspę ronda
+    const V2 = (l) => l.map(([x, z]) => new THREE.Vector2(x, z)), all = [...j.ring, ...hole];
+    try { tris = THREE.ShapeUtils.triangulateShape(V2(j.ring), isle ? [V2(hole)] : []); } catch { tris = []; }
+    tris = tris.length ? tris.map((t) => t.map((q) => all[q])) : j.ring.map((q, k) => [[j.x, j.z], j.ring[(k + 1) % j.ring.length], q]);
     // trójkąty dzielone w połowie najdłuższego boku, aż łata leży na gruncie (teren nie przebija asfaltu)
-    const Y = ([x, z]) => [x, hAt(x, z) + 0.13, z];
+    const hJ = isle ? (x, z) => terrainAt(map, x, z) : hAt; // v46: asfalt ronda leży pod wyspą
+    const Y = ([x, z]) => [x, hJ(x, z) + 0.13, z];
     const sub = (a, b, c) => {
       const ab = Math.hypot(a[0] - b[0], a[1] - b[1]), bc = Math.hypot(b[0] - c[0], b[1] - c[1]), ca = Math.hypot(c[0] - a[0], c[1] - a[1]), L = Math.max(ab, bc, ca);
       const A = Y(a), B = Y(b), C = Y(c);
-      if (L < 1.2 || (L < 9 && Math.max(off(A, B), off(B, C), off(C, A)) < 0.03)) { junc.tri(A, B, C, [0, 1, 0], [a, b, c].map(([x, z]) => [x / 12, z / 12]), WHITE); return; }
+      if (L < 1.2 || (L < 9 && Math.max(off(A, B, hJ), off(B, C, hJ), off(C, A, hJ)) < 0.03)) { junc.tri(A, B, C, [0, 1, 0], [a, b, c].map(([x, z]) => [x / 12, z / 12]), WHITE); return; }
       const m = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
       if (L === ab) { const q = m(a, b); sub(a, q, c); sub(q, b, c); } else if (L === bc) { const q = m(b, c); sub(a, b, q); sub(a, q, c); } else { const q = m(c, a); sub(a, b, q); sub(q, b, c); }
     };
@@ -656,10 +666,10 @@ function buildRoads(root, map, hAt) {
     }
   }
   const highways = map.roads.filter((r) => r.kind === 'highway');
-  const crossesHighway = (s) => highways.some((r) => {
+  const crossesHighway = (s) => highways.some((r) => { const m = r.w / 2 - 1; // v46: szosa dochodząca do narożnika kwartału nie zabiera mu chodnika i trawnika
     for (let k = 0; k <= 40; k++) {
       const x = r.ax + (r.bx - r.ax) * k / 40, z = r.az + (r.bz - r.az) * k / 40;
-      if (x > s.x0 - r.w / 2 && x < s.x1 + r.w / 2 && z > s.z0 - r.w / 2 && z < s.z1 + r.w / 2) return true;
+      if (x > s.x0 - m && x < s.x1 + m && z > s.z0 - m && z < s.z1 + m) return true;
     }
     return false;
   });

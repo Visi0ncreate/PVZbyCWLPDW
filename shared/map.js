@@ -239,10 +239,17 @@ function buildMap() {
   map.areas.push({ kind: 'poi', name: 'Rotex', minX: store.x - 36, maxX: store.x + 36, minZ: store.z - 30, maxZ: store.z + 30 });
   map.areas.push({ kind: 'poi', name: 'Latarnia morska', minX: light.x - 60, maxX: light.x + 60, minZ: light.z - 60, maxZ: light.z + 60 });
 
+  // v46: ronda – płaski plac pod jezdnią i kolizje pomnika na wyspie (ośmiokąt z prostokątów)
+  map.roundabouts = L.ROUNDABOUTS.map((q) => { const [x, z] = L.px(...q.c); return { x, z, y: q.y, deco: q.deco, ...L.ROUND }; });
+  for (const q of map.roundabouts) {
+    map.flats.push({ x: q.x, z: q.z, hw: q.R + 3, hd: q.R + 3, y: q.y, road: true, round: true });
+    for (const [a, b] of [[1, 0.41], [0.41, 1], [0.76, 0.76]]) map.colliders.push({ minX: q.x - q.core * a, maxX: q.x + q.core * a, minZ: q.z - q.core * b, maxZ: q.z + q.core * b, y0: q.y, h: q.deco === 'cuffs' ? 7 : 4.2, id: -46 });
+  }
+
   // ---------- 5. drogi (łamane z układu) ----------
   const nodeId = new Map();
   const nid = (x, z) => { const k = `${Math.round(x)}:${Math.round(z)}`; if (!nodeId.has(k)) nodeId.set(k, 'n' + nodeId.size); return nodeId.get(k); };
-  map.roadLines = L.ROADS.map((line, li) => ({ id: li, pts: W(line), ease: line === L.SZERZYNY_TATRY }));
+  map.roadLines = L.ROADS.map((line, li) => ({ id: li, pts: W(line), ease: line === L.SZERZYNY_TATRY || line === L.SWIECANY_ZACHOD }));
   // v15: droga na wulkan – własny limit nachylenia i wąskie dopasowanie terenu (resztę robi mountainCorridor)
   map.roadLines.push({ id: map.roadLines.length, pts: W(L.MOUNTAIN_ROAD), mountain: true, maxGrade: 0.145, blendR: 16 });
   for (const rl of map.roadLines) {
@@ -568,7 +575,7 @@ function buildMap() {
     map.colliders.push({ minX: L0.x - L0.w / 2, maxX: L0.x + L0.w / 2, minZ: L0.z - L0.d / 2, maxZ: L0.z + L0.d / 2, y0: y, h: L0.h, id: -29, rotex: true, wall: true, kind: 'liftBox' });
     map.cellars.push({ minX: C.minX - T, maxX: C.maxX + T, minZ: C.minZ - T, maxZ: C.maxZ + T, y: cy, top: y });
     // trasa dostawczaka: rampa → parking przed sklepem → droga (island.js) → przez Święcany → Simon w Gamracie
-    const pts = [[R.van.x, R.van.z], [R.van.x, R.van.z - 12], ...L.ROTEX_ROUTE.map((q) => L.px(...q))];
+    const pts = [[R.van.x, R.van.z], [R.van.x, R.van.z - 12], ...viaRounds(map, L.ROTEX_ROUTE.map((q) => L.px(...q)))];
     const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]));
     const [sx, sz] = L.px(...L.SIMON.c), [dx, dz] = L.px(...L.SIMON.drop);
     R.route = { route: pts, cum, length: cum[cum.length - 1] };
@@ -701,9 +708,9 @@ function buildMap() {
     const front = { x: sh.x, z: sh.z + 4.5 };
     // ulica na północnym skraju miasteczka prowadzi na wschód, do wjazdu wschodniej drogi
     const entry = L.px(...L.VOLCANO_ROUTE_A[L.VOLCANO_ROUTE_A.length - 1]);
-    const ptsA = [[gx, doorZ - 3], [gx, B.bz], [entry[0], B.bz], ...[...L.VOLCANO_ROUTE_A].reverse().map((q) => L.px(...q)), L.px(1000, 280), shedRoad, [front.x, front.z]];
+    const ptsA = [[gx, doorZ - 3], [gx, B.bz], [entry[0], B.bz], ...viaRounds(map, [...L.VOLCANO_ROUTE_A].reverse().map((q) => L.px(...q))), L.px(1000, 280), shedRoad, [front.x, front.z]];
     const rl = map.roadLines.find((q) => q.mountain), V = map.volcano;
-    const ptsB = [[front.x, front.z], shedRoad, ...L.VOLCANO_ROUTE_B.map((q) => L.px(...q)), ...rl.pts.slice(1)];
+    const ptsB = [[front.x, front.z], shedRoad, ...viaRounds(map, L.VOLCANO_ROUTE_B.map((q) => L.px(...q))), ...rl.pts.slice(1)];
     map.volcanoMission = {
       name: 'Artur do wulkanu',
       garage: { x: gx, z: gz, w: G.w, d: G.d, y, doorZ, buildingId: gb.id },
@@ -1084,10 +1091,20 @@ function buildMap() {
     map.colliders.push({ minX: x - 0.4 * s, maxX: x + 0.4 * s, minZ: z - 0.4 * s, maxZ: z + 0.4 * s, y0: y, h: 6 * s, id: -2, tree: true });
   }
 
+  map.props = map.props.filter((p) => p.type !== 'lamp' || !map.roundabouts.some((q) => dist(p.x, p.z, q.x, q.z) < q.R + 2)); // v46: latarnie nie stoją na jezdni ronda
   buildFences(map);
   buildLadders(map);
   buildGrid(map);
   return map;
+}
+
+// v46: trasa GPS omija wyspę ronda – wierzchołek w środku ronda zastępuje łuk po prawej stronie wyspy (ruch okrężny)
+function viaRounds(map, pts) {
+  return pts.flatMap((p, i) => {
+    const q = i && i < pts.length - 1 && map.roundabouts.find((o) => dist(o.x, o.z, p[0], p[1]) < 3); if (!q) return [p];
+    const ang = (o) => Math.atan2(o[1] - q.z, o[0] - q.x), a = ang(pts[i - 1]) - 0.4, T = Math.PI * 2, sweep = (((a - ang(pts[i + 1]) - 0.4) % T) + T) % T, n = Math.max(2, Math.ceil(sweep / 0.4));
+    return Array.from({ length: n + 1 }, (_, k) => [q.x + Math.cos(a - sweep * k / n) * q.lane, q.z + Math.sin(a - sweep * k / n) * q.lane]);
+  });
 }
 
 function segRectGap(r, x, z, hw, hd) {
@@ -1442,7 +1459,7 @@ function buildPort(map, addBuilding, light) {
   for (const [x, z, yy] of [[-714.4, 559, y], [-709.6, 559, y], [-722, 592.4, pr.y], [-702, 592.4, pr.y]]) map.props.push({ type: 'portLamp', x, z, y: yy });
   map.props.push({ type: 'portFence', pts: [[-724.6, 523.5], [-724.6, 534], [-718, 534]], y });
   // misja: zleceniodawca, bus w hangarze, trasa do latarni i punkt oddania przy latarni
-  const route = L.MISSION_ROUTE.map((q) => L.px(...q));
+  const route = viaRounds(map, L.MISSION_ROUTE.map((q) => L.px(...q)));
   const [ex, ez] = route[route.length - 1], [px0, pz0] = route[route.length - 2];
   const l = dist(ex, ez, px0, pz0), dx = (px0 - ex) / l, dz = (pz0 - ez) / l;
   const drop = { x: ex + dx * 6, z: ez + dz * 6, r: 6 };
@@ -1500,6 +1517,8 @@ export function heightAt(map, x, z, yHint) {
     const d = Math.hypot(x - (b.ax + vx * t), z - (b.az + vz * t));
     if (d <= b.w / 2) { const y = lerp(b.y0, b.y1, t) + (b.walk && d > BRIDGE_WALK ? WALK_LIFT : 0); if (y > h) h = y; }
   }
+  const ro = map.roundabouts; // v46: podniesiona wyspa ronda
+  if (ro) for (let k = 0; k < ro.length; k++) { const q = ro[k], dx = x - q.x, dz = z - q.z, d2 = dx * dx + dz * dz; if (d2 < q.r * q.r) h += q.lift * Math.min(1, (q.r - Math.sqrt(d2)) / 0.5); }
   const dk = map.decks;
   if (dk) for (let k = 0; k < dk.length; k++) {
     const q = dk[k];
