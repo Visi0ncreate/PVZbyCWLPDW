@@ -7,6 +7,7 @@ import { loadAssets } from './assets.js';
 import { initAudio } from './audio.js';
 import { startMusic, setMusicMood } from './music.js';
 import { Chat } from './chat.js';
+import { MODES } from '../shared/config.js';
 import { initSettingsUI, openSettings } from './settingsUI.js';
 
 // ---------------- ekran wczytywania (v14): pierścień z procentami, etap i porady
@@ -107,8 +108,10 @@ $('pmLeave').onclick = () => {
 // Ctrl+W w helikopterze (opadanie + do przodu) albo przypadkowe F5 zamykały grę bez pytania
 window.addEventListener('beforeunload', (e) => { if (app.game) { e.preventDefault(); e.returnValue = ''; } });
 
+let halfTimer = null; // v47: odliczanie przerwy między połowami
 // Koniec gry po stronie przeglądarki: sprząta świat 3D i przerywa trwające wczytywanie.
 function endGame() {
+  clearInterval(halfTimer);
   loadNo++; pending = null; disarmLeave();
   showLoading(false); chat.close();
   if (app.game) { const g = app.game; app.game = null; g.dispose(); }
@@ -117,6 +120,22 @@ function toMenu(text) { endGame(); chat.clear(); app.code = null; app.lobby = nu
 $('startBtn').onclick = () => net.send({ t: 'start' });
 const sendSettings = () => net.send({ t: 'settings', settings: { lootThreshold: +$('setLoot').value, roundMinutes: +$('setMin').value, allowMoneyTransfer: $('setTransfer').checked } });
 for (const id of ['setLoot', 'setMin', 'setTransfer']) $(id).addEventListener('change', sendSettings);
+
+// v47: tryb gry – karty, wybiera host
+$('modes').innerHTML = MODES.map((m) => `<button type="button" class="mode-card" role="radio" data-mode="${m.id}"><span class="mode-no">Tryb ${m.no}</span><b>${m.name}</b><span class="mode-desc">${m.desc}</span></button>`).join('');
+for (const b of $('modes').children) b.onclick = () => net.send({ t: 'settings', settings: { mode: b.dataset.mode } });
+const minSec = (sec) => (sec % 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : `${sec / 60}`);
+function renderModes(s, isHost) {
+  for (const b of $('modes').children) {
+    const m = MODES.find((q) => q.id === b.dataset.mode), on = m.id === s.mode;
+    b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.disabled = !m.ready || !isHost;
+    b.classList.toggle('empty', !m.ready);
+  }
+  const halves = s.mode === 'halves';
+  $('lootLabel').classList.toggle('hidden', halves); // w tym trybie nie ma stałego progu
+  $('halfInfo').classList.toggle('hidden', !halves);
+  $('halfInfo').textContent = `⇄ 2 połowy po ${minSec(s.roundMinutes * 30)} min`;
+}
 
 function renderLobby(l) {
   app.lobby = l;
@@ -142,6 +161,7 @@ function renderLobby(l) {
   document.querySelectorAll('[data-kick]').forEach((b) => b.onclick = () => net.send({ t: 'kick', pid: b.dataset.kick }));
   const s = l.settings;
   for (const [id, val] of [['setLoot', s.lootThreshold], ['setMin', s.roundMinutes]]) if (document.activeElement !== $(id)) $(id).value = val;
+  renderModes(s, isHost);
   $('setTransfer').checked = s.allowMoneyTransfer;
   for (const el of $('settings').querySelectorAll('input,select')) el.disabled = !isHost;
   $('lobbyErrors').innerHTML = l.errors.map((e) => `<li>${esc(e)}</li>`).join('');
@@ -166,15 +186,35 @@ function plural(n, one, few, many) {
   const d = n % 10, t = n % 100;
   return d >= 2 && d <= 4 && (t < 12 || t > 14) ? few : many;
 }
+// v47: strony meczu w trybie z połowami. A zaczynała jako złodzieje, B jako policja.
+const sideNames = (r, s) => r.players.filter((p) => p.side === s).map((p) => esc(p.name)).join(', ') || '–';
+function renderMatchHead(r) {
+  const mine = r.players.find((p) => p.id === app.pid)?.side;
+  $('winner').innerHTML = r.winner ? `WYGRYWA DRUŻYNA ${r.winner}${mine ? `<small class="match-me">${mine === r.winner ? 'Twoja drużyna wygrała!' : 'Twoja drużyna przegrała.'}</small>` : ''}` : 'REMIS';
+  $('reason').textContent = r.reason === 'forfeit' ? REASONS.forfeit : r.winner ? 'Wygrywa drużyna, która jako złodzieje zebrała więcej w sejfie.' : 'Obie drużyny zebrały w sejfie tyle samo.';
+  const side = (s) => {
+    const h = r.halves.findIndex((q) => q.thieves === s), H = r.halves[h];
+    const how = !H ? 'nie zagrała jako złodzieje' : `${h + 1}. połowa${H.reason === 'all_jailed' ? ' · policja zamknęła wszystkich' : ''} · ${minSec(H.durationSec)} min`;
+    return `<div class="match-side ${r.winner === s ? 'win' : ''}"><div class="ms-t">Drużyna ${s}${mine === s ? ' (twoja)' : ''}</div><div class="ms-b">${r.bank[s] == null ? '–' : money(r.bank[s])}</div><div class="muted">${how}</div><div class="ms-p">${sideNames(r, s)}</div></div>`;
+  };
+  $('sumMatch').innerHTML = side('A') + side('B');
+}
 function renderSummary(r) {
+  const match = r.mode === 'halves';
+  $('sumMatch').classList.toggle('hidden', !match);
+  if (match) renderMatchHead(r);
+  else renderWinner(r);
+  const bank = r.teamBank ?? r.totalLoot;
+  const mm = Math.floor(r.durationSec / 60), ss = String(r.durationSec % 60).padStart(2, '0');
+  $('sumStats').innerHTML = `<div><b>${money(match ? r.totalLoot : bank)}</b>${match ? `ukradziono łącznie (przejęła policja ${money(r.lostLoot || 0)})` : `w sejfie złodziei (ukradziono ${money(r.totalLoot)}, przejęła policja ${money(r.lostLoot || 0)})`}</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)${r.missions ? ` · ${r.missions} ${plural(r.missions, 'zlecenie', 'zlecenia', 'zleceń')}` : ''}</div><div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji, ${r.breakouts || 0} odbić, ${r.eliminations || 0} eliminacji)</div><div><b>${mm}:${ss}</b>czas ${match ? 'obu połów' : 'rundy'} · ${r.cameraFlashes} fotoradarów</div>`;
+  renderRanking(r);
+  show('summary');
+}
+function renderWinner(r) {
   const thievesWin = r.winner === 'thieves';
   $('winner').innerHTML = thievesWin ? '<span class="thf">WYGRYWAJĄ ZŁODZIEJE</span>' : '<span class="pol">WYGRYWA POLICJA</span>';
   const bank = r.teamBank ?? r.totalLoot;
   $('reason').textContent = REASONS[r.reason] + (r.reason === 'time' ? ` Sejf złodziei ${money(bank)} ${bank >= r.threshold ? '≥' : '<'} próg ${money(r.threshold)}.` : '');
-  const mm = Math.floor(r.durationSec / 60), ss = String(r.durationSec % 60).padStart(2, '0');
-  $('sumStats').innerHTML = `<div><b>${money(bank)}</b>w sejfie złodziei (ukradziono ${money(r.totalLoot)}, przejęła policja ${money(r.lostLoot || 0)})</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)${r.missions ? ` · ${r.missions} ${plural(r.missions, 'zlecenie', 'zlecenia', 'zleceń')}` : ''}</div><div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji, ${r.breakouts || 0} odbić, ${r.eliminations || 0} eliminacji)</div><div><b>${mm}:${ss}</b>czas rundy · ${r.cameraFlashes} fotoradarów</div>`;
-  renderRanking(r);
-  show('summary');
 }
 
 // v25: ranking po rundzie – MVP, MVP drużyn, wyróżnienia i tabela z miejscami.
@@ -185,30 +225,34 @@ function renderRanking(r) {
   players.forEach((p, i) => { if (p.place == null) p.place = i + 1; }); // starszy serwer – bez miejsc
   const mvp = r.best && r.best.score > 0 ? r.best : null;
   const me = players.find((p) => p.id === app.pid);
-  const tm = (t) => `<span class="${t === 'police' ? 'pol' : 'thf'}">${TEAM_PL[t]}</span>`;
+  const match = r.mode === 'halves'; // v47: każdy grał w obu rolach – zamiast roli jest strona A/B
+  const tm = (t) => match ? `Drużyna ${t}` : `<span class="${t === 'police' ? 'pol' : 'thf'}">${TEAM_PL[t]}</span>`;
   // MVP rundy + najlepsi w drużynach
-  const teamMvp = ['thieves', 'police'].map((t) => players.find((p) => p.id === r.mvp?.[t])).filter((p) => p && p.id !== mvp?.id);
+  const tk = match ? 'side' : 'team';
+  const teamMvp = (match ? ['A', 'B'] : ['thieves', 'police']).map((t) => players.find((p) => p.id === r.mvp?.[t])).filter((p) => p && p.id !== mvp?.id);
   $('bestPlayer').innerHTML = mvp ? `<div class="mvp-main"><span class="mvp-badge">MVP</span><div><div class="mvp-name">${esc(mvp.name)}${mvp.id === app.pid ? ' <small>(ty)</small>' : ''}</div>
-      <div class="muted">${tm(mvp.team)} · ${mvp.score} pkt · ${mvpLine(mvp)}</div></div></div>` +
-    (teamMvp.length ? `<div class="mvp-teams">${teamMvp.map((p) => `<div class="mvp-team ${p.team}">⭐ MVP ${p.team === 'police' ? 'policji' : 'złodziei'}: <b>${esc(p.name)}</b> · ${p.score} pkt</div>`).join('')}</div>` : '')
+      <div class="muted">${tm(mvp[tk])} · ${mvp.score} pkt · ${mvpLine(mvp)}</div></div></div>` +
+    (teamMvp.length ? `<div class="mvp-teams">${teamMvp.map((p) => `<div class="mvp-team ${p.team || ''}">⭐ MVP ${match ? `drużyny ${p.side}` : p.team === 'police' ? 'policji' : 'złodziei'}: <b>${esc(p.name)}</b> · ${p.score} pkt</div>`).join('')}</div>` : '')
     : '<div class="muted">Nikt nie zdobył punktów w tej rundzie.</div>';
   // moje miejsce
   const mine = me ? `<div class="my-place">Twoje miejsce: <b>${(me.score > 0 && MEDAL[me.place - 1]) || ''} ${me.place}.</b> z ${players.length} · <b>${me.score}</b> pkt${me.place === 1 && me.score > 0 ? ' – brawo!' : ''}</div>` : '';
   // wyróżnienia
   const aw = (r.awards || []).map((a) => `<div class="award ${a.pid === app.pid ? 'me' : ''}"><div class="aw-ic">${a.icon}</div><div><div class="aw-t">${esc(a.title)}</div>
-      <div class="aw-n ${a.team === 'police' ? 'pol' : 'thf'}">${esc(a.name)}</div><div class="muted">${a.unit === 'money' ? money(a.value) : a.value} · ${esc(a.desc)}</div></div></div>`).join('');
+      <div class="aw-n ${a.team === 'police' ? 'pol' : a.team ? 'thf' : ''}">${esc(a.name)}</div><div class="muted">${a.unit === 'money' ? money(a.value) : a.value} · ${esc(a.desc)}</div></div></div>`).join('');
   $('sumAwards').innerHTML = mine + (aw ? `<h3>Wyróżnienia</h3><div class="awards">${aw}</div>` : '');
   // tabela
-  const act = (p) => p.team === 'thieves'
-    ? `${p.heists} ${plural(p.heists, 'napad', 'napady', 'napadów')}${p.missions ? ` · ${p.missions} ${plural(p.missions, 'zlecenie', 'zlecenia', 'zleceń')}` : ''}${p.breakouts ? ` · ${p.breakouts} odb.` : ''}`
-    : `${p.arrests} ${plural(p.arrests, 'zatrzymanie', 'zatrzymania', 'zatrzymań')}${p.elims ? ` · ${p.elims} elim.` : ''}${p.stops ? ` · ${p.stops} udaremn.` : ''}`;
+  const actThf = (p) => `${p.heists} ${plural(p.heists, 'napad', 'napady', 'napadów')}${p.missions ? ` · ${p.missions} ${plural(p.missions, 'zlecenie', 'zlecenia', 'zleceń')}` : ''}${p.breakouts ? ` · ${p.breakouts} odb.` : ''}`;
+  const actPol = (p) => `${p.arrests} ${plural(p.arrests, 'zatrzymanie', 'zatrzymania', 'zatrzymań')}${p.elims ? ` · ${p.elims} elim.` : ''}${p.stops ? ` · ${p.stops} udaremn.` : ''}`;
+  const act = (p) => match ? `${actThf(p)}<br>${actPol(p)}` : p.team === 'thieves' ? actThf(p) : actPol(p);
+  const cash = (p) => { const t = `${money(p.stolen)}<span class="muted"> / ${money(p.deposited || 0)}</span>`, c = money(p.seized || 0); return match ? `${t}<br><span class="muted">przejęte</span> ${c}` : p.team === 'thieves' ? t : c; };
   $('sumTable').innerHTML = '<tr><th>#</th><th>Gracz</th><th>Drużyna</th><th>Kasa</th><th>Akcje</th><th>Powalenia</th><th>Padł</th><th>Punkty</th></tr>' +
     players.map((p) => `<tr class="${p.id === app.pid ? 'me' : ''} ${p.place <= 3 && p.score > 0 ? 'top' : ''}"><td class="plc">${p.score > 0 && MEDAL[p.place - 1] ? MEDAL[p.place - 1] : p.place}</td>
-      <td>${esc(p.name)}${p.id === mvp?.id ? ' <span class="mvp-tag">MVP</span>' : ''}${p.connected ? '' : ' <span class="muted">(rozł.)</span>'}</td><td>${tm(p.team)}</td>
-      <td title="${p.team === 'thieves' ? 'ukradzione / wpłacone do sejfu' : 'przejęte od złodziei'}">${p.team === 'thieves' ? `${money(p.stolen)}<span class="muted"> / ${money(p.deposited || 0)}</span>` : money(p.seized || 0)}</td>
+      <td>${esc(p.name)}${p.id === mvp?.id ? ' <span class="mvp-tag">MVP</span>' : ''}${p.connected ? '' : ' <span class="muted">(rozł.)</span>'}</td><td>${tm(p[tk])}</td>
+      <td title="${match ? 'ukradzione / wpłacone do sejfu, niżej przejęte od złodziei' : p.team === 'thieves' ? 'ukradzione / wpłacone do sejfu' : 'przejęte od złodziei'}">${cash(p)}</td>
       <td>${act(p)}</td><td>${p.downs}</td><td>${(p.timesDowned || 0) + (p.jailed ? ` <span class="muted">· ${p.jailed}× areszt</span>` : '')}</td><td><b>${p.score}</b></td></tr>`).join('');
 }
 function mvpLine(p) {
+  if (p.side) return `ukradł ${money(p.stolen)}, ${p.arrests} ${plural(p.arrests, 'zatrzymanie', 'zatrzymania', 'zatrzymań')}`; // v47: grał w obu rolach
   return p.team === 'thieves'
     ? `ukradł ${money(p.stolen)}, ${p.heists} ${plural(p.heists, 'napad', 'napady', 'napadów')}${p.missions ? `, ${p.missions} ${plural(p.missions, 'zlecenie', 'zlecenia', 'zleceń')}` : ''}`
     : `${p.arrests} ${plural(p.arrests, 'zatrzymanie', 'zatrzymania', 'zatrzymań')}, przejął ${money(p.seized || 0)}`;
@@ -265,5 +309,15 @@ net.on('ev', (m) => { if (pending) pending.push([(g, mm) => g.onEvent(mm.ev), m]
 net.on('end', (m) => {
   endGame();
   renderSummary(m.result);
+});
+// v47: przerwa między połowami – świat pierwszej połowy znika, za chwilę przyjdzie nowy gameStart
+net.on('half', (m) => {
+  endGame();
+  const h = m.half, mine = h.thieves === m.side;
+  $('halfScore').innerHTML = `<div class="hs-b">${money(h.bank)}</div><div>${mine ? 'tyle twoja drużyna ma w sejfie' : 'tyle w sejfie mają rywale'}${h.reason === 'all_jailed' ? ' (policja zamknęła wszystkich złodziei)' : ''}</div>`;
+  $('halfRole').innerHTML = m.team === 'thieves' ? `Teraz gracie jako <b class="thf">ZŁODZIEJE</b>. Zbierzcie w sejfie więcej niż ${money(h.bank)}.` : `Teraz gracie jako <b class="pol">POLICJA</b>. Nie pozwólcie rywalom zebrać więcej niż ${money(h.bank)}.`;
+  const end = performance.now() + m.sec * 1000, tick = () => { $('halfLeft').textContent = Math.max(0, Math.ceil((end - performance.now()) / 1000)); };
+  tick(); halfTimer = setInterval(tick, 250);
+  show('half');
 });
 net.connect();

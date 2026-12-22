@@ -581,3 +581,26 @@ kbd { font-family: var(--disp); font-size: 15px; border-radius: 4px; }
 #cctv .cc-list i { font-style: normal; font-weight: 500; opacity: .75; font-size: 14px; }
 #cctv .cc-keys { font-size: 15px; font-weight: 500; }
 body.cctv #crosshair, body.cctv #hint, body.cctv #weaponBox, body.cctv #hudBottomLeft, body.cctv #teamCard, body.cctv #hudTop, body.cctv #minimapWrap, body.cctv #heistBox, body.cctv #missionBox, body.cctv #scope { display: none !important; }
+
+/* v47: tryby gry w lobby, przerwa między połowami i wynik meczu */
+.modes-title { margin: 0 0 6px; font-size: 15px; }
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+.mode-card { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--line); background: #0b1020; color: var(--text); font: inherit; cursor: pointer; }
+.mode-card b { font-family: var(--disp); font-size: 20px; line-height: 1.1; }
+.mode-no { color: var(--muted); font-size: 12px; } .mode-desc { color: var(--muted); font-size: 13px; line-height: 1.35; }
+.mode-card:hover:not(:disabled):not(.on) { border-color: #64748b; }
+.mode-card.on { border-color: var(--gold); background: #1c1a10; }
+.mode-card:disabled { cursor: default; } .mode-card:disabled:not(.on) { opacity: .6; }
+.mode-card.empty { border-style: dashed; }
+#halfInfo { align-self: center; }
+#half.screen { z-index: 2; background: transparent; }
+.half-panel { width: min(560px, 94vw); text-align: center; background: rgba(13, 19, 33, .86); }
+.half-panel h1 { margin: 4px 0 14px; }
+.hs-b { font-family: var(--disp); font-weight: 700; font-size: 52px; line-height: 1; color: var(--gold); }
+#halfRole { margin: 18px 0; font-size: 18px; }
+.match { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.match-side { background: #0b1020; border: 2px solid var(--line); border-radius: 10px; padding: 12px 14px; text-align: center; min-width: 0; }
+.match-side.win { border-color: var(--gold); }
+.ms-t { font-weight: 700; } .ms-b { font-family: var(--disp); font-weight: 700; font-size: 34px; line-height: 1.15; } .ms-p { margin-top: 4px; overflow-wrap: anywhere; }
+.match-me { display: block; font-size: 18px; color: var(--muted); letter-spacing: 0; }
+@media (max-width: 700px) { .modes, .match { grid-template-columns: 1fr; } }

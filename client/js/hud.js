@@ -377,8 +377,14 @@ export class Hud {
     this.cls('rainChip', 'hidden', !rain.left);
     if (rain.left) { const rl = Math.ceil(rain.left); this.text('rainChip', `🌧 Deszcz ${Math.floor(rl / 60)}:${String(rl % 60).padStart(2, '0')} · ślisko`); }
     const th = g.setup.lootThreshold;
-    this.css('lootFill', 'width', Math.min(100, (s.loot / th) * 100) + '%');
-    this.text('lootText', `Sejf złodziei: ${fmt(s.loot)} / ${fmt(th)}`);
+    const half = g.setup.half; // v47: bez progu – w 2. połowie pasek pokazuje wynik do pobicia
+    if (half) {
+      this.css('lootFill', 'width', (half.n === 1 ? 0 : half.target > 0 ? Math.min(100, (s.loot / half.target) * 100) : s.loot > 0 ? 100 : 0) + '%');
+      this.text('lootText', half.n === 1 ? `1. połowa · sejf złodziei: ${fmt(s.loot)}` : `2. połowa · sejf: ${fmt(s.loot)} · do pobicia: ${fmt(half.target)}`);
+    } else {
+      this.css('lootFill', 'width', Math.min(100, (s.loot / th) * 100) + '%');
+      this.text('lootText', `Sejf złodziei: ${fmt(s.loot)} / ${fmt(th)}`);
+    }
     // pieniądze
     const mm = s.me;
     this.html('hudMoney', g.team === 'thieves'
