@@ -93,7 +93,7 @@ export function initSettingsUI() {
   $('setClose').onclick = $('setDone').onclick = closeSettings;
   $('setReset').onclick = () => { resetSettings(); render(); };
   $('settingsModal').addEventListener('mousedown', (e) => { if (e.target.id === 'settingsModal') closeSettings(); });
-  document.addEventListener('keydown', (e) => { if (e.code === 'Escape' && settingsOpen()) { e.stopPropagation(); closeSettings(); } }, true);
+  document.addEventListener('keydown', (e) => { if (e.code === 'Escape' && settingsOpen()) { e.stopPropagation(); closeSettings(); document.dispatchEvent(new Event('settings-esc')); } }, true);
   applyVolumes(settings());
   onSettings((s) => applyVolumes(s));
 }
