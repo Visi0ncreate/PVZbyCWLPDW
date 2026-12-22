@@ -435,6 +435,13 @@ tests/                    testy node:test
 - **Rotex:** T. Fnęg stoi 2 m dalej od windy towarowej, więc [E] przy jej drzwiach zawsze uruchamia windę.
 - Testy: `tests/v42.test.js`.
 
+### Nowości v45 – fotoradary i monitoring miejski
+
+- **Fotoradary**: żółta obudowa na maszcie jak na polskich drogach (`client/js/speedcam.js`). Nie ma już pinezki na mapie ani napisu nad fotoradarem. Około 110 m przed każdym fotoradarem, z obu stron, stoi znak „Kontrola prędkości” z ograniczeniem do 80 km/h (`CAMERA_SIGN_DIST` w `shared/roadside.js`). Znaki przewracają się jak pozostałe.
+- **Monitoring miejski**: na piętrze komendy, w pokoju monitoringu, monitory pokazują na żywo 5 kamer: Jasło (jubiler „Diament”) oraz lombardy w Skołyszynie, Gamracie, Szerzynach i Święcanach. Klawisz [E] otwiera pełny ekran: [A]/[D] albo [1–5] zmienia kamerę, [W]/[S] ujęcie (ulica lub wnętrze), [E] zamyka. Widać prawdziwych graczy, auta i przechodniów.
+- **Alarm**: podczas napadu kamera dostaje czerwoną ramkę „NAPAD”, a [E] od razu otwiera właśnie ją.
+- Kamery ogląda tylko żywy policjant w tym pokoju. Dopiero wtedy serwer dosyła mu graczy, pojazdy i NPC z okolicy kamery (`server/systems/cctv.js`). Położenie kamer: `shared/cctv.js`, obraz: `client/js/cctv.js`. Testy: `tests/v45.test.js`.
+
 ### Nowości v42 – drogi i zderzenia
 
 * **Szerzyny od strony Tatr:** wjazd odchodzi prosto od obwodnicy i trafia na wprost w ulicę miasta (wcześniej wchodził ukośnie po rogu i zostawiał pusty plac asfaltu ze znakami na środku). W rogu stoją teraz domy, a podjazd jest gładki.
@@ -442,13 +449,6 @@ tests/                    testy node:test
 * **Znaki, sygnalizatory i tablice** przewracają się po uderzeniu autem lub motocyklem. Pojazd nie dostaje uszkodzeń, tylko lekko zwalnia. Element wraca po 2 minutach (`roadsideRepairSec` w `shared/config.js`), a jeśli stoi na nim auto – gdy odjedzie. Latarnie, wiaty i billboardy dalej nie mają kolizji.
 * **Auta NPC** zderzają się obrysem nadwozia zamiast dużego koła – można przejechać obok na styk. Wymiary: `wid` / `len` w `shared/traffic.js` i `vehicleSize` w `shared/vehicles.js`.
 * Rozmieszczenie znaków jest teraz wspólne dla serwera i klienta: `shared/roadside.js`; przewracanie: `client/js/breakables.js`, `server/systems/roadside.js`. Testy: `tests/roadside.test.js`.
-
-### Nowości v45 – fotoradary i monitoring miejski
-
-- **Fotoradary**: żółta obudowa na maszcie jak na polskich drogach (`client/js/speedcam.js`). Nie ma już pinezki na mapie ani napisu nad fotoradarem. Około 110 m przed każdym fotoradarem, z obu stron, stoi znak „Kontrola prędkości” z ograniczeniem do 80 km/h (`CAMERA_SIGN_DIST` w `shared/roadside.js`). Znaki przewracają się jak pozostałe.
-- **Monitoring miejski**: na piętrze komendy, w pokoju monitoringu, monitory pokazują na żywo 5 kamer: Jasło (jubiler „Diament”) oraz lombardy w Skołyszynie, Gamracie, Szerzynach i Święcanach. Klawisz [E] otwiera pełny ekran: [A]/[D] albo [1–5] zmienia kamerę, [W]/[S] ujęcie (ulica lub wnętrze), [E] zamyka. Widać prawdziwych graczy, auta i przechodniów.
-- **Alarm**: podczas napadu kamera dostaje czerwoną ramkę „NAPAD”, a [E] od razu otwiera właśnie ją.
-- Kamery ogląda tylko żywy policjant w tym pokoju. Dopiero wtedy serwer dosyła mu graczy, pojazdy i NPC z okolicy kamery (`server/systems/cctv.js`). Położenie kamer: `shared/cctv.js`, obraz: `client/js/cctv.js`. Testy: `tests/v45.test.js`.
 
 ### Nowości v43 – latanie i lotnisko na morzu
 
