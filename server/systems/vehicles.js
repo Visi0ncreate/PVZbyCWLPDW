@@ -55,7 +55,7 @@ export function defOf(v) { return tunedDef(VEHICLE_BY_ID[v.def], v.tune); }
 
 function garageBaseNear(g, p) {
   const base = baseAt(g.map, p.team, p.x, p.z, 8) || nearestBase(g.map, p.team, p.x, p.z);
-  return dist(p.x, p.z, base.garage.zone.x, base.garage.zone.z) < ZONE_R + 4 ? base : null;
+  return dist(p.x, p.z, base.garage.zone.x, base.garage.zone.z) < ZONE_R + 4 && sameFloor(p, base) ? base : null;
 }
 
 // v25: [tuning w garażu bazy] – kolejny poziom silnika / pancerza albo lakier dla modelu z garażu gracza.

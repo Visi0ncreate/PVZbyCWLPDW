@@ -400,6 +400,15 @@ tests/                    testy node:test
 - Rekwizyty nie mają kolizji, tak jak dotychczasowe latarnie.
 - **Jak to działa**: `shared/traffic.js` (graf dróg, światła, pierwszeństwo, przystanki, tory jazdy) → `shared/npcsim.js` (jazda, na serwerze) i `client/js/roadside.js` (światła, znaki, reklamy).
 
+### Nowości v40 – bazy jako jeden budynek z piętrem
+
+- **Komenda i 3 kryjówki** to teraz po jednym zwartym budynku: garaż jest w środku, a nie osobno. Każdy ma parter, piętro, schody i taras nad garażem.
+- **Komenda, parter**: recepcja, zbrojownia (Kwatermistrz), garaż, areszt, dyżurka, pokój przesłuchań. **Piętro**: gabinet komendanta, monitoring, wydział śledczy, sala odpraw.
+- **Kryjówka, parter**: hol, magazyn broni (Magazynier), warsztat, skarbiec z sejfem, bar. **Piętro**: salon z bilardem, pokój planów, sypialnia. Każda z trzech kryjówek ma inne ściany, kolory, neon i dach (wieża ciśnień, warzywniak, basen).
+- **Z zewnątrz**: portyk, okna, neony, markizy, graffiti, schody pożarowe, brama wjazdowa, ogrodzenie, wartownia, flagi, pomnik, lądowisko, kontenery, wieżyczka, zieleń.
+- **Zasady bez zmian**: drzwi pod [E], garaż, wydawanie broni, sejf, areszt i odbijanie działają jak wcześniej. Z piętra nie da się sięgnąć przez podłogę do sejfu, magazyniera ani drzwi aresztu, a strop zatrzymuje kule.
+- Plan pokoi, mebli i okien: `shared/bases.js`. Wygląd z zewnątrz: `client/js/basesExterior.js`, wnętrza: `client/js/baseRooms.js`. Testy: `tests/v40.test.js`.
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |

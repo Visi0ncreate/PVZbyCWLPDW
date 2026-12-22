@@ -54,7 +54,7 @@ export function respawnAtBase(g, p, text) {
   const b = p.team === TEAMS.POLICE ? g.map.bases.police : nearestBase(g.map, p.team, p.x, p.z);
   p.state = 'alive'; p.hp = g.cfg.playerHp;
   p.stunnedUntil = 0; p.downedBy = null; p.life++;
-  g.teleport(p, b.spawn.x + (g.random() - 0.5) * 6, null, b.spawn.z + (g.random() - 0.5) * 6, b.facing);
+  g.toSpawn(p, b);
   if (text) g.notifyPlayer(p, { kind: 'info', text });
 }
 
