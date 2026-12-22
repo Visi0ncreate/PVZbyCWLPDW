@@ -15,6 +15,7 @@ import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { rayAabb, raySphere, rayCapsuleY, dist, wrapAngle, sameFloor } from '/shared/geom.js';
 import { CONFIG } from '/shared/config.js';
+import { setTrafficTime } from './roadside.js';
 import { buildWorld, textSprite, SWAY_TIME } from './world.js';
 import { SKY_TIME, HORIZON, makeEnvironment } from './sky.js';
 import { Rain, RAIN, RAIN_HORIZON } from './rain.js';
@@ -397,6 +398,7 @@ export class GameClient {
     for (const [id, v] of this.vehicles) if (!vseen.has(id)) { this.scene.remove(v.obj); disposeMaterials(v.obj); this.vehicles.delete(id); }
 
     this.npcs.apply(s.n, performance.now() / 1000);
+    { const T = this.setup.roundDurationSec - s.tl, now = performance.now() / 1000; if (this.roundT0 == null || Math.abs(now - this.roundT0 - T) > 0.25) this.roundT0 = now - T; } // czas rundy między snapshotami (światła)
     this.heistByTarget = new Map(s.h.map((h) => [h.tg, h]));
     this.syncGroundItems(s.gi);
     if (!this.camInit && this.team === 'thieves' && s.me.home != null) { this.camInit = true; this.camYaw = this.map.thiefBases[s.me.home].facing; }
@@ -893,7 +895,7 @@ export class GameClient {
     const now = nowMs / 1000;
     if (this.snap) this.step(dt, now);
     for (const m of this.world.animated) if (m.userData.sh) m.userData.sh.uniforms.time.value = now;
-    SWAY_TIME.value = now; SKY_TIME.value = now;
+    SWAY_TIME.value = now; SKY_TIME.value = now; if (this.roundT0 != null) setTrafficTime(now - this.roundT0);
     const t1 = performance.now();
     this.renderer.info.reset();
     this.fx.render();
@@ -1228,7 +1230,9 @@ export class GameClient {
     }
     if (!isAir(def) && def.kind !== 'boat') for (const c of this.npcs.liveCars(now)) {
       if (overIt(c.y)) continue;
-      const res = bump(c.x, c.z, Math.sin(c.yaw) * c.speed, Math.cos(c.yaw) * c.speed, r + CIV_CAR_RADIUS * 0.8, CIV_CAR_MASS);
+      let res = null; // długie auta (autobus, dostawczak) = kilka kół wzdłuż osi
+      const half = c.def.type.len / 2 - 2.2, n = half > 0.6 ? 1 : 0;
+      for (let k = -n; k <= n && !res; k++) res = bump(c.x + Math.sin(c.yaw) * half * k, c.z + Math.cos(c.yaw) * half * k, Math.sin(c.yaw) * c.speed, Math.cos(c.yaw) * c.speed, r + CIV_CAR_RADIUS * 0.8, CIV_CAR_MASS);
       if (!res || res.imp < 1) continue;
       if ((this.npcHitT.get('c' + c.i) || 0) < now - 0.4) {
         this.npcHitT.set('c' + c.i, now);

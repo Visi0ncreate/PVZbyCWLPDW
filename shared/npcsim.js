@@ -2,9 +2,12 @@
 // tych samych ludzi i te same auta w tych samych miejscach. Klient tylko je rysuje
 // (wygładza ruch między snapshotami) i zgłasza potrącenia / zderzenia swojego pojazdu.
 //  • przechodnie chodzą po chodnikach wokół kwartałów, uciekają po strzałach, przewracają się potrąceni,
-//  • cywilne auta jeżdżą szosami prawym pasem, hamują przed przeszkodami, po zderzeniu stają
+//  • cywilne auta jeżdżą szosami i ulicami miast prawym pasem, stają na czerwonym, ustępują pierwszeństwa,
+//    hamują przed przeszkodami, autobusy zatrzymują się na przystankach. Po zderzeniu stają
 //    (światła awaryjne), a mocno rozbite wybuchają i po chwili pojawiają się gdzie indziej.
+//    Graf dróg, światła i tory jazdy: shared/traffic.js.
 import { wrapAngle } from './geom.js';
+import { trafficOf, laneOf, laneExits, turnOf, turnPose, civType, signalState } from './traffic.js';
 
 export const NPC_PED_RANGE = 190;   // przechodnie wysyłani graczowi w tym promieniu (m)
 export const NPC_CAR_RANGE = 500;   // auta NPC w tym promieniu
@@ -72,30 +75,60 @@ export class NpcSim {
 
   // ------------------------------------------------------------ ruch uliczny
   initCars(n) {
-    const roads = this.map.roads.filter((r) => r.kind === 'highway');
-    if (!roads.length) return;
-    this.hw = roads;
+    const t = this.traffic = trafficOf(this.map);
+    if (!t.edges.length) return;
+    this.holds = new Map(); // skrzyżowanie -> auta, które na nie wjechały
+    // co drugie auto zaczyna w mieście (częściej w centrum), reszta na szosach
+    this.pools = [true, false].map((street) => { const out = []; for (const e of t.edges) if (e.street === street) for (let k = 0; k < Math.max(1, Math.round(e.weight * (street ? 1 : e.len / 60))); k++) out.push(e); return out; });
     for (let i = 0; i < n; i++) {
-      const c = { i, road: roads[(i * 7) % roads.length], fwd: this.rand() < 0.5, t: this.rand(), cruise: 13 + this.rand() * 7, speed: 10,
-        x: 0, z: 0, yaw: 0, waitUntil: 0, hitUntil: 0, hp: 100, wreckUntil: 0, ox: 0, oz: 0, kvx: 0, kvz: 0, spin: 0, dyaw: 0 };
-      const pose = this.carPose(c); c.x = pose.x; c.z = pose.z; c.yaw = pose.yaw;
-      this.cars.push(c);
+      const type = civType(i);
+      const c = { i, type, half: type.len / 2, lane: null, next: null, turn: null, s: 0, style: 0.85 + this.rand() * 0.3, speed: 0, x: 0, z: 0, yaw: 0,
+        waitUntil: 0, hitUntil: 0, hp: 100, wreckUntil: 0, ox: 0, oz: 0, kvx: 0, kvz: 0, spin: 0, dyaw: 0, stuck: 0, hold: null, stopUntil: 0, stopDone: -1 };
+      this.spawnCar(c, []); this.cars.push(c);
     }
   }
-  nextRoad(c) {
-    const node = c.fwd ? c.road.to : c.road.from;
-    const opts = this.hw.filter((r) => r !== c.road && (r.from === node || r.to === node));
-    const r = opts.length ? opts[Math.floor(this.rand() * opts.length)] : c.road;
-    c.fwd = r === c.road ? !c.fwd : r.from === node;
-    c.road = r; c.t = 0;
+  // Nowe miejsce na drodze: z dala od innych aut i (jeśli się da) poza widokiem graczy.
+  spawnCar(c, viewers) {
+    this.release(c);
+    const pool = this.pools[c.i % 5 < 3 ? 0 : 1].length ? this.pools[c.i % 5 < 3 ? 0 : 1] : this.traffic.edges;
+    for (let k = 0; k < 30; k++) {
+      const e = pool[Math.floor(this.rand() * pool.length)], l = laneOf(this.traffic, e, this.rand() < 0.5);
+      const s = Math.min(this.rand() * l.len, Math.max(0, l.stopS - c.half - 1)), x = l.x0 + l.dx * s, z = l.z0 + l.dz * s;
+      c.lane = l; c.s = s; c.x = x; c.z = z;
+      if (this.cars.every((o) => o === c || Math.hypot(o.x - x, o.z - z) > 14) && (k > 20 || viewers.every((v) => Math.hypot(v.x - x, v.z - z) > 160))) break;
+    }
+    c.turn = null; c.speed = Math.min(8, c.lane.limit); c.yaw = c.lane.yaw; c.stuck = 0; c.stopUntil = 0; c.stopDone = -1;
+    c.ox = c.oz = c.kvx = c.kvz = c.spin = c.dyaw = 0; this.chooseNext(c);
   }
-  carPose(c) {
-    const r = c.road;
-    const ax = c.fwd ? r.ax : r.bx, az = c.fwd ? r.az : r.bz, bx = c.fwd ? r.bx : r.ax, bz = c.fwd ? r.bz : r.az;
-    const len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len;
-    const lane = r.w / 4; // prawy pas
-    const x = ax + dx * c.t * len - dz * lane, z = az + dz * c.t * len + dx * lane;
-    return { x, z, yaw: Math.atan2(dx, dz), len };
+  chooseNext(c) {
+    const ex = laneExits(this.traffic, c.lane);
+    if (!ex.length) { c.next = laneOf(this.traffic, c.lane.e, !c.lane.fwd); return; } // koniec drogi – zawraca
+    const w = ex.map((l) => l.e.weight * (l.dx * c.lane.dx + l.dz * c.lane.dz > 0.7 ? 2 : 1)); let r = this.rand() * w.reduce((a, b) => a + b, 0), k = 0;
+    while (k < ex.length - 1 && (r -= w[k]) > 0) k++;
+    c.next = ex[k];
+  }
+  release(c) { if (c.hold) { const h = this.holds.get(c.hold); h?.delete(c); if (h && !h.size) this.holds.delete(c.hold); c.hold = null; } }
+  // Czy auto może wjechać na skrzyżowanie (na końcu swojego pasa)? time – czas rundy (faza świateł).
+  mayEnter(c, node, dist, time) {
+    const L = c.lane, g = L.arm.group, turn = turnOf(L, c.next);
+    if (node.sig) {
+      const st = signalState(node.sig.off, g, time);
+      if (st === 'r' || st === 'ry') return false;
+      if (st === 'y' && c.speed * c.speed / 9 < dist) return false; // żółte: staje, jeśli zdąży wyhamować
+    }
+    // auta już na skrzyżowaniu: wolno razem z jadącymi z tego samego kierunku albo z naprzeciwka, gdy nikt nie skręca w lewo
+    for (const o of this.holds.get(node) || []) {
+      if (o === c || o.holdArm === L.arm) continue;
+      if (o.holdGroup !== g || o.holdLeft || turn.left) return false;
+    }
+    for (const o of this.cars) { // za skrzyżowaniem korek – nie blokujemy środka
+      if (o === c || o.wreckUntil > this._now) continue;
+      if (o.lane === c.next && !o.turn && o.speed < 1 && o.s < o.half + c.type.len + 2) return false;
+      if (o.turn || o.lane.to !== node || o.lane.arm === L.arm || o.hold) continue;
+      const d = o.lane.len - o.s; // ustąp pierwszeństwa: nadjeżdżający drogą główną / z naprzeciwka przy skręcie w lewo
+      if (o.speed > 2 && d < 26 && (node.prio && g === 1 && o.lane.arm.group === 0 || turn.left && o.lane.arm.group === g && !(g === 1 && node.prio && o.i > c.i))) return false;
+    }
+    return true;
   }
 
   // Zderzenie z pojazdem gracza: auto NPC zostaje odepchnięte i staje (awaryjne).
@@ -112,8 +145,9 @@ export class NpcSim {
     return { wrecked: false };
   }
 
-  // obstacles: [{x, z, r}] – piesi gracze i pojazdy graczy (auta NPC przed nimi hamują)
-  step(dt, now, obstacles = []) {
+  // obstacles: [{x, z, r}] – piesi gracze i pojazdy graczy (auta NPC przed nimi hamują);
+  // time – czas rundy (światła), viewers – gracze (auta nie pojawiają się tuż przy nich)
+  step(dt, now, obstacles = [], { time = now, viewers = [] } = {}) {
     this._now = now;
     // --- przechodnie
     for (const p of this.peds) {
@@ -143,25 +177,50 @@ export class NpcSim {
     }
     // --- auta
     for (const c of this.cars) {
-      if (c.wreckUntil > now) continue;
-      if (c.wreckUntil && c.wreckUntil <= now) { // wrak znika, auto pojawia się w innym miejscu
-        c.wreckUntil = 0; c.hp = 100; c.road = this.hw[Math.floor(this.rand() * this.hw.length)]; c.t = this.rand(); c.ox = c.oz = c.kvx = c.kvz = c.spin = c.dyaw = 0; c.speed = 0;
+      if (c.wreckUntil > now) { this.release(c); continue; }
+      if (c.wreckUntil) { c.wreckUntil = 0; c.hp = 100; this.spawnCar(c, viewers); } // wrak znika, auto pojawia się w innym miejscu
+      if (c.stuck > 40 && viewers.every((v) => Math.hypot(v.x - c.x, v.z - c.z) > 130)) this.spawnCar(c, viewers); // utknęło za czyimś autem
+      const L = c.lane, fx = Math.sin(c.yaw - c.dyaw), fz = Math.cos(c.yaw - c.dyaw);
+      let v = L.limit * c.style * (c.type.slow || 1) * (c.hp < 50 ? 0.6 : 1), held = false;
+      const stopIn = (d) => { v = Math.min(v, d <= 0.15 ? 0 : Math.sqrt(9 * d)); }; // hamowanie 4,5 m/s² tak, żeby stanąć za d metrów
+      if (c.waitUntil > now) v = 0;
+      if (c.turn) v = Math.min(v, c.turn.v);
+      else {
+        const tn = turnOf(L, c.next), end = L.len - c.s; v = Math.min(v, Math.sqrt(tn.v * tn.v + 6 * end));
+        const node = L.to, d = L.stopS - c.half - 0.4 - c.s; // do linii zatrzymania
+        if (node.arms.length >= 3 && c.hold !== node && d < c.speed * c.speed / 9 + 9) {
+          if (this.mayEnter(c, node, Math.max(0, d), time)) {
+            this.release(c); c.hold = node; c.holdArm = L.arm; c.holdGroup = L.arm.group; c.holdLeft = tn.left;
+            if (!this.holds.has(node)) this.holds.set(node, new Set()); this.holds.get(node).add(c);
+          } else { stopIn(d); held = true; }
+        }
+        if (c.type.bus) L.stops.forEach((s, k) => { // przystanek: postój 5 s
+          const dd = s - c.s; if (c.stopDone === k || dd < -2) return;
+          if (dd < 0.6 && c.speed < 0.7) { if (!c.stopUntil) c.stopUntil = now + 5; if (now >= c.stopUntil) { c.stopUntil = 0; c.stopDone = k; return; } }
+          stopIn(dd); held = true;
+        });
       }
-      let pose = this.carPose(c);
-      const fx = Math.sin(pose.yaw), fz = Math.cos(pose.yaw);
-      let blocked = c.waitUntil > now;
-      if (!blocked) for (const o of obstacles) {
-        const rx = o.x - c.x, rz = o.z - c.z, ahead = rx * fx + rz * fz, side = Math.abs(rx * fz - rz * fx);
-        if (ahead > 0 && ahead < 16 && side < 2.6 + (o.r || 0)) { blocked = true; break; }
+      const look = Math.max(9, c.speed * c.speed / 9 + 5) + c.half;
+      let jam = false;
+      for (const o of obstacles) {
+        const rx = o.x - c.x, rz = o.z - c.z; if (Math.abs(rx) > 60 || Math.abs(rz) > 60) continue;
+        const ahead = rx * fx + rz * fz, side = Math.abs(rx * fz - rz * fx), r = o.r || 0;
+        if (ahead > 0 && ahead < look + r && side < 1.2 + r * 0.7) { stopIn(ahead - c.half - r - 1.5); jam = true; }
       }
-      if (!blocked) for (const o of this.cars) {
-        if (o === c || o.wreckUntil > now || o.road !== c.road || o.fwd !== c.fwd) continue;
-        const gap = (o.t - c.t) * pose.len; if (gap > 0 && gap < 11) { blocked = true; break; }
+      for (const o of this.cars) {
+        if (o === c || o.wreckUntil > now) continue;
+        const rx = o.x - c.x, rz = o.z - c.z; if (Math.abs(rx) > 60 || Math.abs(rz) > 60) continue;
+        const ahead = rx * fx + rz * fz, side = Math.abs(rx * fz - rz * fx);
+        if (ahead <= 0 || ahead > look + o.half || side > 2.1 || Math.cos(o.yaw - c.yaw) < 0.25) continue;
+        const gap = ahead - c.half - o.half - 2; v = Math.min(v, gap <= 0.2 ? 0 : Math.sqrt(o.speed * o.speed + 9 * gap)); jam = true;
       }
-      const target = blocked ? 0 : c.cruise * (c.hp < 50 ? 0.6 : 1);
-      c.speed += Math.max(-12 * dt, Math.min(4 * dt, target - c.speed));
-      c.t += (c.speed * dt) / pose.len;
-      if (c.t >= 1) { this.nextRoad(c); pose = this.carPose(c); }
+      c.stuck = c.speed < 0.3 && jam && !held && c.waitUntil <= now ? c.stuck + dt : 0;
+      c.speed = Math.max(0, c.speed + Math.max(-12 * dt, Math.min(3.2 * dt, v - c.speed)));
+      c.s += c.speed * dt;
+      if (!c.turn && c.s >= L.len) { c.s -= L.len; c.turn = turnOf(L, c.next); }
+      if (c.turn && c.s >= c.turn.len) { c.s -= c.turn.len; c.turn = null; c.lane = c.next; c.stopDone = -1; c.stopUntil = 0; this.chooseNext(c); }
+      if (c.hold && !c.turn && c.lane.from === c.hold && c.s > c.half) this.release(c);
+      const pose = c.turn ? turnPose(c.turn, c.s) : { x: c.lane.x0 + c.lane.dx * c.s, z: c.lane.z0 + c.lane.dz * c.s, yaw: c.lane.yaw };
       // odepchnięcie po zderzeniu: przesunięcie i obrót, które powoli wracają do pasa w czasie jazdy
       if (c.kvx || c.kvz || c.spin) {
         c.ox += c.kvx * dt; c.oz += c.kvz * dt; c.dyaw += c.spin * dt;
@@ -170,7 +229,7 @@ export class NpcSim {
       }
       if (c.speed > 1 && (c.ox || c.oz || c.dyaw)) { const f = Math.exp(-dt * 0.6); c.ox *= f; c.oz *= f; c.dyaw *= f; }
       c.x = pose.x + c.ox; c.z = pose.z + c.oz;
-      c.yaw += wrapAngle(pose.yaw + c.dyaw - c.yaw) * Math.min(1, dt * 5);
+      c.yaw += wrapAngle(pose.yaw + c.dyaw - c.yaw) * Math.min(1, dt * 8);
     }
   }
 

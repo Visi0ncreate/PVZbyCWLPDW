@@ -2,13 +2,32 @@
 // dzięki czemu wszyscy gracze widzą tych samych NPC w tych samych miejscach.
 // Klient wygładza ruch między snapshotami i animuje tylko obiekty blisko kamery.
 import * as THREE from 'three';
-import { heightAt } from '/shared/map.js';
+import { heightAt, townAt } from '/shared/map.js';
 import { PED } from '/shared/npcsim.js';
+import { civType } from '/shared/traffic.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, animateVehicle, blobShadow } from './models.js';
 import { wrapAngle } from '/shared/geom.js';
 
-const CIV_BODIES = ['hatch', 'hatch', 'sedan', 'sedan', 'suv', 'van', 'coupe'];
-const CIV_PAINTS = [0xb91c1c, 0x1d4ed8, 0xe5e7eb, 0x111827, 0x6b7280, 0x065f46, 0xf59e0b, 0x7c2d12, 0x0e7490, 0xd4d4d8, 0x4c1d95];
+// 13 lakierów i talia modeli z shared/traffic.js (długości bez wspólnego dzielnika) – powtarza się dopiero co kilkaset aut
+const CIV_PAINTS = [0xb91c1c, 0xe5e7eb, 0x1d4ed8, 0x111827, 0x9ca3af, 0x065f46, 0xd97706, 0x4b5563, 0x7c2d12, 0x0e7490, 0xf1f0ea, 0x4c1d95, 0xc7b48a];
+const BUS_PAINTS = [0xc0271d, 0x1f6fb5, 0x2f8f4e];
+export function civDef(i) {
+  const type = civType(i);
+  return { id: 'civ' + i, team: 'civ', kind: 'car', body: type.body, type, paint: type.id === 'taxi' ? 0xf2b705 : type.bus ? BUS_PAINTS[(i / 27 | 0) % 3] : CIV_PAINTS[(i * 5 + 1) % CIV_PAINTS.length] };
+}
+// Kogut taksówki: podświetlana lampa z napisem TAXI i pas w szachownicę na drzwiach.
+let taxiParts = null;
+function taxiSign() {
+  if (!taxiParts) {
+    const cv = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.userData.shared = true; return t; };
+    const face = new THREE.MeshBasicMaterial({ map: cv(128, 48, (x) => { x.fillStyle = '#fff3b0'; x.fillRect(0, 0, 128, 48); x.fillStyle = '#111'; x.font = '700 40px Rajdhani, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('TAXI', 64, 26); }) }), side = new THREE.MeshLambertMaterial({ color: 0xfff3b0 });
+    const chk = new THREE.MeshLambertMaterial({ map: cv(256, 32, (x) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) % 2 ? '#111' : '#f4f4f0'; x.fillRect(i * 16, j * 16, 16, 16); } }) });
+    taxiParts = [new THREE.BoxGeometry(0.62, 0.2, 0.2), [side, side, side, side, face, face], new THREE.PlaneGeometry(2.1, 0.13), chk];
+  }
+  const g = new THREE.Group(), [b, bm, s, sm] = taxiParts, box = new THREE.Mesh(b, bm); box.position.set(0, 1.61, -0.3); g.add(box);
+  for (const k of [-1, 1]) { const m = new THREE.Mesh(s, sm); m.position.set(k * 0.935, 0.71, -0.02); m.rotation.y = k * Math.PI / 2; g.add(m); }
+  return g;
+}
 const PED_VIS = 170, CAR_VIS = 480;
 // odstęp między aktualizacjami animacji wg odległości od kamery (z bliska co klatkę)
 const animStep = (d) => (d < 30 ? 0 : d < 70 ? 1 / 30 : d < 120 ? 1 / 15 : 1 / 8);
@@ -39,8 +58,9 @@ export class Npcs {
   car(i) {
     let c = this.cars.get(i);
     if (!c) {
-      const def = { id: 'civ' + i, team: 'civ', kind: 'car', body: CIV_BODIES[(i * 7 + 3) % CIV_BODIES.length], paint: CIV_PAINTS[(i * 5 + 1) % CIV_PAINTS.length] };
+      const def = civDef(i);
       const obj = buildVehicle(def);
+      if (def.type.id === 'taxi') (obj.userData.body || obj).add(taxiSign());
       obj.visible = false;
       this.scene.add(obj);
       c = { i, def, obj, x: 0, y: 0, z: 0, yaw: 0, tx: 0, tz: 0, tyaw: 0, speed: 0, flags: 0, pitch: 0, seen: -1, fresh: true };
@@ -106,7 +126,7 @@ export class Npcs {
       c.obj.visible = near;
       if (!near) { c.acc = 0; continue; }
       const y = heightAt(this.map, c.x, c.z);
-      c.y = y + 0.12;
+      c.y = y + (townAt(this.map, c.x, c.z) ? 0.05 : 0.12); // asfalt w miastach leży niżej niż szosa
       c.acc = (c.acc || 0) + dt;
       c.obj.position.set(c.x, c.y, c.z); c.obj.rotation.y = c.yaw;
       if (c.acc < animStep(d)) continue;
