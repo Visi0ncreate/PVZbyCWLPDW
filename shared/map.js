@@ -233,7 +233,7 @@ function buildMap() {
   // ---------- 5. drogi (łamane z układu) ----------
   const nodeId = new Map();
   const nid = (x, z) => { const k = `${Math.round(x)}:${Math.round(z)}`; if (!nodeId.has(k)) nodeId.set(k, 'n' + nodeId.size); return nodeId.get(k); };
-  map.roadLines = L.ROADS.map((line, li) => ({ id: li, pts: W(line) }));
+  map.roadLines = L.ROADS.map((line, li) => ({ id: li, pts: W(line), ease: line === L.SZERZYNY_TATRY }));
   // v15: droga na wulkan – własny limit nachylenia i wąskie dopasowanie terenu (resztę robi mountainCorridor)
   map.roadLines.push({ id: map.roadLines.length, pts: W(L.MOUNTAIN_ROAD), mountain: true, maxGrade: 0.145, blendR: 16 });
   for (const rl of map.roadLines) {
@@ -1161,6 +1161,8 @@ function buildHeight(map) {
       for (let k = 1; k < ns; k++) if (pin[k] == null) prof[k] = clamp(prof[k], prof[k - 1] - STEP * GR, prof[k - 1] + STEP * GR);
       for (let k = ns - 2; k >= 0; k--) if (pin[k] == null) prof[k] = clamp(prof[k], prof[k + 1] - STEP * GR, prof[k + 1] + STEP * GR);
     }
+    // v42: podjazd do miasta jednym łagodnym łukiem – bez progu na krawędzi płaskiego placu (auto na nim podskakiwało)
+    if (rl.ease) { const e = pin.findIndex((y, k) => k > 1 && y != null), a = prof[1]; for (let k = 2; k < e; k++) prof[k] = lerp(a, prof[e], smoothstep(1, e, k)); }
     rl.cum = cum; rl.total = total;
     rl.profileAt = (s) => { const f = clamp(s / STEP, 0, ns - 1.001); const k = Math.floor(f); return lerp(prof[k], prof[k + 1], f - k); };
   }

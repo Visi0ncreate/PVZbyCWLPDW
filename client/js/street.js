@@ -1,6 +1,6 @@
 // v31: wyposażenie ulic – oznakowanie poziome (osie jezdni, pasy dla pieszych), latarnie, ławki, kosze, hydranty,
 // słupki, stojaki, paczkomaty, pojemniki i słupki prowadzące przy szosach (światła, znaki, przystanki i reklamy: roadside.js). Wyłącznie wygląd: rekwizyty stoją na
-// skraju chodnika i nie mają kolizji (tak jak dotychczasowe latarnie), więc nie zmieniają jazdy ani zasad gry.
+// skraju chodnika i nie mają kolizji (tak jak dotychczasowe latarnie); auta przewracają tylko znaki i sygnalizatory (breakables.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { heightAt } from '/shared/map.js';
@@ -52,7 +52,7 @@ const MODELS = {
 };
 
 export function buildStreets(root, map) {
-  const put = {}, ads = []; const add = (k, x, y, z, yaw = 0) => (put[k] ||= []).push(x, y, z, yaw);
+  const put = {}, ids = {}, ads = []; const add = (k, x, y, z, yaw = 0, id = null) => { (put[k] ||= []).push(x, y, z, yaw); if (id != null) (ids[k] ||= []).push(id); };
   const marks = new Geo(), blocks = map.sidewalks, W = C(0xe6e4dc);
   const at = new Map(blocks.map((s) => [`${Math.round(s.x0)}:${Math.round(s.z0)}`, s])), nb = (s, dx, dz) => at.get(`${Math.round(s.x0 + dx * 52)}:${Math.round(s.z0 + dz * 52)}`);
   const hwy = map.roadLines.map((l) => l.pts), { nearHwy, busy } = streetClearance(map); // nie zastawiamy wejść, witryn ani szos
@@ -99,7 +99,7 @@ export function buildStreets(root, map) {
   for (const [k, a] of Object.entries(put)) {
     const im = new THREE.InstancedMesh(MODELS[k](), mtl, a.length / 4);
     for (let i = 0; i < a.length / 4; i++) im.setMatrixAt(i, m4.compose(v.set(a[i * 4], a[i * 4 + 1], a[i * 4 + 2]), q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, a[i * 4 + 3]), one));
-    im.castShadow = im.receiveShadow = true; im.userData.cull = /board/i.test(k) ? 'prop' : 'detail'; im.computeBoundingSphere(); root.add(im);
+    im.castShadow = im.receiveShadow = true; im.userData.cull = /board/i.test(k) ? 'prop' : 'detail'; if (ids[k]) im.userData.ids = ids[k]; im.computeBoundingSphere(); root.add(im);
   }
   void WHITE;
 }

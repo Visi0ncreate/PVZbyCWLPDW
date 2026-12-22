@@ -89,9 +89,11 @@ export const POIS = {
 
 // ---------------------------------------------------------------- drogi
 // Każda droga to łamana; wierzchołki o tych samych współrzędnych łączą się w skrzyżowania.
+// v42: wjazd do Szerzyn od strony Tatr: prosto z obwodnicy, na wprost ulicy (dawniej ukośnie po rogu miasta – zostawał pusty plac asfaltu)
+export const SZERZYNY_TATRY = [[237.51, 277.44], [276.15, 277.44]];
 export const ROADS = [
   // północna i zachodnia obwodnica: baza #1 → Skołyszyn → góry → baza #2
-  [[1130, 192], [1055, 196], [900, 196], [780, 200], [700, 196], [590, 194], [460, 194], [400, 203], [330, 214], [245, 262], [212, 330], [205, 396], [195, 470], [160, 560], [175, 602]],
+  [[1130, 192], [1055, 196], [900, 196], [780, 200], [700, 196], [590, 194], [460, 194], [400, 203], [330, 214], [245, 262], [237.51, 277.44], [212, 330], [205, 396], [195, 470], [160, 560], [175, 602]],
   // południowa obwodnica: Rotex → Święcany → baza #3
   [[175, 602], [300, 616], [450, 612], [528, 606], [546, 604], [690, 598], [738, 604], [748, 706], [880, 708], [1030, 738], [1080, 716], [1115, 710]],
   // wschodnia droga: baza #1 → komenda → Gamrat → Święcany
@@ -107,7 +109,7 @@ export const ROADS = [
   [[546, 386], [550, 560], [546, 604]],
   // Szerzyny ↔ obwodnica
   [[380, 352], [380, 387]],
-  [[300, 252], [245, 262]],
+  SZERZYNY_TATRY,
   // Orlen i farma (most na rzece)
   [[700, 196], [682, 252], [648, 270]],
   [[682, 252], [740, 266], [800, 270], [880, 282], [1000, 280], [1060, 300]],
