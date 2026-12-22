@@ -32,14 +32,14 @@ export function tryStart(g, p) {
 }
 
 // v20b: ile złodziej dostałby za napad, który właśnie robi: trwający napad na sklep + łup od jubilera niesiony przy sobie.
-// { value, cash } – cash = ta część value, która już jest w gotówce złodzieja (jubiler).
+// { value, cash } – cash = ta część value, którą złodziej ma już przy sobie (biżuteria od jubilera).
 export function activeHeistValue(g, p) {
   let shop = 0;
   for (const h of g.heists.values()) if (h.thiefId === p.id) shop += h.loot || 0;
   // napad przerwany chwilę wcześniej przez policję (powalenie, taser) – dalej liczy się jako „podczas napadu”
   const L = p.heistBroken;
   if (!shop && L && L.life === p.life && g.now - L.at <= g.cfg.heistCatchWindowSec) shop = L.loot;
-  const cash = Math.max(0, Math.min(p.jwLoot || 0, Math.floor(p.money || 0)));
+  const cash = Math.max(0, Math.min(p.jwLoot || 0, g._jeweler.jewelValue(g, p))); // v42: łup od jubilera to biżuteria w ekwipunku
   return { value: shop + cash, cash };
 }
 

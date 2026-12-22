@@ -305,8 +305,8 @@ tests/                    testy node:test
 ### Nowości v20 – Napad na jubilera w Wieży Wschodniej
 
 - **Jubiler „Diament”** w **Wieży Wschodniej (112 m)** w Jaśle (`shared/jeweler.js`, `server/systems/jeweler.js`, `client/js/jeweler.js`). Wejście od ulicy (drzwi od południa), w środku parter + 4 piętra. Między piętrami chodzi się schodami w rogach [E].
-- **1. i 2. piętro – salon:** po 12 skrzynek (diamenty, złoto, zegarki, pierścionki, perły, naszyjniki), razem 24. Skrzynkę rozbija się **łomem, 3 uderzeniami**. Każda daje **$1000** gotówki przy sobie.
-- **Alarm:** po rozbiciu pierwszej skrzynki policja dostaje zgłoszenie z miejscem napadu, a jubiler świeci na czerwono na mapie.
+- **1. i 2. piętro – salon:** po 12 gablot (diamenty, złoto, zegarki, pierścionki, perły, naszyjniki), razem 24. Rozbija się je **łomem, 3 uderzeniami**, a łup zbiera [E] i sprzedaje w lombardzie (zob. „Nowości v42”).
+- **Alarm:** po rozbiciu pierwszej gabloty policja dostaje zgłoszenie z miejscem napadu, a jubiler świeci na czerwono na mapie.
 - **3. i 4. piętro – tor przeszkód z laserami:** niskie (przeskocz Spacją), wysokie (kucnij C), migające (przeczekaj), ruchome i obrotowe (przejdź za nimi). Dotknięcie lasera = −15 HP i powrót na początek piętra. Policji lasery nie ranią.
 - **Dach:** z 4. piętra winda wjeżdża na dach. Złodziej dostaje tam **jednorazową lotnię** (przedmiot „Lotnia”, 1 na złodzieja do odnowienia towaru). Zejście z krawędzi dachu = lot; po wylądowaniu lotnia znika. Skrzynki i lotnie odnawiają się po 10 minutach (`jewelerRestockSec`).
 - **Upadek z wieżowca = śmierć:** bez lotni albo paralotni zejście z krawędzi dachu wieży kończy się spadaniem i śmiercią (od wysokości `fallDeathHeight` = 10 m). Schody z dachu zostały usunięte – z wież uciekasz tylko w powietrzu (lub windą jubilera w dół).
@@ -415,6 +415,15 @@ tests/                    testy node:test
 - **Bez zmian**: szkielet i animacje Patryka, wzrost, trafienia i zasady. Odcień skóry dalej zależy od gracza.
 - **Wydajność**: jedna siatka na postać, a powyżej 15 m (Artur 30 m) rysuje się prostsza wersja (ok. 5–7 tys. trójkątów zamiast 16–18 tys.).
 - Generator, źródło danych (MakeHuman, licencja CC0) i instrukcja: `tools/characters/real/README.md`. Podgląd: `/dev/postacie.html`.
+
+### Nowości v42 – gabloty u jubilera
+
+- **Gabloty zamiast skrzynek** (24 sztuki, 1. i 2. piętro): szyba pęka po 1. i 2. uderzeniu łomem, po 3. rozsypuje się z dźwiękiem tłuczonego szkła. Potem **[E]** zbiera biżuterię.
+- **Biżuteria w ekwipunku:** każdy rodzaj układa się w jeden stos w plecaku. Zawartość gabloty jest warta $1000 (`jewelerCrateValue`), liczbę sztuk ustala `CRATE_KINDS` w `shared/jeweler.js`.
+- **Lombard:** stojąc w dowolnym lombardzie, [E] sprzedaje całą biżuterię za gotówkę. Bez biżuterii [E] dalej zaczyna napad.
+- **Policja:** przy skuciu albo eliminacji biżuteria przepada i liczy się do nagrody jak gotówka (podczas napadu 100% / 50%). Podniesiona z ziemi przez policjanta jest zabezpieczana.
+- **Rotex:** T. Fnęg stoi 2 m dalej od windy towarowej, więc [E] przy jej drzwiach zawsze uruchamia windę.
+- Testy: `tests/v42.test.js`.
 
 ### Nowości v42 – drogi i zderzenia
 

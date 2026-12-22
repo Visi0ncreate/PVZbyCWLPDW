@@ -25,6 +25,7 @@ function breakCrates(ctx, n) {
     const c = J.crates[k];
     ctx.game.teleport(p, c.x, J.levels[c.f], c.z + 1.4, 0); p.lastMoveAt = ctx.game.now;
     for (let h = 0; h < 3; h++) { ctx.advance(0.75); ctx.game.handle('t0', { t: 'shoot', ox: p.x, oy: p.y + 1.4, oz: p.z, dx: c.x - p.x, dy: -0.25, dz: c.z - p.z }); }
+    ctx.game.handle('t0', { t: 'jw', a: 'take' }); // v42: zebranie biżuterii z rozbitej gabloty
   }
   return p;
 }
@@ -32,7 +33,7 @@ function breakCrates(ctx, n) {
 test('jubiler: skucie podczas napadu = 100% łupu z napadu (+60% reszty gotówki)', () => {
   const ctx = makeGame({ thieves: 1, police: 1 });
   const p = breakCrates(ctx, 3);
-  assert.equal(p.money, 3000); assert.equal(p.jwLoot, 3000);
+  assert.equal(ctx.game._jeweler.jewelValue(ctx.game, p), 3000); assert.equal(p.jwLoot, 3000);
   p.money += 1000; // inna gotówka (nie z tego napadu)
   const cop = ctx.P('c0'), before = cop.money;
   ctx.game._arrests.arrest(ctx.game, p, cop);
@@ -40,16 +41,18 @@ test('jubiler: skucie podczas napadu = 100% łupu z napadu (+60% reszty gotówki
   assert.match(ctx.evs('c0', 'arrest').map((e) => e.text).join(' '), /PODCZAS NAPADU/);
 });
 
-test('jubiler: zastrzelenie podczas napadu = 50% łupu z napadu; po wpłacie do sejfu – zwykłe zasady', () => {
+test('jubiler: zastrzelenie podczas napadu = 50% łupu z napadu; po sprzedaży – zwykłe zasady', () => {
   const ctx = makeGame({ thieves: 1, police: 1 });
   const p = breakCrates(ctx, 4);
   const cop = ctx.P('c0'), before = cop.money;
   p.state = 'downed'; p.downedBy = cop.id;
   ctx.game._arrests.eliminate(ctx.game, p, cop, 'shot');
   assert.equal(cop.money - before, 2000);
-  // łup wpłacony do sejfu = napad zakończony → przy następnym zatrzymaniu zwykłe 60%
+  // łup sprzedany w lombardzie i wpłacony do sejfu = napad zakończony → przy następnym zatrzymaniu zwykłe 60%
   const ctx2 = makeGame({ thieves: 1, police: 1 });
   const q = breakCrates(ctx2, 2);
+  const pawn = ctx2.game.map.targets.find((t) => t.type === 'pawn'); ctx2.place('t0', pawn.x, pawn.z);
+  ctx2.game.handle('t0', { t: 'pawn' }); assert.equal(q.money, 2000);
   const b = basesOf(ctx2.game.map, 'thieves')[0];
   ctx2.place('t0', b.safe.zone.x, b.safe.zone.z);
   assert.equal(deposit(ctx2.game, q, 2000), 2000);

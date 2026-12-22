@@ -412,7 +412,7 @@ function buildMap() {
     for (let k = 1; k < JW.FLOORS; k++) col({ minX: x0, maxX: x1, minZ: tw.z - h2, maxZ: z1, y0: J.levels[k] - 0.25, h: 0.25, slab: true, wall: true }); // stropy
     col({ minX: x0, maxX: x1, minZ: tw.z - h2, maxZ: z1, y0: tw.y - 0.3, h: 0.25, slab: true, wall: true });
     for (const w of J.walls) col({ minX: w.minX, maxX: w.maxX, minZ: w.minZ, maxZ: w.maxZ, y0: J.levels[w.f], h: JW.FH - 0.3, wall: true });
-    for (const c of J.crates) col({ minX: c.x - JW.CRATE_W / 2, maxX: c.x + JW.CRATE_W / 2, minZ: c.z - JW.CRATE_W / 2, maxZ: c.z + JW.CRATE_W / 2, y0: c.y, h: JW.CRATE_H, furn: true });
+    for (const c of J.crates) col({ minX: c.x - JW.CASE_L / 2, maxX: c.x + JW.CASE_L / 2, minZ: c.z - JW.CASE_D / 2, maxZ: c.z + JW.CASE_D / 2, y0: c.y, h: JW.CRATE_H, furn: true });
     // recepcja w holu i kiosk windy na dachu
     col({ minX: tw.x - 3, maxX: tw.x + 3, minZ: tw.z + 4.4, maxZ: tw.z + 5.4, y0: b.y0, h: 1.1, furn: true });
     col({ minX: J.lift.x - 3.15, maxX: J.lift.x + 0.4, minZ: J.lift.z + 1.2, maxZ: J.lift.z + 3.15, y0: tw.y, h: 3, wall: true });
