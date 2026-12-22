@@ -8,6 +8,7 @@ import { KMH, vehicleRadius } from './vehicles.js';
 import { clampPerch, platY } from './lysy.js';
 import { ladderAt, ladderBelow, ladderYaw, CLIMB_SPEED } from './ladders.js';
 import { PALLET_SPEED } from './rotex.js';
+import { HAUL_SPEED, HAUL_CROUCH } from './kombajn.js';
 import { WET } from './weather.js';
 
 export const FOOT_SPEED = 5.2;
@@ -46,8 +47,8 @@ export function stepFoot(s, input, dt, map) {
   if (tryLadder(s, input, map)) return stepLadder(s, input, dt);
   const air = (s.jh || 0) > 0 || (s.vy || 0) > 0;
   s.crouch = !!input.crouch && !air && !s.pallet; // v29: z wózkiem paletowym bez kucania i skoków
-  if (input.jump && !air && !s.crouch && !s.perch && !s.pallet) { s.vy = JUMP_SPEED; s.jh = 0.001; s.jumped = true; }
-  let spd = s.pallet ? PALLET_SPEED : s.crouch ? CROUCH_SPEED : input.sprint ? SPRINT_SPEED : FOOT_SPEED;
+  if (input.jump && !air && !s.crouch && !s.perch && !s.pallet && !s.haul) { s.vy = JUMP_SPEED; s.jh = 0.001; s.jumped = true; }
+  let spd = s.pallet ? PALLET_SPEED : s.haul ? (s.crouch ? HAUL_CROUCH : HAUL_SPEED) : s.crouch ? CROUCH_SPEED : input.sprint ? SPRINT_SPEED : FOOT_SPEED;
   let f = input.f || 0, r = input.r || 0;
   const len = Math.hypot(f, r);
   if (len > 1) { f /= len; r /= len; }
@@ -107,7 +108,7 @@ function toward(L, input) {
 }
 function tryLadder(s, input, map) {
   if (s.ladder) return true;
-  if (s.pallet || !(input.f || input.r)) return false;
+  if (s.pallet || s.haul || !(input.f || input.r)) return false;
   const up = s.perch ? null : ladderAt(map, s.x, s.z, s.y);
   if (up && toward(up, input) > 0.35) { s.ladder = up; return true; }
   const down = ladderBelow(map, s.x, s.z, s.y);

@@ -2,7 +2,7 @@
 // i zegar, dzięki czemu cała rozgrywka jest testowalna w node:test.
 import { spawnSpot, nearStairs } from '../shared/bases.js';
 import { CONFIG, TEAMS } from '../shared/config.js';
-import { generateMap, inBase, heightAt, baseAt, basesOf, WATER_LEVEL, isSea, deckAt } from '../shared/map.js';
+import { gameMap, inBase, heightAt, baseAt, basesOf, WATER_LEVEL, isSea, deckAt } from '../shared/map.js';
 import { STARTER_ITEMS, starterOwned } from '../shared/items.js';
 import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
@@ -25,13 +25,15 @@ import * as ladders from './systems/ladders.js';
 import * as jeweler from './systems/jeweler.js';
 import * as doors from './systems/doors.js';
 import * as rotex from './systems/rotex.js';
+import * as kombajn from './systems/kombajn.js';
 import * as roadside from './systems/roadside.js';
 import { PALLET_SPEED } from '../shared/rotex.js';
+import { HAUL_SPEED } from '../shared/kombajn.js';
 import { rainAt } from '../shared/weather.js';
 
 // v34: czego nie robi się sparaliżowanym (taser). Ruch, jazdę i strzelanie blokują osobne sprawdzenia.
 const STUN_BLOCKED = new Set(['interact', 'door', 'enter', 'drop', 'pickup', 'deposit', 'withdraw', 'claimGear', 'issue', 'buyItem', 'buyWeapon', 'buyAmmo',
-  'buyVehicle', 'tune', 'spawnVehicle', 'cityCar', 'mission', 'rotex', 'jw', 'pawn', 'lysy', 'volcano', 'tip', 'lock']);
+  'buyVehicle', 'tune', 'spawnVehicle', 'cityCar', 'mission', 'rotex', 'kombajn', 'jw', 'pawn', 'lysy', 'volcano', 'tip', 'lock']);
 
 export class Game {
   /**
@@ -49,7 +51,7 @@ export class Game {
     this.clock = clock || (() => performance.now() / 1000);
     this.random = random || Math.random;
     this.onEnd = onEnd || (() => {});
-    this.map = generateMap();
+    this.map = gameMap(); // v44: wspólna mapa + domek tej gry (map.home)
     // przechodnie i cywilne auta – wspólni dla wszystkich graczy (liczeni tutaj, nie w przeglądarkach)
     this.npcs = new NpcSim(this.map, { pedestrians: this.cfg.npcPedestrians, cars: this.cfg.npcCars });
     this.startedAt = this.clock();
@@ -72,12 +74,13 @@ export class Game {
     this.result = null;
     this.events = []; // log (przydaje się w testach)
     // referencje między systemami (unikamy cyklicznych importów)
-    this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory; this._mission = mission; this._jeweler = jeweler; this._economy = economy; this._rotex = rotex;
+    this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory; this._mission = mission; this._jeweler = jeweler; this._economy = economy; this._rotex = rotex; this._kombajn = kombajn;
     roadside.init(this);
     mission.initMission(this);
     volcano.initVolcano(this);
     lysy.initLysy(this);
     jeweler.initJeweler(this);
+    kombajn.initKombajn(this); // v44: misja „Skok na domek”
     rotex.initRotex(this); // v29: misja „Dostawa z Rotexu”
     for (const p of players) this.addPlayer(p);
   }
@@ -156,6 +159,7 @@ export class Game {
       case 'transfer': return economy.transfer(this, p, msg.to, msg.amount);
       case 'mission': return msg.a === 'deliver' ? mission.deliver(this, p) : msg.a === 'start' ? mission.start(this, p) : undefined;
       case 'rotex': return msg.a === 'accept' ? rotex.accept(this, p) : msg.a === 'stairs' ? rotex.stairs(this, p) : msg.a === 'lift' ? rotex.lift(this, p) : msg.a === 'grab' ? rotex.grab(this, p, msg.i | 0) : msg.a === 'load' ? rotex.load(this, p) : msg.a === 'unpack' ? rotex.unpack(this, p) : undefined; // v29
+      case 'kombajn': return kombajn.handle(this, p, msg); // v44
       case 'jw': return msg.a === 'take' ? jeweler.collect(this, p) : jeweler.use(this, p); // v20: schody / winda, v42: zbieranie z rozbitej gabloty
       case 'pawn': return jeweler.sell(this, p); // v42: sprzedaż biżuterii w lombardzie
       case 'door': return doors.use(this, p); // v35: drzwi baz pod [E]
@@ -193,7 +197,7 @@ export class Game {
     const def = veh ? vehicles.defOf(veh) : null; // v25: z tuningiem silnika
     const dt = Math.max(0.05, now - p.lastMoveAt);
     const flying = !veh && m.gl && (p.glide || deckAt(this.map, p.x, p.z)) && (inventory.hasItem(p, 'paraglider') || inventory.hasItem(p, 'hangglider')); // v43: lotnia w nurkowaniu jest szybsza niż bieg
-    const maxD = (flying ? GLIDERS.hang.max * 1.25 : !veh && p.pallet != null ? PALLET_SPEED * 1.5 : vehicles.plausibleSpeed(def)) * dt + 2.5; // v29: z wózkiem paletowym wolniej
+    const maxD = (flying ? GLIDERS.hang.max * 1.25 : !veh && p.pallet != null ? PALLET_SPEED * 1.5 : !veh && p.haul != null ? HAUL_SPEED * 1.5 : vehicles.plausibleSpeed(def)) * dt + 2.5; // v29: z wózkiem paletowym wolniej
     const d = dist(p.x, p.z, m.x, m.z);
     const lim = this.map.half;
     if (d > maxD || Math.abs(m.x) > lim || Math.abs(m.z) > lim) {
@@ -219,7 +223,7 @@ export class Game {
     } else {
       // skok i kucanie (pieszo): wysokość skoku ograniczona fizyką, kucanie zmniejsza sylwetkę
       p.jh = Number.isFinite(m.jh) ? Math.min(MAX_JUMP_H, Math.max(0, m.jh)) : 0;
-      if (p.pallet != null) p.jh = 0; // v29: z wózkiem paletowym bez skoków i kucania
+      if (p.pallet != null || p.haul != null) p.jh = 0; // v29: z wózkiem paletowym bez skoków i kucania
       p.crouch = !!m.cr && p.jh === 0 && p.pallet == null;
       // v19: lot na paralotni (v20: albo jednorazowej lotni) – wysokość od klienta, ale tylko w dół (nie da się nią wznosić)
       const wasGlide = p.glide, para = inventory.hasItem(p, 'paraglider');
@@ -273,6 +277,7 @@ export class Game {
     ladders.update(this);
     lysy.update(this, now);
     jeweler.update(this, now);
+    kombajn.update(this, now, dt);
     rotex.update(this, now);
     roadside.update(this, now);
     this.updateWeather();
@@ -378,7 +383,7 @@ export class Game {
   // v40: losowe wolne miejsce w holu bazy (odrodzenie, wyjście z aresztu)
   toSpawn(p, b) { const q = spawnSpot(b, Math.floor(this.random() * b.spots.length)); this.teleport(p, q.x, null, q.z, b.facing); }
 
-  releaseCarried(p) { volcano.releaseCarrier(this, p); rotex.releaseCarrier(this, p); }
+  releaseCarried(p) { volcano.releaseCarrier(this, p); rotex.releaseCarrier(this, p); kombajn.releaseCarrier(this, p); }
 
   notify(filter, ev) {
     const e = { ...ev, at: Math.round(this.elapsed) };
@@ -490,6 +495,8 @@ export class Game {
       ly: lysy.snapshotCommon(this),
       jw: jeweler.snapshotCommon(this),
       rx: rotex.snapshotCommon(this), // v29: ochroniarz, palety, stan dostawy z Rotexu
+      kb: kombajn.snapshotCommon(this), // v44: Kombajn, pick-up z przyczepką, rzeczy z domku
+      kt: kombajn.trailerYaw(this),
       rb: roadside.snapshotCommon(this), // v42: przewrócone znaki i sygnalizatory
       cd: Object.fromEntries([...this.targetReadyAt].filter(([, t]) => t > now).map(([k, t]) => [k, Math.ceil(t - now)])),
     };
@@ -500,9 +507,9 @@ export class Game {
     for (const [id, a] of Object.entries(p.weapons)) w[id] = [a.mag, WEAPON_BY_ID[id].infiniteReserve ? -1 : a.reserve];
     const team = [...this.players.values()].filter((q) => q.team === p.team);
     // pojazdy: tylko w pobliżu gracza (oraz własnej drużyny / własne / z misji – potrzebne na minimapie i w HUD)
-    const R2 = VEHICLE_SEND_RANGE * VEHICLE_SEND_RANGE, ms = this.mission, tid = this.volcano?.truckId, rvid = this.rotex?.vanId;
+    const R2 = VEHICLE_SEND_RANGE * VEHICLE_SEND_RANGE, ms = this.mission, tid = this.volcano?.truckId, rvid = this.rotex?.vanId, kvid = this.kombajn?.vid;
     const v = common.v.filter((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < R2 || q.own === p.id || q.id === p.vehicleId ||
-      VEHICLE_BY_ID[q.d]?.team === p.team || q.id === ms?.vanId || q.id === ms?.boatId || q.id === ms?.planeId || q.id === tid || q.id === rvid);
+      VEHICLE_BY_ID[q.d]?.team === p.team || q.id === ms?.vanId || q.id === ms?.boatId || q.id === ms?.planeId || q.id === tid || q.id === rvid || q.id === kvid);
     return {
       t: 's', ...common, v,
       n: this.npcs.snapshot(p.x, p.z, ((p._snapN = (p._snapN || 0) + 1) & 1) === 0),
@@ -513,7 +520,7 @@ export class Game {
         dl: p.state === 'downed' ? Math.max(0, Math.ceil(p.downedAt + (p.team === TEAMS.THIEVES ? this.cfg.thiefDownedSec : this.cfg.policeDownedSec) - this.now)) : 0,
         inv: inventory.snapshotInv(p), home: p.homeBase,
         jl: p.state === 'jailed' ? (p.jailUntil ? Math.max(0, Math.ceil(p.jailUntil - this.now)) : -1) : 0,
-        eb: this.enemyBaseAccess(p), ms: mission.snapshot(this, p), vm: volcano.snapshot(this, p), rx: rotex.snapshot(this, p), lt: lysy.copCanClaim(this, p) ? 1 : undefined,
+        eb: this.enemyBaseAccess(p), ms: mission.snapshot(this, p), vm: volcano.snapshot(this, p), rx: rotex.snapshot(this, p), kb: kombajn.snapshot(this, p), lt: lysy.copCanClaim(this, p) ? 1 : undefined,
         disc: p.team === TEAMS.THIEVES && this.thiefDiscount ? this.thiefDiscount : undefined,
         seq: p.tpSeq, salaryIn: p.team === TEAMS.POLICE ? Math.max(0, Math.ceil(this.nextSalaryAt - this.now)) : undefined,
         bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q), left: q.jailUntil ? Math.max(0, Math.ceil(q.jailUntil - this.now)) : -1 })) : undefined,
@@ -547,6 +554,7 @@ export class Game {
       rotexReward: Math.round(c.lootThreshold * c.rotexRewardShare), rotexSilentBonus: c.rotexSilentBonus, rotexUnpackSec: c.rotexUnpackSec, rotexCircleR: c.rotexCircleR, rotexCaptureSec: c.rotexCaptureSec, rotexCaptureReward: c.rotexCaptureReward, // v29
       lysyReward: Math.round(c.lootThreshold * c.lysyRewardShare), missionStopReward: c.missionStopReward, lysyHangSec: c.lysyHangSec, lysyTearSec: c.lysyTearSec,
       jewelerCrateValue: c.jewelerCrateValue, jewelerCrateHits: c.jewelerCrateHits, jewelerLaserDamage: c.jewelerLaserDamage, jewelerRestockSec: c.jewelerRestockSec, fallDeathHeight: c.fallDeathHeight,
+      kombajnLockSec: c.kombajnLockSec, // v44
       breakoutSec: c.breakoutSec, breakoutRadius: c.breakoutRadius, lockpickFactor: c.lockpickFactor,
       players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team })),
     };
@@ -557,7 +565,7 @@ function r2(v) { return Math.round(v * 100) / 100; }
 
 // Zasięg wysyłania pojazdów innym graczom (dalej i tak giną we mgle) i pola wysyłane tylko po zmianie.
 export const VEHICLE_SEND_RANGE = 700;
-const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb'];
+const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb'];
 const DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc'];
 function omitSame(obj, k, last) {
   const j = JSON.stringify(obj[k]) ?? 'u';

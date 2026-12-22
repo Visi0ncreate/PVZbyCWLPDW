@@ -42,6 +42,7 @@ export function signalState(off, group, time) {
 const STREET_STOP = 10.6; // linia zatrzymania na ulicy (m od środka skrzyżowania; pasy są bliżej)
 const cache = new WeakMap();
 export function trafficOf(map) {
+  map = map.root || map; // v44: warstwa jednej gry – układ ten sam
   if (!cache.has(map)) cache.set(map, buildTraffic(map));
   return cache.get(map);
 }
