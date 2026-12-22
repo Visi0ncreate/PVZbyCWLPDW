@@ -7,6 +7,7 @@ import { resolveCircle, isOnRoad, heightAt, slopeAt, DEEP_WATER, WATER_LEVEL, de
 import { KMH, vehicleRadius } from './vehicles.js';
 import { clampPerch, platY } from './lysy.js';
 import { PALLET_SPEED } from './rotex.js';
+import { WET } from './weather.js';
 
 export const FOOT_SPEED = 5.2;
 export const SPRINT_SPEED = 8.3;
@@ -128,7 +129,7 @@ export function stepGlide(s, input, dt, map) {
   return s;
 }
 
-// Auto / motocykl. input: { throttle, steer (prawo=+1), brake (ręczny) }.
+// Auto / motocykl. input: { throttle, steer (prawo=+1), brake (ręczny), wet 0..1 (v36: mokra droga – shared/weather.js) }.
 // Stan: x,y,z,yaw, vx,vz (prędkość w świecie), speed (składowa do przodu), yawRate, pitch, roll, lean.
 // Zwraca siłę uderzenia w przeszkodę (m/s).
 export function stepGround(s, def, input, dt, map) {
@@ -139,20 +140,21 @@ export function stepGround(s, def, input, dt, map) {
   let vF = vx * fx + vz * fz, vR = vx * rx + vz * rz;
   const thr = clamp(input.throttle || 0, -1, 1);
   const moto = def.kind === 'moto';
+  const wet = clamp(input.wet || 0, 0, 1);
   let accel = 0;
   if (thr > 0) {
     if (vF < -0.5) accel = 14;
-    else if (vF < vmax) accel = def.accel * thr * (1.25 - 0.75 * (vF / vmax));
+    else if (vF < vmax) accel = def.accel * thr * (1.25 - 0.75 * (vF / vmax)) * (1 - WET.accel * wet);
   } else if (thr < 0) {
-    if (vF > 0.5) accel = -15;
+    if (vF > 0.5) accel = -15 * (1 - WET.brake * wet);
     else if (vF > -vmax * 0.3) accel = -def.accel * 0.6 * -thr;
   } else accel = -Math.sign(vF) * Math.min(Math.abs(vF) / dt, 1.5 + Math.abs(vF) * 0.06);
   // hamulec ręczny: blokuje tylne koła – auto mniej hamuje, ale traci przyczepność boczną (drift).
   // Poślizg (slip) narasta szybko, a po puszczeniu spacji zanika powoli – z gazem i kontrą można go utrzymać.
   const hb = !!input.brake && Math.abs(vF) > 3;
   const slideKeep = thr > 0 && Math.abs(vR) > 3;
-  s.slip = hb ? Math.min(1, (s.slip || 0) + dt * 6) : Math.max(0, (s.slip || 0) - dt * (slideKeep ? 0.7 : 2));
-  if (input.brake) accel += -Math.sign(vF) * Math.min(Math.abs(vF) / dt, moto ? 7 : 4.5);
+  s.slip = hb ? Math.min(1, (s.slip || 0) + dt * 6) : Math.max(0, (s.slip || 0) - dt * (slideKeep ? 0.7 : 2) * (1 - WET.recover * wet));
+  if (input.brake) accel += -Math.sign(vF) * Math.min(Math.abs(vF) / dt, (moto ? 7 : 4.5) * (1 - WET.brake * wet));
   if (vF > vmax) accel = Math.min(accel, -6);
   // grawitacja na zboczu
   const sl = slopeAt(map, s.x, s.z, 2);
@@ -160,7 +162,7 @@ export function stepGround(s, def, input, dt, map) {
   accel -= G * slopeF * 0.75;
   vF += accel * dt;
   // przyczepność boczna: wysoka normalnie, niska na ręcznym i poza drogą -> poślizg
-  let grip = (moto ? 10 : 7.5) * (0.6 + def.handling * 0.6) * (onRoad ? 1 : 0.65);
+  let grip = (moto ? 10 : 7.5) * (0.6 + def.handling * 0.6) * (onRoad ? 1 : 0.65) * (1 - WET.grip * wet);
   grip *= 1 - (moto ? 0.6 : 0.88) * s.slip;
   vR *= Math.exp(-grip * dt);
   vR -= G * slopeR * 0.3 * dt;
@@ -168,13 +170,13 @@ export function stepGround(s, def, input, dt, map) {
   const absV = Math.abs(vF);
   const vref = def.maxSpeed * KMH;
   const steerAmt = clamp(input.steer || 0, -1, 1);
-  const steerGrip = clamp(absV / 4, 0, 1) * (1 - 0.55 * clamp(absV / vref, 0, 1));
+  const steerGrip = clamp(absV / 4, 0, 1) * (1 - 0.55 * clamp(absV / vref, 0, 1)) * (1 - WET.steer * wet * clamp(absV / vref, 0, 1));
   const targetRate = -steerAmt * def.handling * (moto ? 2.5 : 2.0) * steerGrip * Math.sign(vF || 1) * (1 + (moto ? 0.35 : 0.8) * s.slip);
   s.yawRate = (s.yawRate || 0) + (targetRate - (s.yawRate || 0)) * Math.min(1, dt * ((moto ? 9 : 6) + 4 * s.slip));
   s.yaw += s.yawRate * dt;
   const nfx = Math.sin(s.yaw), nfz = Math.cos(s.yaw), nrx = -nfz, nrz = nfx;
   // przy pełnej przyczepności prędkość obraca się razem z autem; w poślizgu pęd zostaje w starym kierunku
-  const keep = 1 - (moto ? 0.5 : 0.85) * s.slip;
+  const keep = 1 - Math.max((moto ? 0.5 : 0.85) * s.slip, (moto ? WET.slideMoto : WET.slideCar) * wet);
   const ox = fx * vF + rx * vR, oz = fz * vF + rz * vR;
   vx = ox + (nfx * vF + nrx * vR - ox) * keep; vz = oz + (nfz * vF + nrz * vR - oz) * keep;
   // ruch + kolizje

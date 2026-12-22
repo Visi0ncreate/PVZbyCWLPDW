@@ -371,6 +371,9 @@ export class Hud {
     const tl = Math.max(0, s.tl);
     this.text('timer', `${String(Math.floor(tl / 60)).padStart(2, '0')}:${String(Math.floor(tl % 60)).padStart(2, '0')}`);
     this.cls('timer', 'low', tl < 120);
+    const rain = g.rainNow; // v36: ile jeszcze pada
+    this.cls('rainChip', 'hidden', !rain.left);
+    if (rain.left) { const rl = Math.ceil(rain.left); this.text('rainChip', `🌧 Deszcz ${Math.floor(rl / 60)}:${String(rl % 60).padStart(2, '0')} · ślisko`); }
     const th = g.setup.lootThreshold;
     this.css('lootFill', 'width', Math.min(100, (s.loot / th) * 100) + '%');
     this.text('lootText', `Sejf złodziei: ${fmt(s.loot)} / ${fmt(th)}`);

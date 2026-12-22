@@ -24,6 +24,7 @@ import * as jeweler from './systems/jeweler.js';
 import * as doors from './systems/doors.js';
 import * as rotex from './systems/rotex.js';
 import { PALLET_SPEED } from '../shared/rotex.js';
+import { rainAt } from '../shared/weather.js';
 
 // v34: czego nie robi się sparaliżowanym (taser). Ruch, jazdę i strzelanie blokują osobne sprawdzenia.
 const STUN_BLOCKED = new Set(['interact', 'door', 'enter', 'drop', 'pickup', 'deposit', 'withdraw', 'claimGear', 'issue', 'buyItem', 'buyWeapon', 'buyAmmo',
@@ -145,7 +146,7 @@ export class Game {
       case 'buyVehicle': return economy.buyVehicle(this, p, msg.id);
       case 'tune': return vehicles.tune(this, p, msg.id, msg.part, msg.v); // v25: tuning w garażu bazy
       case 'spawnVehicle': return vehicles.spawnFromGarage(this, p, msg.id);
-      case 'cityCar': return vehicles.spawnFromCityGarage(this, p); // v24: darmowy garaż miejski
+      case 'cityCar': return vehicles.spawnFromCityGarage(this, p, msg.id); // v24/v36: garaż miejski – auta gracza (bez id: darmowe)
       case 'bail': return arrests.payBail(this, p, msg.target, msg.source === 'bank' ? 'bank' : 'cash');
       case 'transfer': return economy.transfer(this, p, msg.to, msg.amount);
       case 'mission': return msg.a === 'deliver' ? mission.deliver(this, p) : msg.a === 'start' ? mission.start(this, p) : undefined;
@@ -260,10 +261,19 @@ export class Game {
     lysy.update(this, now);
     jeweler.update(this, now);
     rotex.update(this, now);
+    this.updateWeather();
     this.stepNpcs(dt, now);
     this.updateChase(now);
     this.updateBaseIntruders(now);
     this.checkEnd();
+  }
+
+  // v36: deszcz co 10 minut na 2 minuty. Jazdę liczy klient kierowcy (śliskość z czasu rundy), serwer tylko ogłasza.
+  updateWeather() {
+    const on = rainAt(this.elapsed, this.cfg.rainEverySec, this.cfg.rainDurationSec).k > 0;
+    if (on === !!this.raining) return;
+    this.raining = on;
+    this.notifyAll({ kind: 'info', text: on ? '🌧 Zaczyna padać – drogi są śliskie, hamuj wcześniej i zwalniaj w zakrętach!' : '⛅ Przestało padać – drogi znów trzymają.' });
   }
 
   stepNpcs(dt, now) {
@@ -510,7 +520,7 @@ export class Game {
   publicSetup() {
     const c = this.cfg;
     return {
-      gid: this.gid, roundDurationSec: c.roundDurationSec, lootThreshold: c.lootThreshold, heistDurationSec: c.heistDurationSec,
+      gid: this.gid, roundDurationSec: c.roundDurationSec, rainEverySec: c.rainEverySec, rainDurationSec: c.rainDurationSec, lootThreshold: c.lootThreshold, heistDurationSec: c.heistDurationSec,
       heistRadius: c.heistRadius, cameraSpeedLimitKmh: c.cameraSpeedLimitKmh, allowMoneyTransfer: c.allowMoneyTransfer,
       cuffRange: c.cuffRange, taserStunSec: c.taserStunSec, policeSalary: c.policeSalary, policeSalaryIntervalSec: c.policeSalaryIntervalSec, cuffHpThreshold: c.cuffHpThreshold, bailShare: c.bailShare, bailMin: c.bailMin, bailOfThreshold: c.bailOfThreshold, jailUnlimited: c.jailUnlimited,
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,

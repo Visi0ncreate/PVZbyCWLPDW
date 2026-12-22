@@ -2,12 +2,13 @@
 //  • 'guns'    – sklep z bronią w Skołyszynie (kupno broni na rundę, apteczki, wytrych, magazynki),
 //  • 'vehicle' – salon pojazdów w Jaśle (tylko modele własnej drużyny; pojazd trafia do garażu),
 //  • 'npc'     – kwatermistrz / magazynier w bazie: wydaje kupioną broń (też po śmierci), magazynki, sprzęt policji,
+//  • 'city'    – v36: garaż miejski: wyjmij dowolne swoje auto / motocykl, bez tuningu,
 //  • 'garage'  – garaż w bazie (wyjmij + v25: tuning silnika / pancerza / lakieru), 'safe' – sejf drużyny. Kaucja i przelewy [B].
 import { magPrice, WEAPON_BY_ID, weaponsForTeam } from '/shared/weapons.js';
 import { ITEM_BY_ID, POLICE_FREE_GEAR, GUN_SHOP_STOCK } from '/shared/items.js';
-import { vehiclesForTeam, VEHICLE_BY_ID, LIMITED_VEHICLES } from '/shared/vehicles.js';
+import { vehiclesForTeam, VEHICLE_BY_ID, LIMITED_VEHICLES, freeVehicleFor } from '/shared/vehicles.js';
 import { vehicleIcon, itemIcon, Preview } from './icons.js';
-import { tunedDef, normTune, tunePrice, tunable, ENGINE_LEVELS, ARMOR_LEVELS, PAINTS, MAX_LEVEL } from '/shared/tuning.js';
+import { tunedDef, normTune, isTuned, tunePrice, tunable, ENGINE_LEVELS, ARMOR_LEVELS, PAINTS, MAX_LEVEL } from '/shared/tuning.js';
 import { money, esc } from './hud.js';
 
 const $ = (id) => document.getElementById(id);
@@ -32,13 +33,19 @@ export class Shop {
     $('shop').classList.remove('hidden');
     const team = this.g.team;
     $('shop').classList.toggle('safe-mode', mode === 'safe');
-    $('shop').classList.toggle('garage-mode', mode === 'garage'); // v25: niższy podgląd – miejsce na tuning
+    $('shop').classList.toggle('garage-mode', mode === 'garage' || mode === 'city'); // v25: niższy podgląd – miejsce na tuning (v36: i na opis tuningu)
     const CS = this.g.map.cityShops || {};
     $('shopTitle').textContent = mode === 'npc' ? (team === 'police' ? '🛡 Kwatermistrz – wydawanie broni i sprzętu' : '🎭 Magazynier – wydawanie broni')
-      : mode === 'guns' ? `🔫 Sklep z bronią – ${CS.weapons?.town || ''}` : mode === 'vehicle' ? `🚗 Salon pojazdów – ${CS.vehicles?.town || ''}` : mode === 'safe' ? '💰 Sejf drużyny' : '🔧 Garaż';
+      : mode === 'guns' ? `🔫 Sklep z bronią – ${CS.weapons?.town || ''}` : mode === 'vehicle' ? `🚗 Salon pojazdów – ${CS.vehicles?.town || ''}` : mode === 'safe' ? '💰 Sejf drużyny' : mode === 'city' ? '🚗 Garaż miejski – twoje auta' : '🔧 Garaż';
     if (mode === 'npc' || mode === 'guns') { const list = this.npcList(); this.sel = list.includes(this.sel) ? this.sel : list[0]; }
     else if (mode === 'safe') { this.sel = null; }
-    else { const first = vehiclesForTeam(team).find((v) => v.kind === this.tab); this.sel = VEHICLE_BY_ID[this.sel]?.team === team && mode !== 'weapon' ? this.sel : first.id; }
+    else {
+      if (mode === 'city') { // zakładka, w której gracz coś ma (helikopter tylko w bazie)
+        const own = (this.g.snap?.me?.garage || []).map((id) => VEHICLE_BY_ID[id]).filter((v) => v && v.kind !== 'heli');
+        if (!own.some((v) => v.kind === this.tab)) this.tab = own[0]?.kind || 'car';
+      }
+      const first = vehiclesForTeam(team).find((v) => v.kind === this.tab); this.sel = VEHICLE_BY_ID[this.sel]?.team === team && mode !== 'weapon' ? this.sel : first.id;
+    }
     this.render();
   }
   close() { this.mode = null; $('shop').classList.add('hidden'); this.preview?.stop(); this.g.requestLock(); }
@@ -74,15 +81,16 @@ export class Shop {
       this.renderItem(ITEM_BY_ID[this.sel], me);
     } else {
       const team = g.team;
-      tabs.innerHTML = ['moto', 'car', 'heli'].map((k) => `<button class="btn small ${k === this.tab ? 'active' : 'ghost'}" data-tab="${k}">${KIND_PL[k]}</button>`).join('');
+      const city = this.mode === 'city', pick = city || this.mode === 'garage'; // pick = wyjmowanie z garażu
+      tabs.innerHTML = (city ? ['moto', 'car'] : ['moto', 'car', 'heli']).map((k) => `<button class="btn small ${k === this.tab ? 'active' : 'ghost'}" data-tab="${k}">${KIND_PL[k]}</button>`).join('');
       tabs.querySelectorAll('button').forEach((b) => b.onclick = () => { this.tab = b.dataset.tab; this.sel = vehiclesForTeam(team).find((v) => v.kind === this.tab).id; this.render(); });
       let list = vehiclesForTeam(team).filter((v) => v.kind === this.tab);
-      if (this.mode === 'garage') list = [...list, ...LIMITED_VEHICLES.filter((v) => v.team === team && v.kind === this.tab)].filter((v) => me.garage.includes(v.id)); // v17: + traktor od Łysego
+      if (pick) list = [...list, ...LIMITED_VEHICLES.filter((v) => v.team === team && v.kind === this.tab)].filter((v) => me.garage.includes(v.id)); // v17: + traktor od Łysego
       if (!list.find((v) => v.id === this.sel)) this.sel = list[0]?.id;
       $('shopList').innerHTML = list.length ? list.map((v) => `<div class="card ${v.id === this.sel ? 'sel' : ''} ${me.garage.includes(v.id) ? 'owned' : ''}" data-id="${v.id}">
         <img src="${vehicleIcon(v)}" alt=""><div class="nm">${esc(v.name)}</div>
         <div class="pr">${v.limited ? 'limitowany' : v.price ? money(this.pr(v.price)) : 'darmowy'}</div>${me.garage.includes(v.id) ? '<div class="own">✔ w garażu</div>' : ''}</div>`).join('')
-        : `<p class="muted">Brak pojazdów tego typu w garażu. Kup je w salonie pojazdów w ${esc(g.map.cityShops?.vehicles?.town || 'mieście')}.</p>`;
+        : `<p class="muted">Nie masz jeszcze pojazdów tego typu. Kup je w salonie pojazdów w ${esc(g.map.cityShops?.vehicles?.town || 'mieście')}.</p>`;
       if (this.sel) this.renderVehicle(VEHICLE_BY_ID[this.sel], me); else $('shopInfo').innerHTML = '';
     }
     $('shopList').querySelectorAll('.card').forEach((c) => c.onclick = () => { this.sel = c.dataset.id; this.render(); });
@@ -141,7 +149,9 @@ export class Shop {
     const v = owned ? tunedDef(v0, tn) : v0; // v25: w garażu – parametry i lakier po tuningu
     this.preview.show('vehicle', v);
     const stat = (label, val, max, txt) => `<div class="stat"><span>${label}</span><div class="bar"><div style="width:${Math.min(100, (val / max) * 100)}%"></div></div><span>${txt}</span></div>`;
-    const canSpawn = owned && !this.g.driving && me.vr === 0;
+    const city = this.mode === 'city', pick = city || this.mode === 'garage';
+    const wait = city && v0.id === freeVehicleFor(this.g.team).id ? 0 : me.vr; // darmowe auto w mieście – bez czekania
+    const canSpawn = owned && !this.g.driving && !wait;
     const plus = (a, b) => (a !== b ? ` <b class="tn-up">+${Math.round((a / b - 1) * 100)}%</b>` : '');
     $('shopInfo').innerHTML = `<h3>${esc(v.name)}</h3><p class="muted">${esc(v.desc)}</p>
       ${stat('Prędkość max', v.maxSpeed, 260, `${v.maxSpeed} km/h${plus(v.maxSpeed, v0.maxSpeed)}`)}
@@ -151,15 +161,16 @@ export class Shop {
       ${stat('Miejsca', v.seats, 8, v.seats)}
       ${stat('Teren', v.offroad, 1, Math.round(v.offroad * 100) + '%')}
       <div class="row">
-        ${owned ? '' : `<button class="btn green" id="buyBtn" ${this.mode === 'garage' ? 'disabled' : ''}>Kup za ${money(this.pr(v.price))}</button>`}
-        ${owned && this.mode === 'garage' ? `<button class="btn" id="spawnBtn" ${canSpawn ? '' : 'disabled'}>Wyjmij z garażu${me.vr ? ` (${me.vr} s)` : ''}</button>` : ''}
+        ${owned ? '' : `<button class="btn green" id="buyBtn" ${pick ? 'disabled' : ''}>Kup za ${money(this.pr(v.price))}</button>`}
+        ${owned && pick ? `<button class="btn" id="spawnBtn" ${canSpawn ? '' : 'disabled'}>Wyjmij z garażu${wait ? ` (${wait} s)` : ''}</button>` : ''}
         ${owned && this.mode === 'vehicle' ? `<button class="btn ghost" disabled>✔ Masz go w garażu ${this.g.team === 'police' ? 'komendy' : 'bazy'}</button>` : ''}
       </div>
-      ${owned && me.av && this.mode === 'garage' ? '<p class="muted">Wyjęcie nowego pojazdu odstawia poprzedni do garażu.</p>' : ''}
+      ${owned && me.av && pick ? '<p class="muted">Wyjęcie nowego pojazdu odstawia poprzedni do garażu.</p>' : ''}
+      ${city && owned ? `<p class="muted">🔧 ${isTuned(tn) ? `Twój tuning: silnik ${tn.e}/${MAX_LEVEL}, pancerz ${tn.a}/${MAX_LEVEL}, lakier: ${esc(PAINTS[tn.c].name)}.` : 'Bez tuningu.'} Tuningować można tylko w garażu ${this.g.team === 'police' ? 'komendy' : 'kryjówki'}.</p>` : ''}
       ${canTune ? this.tuningHtml(tn, me) : ''}
-      ${this.mode === 'vehicle' ? `<p class="muted">Model ${this.g.team === 'police' ? 'policyjny – tylko dla policji' : 'złodziejski – tylko dla złodziei'}. Kupiony pojazd trafia do garażu w ${this.g.team === 'police' ? 'komendzie' : 'kryjówce'} i jest twój do końca rundy.</p>` : ''}`;
+      ${this.mode === 'vehicle' ? `<p class="muted">Model ${this.g.team === 'police' ? 'policyjny – tylko dla policji' : 'złodziejski – tylko dla złodziei'}. Kupiony pojazd wyjmiesz z garażu w ${this.g.team === 'police' ? 'komendzie' : 'kryjówce'} albo z garażu miejskiego i jest twój do końca rundy.</p>` : ''}`;
     $('buyBtn') && ($('buyBtn').onclick = () => this.g.net.send({ t: 'buyVehicle', id: v.id }));
-    $('spawnBtn') && ($('spawnBtn').onclick = () => { this.g.net.send({ t: 'spawnVehicle', id: v.id }); this.close(); });
+    $('spawnBtn') && ($('spawnBtn').onclick = () => { this.g.net.send({ t: city ? 'cityCar' : 'spawnVehicle', id: v.id }); this.close(); });
     $('shopInfo').querySelectorAll('[data-tune]').forEach((b) => b.onclick = () => this.g.net.send({ t: 'tune', id: v0.id, part: b.dataset.tune, v: +(b.dataset.v || 0) }));
   }
 

@@ -116,7 +116,7 @@ export function buyVehicle(g, p, id) {
   if (!g.spend(p, price)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });
   p.garage.add(id);
   const key = g._vehicles.giveKey(g, p);
-  g.notifyPlayer(p, { kind: 'buy', text: `${v.name} czeka w garażu ${p.team === TEAMS.POLICE ? 'komendy' : 'bazy'} (−${fmt(price)}). Wyjmiesz go tam w każdej chwili tej rundy.${key ? ' Kluczyki są w ekwipunku [U].' : ''}` });
+  g.notifyPlayer(p, { kind: 'buy', text: `${v.name} czeka w garażu ${p.team === TEAMS.POLICE ? 'komendy' : 'bazy'} (−${fmt(price)}). Wyjmiesz go tam albo w garażu miejskim w każdej chwili tej rundy.${key ? ' Kluczyki są w ekwipunku [U].' : ''}` });
 }
 
 // ---------------------------------------------------------------- sejf drużyny złodziei

@@ -9,7 +9,7 @@ import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
 import { setMusicMood } from './music.js';
 import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt, baseDoorNear } from '/shared/map.js';
 import { stepFoot, stepVehicle, PLANE_CRASH } from '/shared/physics.js';
-import { VEHICLE_BY_ID, vehicleRadius, isAir, MISSION_BOAT, MISSION_PLANE, freeVehicleFor, canWindowShoot, windowSeat, windowPos, windowAimOk } from '/shared/vehicles.js';
+import { VEHICLE_BY_ID, vehicleRadius, isAir, MISSION_BOAT, MISSION_PLANE, canWindowShoot, windowSeat, windowPos, windowAimOk } from '/shared/vehicles.js';
 import { tunedDef, unpackTune, tuneKey } from '/shared/tuning.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
@@ -17,6 +17,8 @@ import { rayAabb, raySphere, rayCapsuleY, dist, wrapAngle, sameFloor } from '/sh
 import { CONFIG } from '/shared/config.js';
 import { buildWorld, textSprite, SWAY_TIME } from './world.js';
 import { SKY_TIME, HORIZON, makeEnvironment } from './sky.js';
+import { Rain, RAIN, RAIN_HORIZON } from './rain.js';
+import { rainAt } from '/shared/weather.js';
 import { setMaterialDetail } from './materials.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS, buildParaglider, buildHangGlider } from './models.js';
 import { Npcs } from './npc.js';
@@ -43,6 +45,7 @@ const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw'], DELTA_ME = ['garage', 'tu
 const ANIM_LOD = [[30, 0], [70, 1 / 30], [120, 1 / 15], [Infinity, 1 / 8]];
 const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; return 1 / 8; };
 
+const SUN_I = 3.3, ENV_I = 0.55, FOG_DRY = new THREE.Color(HORIZON), FOG_RAIN = new THREE.Color(RAIN_HORIZON); // v36: pogoda
 const HEMI = 1.35; // światło nieba (we wnętrzach trochę mocniejsze – słońce tam nie dochodzi)
 export class GameClient {
   constructor(net, setup, myId) {
@@ -97,8 +100,8 @@ export class GameClient {
     scene.fog = new THREE.Fog(HORIZON, 420, 1500);
     // Proste oświetlenie: światło nieba (niebieskie z góry, zielonkawe od ziemi) + słońce z cieniami.
     scene.add(this.hemi = new THREE.HemisphereLight(0xc9ddf5, 0x77705a, HEMI));
-    this.envRT = makeEnvironment(r); scene.environment = this.envRT.texture; scene.environmentIntensity = 0.55; // odbicia nieba na szybach, lakierze i metalu
-    const sun = this.sun = new THREE.DirectionalLight(0xffe6c0, 3.3);
+    this.envRT = makeEnvironment(r); scene.environment = this.envRT.texture; scene.environmentIntensity = ENV_I; // odbicia nieba na szybach, lakierze i metalu
+    const sun = this.sun = new THREE.DirectionalLight(0xffe6c0, SUN_I);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 1200 });
@@ -110,6 +113,7 @@ export class GameClient {
     scene.add(w.root); this.world = w;
     this.npcs = new Npcs(scene, this.map);
     this.effects = new Effects(scene, this.map);
+    this.rain = new Rain(scene); this.rainNow = { k: 0, left: 0 }; RAIN.value = 0;
     this.npcs.onPedDown = (p) => { const d = dist(p.x, p.z, this.me.x, this.me.z); if (d < 80) { sfx.playThud(1 - d / 80); this.effects.dust(p.x, p.y, p.z, { n: 4, size: 1, col: 0xb8b0a0 }); } };
     this.shake = 0; this.npcHitT = new Map();
     this.buildBaseNpcs();
@@ -139,12 +143,36 @@ export class GameClient {
     const P = presetFor(q), F = gfxFlags();
     this.quality = q;
     this.fx.apply(q);
-    this.scene.fog.near = P.fogNear; this.scene.fog.far = P.fogFar;
+    this.fogBase = [P.fogNear, P.fogFar]; this.applyWeather();
     this.world.culler.setPreset(P);
     setMaterialDetail(this.scene, P.detail);
     this.npcs.setRange(P.pedDist, P.carDist);
     this.effects.density = F.particles ? P.particles : 0;
     this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov);
+  }
+  // v36: deszcz wg czasu rundy – szare niebo, mgła bliżej, słabsze słońce (krople i plusk: updateRain)
+  applyWeather() {
+    const k = RAIN.value = this.rainNow.k, [near, far] = this.fogBase;
+    this.scene.fog.near = near * (1 - 0.65 * k); this.scene.fog.far = far * (1 - 0.3 * k);
+    this.scene.fog.color.lerpColors(FOG_DRY, FOG_RAIN, k); this.scene.background.copy(this.scene.fog.color);
+    this.sun.intensity = SUN_I * (1 - 0.78 * k); this.scene.environmentIntensity = ENV_I * (1 - 0.35 * k);
+  }
+  updateRain(dt) {
+    const S = this.setup, k0 = this.rainNow.k;
+    this.rainNow = rainAt(S.roundDurationSec - this.snap.tl, S.rainEverySec, S.rainDurationSec);
+    const k = this.rainNow.k, c = this.camera.position;
+    if (k !== k0) this.applyWeather();
+    const roof = !!this.roomAt(this.me.x, this.me.y, this.me.z) || !!this.roomAt(c.x, c.y, c.z) || this.me.y < heightAt(this.map, this.me.x, this.me.z) - 2; // pod dachem / w piwnicy
+    const V = this.myVehicle, sp = V ? V.s || 0 : 0;
+    this.rain.update(k, dt, c, V ? Math.sin(V.yaw) * sp : 0, V ? Math.cos(V.yaw) * sp : 0, this.effects.density, roof);
+    sfx.setRain(k, roof);
+    if (k > 0 && !roof) { // rozpryski kropel na ziemi wokół gracza
+      this.splashT = Math.min(6, (this.splashT || 0) + dt * 110 * k);
+      for (; this.splashT >= 1; this.splashT--) {
+        const a = Math.random() * 6.283, r = 1.5 + Math.random() * 14, x = this.me.x + Math.sin(a) * r, z = this.me.z + Math.cos(a) * r;
+        this.effects.splash(x, Math.max(0, heightAt(this.map, x, z)), z);
+      }
+    }
   }
   // Ustawienia → Obraz: zmiana poziomu albo przełącznika (efekty, cząsteczki, FPS)
   onGfxChange(q) {
@@ -665,12 +693,12 @@ export class GameClient {
     const CS = this.map.cityShops || {};
     if (CS.weapons && d(CS.weapons.npc) < this.setup.npcRadius) return { text: '[E] Rusznikarz – sklep z bronią', action: () => this.openShop('guns') };
     if (CS.vehicles && d(CS.vehicles.npc) < this.setup.npcRadius) return { text: '[E] Sprzedawca – salon pojazdów', action: () => this.openShop('vehicle') };
-    // v24: darmowy garaż miejski (obie drużyny) – stojąc tuż przy aucie, E dalej znaczy „wsiądź”
+    // v24/v36: garaż miejski – auta gracza (obie drużyny); stojąc tuż przy aucie, E dalej znaczy „wsiądź”
     const cg = (this.map.cityGarages || []).find((c) => d(c.zone) < 7);
     if (cg) {
       const nv = this.nearestVehicle();
       const atCar = nv && dist(this.me.x, this.me.z, nv.x, nv.z) < vehicleRadius(nv.def) + 2.2;
-      if (!atCar) return { text: `[E] Garaż miejski – darmowe auto (${freeVehicleFor(this.team).name})`, action: () => this.net.send({ t: 'cityCar' }) };
+      if (!atCar) return { text: '[E] Garaż miejski – wyjmij swoje auto', action: () => this.openShop('city') };
     }
     const b = baseAt(this.map, this.team, this.me.x, this.me.z, 5);
     if (b) {
@@ -911,6 +939,7 @@ export class GameClient {
     const meS = this.snap.me;
     const stunned = meS.stun > 0;
     const inp = this.shop.open || this.inv.open || stunned ? { f: 0, r: 0, yaw: this.camYaw, throttle: 0, steer: 0, up: 0, strafe: 0 } : this.input();
+    inp.wet = this.rainNow.k; // v36: mokra droga
     let myVeh = this.myVehicle;
     this.jumpQueued = false;
     if (this.crouched && (inp.sprint || myVeh || meS.st !== 'alive' && meS.st !== 'jailed')) this.crouched = false;
@@ -1099,7 +1128,7 @@ export class GameClient {
     const room = this.roomAt(this.me.x, this.me.y, this.me.z);
     for (const e of this.world.enterables) if (e.floorY == null) e.upper.visible = room !== e;
     this.interiors.update(this.camera.position.x, this.me.y, this.camera.position.z);
-    this.hemi.intensity += (HEMI * (room && room.floorY != null ? 1.75 : 1) - this.hemi.intensity) * Math.min(1, dt * 5);
+    this.hemi.intensity += (HEMI * (room && room.floorY != null ? 1.75 : 1 - 0.1 * RAIN.value) - this.hemi.intensity) * Math.min(1, dt * 5);
     { // słońce (i obszar cieni) podąża za kamerą; pozycja zaokrąglona, żeby cienie nie migotały
       const cp = this.camera.position, d = this.world.sunDir;
       this.camera.getWorldDirection(this._fwd || (this._fwd = new THREE.Vector3()));
@@ -1133,6 +1162,7 @@ export class GameClient {
     this.rotex.update(dt, now);
     // --- NPC (liczeni na serwerze, tu tylko rysowani) i efekty ---
     this.npcs.update(dt, this.camera.position, now);
+    this.updateRain(dt);
     this.updateEffects(dt, now);
 
     // --- dźwięk ---
@@ -1282,7 +1312,9 @@ export class GameClient {
       for (const [o, key] of wheels) {
         const wx = L.x - fx * back + rx * o, wz = L.z - fz * back + rz * o;
         E.skidAt(key, wx, wz, skidding);
-        if (sliding && R() < dt * 30) (skidding ? E.tireSmoke(wx, L.y, wz) : E.dust(wx, L.y, wz, { size: 1.6 }));
+        const wetRoad = this.rainNow.k > 0.4 && isOnRoad(this.map, L.x, L.z);
+        if (wetRoad) { if (Math.abs(L.speed) > 7 && R() < dt * (sliding ? 45 : 20)) E.spray(wx, L.y, wz, fx * L.speed, fz * L.speed); } // v36: woda spod kół zamiast dymu
+        else if (sliding && R() < dt * 30) (skidding ? E.tireSmoke(wx, L.y, wz) : E.dust(wx, L.y, wz, { size: 1.6 }));
       }
     } else { E.skidAt('l', 0, 0, false); E.skidAt('r', 0, 0, false); E.skidAt('m', 0, 0, false); }
     E.update(dt);
@@ -1377,8 +1409,8 @@ export class GameClient {
   dispose() {
     setQualityHook(null);
     this.alive = false;
-    this.npcs?.dispose(); this.effects?.dispose();
-    sfx.setSiren(0); sfx.setEngine(0, false); sfx.setSkid(0); sfx.setAmbient(0);
+    this.npcs?.dispose(); this.effects?.dispose(); this.rain?.dispose();
+    sfx.setSiren(0); sfx.setEngine(0, false); sfx.setSkid(0); sfx.setAmbient(0); sfx.setRain(0);
     const canvas = this.renderer.domElement;
     canvas.removeEventListener('click', this.h.click);
     document.removeEventListener('mousemove', this.h.mousemove);

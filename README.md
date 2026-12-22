@@ -361,6 +361,14 @@ tests/                    testy node:test
 - **Napisy**: nowe znaki nad miastami, bazami, napadami i sklepami oraz szyldy nad wejściami (`client/js/signs.js`).
 - **Jak to działa**: `interiors.js` (motywy) → `interiorProps.js` (meble) → `interiorKit.js` (światło lamp wypiekane w kolory, bez dodatkowych świateł) → `interiorTextures.js` (tekstury rysowane w kodzie). Wnętrze powstaje, gdy podejdziesz na ok. 55 m, i jest rysowane tylko z bliska.
 
+### Nowości v36 – własne auta w garażach miejskich i deszcz
+
+- **Garaż miejski** (po jednym w każdym mieście): [E] otwiera listę twoich pojazdów i wyjmujesz dowolne kupione auto lub motocykl. Darmowe auto drużyny jest tam zawsze, bez czekania. Kupione po wybuchu wraca po 20 s, jak w bazie. Helikopter wyjmiesz tylko w bazie.
+- **Bez tuningu na miejscu**: w mieście nie da się tuningować (pilnuje tego serwer), ale auto stuningowane w bazie wyjeżdża ze swoim silnikiem, pancerzem i lakierem.
+- **Deszcz**: co 10 minut rundy pada przez 2 minuty (10:00–12:00 i 20:00–22:00 od startu). Pod zegarem widać, ile jeszcze popada. Ustawienia: `rainEverySec`, `rainDurationSec` w `shared/config.js` (0 = bez deszczu).
+- **Mokra droga** (auta i motocykle obu drużyn): dłuższe hamowanie (z 72 km/h ok. 22 m zamiast 13 m), słabsze przyspieszenie, a w szybkich zakrętach auto wynosi na zewnątrz. Siła efektu: `WET` w `shared/weather.js`. Auta NPC jeżdżą bez zmian.
+- **Wygląd**: krople, rozpryski, szare niebo, bliższa mgła, mokry asfalt z kałużami, woda spod kół i szum deszczu; pod dachem nie pada (`client/js/rain.js`).
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |
