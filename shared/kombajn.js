@@ -44,7 +44,7 @@ export function frameOf(b) {
 export const toWorld = (F, u, v) => ({ x: F.b.x + u * F.c + v * F.s, z: F.b.z - u * F.s + v * F.c });
 export const toLocal = (F, x, z) => { const dx = x - F.b.x, dz = z - F.b.z; return { u: dx * F.c - dz * F.s, v: dx * F.s + dz * F.c }; };
 // drzwi wejściowe tam, gdzie rysuje je elewacja (buildings.js)
-function doorU(F) { const n = Math.max(1, Math.round(F.L / TILE_W)), w = F.L / n; return -F.L / 2 + w * Math.max(n > 1 ? 1 : 0.5, Math.round(n / 2)); }
+export function doorU(F) { const n = Math.max(1, Math.round(F.L / TILE_W)), w = F.L / n; return -F.L / 2 + w * Math.max(n > 1 ? 1 : 0.5, Math.round(n / 2)); }
 
 const cacheKey = '_kbHouses';
 // Domki, do których można się włamać: wolnostojące, zwykłe, na równym terenie, z wolną drogą od drzwi do ulicy.

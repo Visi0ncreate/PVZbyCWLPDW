@@ -1,5 +1,6 @@
 // v31: drzewa z kępami liści (karty z teksturą na bryle korony) i trawa wokół kamery.
 // Blisko – pełne korony, daleko – uproszczona bryła (granica liczona w shaderze dla każdego drzewa osobno).
+import { LIGHT_PATHS } from '/shared/lightyard.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -157,6 +158,8 @@ export function buildGrass(root, map) {
   for (const f of map.fields) { x.save(); x.translate(P(f.x), P(f.z)); x.rotate(f.rot); x.fillRect(-f.w / 2 * k - 1, -f.d / 2 * k - 1, f.w * k + 2, f.d * k + 2); x.restore(); }
   for (const b of map.buildings) rect(b.x - b.w / 2 - 1, b.x + b.w / 2 + 1, b.z - b.d / 2 - 1, b.z + b.d / 2 + 1);
   for (const rl of map.roadLines) { x.lineWidth = 17.5 * k; x.beginPath(); rl.pts.forEach((p, i) => (i ? x.lineTo(P(p[0]), P(p[1])) : x.moveTo(P(p[0]), P(p[1])))); x.stroke(); }
+  x.lineCap = 'butt'; for (const b of map.bridges) if (b.walk) { x.lineWidth = (b.w + 1) * k; x.beginPath(); x.moveTo(P(b.ax), P(b.az)); x.lineTo(P(b.bx), P(b.bz)); x.stroke(); } // v45: trawa nie przebija chodników na mostach
+  x.lineCap = 'round'; { const L = map.pois.lighthouse; for (const line of LIGHT_PATHS) { x.lineWidth = 3.4 * k; x.beginPath(); line.forEach(([a, c], i) => (i ? x.lineTo(P(L.x + a), P(L.z + c)) : x.moveTo(P(L.x + a), P(L.z + c)))); x.stroke(); } }
   for (const r of map.roads) if (r.kind === 'base') { x.lineWidth = (r.w + 5) * k; x.beginPath(); x.moveTo(P(r.ax), P(r.az)); x.lineTo(P(r.bx), P(r.bz)); x.stroke(); }
   if (map.volcano) { x.beginPath(); x.arc(P(map.volcano.x), P(map.volcano.z), (map.volcano.r + 150) * k, 0, 7); x.fill(); }
   const mask = new THREE.CanvasTexture(cv); mask.flipY = false; mask.minFilter = THREE.LinearFilter; mask.generateMipmaps = false;

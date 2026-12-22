@@ -3,7 +3,7 @@
 // pola, płoty, farmy, bazy, fotoradary, strefy napadów. Geometria jest scalana per materiał,
 // drzewa to InstancedMesh – mało wywołań rysowania.
 import * as THREE from 'three';
-import { heightAt, terrainAt, signedPolyDist } from '/shared/map.js';
+import { heightAt, terrainAt, signedPolyDist, WALK_LIFT, BRIDGE_RAIL } from '/shared/map.js';
 import { box, cyl, mat, bake } from './models.js';
 import * as TX from './textures.js';
 import { Geo, WHITE } from './geo.js';
@@ -12,6 +12,8 @@ import { buildSky, SUN_DIR } from './sky.js';
 import { RAIN } from './rain.js';
 import { buildBuildings } from './buildings.js';
 import { buildStreets } from './street.js';
+import { buildFenceMeshes } from './fences.js';
+import { buildLightYardProps } from './lightyard.js';
 import { buildBaseExterior } from './basesExterior.js';
 import { buildTrees, buildGrass, swayShader, TREE_LOD, CAM_POS } from './nature.js';
 export { SWAY_TIME, TREE_LOD, CAM_POS } from './nature.js';
@@ -34,6 +36,8 @@ export function buildWorld(map, myTeam) {
   const animated = [waterMat];
   buildTrees(root, map);
   buildFarmland(root, map, hAt);
+  buildFenceMeshes(root, map);
+  buildLightYardProps(root, map, map.props.find((p) => p.type === 'lighthouse'));
   buildProps(root, map);
 
   buildStreets(root, map);
@@ -333,12 +337,12 @@ function deckAt(map, x, z) {
 // całe przejście (także na zakrętach), bez zachodzących na siebie barier i skrzynek pod wodę.
 // `runs` = listy punktów {x, z, nx, nz, y, s} z buildRoads.
 function buildBridges(root, map, runs) {
-  const deck = new Geo(), g = new THREE.Group();
+  const deck = new Geo(), walk = new Geo(), g = new THREE.Group(), curb = new THREE.Color(0xc9c5bb), ground = (P, y) => Math.max(y, terrainAt(map, P[0], P[2]) + 0.04);
   const concrete = new THREE.Color(0x8d8d86), side = new THREE.Color(0x77736b), rail = new THREE.Color(0xb8b2a6);
-  const uvs = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  const uvs = [[0, 0], [1, 0], [1, 1], [0, 1]], n0 = (P, s) => [P.nx * s, 0, P.nz * s];
   for (const run of runs) {
     if (run.length < 2) continue;
-    const half = run.half, E = half + 2.3, T = 0.9;
+    const half = run.half, E = half + 4.1, T = 0.9;
     for (let i = 0; i < run.length - 1; i++) {
       const A = run[i], B = run[i + 1];
       const at = (P, o, dy) => [P.x + P.nx * o, P.y + dy, P.z + P.nz * o];
@@ -348,6 +352,12 @@ function buildBridges(root, map, runs) {
         const n = [A.nx * sx, 0, A.nz * sx];
         const q = [at(A, sx * E, -T), at(B, sx * E, -T), at(B, sx * E, 0.02), at(A, sx * E, 0.02)];
         if (sx < 0) deck.quad(q[1], q[0], q[3], q[2], n, uvs, side); else deck.quad(...q, n, uvs, side);
+        // v45: chodnik – krawężnik, płyty (3 × 3 m jak w miastach) i czoło na końcach mostu
+        const W0 = half + 0.02, W1 = half + 0.35, W2 = E - BRIDGE_RAIL, w = (P, o, dy) => { const q = at(P, sx * o, dy); q[1] = ground(q, q[1]); return q; };
+        const strip = (geo, o0, o1, col, uv) => { const q = [w(A, o0, WALK_LIFT), w(A, o1, WALK_LIFT), w(B, o1, WALK_LIFT), w(B, o0, WALK_LIFT)]; if (sx > 0) geo.quad(...q, [0, 1, 0], uv, col); else geo.quad(q[1], q[0], q[3], q[2], [0, 1, 0], [uv[1], uv[0], uv[3], uv[2]], col); };
+        strip(walk, W1, W2, WHITE, [[0, A.s / 3], [(W2 - W1) / 3, A.s / 3], [(W2 - W1) / 3, B.s / 3], [0, B.s / 3]]); strip(deck, W0, W1, curb, uvs);
+        deck.quad(at(A, sx * W0, 0.02), at(B, sx * W0, 0.02), at(B, sx * W0, WALK_LIFT), at(A, sx * W0, WALK_LIFT), [-n0(A, sx)[0], 0, -n0(A, sx)[2]], uvs, curb);
+        for (const [P, d] of [[A, -1], [B, 1]]) if (P === run[0] || P === run[run.length - 1]) deck.quad(at(P, sx * W0, 0), at(P, sx * W2, 0), at(P, sx * W2, WALK_LIFT), at(P, sx * W0, WALK_LIFT), [P.nz * d, 0, -P.nx * d], uvs, curb);
         // bariera: 0.35 m grubości, 1 m wysokości, na krawędzi pomostu
         const o0 = sx * (E - 0.35), o1 = sx * E, yb = 0.02, yt = 1.05;
         const inner = [at(A, o0, yb), at(B, o0, yb), at(B, o0, yt), at(A, o0, yt)];
@@ -373,13 +383,14 @@ function buildBridges(root, map, runs) {
       let i = 0; while (i < run.length - 2 && run[i + 1].s < s0) i++;
       const P = run[i];
       for (const sx of [-1, 1]) {
-        const px = P.x + P.nx * sx * (half - 1), pz = P.z + P.nz * sx * (half - 1);
+        const px = P.x + P.nx * sx * (half + 0.8), pz = P.z + P.nz * sx * (half + 0.8);
         const bottom = Math.min(terrainAt(map, px, pz), -3) - 1, h = P.y - T - bottom;
         if (P.y - terrainAt(map, px, pz) < 2.5) continue;
         g.add(cyl(0.7, 0.9, h, 0x9a958c, px, bottom + h / 2, pz, 10));
       }
     }
   }
+  if (!walk.empty) { const mesh = new THREE.Mesh(walk.build(), worldNoise(lam({ map: TX.pavingTexture() }), { amp: 0.2, wet: true })); mesh.receiveShadow = true; root.add(mesh); }
   if (!deck.empty) { const mesh = new THREE.Mesh(deck.build(), lam({ side: THREE.DoubleSide })); mesh.castShadow = mesh.receiveShadow = true; root.add(mesh); }
   if (g.children.length) root.add(bake(g));
 }
@@ -585,6 +596,12 @@ function buildRoads(root, map, hAt) {
       if (B && A.s < lo && B.s > lo) cutPath.push(lerpP(A, B, lo));
       if (B && A.s < hi && B.s > hi) cutPath.push(lerpP(A, B, hi));
     }
+    // v45: punkty dokładnie na końcach mostu – pomost i chodnik kończą się tam, gdzie w fizyce
+    if (l.hwy) for (let i = cutPath.length - 1; i > 0; i--) {
+      const A = cutPath[i - 1], B = cutPath[i], a = deckAt(map, A.x, A.z) !== null; if (a === (deckAt(map, B.x, B.z) !== null)) continue;
+      let p = A, q = B; for (let k = 0; k < 14; k++) { const m = lerpP(A, B, (p.s + q.s) / 2); if ((deckAt(map, m.x, m.z) !== null) === a) p = m; else q = m; }
+      const on = a ? p : q; if (on !== A && on !== B) cutPath.splice(i, 0, on);
+    }
     let prev = null, run = null;
     for (const P of cutPath) {
       const cx = P.x, cz = P.z;
@@ -594,7 +611,7 @@ function buildRoads(root, map, hAt) {
       // na moście cały przekrój drogi leży płasko na pomoście (wcześniej krawędzie poza
       // prostokątem przęsła spadały do wody i asfalt znikał pod betonem)
       const dy = l.hwy ? deckAt(map, cx, cz) : null;
-      if (dy !== null) { if (!run) { run = []; run.half = half + 1.8; bridgeRuns.push(run); } run.push({ x: cx, z: cz, nx, nz, y: dy, s: P.s }); } else run = null;
+      if (dy !== null) { if (!run) { run = []; run.half = half; bridgeRuns.push(run); } run.push({ x: cx, z: cz, nx, nz, y: dy, s: P.s }); } else run = null;
       const hA = dy !== null ? () => dy : hAt;
       const L = [cx - nx * half, cz - nz * half], Rr = [cx + nx * half, cz + nz * half];
       const SL = [cx - nx * (half + 1.8), cz - nz * (half + 1.8)], SR = [cx + nx * (half + 1.8), cz + nz * (half + 1.8)];
@@ -604,10 +621,10 @@ function buildRoads(root, map, hAt) {
       };
       if (prev) {
         const v0 = prev.d / 12, v1 = cur.d / 12;
-        const lay = prev.flat || cur.flat ? (g, a, b, c, d, uv, col) => g.quad(a, b, c, d, [0, 1, 0], uv, col) : drape;
-        lay(hw, prev.L, prev.R, cur.R, cur.L, [[0, v0], [1, v0], [1, v1], [0, v1]], WHITE, 0.12);
-        lay(shoulder, prev.SL, prev.L, cur.L, cur.SL, [[0, v0], [0.3, v0], [0.3, v1], [0, v1]], shoulderCol, [0.06, 0.12]);
-        lay(shoulder, prev.R, prev.SR, cur.SR, cur.R, [[0, v0], [0.3, v0], [0.3, v1], [0, v1]], shoulderCol, [0.12, 0.06]);
+        drape(hw, prev.L, prev.R, cur.R, cur.L, [[0, v0], [1, v0], [1, v1], [0, v1]], WHITE, 0.12);
+        if (prev.flat && cur.flat) { prev = cur; continue; } // na moście zamiast pobocza jest chodnik (buildBridges)
+        drape(shoulder, prev.SL, prev.L, cur.L, cur.SL, [[0, v0], [0.3, v0], [0.3, v1], [0, v1]], shoulderCol, [0.06, 0.12]);
+        drape(shoulder, prev.R, prev.SR, cur.SR, cur.R, [[0, v0], [0.3, v0], [0.3, v1], [0, v1]], shoulderCol, [0.12, 0.06]);
       }
       prev = cur;
     }
@@ -702,7 +719,7 @@ function buildRoads(root, map, hAt) {
   return bridgeRuns;
 }
 
-// ------------------------------------------------------------------ pola, płoty
+// ------------------------------------------------------------------ pola
 // Kępki roślin uprawnych z cienkich trójkątów (źdźbła, liście, kłosy, kwiaty) – mniej trójkątów niż dawne stożki.
 function cropGeo(kind) {
   const g = new Geo(), up = [0, 1, 0], C = (r, gr, b) => new THREE.Color(r, gr, b), hr = (i, k) => { const v = Math.sin(i * 12.9 + k * 78.2) * 43758.5; return v - Math.floor(v); };
@@ -759,33 +776,6 @@ function buildFarmland(root, map, hAt) {
     root.add(im);
   }
 
-  // Płoty: przezroczyste sztachety (karta dwustronna), z furtką od strony ulicy.
-  const fence = new Geo();
-  const seg = (x0, z0, x1, z1, yFixed) => {
-    const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(len / 4));
-    for (let k = 0; k < n; k++) {
-      const ax = x0 + (x1 - x0) * k / n, az = z0 + (z1 - z0) * k / n, bx = x0 + (x1 - x0) * (k + 1) / n, bz = z0 + (z1 - z0) * (k + 1) / n;
-      const ya = yFixed ?? hAt(ax, az), yb = yFixed ?? hAt(bx, bz);
-      const u0 = (len * k) / n / 2, u1 = (len * (k + 1)) / n / 2;
-      const nx = (bz - az), nz = -(bx - ax), l = Math.hypot(nx, nz) || 1;
-      fence.quad([ax, ya, az], [bx, yb, bz], [bx, yb + 1.1, bz], [ax, ya + 1.1, az], [nx / l, 0, nz / l], [[u0, 0], [u1, 0], [u1, 1], [u0, 1]], WHITE);
-    }
-  };
-  for (const f of map.fences) {
-    const x0 = f.x - f.w / 2, x1 = f.x + f.w / 2, z0 = f.z - f.d / 2, z1 = f.z + f.d / 2;
-    const y = f.y != null && map.towns.some((t) => Math.abs(t.plateau - f.y) < 0.01) ? f.y + 0.16 : null;
-    const [gx, gz] = f.gapSide || [0, 0], G = 1.6;
-    const side = (ax, az, bx, bz, isGap) => {
-      if (!isGap) return seg(ax, az, bx, bz, y);
-      const mx = (ax + bx) / 2, mz = (az + bz) / 2, len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len;
-      seg(ax, az, mx - ux * G, mz - uz * G, y); seg(mx + ux * G, mz + uz * G, bx, bz, y);
-    };
-    side(x0, z1, x1, z1, gz === 1); side(x1, z1, x1, z0, gx === 1); side(x1, z0, x0, z0, gz === -1); side(x0, z0, x0, z1, gx === -1);
-  }
-  if (!fence.empty) {
-    const tex = TX.fenceTexture();
-    root.add(new THREE.Mesh(fence.build(), lam({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide })));
-  }
 }
 
 // v31: napis (sprite) → tablica przykręcona do elewacji, żeby ściana nie ucinała tekstu przy patrzeniu z boku

@@ -451,6 +451,16 @@ tests/                    testy node:test
 - **Samolot**: przechyla się w stronę zakrętu (wcześniej odwrotnie). Reszta bez zmian.
 - **Lotnisko na morzu**: pas 09/27 z oznakowaniem i światłami, płyta postojowa z drogą kołowania, wieża kontroli z radarem, terminal, hangar, zbiorniki paliwa, lądowisko śmigłowca, rękaw i światła podejścia (`client/js/seaAirport.js`, układ: `AIRPORT` w `shared/map.js`). Budynki mają kolizje.
 
+### Nowości v45 – ogrodzenia, mosty, latarnie
+
+- **Ogrodzenia**: płoty przy domach i na farmie mają kolizje dla ludzi i aut. Na działkę wchodzi się furtką na wprost drzwi, płot można też przeskoczyć [Spacja]. Kule przelatują. Pięć rodzajów: sztachety, deski, panele, kute, żerdzie na farmie. Sklepy, lombardy i garaże stoją bez płotu. Lista odcinków: `shared/fences.js`, wygląd: `client/js/fences.js`.
+- **Mosty**: po obu stronach jezdni jest chodnik z płyt i krawężnik, a pomost w fizyce jest tak szeroki jak widoczny (`BRIDGE_W` w `shared/map.js`). Barierki zatrzymują pieszych i auta.
+- **Bieździadka**: pola są automatycznie przycinane do co najmniej 4 m od jezdni (`clearOfRoads`).
+- **Latarnie uliczne**: ogłoszenia, kosze kwiatów, chorągwie, donice, a przy szosach ławki, krzewy, kapliczki, rowery, roboty drogowe. Bez kolizji (`client/js/street.js`).
+- **Latarnia morska**: ścieżka, ławki z lunetą, kotwica, łódź, sieci, beczki, boje, maszt z flagą (`shared/lightyard.js`, te rzeczy mają kolizje).
+- **Billboardy**: co trzecia tablica przy szosie albo na dachu pokazuje plakat Łysego. Pięć tablic z misji działa jak dotąd.
+- Testy: `tests/fences-bridges.test.js`.
+
 ### Nowości v44 – Kombajn i skok na domek
 
 - **Kombajn**: wysoki, chudy, czarnowłosy, w czarnych dresach i białej bluzie. Stoi na rynku w Szerzynach między straganami i daje złodziejom zlecenie [E]. Obok czeka jego pick-up z przyczepką.

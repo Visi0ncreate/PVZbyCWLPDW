@@ -344,11 +344,32 @@ export function cropTexture(crop) {
 }
 
 // ------------------------------------------------------------------ PŁOT
+// v45: atlas 5 rodzajów przęseł, każdy wiersz = 2 m szerokości i pełna wysokość przęsła (kafel w poziomie)
+export const FENCE_ROWS = 5, FENCE_PAD = 0.04; // margines wiersza (część wysokości), żeby sąsiednie rodzaje się nie mieszały
 export function fenceTexture() {
   return memo('fence', () => {
-    const [c, ctx] = canvas(256, 128); ctx.clearRect(0, 0, 256, 128);
-    ctx.fillStyle = '#b9a68a'; ctx.fillRect(0, 38, 256, 12); ctx.fillRect(0, 88, 256, 12);
-    for (let x = 6; x < 256; x += 32) { ctx.fillStyle = `rgb(${RI(214, 236)},${RI(204, 222)},${RI(184, 204)})`; ctx.beginPath(); ctx.moveTo(x, 128); ctx.lineTo(x, 20); ctx.lineTo(x + 10, 6); ctx.lineTo(x + 20, 20); ctx.lineTo(x + 20, 128); ctx.fill(); ctx.fillStyle = 'rgba(70,50,30,0.25)'; ctx.fillRect(x + 16, 20, 4, 108); }
-    return toTex(c);
+    const W = 512, H = 320, [c, x] = canvas(W, H * FENCE_ROWS); x.clearRect(0, 0, W, H * FENCE_ROWS);
+    const row = (i, draw) => { const p = H * FENCE_PAD; x.save(); x.beginPath(); x.rect(0, i * H + p / 2, W, H - p / 2); x.clip(); x.translate(0, i * H + p); draw(H - 2 * p); x.fillRect(0, 0, 0, 0); x.restore(); };
+    // deska ze słojami, cieniem z prawej i sękami; top – kształt góry
+    const plank = (px, y0, w, h, [r, g, b], top = 0) => {
+      x.save(); x.beginPath(); x.moveTo(px, h + 14); x.lineTo(px, y0 + top); x.lineTo(px + w / 2, y0); x.lineTo(px + w, y0 + top); x.lineTo(px + w, h + 14); x.closePath(); x.clip();
+      const v = R(0.88, 1.08); x.fillStyle = `rgb(${r * v | 0},${g * v | 0},${b * v | 0})`; x.fillRect(px, y0, w, h + 14);
+      for (let k = 0; k < w / 2.6; k++) { const a = px + R(0, w); x.strokeStyle = `rgba(${RI(30, 70)},${RI(20, 50)},${RI(10, 30)},${R(0.05, 0.22)})`; x.lineWidth = R(0.6, 1.8); x.beginPath(); x.moveTo(a, y0); x.bezierCurveTo(a + R(-4, 4), h * 0.3, a + R(-4, 4), h * 0.7, a + R(-3, 3), h + 14); x.stroke(); }
+      if (rnd() < 0.5) { x.fillStyle = 'rgba(50,32,18,0.4)'; x.beginPath(); x.ellipse(px + w * R(0.3, 0.7), h * R(0.25, 0.8), 3, 5, 0, 0, 7); x.fill(); }
+      x.fillStyle = 'rgba(0,0,0,0.24)'; x.fillRect(px + w - 4, y0, 4, h + 14); x.fillStyle = 'rgba(255,255,255,0.16)'; x.fillRect(px, y0, 3, h + 14);
+      const gr = x.createLinearGradient(0, h * 0.7, 0, h); gr.addColorStop(0, 'rgba(60,50,30,0)'); gr.addColorStop(1, 'rgba(60,50,30,0.34)'); x.fillStyle = gr; x.fillRect(px, h * 0.7, w, h * 0.3 + 14); x.restore();
+    };
+    const nails = (px, ys) => { x.fillStyle = '#4b4a48'; for (const y of ys) { x.beginPath(); x.arc(px, y, 2.4, 0, 7); x.fill(); } };
+    const rail = (y, h, col) => { x.fillStyle = col; x.fillRect(0, y, W, h); x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(0, y + h - 5, W, 5); };
+    row(0, (h) => { rail(h * 0.24, 26, '#c9c2b2'); rail(h * 0.74, 26, '#c9c2b2'); for (let i = 0; i < 10; i++) { const px = i * 51.2 + 7; plank(px, 0, 37, h, [232, 226, 212], 22); nails(px + 18, [h * 0.24 + 12, h * 0.74 + 12]); } });
+    row(1, (h) => { x.fillStyle = '#2b1c11'; x.fillRect(0, 14, W, h); for (let i = 0; i < 12; i++) { const px = i * W / 12; plank(px + 1, i % 2 ? 0 : 8, W / 12 - 3, h, [112, 84, 60]); nails(px + 20, [h * 0.2, h * 0.8]); } });
+    row(2, (h) => { // panele ogrodzeniowe: pręty 3D i dwa przetłoczenia
+      const bar = (a, b, w, k) => { x.fillStyle = '#2f5a44'; x.fillRect(a, b, w, k); x.fillStyle = 'rgba(190,225,205,0.4)'; x.fillRect(a, b, w > k ? w : 2, w > k ? 2 : k); };
+      for (const y of [6, h * 0.22, h * 0.29, h * 0.52, h * 0.59, h * 0.82, h * 0.89]) bar(0, y, W, 8); for (let i = 0; i < 20; i++) bar(i * W / 20 + 9, 0, 7, h + 14); });
+    row(3, (h) => { // kute: pręty z grotami i kołami między poprzeczkami
+      x.fillStyle = '#23262a'; x.fillRect(0, h * 0.16, W, 13); x.fillRect(0, h * 0.34, W, 9); x.fillRect(0, h * 0.88, W, 13);
+      for (let i = 0; i < 12; i++) { const px = (i + 0.5) * W / 12; x.fillStyle = '#23262a'; x.fillRect(px - 5, 26, 10, h); x.beginPath(); x.moveTo(px, 0); x.lineTo(px + 11, 20); x.lineTo(px, 34); x.lineTo(px - 11, 20); x.fill(); x.fillStyle = 'rgba(200,205,215,0.35)'; x.fillRect(px - 5, 26, 2, h); x.strokeStyle = '#23262a'; x.lineWidth = 6; x.beginPath(); x.arc(i * W / 12, h * 0.25 + 5, 14, 0, 7); x.stroke(); if (!i) { x.beginPath(); x.arc(W, h * 0.25 + 5, 14, 0, 7); x.stroke(); } } });
+    row(4, (h) => { for (const y of [0.08, 0.42, 0.76]) { const Y = h * y, k = 44; const g = x.createLinearGradient(0, Y, 0, Y + k); g.addColorStop(0, '#a98c6b'); g.addColorStop(0.35, '#8d6f50'); g.addColorStop(1, '#4e3a28'); x.fillStyle = g; x.fillRect(0, Y, W, k); for (let i = 0; i < 26; i++) { x.fillStyle = `rgba(40,26,14,${R(0.12, 0.35)})`; x.fillRect(R(0, W - 90), Y + R(3, k - 4), R(20, 90), R(1, 2.5)); } } });
+    return toTex(c, { aniso: 8 });
   });
 }
