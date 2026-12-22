@@ -86,7 +86,7 @@ const FURN = {
 export function buildDuvet(H, open) {
   const L = LOOK[H.id % LOOK.length], g = new THREE.Group(), c = new THREE.Color(L.duvet).multiplyScalar(0.7).getHex(), c2 = new THREE.Color(c).multiplyScalar(1.25).getHex();
   if (open) { const a = box(1.36, 0.14, 0.7, c, 0.05, 0.58, 0.68); a.rotation.y = 0.14; g.add(a); g.add(box(1.0, 0.12, 0.4, c2, -0.1, 0.68, 0.5)); } else {
-    g.add(box(1.44, 0.16, 1.42, c, 0, 0.56, 0.32)); const top = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10), mat(c)); top.scale.set(0.42, 0.2, 0.78); top.position.set(0, 0.62, 0.22); g.add(top); g.add(box(1.46, 0.05, 0.26, c2, 0, 0.64, -0.3));
+    g.add(box(1.44, 0.16, 1.42, c, 0, 0.56, 0.32)); const top = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10), mat(c)); top.scale.set(0.42, 0.2, 0.78); top.position.set(0, 0.62, 0.22); g.add(top); const feet = new THREE.Mesh(top.geometry, mat(c)); feet.scale.set(0.42, 0.33, 0.46); feet.position.set(0, 0.62, 0.68); g.add(feet); g.add(box(1.46, 0.05, 0.26, c2, 0, 0.64, -0.3));
     for (const s of [-1, 1]) g.add(box(0.03, 0.34, 1.4, c, s * 0.72, 0.42, 0.33)); g.add(box(1.44, 0.34, 0.03, c, 0, 0.42, 1.03));
   }
   return bake(g);
