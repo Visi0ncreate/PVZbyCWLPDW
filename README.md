@@ -136,6 +136,12 @@ tests/                    testy node:test
   w promieniu ~90 m wokół kamery (`game.js → initRender`). Na słabym komputerze cienie można wyłączyć,
   ustawiając tam `sun.castShadow = false`.
 
+### Bloki, góry, wulkan i punkt widokowy (v46)
+
+- **Bloki**: wyższe otynkowane domy i część wysokich ceglanych to bloki z wielkiej płyty z kolorowymi elewacjami, balustradami i klatkami schodowymi z luksferów. Za szybami widać pokoje w perspektywie, w części pali się światło. Ściany mają zacieki i plamy inne na każdym budynku.
+- **Góry i wulkan** (`client/js/terrainMat.js`): skała z reliefem rzutowana z trzech stron, warstwy, śnieg na półkach, urwiska; na wulkanie jęzory zastygłej lawy, siarka przy krawędzi i żar w szczelinach krateru. Na Niskiej jakości bez reliefu.
+- **Parking i punkt widokowy** (`shared/viewpoint.js`, `client/js/viewpoint.js`): 8 miejsc, taras z barierką, lunety, ławki, wiata i budka z oscypkami; dla wywrotki oznaczone stanowisko zrzutu z progiem. Zasady misji z Arturem bez zmian.
+
 ### Bazy, wnętrza i shadery (v5)
 - **Bazy są mniejsze** i składają się z budynków, do których się wchodzi. Komenda policji to biurowiec
   z kwatermistrzem przy ladzie, biurkami, szafkami i **aresztem jako pokojem z kratami** w środku

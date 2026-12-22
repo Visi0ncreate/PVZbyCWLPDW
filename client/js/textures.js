@@ -114,6 +114,7 @@ class Facade {
   }
   done(strength = 2.2) { return { map: toTex(this.ac), mask: toTex(this.mc, { srgb: false, aniso: 4 }), normal: normalFrom(this.hc, strength) }; }
 }
+const pickBrick = () => ['rgba(60,28,22,0.42)', 'rgba(255,214,170,0.26)', 'rgba(30,24,30,0.36)', 'rgba(210,120,80,0.28)'][RI(0, 3)];
 // podkłady ścian (szare odcienie – kolor daje budynek)
 const BASE = {
   brick(f) {
@@ -124,6 +125,7 @@ const BASE = {
       for (const ox of x < 0 ? [0, f.w] : [0]) { f.rect(px + ox, y, w, h, { c: grey(v), tint: 1, r: 0.9, z: 128 + R(-12, 14) }); }
     }
     grain(f.a, f.w, f.h, 1800, 60, 200, 3);
+    for (let k = 0; k < 46; k++) { const j = RI(0, rows - 1), i = RI(0, cols - 1), x = i * bw + (j % 2 ? bw / 2 : 0); if (x + bw > f.w) continue; f.a.fillStyle = pickBrick(); f.a.fillRect(x + 1.5, j * bh + 1.5, bw - 3, bh - 3); } // cegły z innego wypału
   },
   plaster(f) {
     f.rect(0, 0, f.w, f.h, { c: '#f3f1ee', tint: 1, r: 0.94, z: 128 });
@@ -145,6 +147,13 @@ const BASE = {
     for (let j = 0; j < rows; j++) { let x = 0; const o = j % 2 ? R(20, 50) : 0; const xs = [0]; while (x < f.w - 60) { x += R(56, 110); xs.push(Math.min(f.w, x)); } xs[xs.length - 1] = f.w;
       for (let i = 0; i < xs.length - 1; i++) for (const s of [0, f.w]) f.rect(xs[i] + 2 + o - s, j * bh + 2, xs[i + 1] - xs[i] - 4, bh - 4, { c: grey(198 + ((i * 37 + j * 61) % 50)), tint: 1, r: 0.9, z: 130 + ((i * 53 + j * 17) % 40) }); }
     grain(f.a, f.w, f.h, 3500, 80, 220, 4);
+  },
+  // v46: blok z wielkiej płyty po termomodernizacji – drobny tynk „baranek”, spoiny płyt, plamy po naprawach
+  blok(f) {
+    f.rect(0, 0, f.w, f.h, { c: '#f1efeb', tint: 1, r: 0.95, z: 140 });
+    grain(f.a, f.w, f.h, 9000, 130, 255, 2, 0.06, 0.2); grain(f.hh, f.w, f.h, 9000, 96, 180, 4, 0.15, 0.4);
+    for (let k = 0; k < 2; k++) { f.a.fillStyle = `rgba(${RI(110, 150)},${RI(105, 135)},${RI(95, 120)},0.07)`; f.a.fillRect(R(0, f.w * 0.7), R(0, f.h * 0.7), R(60, 170), R(50, 130)); }
+    f.rect(0, 0, 5, f.h, { c: '#a7a39b', tint: 0.8, z: 40 }); f.rect(0, 0, f.w, 6, { c: '#a7a39b', tint: 0.8, z: 40 }); f.shade(0, 6, f.w, 14, 0.12);
   },
   concrete(f, joints = true) {
     f.rect(0, 0, f.w, f.h, { c: '#eceae6', tint: 1, r: 0.88, z: 140 });
@@ -189,6 +198,15 @@ export function facadeMaps(style, variant = 0) {
         f.rect(f.w / 2 - 2, 0, 4, f.h, { c: '#8d8b86', tint: 0.8, z: 50 });
       }
       return f.done(1.9);
+    }
+    if (style === 'blok') { // 0 – okno trójdzielne, 1 – dwa okna, 2 – portfenetr z balustradą, 3 – klatka schodowa z luksferami
+      BASE.blok(f); const o = { frame: '#f6f6f3', fw: 11, trim: 9, trimC: '#fbfaf7', sill: '#b9bcc0' };
+      const ac = (x, y, w = 74) => { f.rect(x, y, w, 52, { c: '#dcdedd', r: 0.6, z: 215 }); f.rect(x + 6, y + 6, w * 0.6, 40, { c: '#6f757a', r: 0.6, z: 180 }); for (let k = 0; k < 5; k++) f.rect(x + 8, y + 10 + k * 7, w * 0.55, 2, { c: '#b9bec2' }); f.shade(x, y + 52, w, 26, 0.35); };
+      if (variant === 1) { f.window(58, 140, 150, 226, { ...o, cols: 2, bar: 0 }); f.window(304, 140, 150, 226, { ...o, cols: 2, bar: 0 }); }
+      else if (variant === 2) { f.window(140, 92, 232, 398, { ...o, cols: 2, bar: 0, sill: null }); f.rect(112, 300, 288, 14, { c: '#5b636b', r: 0.5, z: 235 }); f.rect(112, 474, 288, 12, { c: '#5b636b', r: 0.5, z: 235 }); for (let k = 0; k < 15; k++) f.rect(118 + k * 19.6, 312, 6, 164, { c: '#5b636b', r: 0.5, z: 225 }); }
+      else if (variant === 3) { f.rect(150, 0, 212, f.h, { c: '#8d9499', r: 0.5, z: 60 }); for (let j = 0; j < 12; j++) for (let i = 0; i < 5; i++) { f.rect(155 + i * 41, j * 42.7 + 3, 37, 37, { c: grey(150 + R(0, 55)), r: 0.22, g: 0.3, z: 120 }); f.a.fillStyle = 'rgba(255,255,255,0.35)'; f.a.fillRect(160 + i * 41, j * 42.7 + 8, 12, 5); f.a.fillStyle = 'rgba(20,50,60,0.25)'; f.a.fillRect(162 + i * 41, j * 42.7 + 28, 26, 8); } }
+      else { f.window(92, 140, 328, 226, { ...o, cols: 3, bar: 0 }); ac(430, 392, 66); }
+      return f.done(2);
     }
     const st = BASE[style] ? style : 'plaster', o = WIN[st] || WIN.plaster;
     BASE[st](f);

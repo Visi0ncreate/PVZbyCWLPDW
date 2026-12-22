@@ -21,6 +21,8 @@ import { optimizeWorld } from './perf.js';
 import { buildSpeedCamera, buildCctvMast } from './speedcam.js';
 import { cctvOf } from '/shared/cctv.js';
 import { buildSeaAirport } from './seaAirport.js';
+import { buildViewpointProps } from './viewpoint.js';
+import { terrainMaterial, buildBoulders, TERRAIN_Q } from './terrainMat.js';
 import { textSprite, placeSign, boardSprite } from './signs.js';
 
 export { textSprite } from './signs.js';
@@ -41,6 +43,8 @@ export function buildWorld(map, myTeam) {
   buildFenceMeshes(root, map);
   buildLightYardProps(root, map, map.props.find((p) => p.type === 'lighthouse'));
   buildProps(root, map);
+  buildBoulders(root, map, hAt);
+  buildViewpointProps(root, map);
 
   buildStreets(root, map);
   const grass = buildGrass(root, map);
@@ -130,7 +134,7 @@ export function buildWorld(map, myTeam) {
   const zones = [...map.towns.map((t) => ({ minX: t.minX - 60, maxX: t.maxX + 60, minZ: t.minZ - 60, maxZ: t.maxZ + 60 })),
     ...map.allBases.map((b) => ({ minX: b.x - b.halfW - 40, maxX: b.x + b.halfW + 40, minZ: b.z - b.halfD - 40, maxZ: b.z + b.halfD + 40 }))];
   const culler = optimizeWorld(root, { skip, zones });
-  culler.onPreset = (P) => { TREE_LOD.value = P.treeLod; grass.setCount(P.grass); };
+  culler.onPreset = (P) => { TREE_LOD.value = P.treeLod; grass.setCount(P.grass); TERRAIN_Q.value = P.detail ? 1 : 0; };
   culler.onCamera = (cam) => { CAM_POS.value.copy(cam); };
   return { root, rings, camLights, sky, sunDir, spinners, waters, enterables, animated, fires, lava, culler };
 }
@@ -209,25 +213,7 @@ function buildTerrain(root, map) {
   const H = map.half, cell = (2 * H) / (n - 1);
   const xs = map.forest.area.map((p) => p[0]), zs = map.forest.area.map((p) => p[1]);
   map._fb = { minX: Math.min(...xs) - 40, maxX: Math.max(...xs) + 40, minZ: Math.min(...zs) - 40, maxZ: Math.max(...zs) + 40 };
-  const mtl = lam();
-  mtl.onBeforeCompile = (sh) => {
-    sh.uniforms.uNoise = { value: TX.noiseTexture() };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTp; varying vec3 vTn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTp = position; vTn = normal;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTp; varying vec3 vTn; uniform sampler2D uNoise; float tRock;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-      vec3 tn = normalize(vTn); float td = distance(vTp, cameraPosition), nearK = 1.0 / (1.0 + td * td * 0.0006);
-      float big = texture2D(uNoise, vTp.xz / 260.0).r, mid = texture2D(uNoise, vTp.xz / 41.0).b, fine = texture2D(uNoise, vTp.xz / 7.3).r, blade = texture2D(uNoise, vTp.xz * vec2(1.05, 0.62)).g;
-      float green = smoothstep(0.02, 0.09, diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.93);
-      diffuseColor.rgb *= 0.62 + 0.30 * big + 0.26 * mid + 0.22 * fine;
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.32, 1.04, 0.72), green * smoothstep(0.45, 0.8, mid * 0.6 + big * 0.4)); // suchsze, żółtawe łaty
-      diffuseColor.rgb *= 1.0 + (blade - 0.5) * (0.35 + 0.55 * green) * nearK;
-      // skały na stromych zboczach (rzut z boku – bez rozciągania)
-      tRock = smoothstep(0.80, 0.66, tn.y);
-      vec3 aw = abs(tn); aw /= (aw.x + aw.y + aw.z);
-      float rk = texture2D(uNoise, vTp.zy / vec2(19.0, 11.0)).a * aw.x + texture2D(uNoise, vTp.xy / vec2(19.0, 11.0)).a * aw.z + texture2D(uNoise, vTp.xz / 15.0).a * aw.y;
-      float rf = texture2D(uNoise, vTp.zy / 3.7).a * aw.x + texture2D(uNoise, vTp.xy / 3.7).a * aw.z + texture2D(uNoise, vTp.xz / 3.7).a * aw.y;
-      diffuseColor.rgb *= mix(1.0, 0.52 + 0.55 * rk + 0.22 * rf, max(tRock, 1.0 - green) * (0.35 + 0.65 * tRock));`);
-  };
+  const mtl = terrainMaterial(map); // v46: terrainMat.js
   const CH = 100; // komórek na kawałek (większe kawałki = mniej wywołań rysowania)
   const col = new THREE.Color();
   const at = (i, j) => data[Math.min(n - 1, j) * n + Math.min(n - 1, i)];
@@ -863,17 +849,11 @@ function buildProps(root0, map) {
       g.add(box(2.3, 0.25, 4.2, 0x8d6e4f, 0, 0.95, -4.6)); g.add(box(0.15, 0.2, 1.4, 0x374151, 0, 0.8, -2.1));
       for (const zz of [-3.5, -4.9]) { const b = cyl(0.62, 0.62, 1.0, 0xe2c26a, 0, 1.7, zz, 10); b.rotation.z = Math.PI / 2; g.add(b); }
       g.rotation.y = p.rot || 0; g.position.set(p.x, p.y, p.z); root.add(g);
-    } else if (p.type === 'rimRock') { // v15: skały na krawędzi krateru (ciemny bazalt)
-      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), mat(0x3b3734));
-      m.scale.set(p.s * 1.45, p.s * 1.2, p.s * 1.3); m.rotation.set(0.25, p.rot, 0.15); m.position.set(p.x, p.y + p.s * 0.55, p.z); root.add(m);
     } else if (p.type === 'gravelPile') { // v15: hałda żwiru przy garażu wywrotki
       const m = new THREE.Mesh(new THREE.ConeGeometry(4.2 * p.s, 2.4 * p.s, 9, 1), mat(0x8a7b66));
       m.position.set(p.x, p.y + 1.2 * p.s, p.z); m.rotation.y = 0.4; root.add(m);
     } else if (p.type === 'volcano') { // v15: jezioro lawy w kraterze (świecące, pulsuje – patrz animated)
       root0.add(buildLava(p));
-    } else if (p.type === 'rock') {
-      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), mat(0x8a8f96));
-      m.scale.set(p.s * 1.15, p.s * 0.7, p.s); m.rotation.set(0.3, p.rot, 0.2); m.position.set(p.x, p.y + p.s * 0.25, p.z); root.add(m);
     } else if (p.type === 'boat' || p.type === 'fishingBoat') { // łodzie na wodzie (kołyszą się – osobno niżej)
       continue;
     } else if (p.type === 'hangar') { root.add(portHangar(p));

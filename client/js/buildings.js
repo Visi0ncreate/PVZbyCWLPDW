@@ -19,6 +19,12 @@ function facadeStyle(b) {
   if (b.kind === 'barn') return 'wood';
   return b.style || 'plaster';
 }
+// v46: wyższe otynkowane domy i część wysokich ceglanych w miastach to bloki z wielkiej płyty z kolorową elewacją
+const BLOK_ACCENT = [0xd9793f, 0x4f8fb0, 0x6fa05a, 0xd8a838, 0xb5555a, 0x4a9a94, 0x8a77a8];
+function isBlok(b) {
+  if (b.kind !== 'house' || b.roof === 'gable' || b.townId == null) return false;
+  return b.style === 'plaster' ? b.h >= 11 : b.style === 'brick' && b.h >= 15 && hb(b.id, 80) < 0.45;
+}
 const matCache = new Map();
 function facade(style, variant) {
   const k = style + variant;
@@ -28,10 +34,28 @@ function facade(style, variant) {
 // Naturalniejsze kolory ścian: jaskrawe barwy z danych mapy są przygaszane i rozjaśniane.
 function wallColor(b, style, out) {
   out.setHex(b.color); const hsl = {}; out.getHSL(hsl, THREE.SRGBColorSpace);
-  const L = { office: [0.62, 0.86], plaster: [0.72, 0.9], brick: [0.42, 0.62], wood: [0.5, 0.8], industrial: [0.6, 0.82], stone: [0.55, 0.75], wall: [0.6, 0.75] }[style] || [0.6, 0.85];
+  const L = { office: [0.62, 0.86], blok: [0.84, 0.92], plaster: [0.72, 0.9], brick: [0.42, 0.62], wood: [0.5, 0.8], industrial: [0.6, 0.82], stone: [0.55, 0.75], wall: [0.6, 0.75] }[style] || [0.6, 0.85];
   return out.setHSL(hsl.h, Math.min(hsl.s, style === 'brick' ? 0.5 : style === 'office' ? 0.14 : 0.42), L[0] + (L[1] - L[0]) * hsl.l, THREE.SRGBColorSpace);
 }
 const SIDES = (x0, x1, z0, z1) => [[x0, z1, x1, z1, 0, 1], [x1, z1, x1, z0, 1, 0], [x1, z0, x0, z0, 0, -1], [x0, z0, x0, z1, -1, 0]];
+
+// Malowanie bloku: ściana dzielona na kolumny okien i piętra; kolorowe pasy pionowe, cokół i ostatnie piętro, klatka schodowa z luksferami.
+function blokPaint(b, col, G, W, balconies, variant) {
+  const k = (q) => hb(b.id, q), acc = new THREE.Color(BLOK_ACCENT[Math.floor(k(81) * BLOK_ACCENT.length)]).lerp(col, 0.22), pale = acc.clone().lerp(col, 0.55), pat = Math.floor(k(82) * 4), stairs = G('blok:3');
+  const side = G('blok:' + (balconies || variant === 2 ? 0 : variant)); // boczne ściany bez balustrad
+  return (ax, az, bx, bz, y0, y1, front, tile, n, floors) => {
+    const st = front ? -1 : Math.floor(n / 2), ux = (bx - ax) / n, uz = (bz - az) / n, f0 = y0 > b.y0 + 0.5 ? 1 : 0;
+    for (let i = 0; i < n; i++) {
+      const edge = i === 0 || i === n - 1, geo = i === st && n > 2 ? stairs : front ? W : side;
+      const cAt = (f) => (geo === stairs ? acc : f === floors - 1 && pat !== 2 ? pale : pat === 0 ? (edge ? acc : col) : pat === 1 ? (i % 2 ? pale : col) : pat === 2 ? ((f + i) % 3 === 0 ? acc : (f + i) % 3 === 1 ? pale : col) : (f < 2 ? pale : i === 1 || i === n - 2 ? acc : col));
+      for (let f = f0; f < floors;) { // sąsiednie piętra w tym samym kolorze = jeden czworokąt
+        const c = cAt(f); let e = f + 1; while (e < floors && cAt(e) === c) e++;
+        const a0 = f === f0 ? y0 : b.y0 + f * tile.h, a1 = e === floors ? y1 : b.y0 + e * tile.h;
+        geo.wall(ax + ux * i, az + uz * i, ax + ux * (i + 1), az + uz * (i + 1), a0, a1, c, { vBase: b.y0, tile, u0: i * tile.w }); f = e;
+      }
+    }
+  };
+}
 
 export function buildBuildings(root, map) {
   const walls = new Map(); // "styl:wariant" albo "g:rodzaj parteru" -> Geo
@@ -41,10 +65,10 @@ export function buildBuildings(root, map) {
   const districtOf = (b) => { const t = map.towns[b.townId]; const d = t?.districts.find((q) => Math.abs(b.x - q.cx) <= q.hw && Math.abs(b.z - q.cz) <= q.hd); return d?.type; };
   for (const b of map.buildings) {
     if (b.enter) { enterables.push(buildEnterable(root, map, b)); continue; }
-    const style = facadeStyle(b), R = (k) => hb(b.id, k), tc = new THREE.Color(TRIMS[Math.floor(R(2) * TRIMS.length)]);
+    const blok = isBlok(b), style = blok ? 'blok' : facadeStyle(b), R = (k) => hb(b.id, k), tc = new THREE.Color(TRIMS[Math.floor(R(2) * TRIMS.length)]);
     wallColor(b, style, col);
     const house = b.kind === 'house' || b.kind === 'farmhouse', flat = b.roof !== 'gable';
-    const balconies = house && b.facing && flat && b.h >= 6.4 && (style === 'plaster' || style === 'brick') && R(4) < 0.55;
+    const balconies = house && b.facing && flat && b.h >= 6.4 && (style === 'plaster' || style === 'brick' || blok) && R(4) < (blok ? 0.8 : 0.55);
     const variant = style === 'office' ? Math.floor(R(1) * 3) : house && style !== 'industrial' ? Math.floor(R(1) * 4) : 0;
     const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
     const yb = b.y0 - (b.townId == null ? 1.5 : 0.05), yt = b.y0 + b.h;
@@ -52,14 +76,14 @@ export function buildBuildings(root, map) {
     const front = b.kind === 'pawn' ? 'pawn' : ['shop', 'store', 'fuelShop'].includes(b.kind) ? 'shop' : null;
     const town = house && b.facing && floors >= 2 && style !== 'wood' && districtOf(b) === 'downtown';
     const ground = front || (town ? (style === 'office' && R(40) < 0.6 ? 'lobby' : 'shop' + Math.floor(R(41) * 3)) : null);
-    const W = G(`${style}:${balconies ? 2 : variant}`);
+    const W = G(`${style}:${balconies ? 2 : variant}`), paint = blok ? blokPaint(b, col, G, W, balconies, variant) : null;
     for (const [ax, az, bx, bz, fx, fz] of SIDES(x0, x1, z0, z1)) {
       const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / TILE.w)), tile = { w: len / n, h: fh };
       const isFront = b.facing && fx === b.facing[0] && fz === b.facing[1];
       if (ground && isFront && len > 5) {
         const ng = Math.max(1, Math.round(len / 8));
         G('g:' + ground).wall(ax, az, bx, bz, b.y0 - 0.05, b.y0 + fh, col, { vBase: b.y0, tile: { w: len / ng, h: fh } });
-        if (floors > 1) W.wall(ax, az, bx, bz, b.y0 + fh, yt, col, { vBase: b.y0, tile });
+        if (floors > 1) if (paint) paint(ax, az, bx, bz, b.y0 + fh, yt, isFront, tile, n, floors); else W.wall(ax, az, bx, bz, b.y0 + fh, yt, col, { vBase: b.y0, tile });
         const ux = (bx - ax) / len, uz = (bz - az) / len, P = (a, o, y) => [ax + ux * a + fx * o, y, az + uz * a + fz * o];
         // gzyms nad parterem, szyld i markiza
         cboxAlong(deco, P(len / 2, 0.12, 0), ux, len, 0.3, b.y0 + fh - 0.16, 0.22, ground === 'lobby' ? PROP_GREY : tc);
@@ -72,7 +96,7 @@ export function buildBuildings(root, map) {
           }
         }
       } else {
-        W.wall(ax, az, bx, bz, yb, yt, col, { vBase: b.y0, tile });
+        if (paint) paint(ax, az, bx, bz, yb, yt, isFront, tile, n, floors); else W.wall(ax, az, bx, bz, yb, yt, col, { vBase: b.y0, tile });
         // drzwi na granicy dwóch kafli (między oknami)
         if (isFront && b.kind !== 'wall' && b.kind !== 'hall' && len > 3) {
           const a = tile.w * Math.max(n > 1 ? 1 : 0.5, Math.round(n / 2)), ux = (bx - ax) / len, uz = (bz - az) / len, P = (q, o, y) => [ax + ux * q + fx * o, y, az + uz * q + fz * o], hw = 0.6, y = b.y0 + 0.16;

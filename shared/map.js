@@ -15,6 +15,7 @@ import { buildMarket, inHome } from './kombajn.js';
 import * as BS from './bases.js';
 import { buildFences, FARM_STYLE } from './fences.js';
 import { buildLightYard } from './lightyard.js';
+import { viewpointFlat, buildViewpoint } from './viewpoint.js';
 import { buildLadders, platformHeight, TOWER_ROOF } from './ladders.js';
 const { storeyHeight } = BS;
 
@@ -233,6 +234,7 @@ function buildMap() {
   { const P = L.VOLCANO_PARK, [x, z] = L.px(...P.c), V = map.volcano;
     V.park = { x, z, hw: P.hw, hd: P.hd, y: V.rimY - 2 };
     map.flats.push({ x, z, hw: P.hw, hd: P.hd, y: V.park.y, paved: true, volcano: true });
+    viewpointFlat(map); // v46: parking i taras widokowy (shared/viewpoint.js)
     map.areas.push({ kind: 'poi', name: V.name, minX: V.x - V.r - 40, maxX: V.x + V.r + 40, minZ: V.z - V.r - 40, maxZ: V.z + V.r + 40 }); }
   map.areas.push({ kind: 'poi', name: 'Rotex', minX: store.x - 36, maxX: store.x + 36, minZ: store.z - 30, maxZ: store.z + 30 });
   map.areas.push({ kind: 'poi', name: 'Latarnia morska', minX: light.x - 60, maxX: light.x + 60, minZ: light.z - 60, maxZ: light.z + 60 });
@@ -987,6 +989,7 @@ function buildMap() {
         map.colliders.push({ minX: x - 1.35, maxX: x + 1.35, minZ: z - 1.35, maxZ: z + 1.35, y0: h, h: 2.4, id: -9, kind: 'rimRock' });
       }
       map.props.push({ type: 'volcano', x: V.x, z: V.z, r: V.r, rimY: V.rimY, lavaY: V.lavaY });
+      buildViewpoint(map);
     }
     // łodzie: przy latarni i na rzece
     const boatAt = (x, z, rot) => { if (heightAt(map, x, z) < DEEP_WATER) map.props.push({ type: 'boat', x, z, y: 0.05, rot }); };
