@@ -66,7 +66,7 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 ### Zasady w skrócie
 * **Mapa:** wyspa z rysunku – Skołyszyn, Jasło i Gamrat (trzy duże miasta), Szerzyny (na wzgórzu) i Święcany, komenda policji, 3 kryjówki złodziei, Orlen, Rotex, Bieździadka, Krosno, Kopaniny, góry Tatry, latarnia morska na wysepce, dwie rzeki z mostami i sieć dróg. Głęboka woda zatrzymuje pieszych i pojazdy.
 * **Napad:** złodziej z łomem w ręku staje w żółtym kole przed lombardem / sklepem / Orlen / Rotex i wciska E. Musi wytrwać **20 s** w strefie (z **wytrychem** w ekwipunku 14 s). Wyjście ze strefy, schowanie łomu, wejście do pojazdu, powalenie albo zatrzymanie = koniec bez nagrody. Po **5 s** policja dostaje alarm. Cooldown obiektu **3 min**. Lombard $6 000–9 000, sklep $1 500–2 500, Orlen $3 500–5 000, Rotex $4 500–6 500.
-* **Gotówka przy sobie vs sejf drużyny:** łup trafia do prywatnej gotówki złodzieja i jest **niezabezpieczony**. W każdej z 3 kryjówek stoi **sejf** [E] – wpłata przenosi pieniądze na **jedno wspólne konto drużyny**, gdzie są bezpieczne. Z sejfu można też wypłacić gotówkę (np. na zakupy w sklepach). O wygranej po czasie decyduje stan sejfu.
+* **Gotówka przy sobie vs sejf drużyny:** łup trafia do prywatnej gotówki złodzieja i jest **niezabezpieczony**. W każdej z 3 kryjówek stoi **sejf** [E] – wpłata przenosi pieniądze na **jedno wspólne konto drużyny**, gdzie są bezpieczne. Z sejfu można też wypłacić gotówkę (np. na zakupy w sklepach). O wygranej po czasie decydują zarobione pieniądze: sejf + zakupy (v50).
 * **Eliminacja (30%):** złodziej powalony i **dobity bronią palną** przez policję albo taki, który się wykrwawi (25 s), traci całą gotówkę przy sobie; policjant, który go powalił/dobił, dostaje **30%**. Złodziej odradza się w najbliższej kryjówce.
 * **Zatrzymanie (60%):** policjant z **kajdankami** w ekwipunku skuwa [E] złodzieja powalonego, sparaliżowanego taserem albo osłabionego (HP ≤ 40). Złodziej traci gotówkę przy sobie, policjant dostaje **60%**. Gotówka jest rozliczana dokładnie raz na „życie” złodzieja, więc nie da się dostać podwójnej nagrody.
 * **Więzienie (v9):** zatrzymany trafia do celi w komendzie i siedzi **bez limitu czasu**. Wychodzi tylko przez **kaucję** (**30% progu łupu**, przy domyślnym progu $30 000) płaconą gotówką albo z sejfu – przez niego samego lub kolegę [B], albo przez **odbicie**: kolega stoi **12 s** przy drzwiach aresztu [E] (policja dostaje alarm); jeśli wytrwa, wszyscy więźniowie wychodzą przed drzwi i są w pościgu. (Stary tryb z odsiadką 2–5 min i kaucją 50% łupu można włączyć w `shared/config.js`: `jailUnlimited: false`, `bailOfThreshold: 0`.)
@@ -75,7 +75,7 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 * **Ekwipunek [TAB]:** 20 miejsc, pierwszy rząd to pasek 1–5. Przeciąganie przenosi i zamienia przedmioty, układ jest zapamiętywany w przeglądarce (osobno dla każdej drużyny) i odtwarzany w kolejnej rundzie. Przedmiot upuszczony na pole „Wyrzuć” leży na ziemi (niebieski znacznik na mapie, 5 min), podnosi się go [E]; gdy kilku graczy sięga naraz, dostaje go pierwszy, reszta widzi komunikat. Pieniędzy nie da się wyrzucić.
 * **Taser (policja, darmowy):** zasięg 12 m, 1 strzał i 2,5 s ładowania. Trafiony złodziej jest **sparaliżowany przez 3,5 s**. Taser nie zabija.
 * **Fotoradary (5):** złodziej-kierowca szybciej niż 80 km/h przy radarze → policja od razu dostaje komunikat: okolica radaru, pojazd, prędkość, kierunek (np. „północny wschód → Portowo”). Każdy radar ma 15 s cooldownu, pojazdy policji są ignorowane.
-* **Koniec gry:** policja wygrywa od razu, gdy **wszyscy** (połączeni) złodzieje są jednocześnie w areszcie. Po 30 min wygrywają złodzieje, jeśli **sejf drużyny** ≥ próg (domyślnie $100 000), w przeciwnym razie policja. Gdy cała drużyna opuści grę – walkower.
+* **Koniec gry:** policja wygrywa od razu, gdy **wszyscy** (połączeni) złodzieje są jednocześnie w areszcie. Po 30 min wygrywają złodzieje, jeśli **sejf drużyny + zakupy** (v50) ≥ próg (domyślnie $100 000), w przeciwnym razie policja. Gdy cała drużyna opuści grę – walkower.
 * **Ekonomia policji:** start $0, pensja $2 500 co 2 min dla każdego policjanta, 60% gotówki skutego złodzieja, 30% gotówki wyeliminowanego.
 * **NPC:** przechodnie na chodnikach i cywilne auta na szosach są tylko ozdobą po stronie przeglądarki: serwer o nich nie wie, nie dają pieniędzy ani kar. Przechodnie uciekają po strzałach i przewracają się potrąceni, auta hamują przed graczami.
 * **Pojazdy:** każda drużyna ma darmowe najtańsze auto w garażu. Kupione pojazdy trafiają do garażu i wyjmuje się je w strefie „GARAŻ” (helikopter pojawia się na lądowisku). Jeden aktywny pojazd na gracza; zniszczony pojazd można wyjąć ponownie po 20 s.
@@ -510,6 +510,12 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Tryb 1 – Zamiana stron**: czas rundy z lobby dzieli się na dwie równe połowy. Po pierwszej jest 12 s przerwy (`halfBreakSec`) i drużyny zamieniają się rolami. Druga połowa startuje od zera: mapa, misje, pieniądze i ekwipunek. Wygrywa drużyna, która na koniec swojej połowy jako złodzieje miała więcej w sejfie (wypłaty i kaucje z sejfu obniżają wynik), a przy równych kwotach jest remis. Gdy policja zamknie wszystkich, połowa kończy się wcześniej. Progu łupu nie ma; nagrody za misje i kaucja liczą się od domyślnych $100 000. Wynik meczu: `server/match.js`.
 - **Tryb 2 – Złodzieje kontra złodzieje**: patrz v48 niżej.
 - **Tryb 3 – Klasyczny** (domyślny): dotychczasowa rozgrywka z progiem łupu.
+
+### Nowości v50 – zakupy liczą się do zarobionych pieniędzy
+
+- We wszystkich trybach wynik złodziei to **zarobione = sejf + zakupy** w salonie i sklepie z bronią (pojazdy, broń, przedmioty, magazynki). Od niego zależy próg w trybie klasycznym, wynik połowy i wygrana ekipy.
+- Kupujący traci gotówkę i nie może jej wydać ponownie. Do wyniku wchodzi kwota naprawdę zapłacona, po zniżce. Zakupy policji, tuning, przelewy i kaucje się nie liczą.
+- Kod: `pay` w `server/systems/economy.js`, `teamEarned` w `server/game.js`. Testy: `tests/v50-zakupy.test.js`.
 
 ### Nowości v49 – nowy wygląd menu i lobby
 

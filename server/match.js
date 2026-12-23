@@ -1,16 +1,16 @@
 // v47: tryb „Zamiana stron” – wynik meczu z dwóch połów.
 // Strona A zaczyna jako złodzieje, strona B jako policja; w drugiej połowie odwrotnie.
-// Wygrywa strona, która na koniec swojej połowy jako złodzieje miała więcej w sejfie.
+// Wygrywa strona, która na koniec swojej połowy jako złodzieje zarobiła więcej (sejf + zakupy).
 import { TEAMS } from '../shared/config.js';
 import { awardsFor } from './game.js';
 
 export const otherTeam = (team) => (team === TEAMS.THIEVES ? TEAMS.POLICE : TEAMS.THIEVES);
 
-// Skrót jednej połowy: która strona kradła i ile ma w sejfie.
+// Skrót jednej połowy: która strona kradła i ile zarobiła (bank = sejf + zakupy, v50; spent = same zakupy).
 export function halfSummary(result, sides) {
   const t = result.players.find((p) => p.team === TEAMS.THIEVES), c = result.players.find((p) => p.team === TEAMS.POLICE);
   const thieves = t ? sides.get(t.id) : sides.get(c.id) === 'A' ? 'B' : 'A';
-  return { thieves, police: thieves === 'A' ? 'B' : 'A', bank: result.teamBank, reason: result.reason, durationSec: result.durationSec };
+  return { thieves, police: thieves === 'A' ? 'B' : 'A', bank: result.earned, spent: result.spent, reason: result.reason, durationSec: result.durationSec };
 }
 
 const SUM_PLAYER = ['stolen', 'deposited', 'breakouts', 'heists', 'arrests', 'seized', 'downs', 'bailsPaid', 'missions', 'elims', 'stops', 'timesDowned', 'jailed', 'tuneSpent', 'score'];
