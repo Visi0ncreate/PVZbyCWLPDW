@@ -45,6 +45,7 @@ import { FLASH_OFF } from './speedcam.js';
 import { LysyClient } from './lysy.js';
 import { JewelerClient } from './jeweler.js';
 import { Interiors, FLOOR_Y } from './interiors.js';
+import { DrawnGround, easeLift } from './drawnGround.js';
 import { SalonCars } from './salon.js';
 import { RotexClient } from './rotex.js';
 import { KombajnClient } from './kombajn.js';
@@ -158,6 +159,8 @@ export class GameClient {
     this.kombajn = new KombajnClient(this); // v44: skok na domek (Kombajn, rynek w Szerzynach)
     this.rotex = new RotexClient(this); // v29: dostawa z Rotexu (piwnica, palety, ochroniarz)
     this.cctv = new CctvClient(this); // v45: monitoring miejski w komendzie
+    this.ground = this.npcs.ground = new DrawnGround(this.map, scene); // v62: stopy na narysowanej nawierzchni
+    for (const { obj: { position: q } } of this.baseNpcs) if (Math.abs(q.y - heightAt(this.map, q.x, q.z)) < 0.03) q.y += this.floorLift(q.x, q.y, q.z);
     this.camFlash = new Map();
     this.tracerMat = new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9 });
     // pula smug pocisków (jedna geometria na smugę, pozycje nadpisywane)
@@ -1230,7 +1233,8 @@ export class GameClient {
         p.obj.position.set(0, (veh.obj.userData.seatY || 0.6) - (glb ? HUMAN_SIT_PELVIS : 0.55), back).applyQuaternion(p.obj.quaternion);
         p.obj.position.x += veh.x + Math.sin(veh.yaw) * bz; p.obj.position.y += veh.y + (veh.lift || 0) + (bp?.y || 0); p.obj.position.z += veh.z + Math.cos(veh.yaw) * bz;
       } else {
-        p.obj.position.set(p.x, p.y + this.floorLift(p.x, p.y, p.z) + (isSwimming(this.map, p) ? this.seaY(p.x, p.z) : 0), p.z); p.obj.rotation.set(0, p.yaw, 0);
+        const sw = isSwimming(this.map, p);
+        p.obj.position.set(p.x, p.y + easeLift(p, sw || p.onLadder ? 0 : this.floorLift(p.x, p.y, p.z), dt) + (sw ? this.seaY(p.x, p.z) : 0), p.z); p.obj.rotation.set(0, p.yaw, 0);
         this.ladderStep(p, isMe, dt);
       }
       // v19: paralotnia, v20: lotnia (delta) – zależnie od tego, czym gracz leci
@@ -1664,8 +1668,8 @@ export class GameClient {
 
   // v35: budynek z wnętrzem, w którym jest punkt (nie na dachu i nie w piwnicy) albo null
   roomAt(x, y, z) { const kb = this.kombajn; if (kb?.room && kb.inside({ x, z }) && Math.abs(y - kb.home.y) < 3) return kb.room; for (const e of this.world.enterables) if (x > e.minX && x < e.maxX && z > e.minZ && z < e.maxZ && y < e.topY - 1 && y > e.b.y0 - 1.5) return e; return null; }
-  // podłogi wnętrz są 20 cm nad terenem – postacie rysujemy na podłodze, a nie w niej
-  floorLift(x, y, z) { const e = this.roomAt(x, y, z); return e && e.floorY != null ? Math.max(0, e.floorY - e.b.y0) : 0; }
+  // podłogi wnętrz są 20 cm nad terenem, a chodniki, asfalt i place 2–25 cm – postacie rysujemy na nich, a nie w nich
+  floorLift(x, y, z) { const e = this.roomAt(x, y, z); return e && e.floorY != null ? Math.max(0, e.floorY - e.b.y0) : this.ground.lift(x, y, z); }
 
   alt(v) { return v.def?.kind === 'boat' || v.fl ? 0 : v.y - heightAt(this.map, v.x, v.z); }
   hasParaglider() { return (this.snap?.me?.inv || []).some((e) => e && e[0] === 'paraglider'); }

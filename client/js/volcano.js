@@ -93,7 +93,7 @@ export class VolcanoClient {
     if (!vc || at === 'shed') {
       detach();
       const s = vc || this.VM.artur;
-      r.position.set(s.x, s.y ?? heightAt(g.map, s.x, s.z), s.z); r.rotation.set(0, s.yaw || 0, 0);
+      { const y = s.y ?? heightAt(g.map, s.x, s.z); r.position.set(s.x, y + g.floorLift(s.x, y, s.z), s.z); } r.rotation.set(0, s.yaw || 0, 0);
       p.rotation.set(0, 0, 0); p.position.set(0, 0, 0);
       this.model.rotation.z = Math.sin(now * 1.3) * 0.015; // lekko się kołysze
       this.tag.position.set(0, H + 0.5, 0);
@@ -101,7 +101,7 @@ export class VolcanoClient {
     }
     if (at === 'ground') { // leży na plecach
       detach();
-      r.position.set(vc.x, heightAt(g.map, vc.x, vc.z), vc.z); r.rotation.set(0, vc.yaw, 0);
+      { const y = heightAt(g.map, vc.x, vc.z); r.position.set(vc.x, y + g.floorLift(vc.x, y, vc.z), vc.z); } r.rotation.set(0, vc.yaw, 0);
       p.rotation.set(-Math.PI / 2, 0, 0); p.position.set(0, BACK, 1.8);
       this.tag.position.set(0, 1.9, 0);
       return;
@@ -111,7 +111,7 @@ export class VolcanoClient {
       const q = g.players.get(vc.pid), src = vc.pid === g.myId ? g.me : q;
       r.visible = r.visible && !!src && !(q && q.v);
       if (!src) return;
-      r.position.set(src.x, src.y, src.z); r.rotation.set(0, src.yaw ?? vc.yaw, 0);
+      r.position.set(src.x, src.y + g.floorLift(src.x, src.y, src.z), src.z); r.rotation.set(0, src.yaw ?? vc.yaw, 0);
       const a = Math.PI / 2 - 0.28; p.rotation.set(a, 0, 0); p.position.set(0, DRAG, -0.55 - H * Math.sin(a));
       this.model.rotation.z = Math.sin(now * 9) * 0.03 * Math.min(1, Math.abs(src.speed || q?.s || 0)); // podskakuje na nierównościach
       this.tag.position.set(0, 2.2, -2.2);
