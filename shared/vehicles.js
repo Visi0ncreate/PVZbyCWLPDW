@@ -7,13 +7,13 @@
 
 const V = (o) => Object.freeze({ offroad: 0.55, mass: 1, ...o });
 
-// v57 (Patryk): nowe nazwy bez marek – Szerszeń (dawny Lancer, w kodzie lancer / t_shadow) i Iskra (dawna Fiesta, w kodzie fiesta).
+// v58 (Patryk): nowe nazwy bez marek – Szerszeń (dawny Lancer, w kodzie lancer / t_shadow) i Iskra (dawna Fiesta, w kodzie fiesta).
 // v28 (Patryk): Lancer (dawny Shadow Supercar złodziei) jest teraz w obu drużynach, a obok niego Fiesta –
 // identyczne statystyki, inny model. Cena obniżona o 5 000 $ (65 000 → 60 000).
 const LANCER_STATS = { kind: 'car', price: 60000, maxSpeed: 215, accel: 11.5, handling: 0.68, hp: 180, seats: 2, mass: 1.1 };
 const LANCER_DESC = 'Sportowy sedan. Jedno z najszybszych aut na wyspie. Bardzo drogie.';
 const FIESTA_DESC = 'Mały hatchback z wielkim silnikiem. Osiągi identyczne jak Szerszeń – różni się tylko wyglądem.';
-// v57: terenówka według zdjęcia Patryka (bez marki) – szybsza po ziemi niż na ulicy: 165 km/h w terenie, 130 na drodze
+// v58: terenówka według zdjęcia Patryka (bez marki) – szybsza po ziemi niż na ulicy: 165 km/h w terenie, 130 na drodze
 const TARAN_STATS = { kind: 'car', name: 'Taran 4x4', price: 45000, maxSpeed: 165, accel: 8.5, handling: 0.6, hp: 300, seats: 4, mass: 1.9, onroad: 130 / 165, offroad: 1, body: 'taran', desc: 'Terenówka na wielkich kołach: 165 km/h po ziemi, 130 na ulicy. Wytrzymała, zabiera 4 osoby.' };
 
 export const VEHICLES = [

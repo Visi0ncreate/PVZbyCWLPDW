@@ -1,4 +1,4 @@
-// v57: auta z ostrymi krawędziami i bez znaczków, nowe nazwy, terenówka Taran szybsza po ziemi niż na ulicy.
+// v58: auta z ostrymi krawędziami i bez znaczków, nowe nazwy, terenówka Taran szybsza po ziemi niż na ulicy.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -609,12 +609,12 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Wydajność:** 12 aut ma ok. 10–14 tys. trójkątów (wcześniej 10–12 tys.), Lancer i Fiesta ok. 12–13 tys. zamiast 20–23 tys. Lekkie wersje aut z daleka powstają same z nowych modeli.
 - Po zmianie nadwozia trzeba od nowa zmierzyć wysokość dachu (`CABINS.roof` w `shared/vehicles.js`). Podgląd aut: `/dev/auta.html`. Testy: `tests/v56.test.js`.
 
-### Nowości v57 – auta z krawędziami, bez marek, terenówka Taran
+### Nowości v58 – auta z krawędziami, bez marek, terenówka Taran
 
 - **Krawędzie:** 14 aut dostało ostre załamania blachy: przetłoczenie na drzwiach, próg, półkę pod szybami, garb maski, stopień zderzaka, wyraźny początek szyby i dachu. Przód jest wyższy i bardziej pionowy. Linie ustawia trzecia liczba `1` w `top`, `belt` i `cols` (`tools/cars/cars.mjs`).
 - **Bez znaczków:** z aut zniknęły logo. Lancer nazywa się teraz **Szerszeń**, a Fiesta **Iskra** (także na szyldach i reklamach). Identyfikatory w kodzie (`t_shadow`, `p_lancer`, `t_fiesta`…) są bez zmian. Starego `photo.mjs` już nie ma, wszystkie auta robi `cars.mjs`.
 - **Taran 4x4** (`p_taran`, `t_taran`): kanciasta terenówka w obu drużynach za 45 000 $, 4 miejsca, wytrzymałość 300. **165 km/h po ziemi, 130 km/h na ulicy** (`onroad`). Stoi też na placu salonu.
-- W salonie i garażu pojazdy wolniejsze na ulicy mają osobny pasek „Na ulicy”. Tło menu jest wyrenderowane z nowymi autami. Testy: `tests/v57.test.js`.
+- W salonie i garażu pojazdy wolniejsze na ulicy mają osobny pasek „Na ulicy”. Tło menu jest wyrenderowane z nowymi autami. Testy: `tests/v58.test.js`.
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 

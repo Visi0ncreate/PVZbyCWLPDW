@@ -16,7 +16,7 @@ export function curve(pts) {
   m[0] = (pts[1][1] - pts[0][1]) / (pts[1][0] - pts[0][0]); m[n - 1] = (pts[n - 1][1] - pts[n - 2][1]) / (pts[n - 1][0] - pts[n - 2][0]);
   return (x) => { if (x <= pts[0][0]) return pts[0][1]; if (x >= pts[n - 1][0]) return pts[n - 1][1]; let i = 0; while (x > pts[i + 1][0]) i++; const h = pts[i + 1][0] - pts[i][0], t = (x - pts[i][0]) / h, t2 = t * t, t3 = t2 * t; return pts[i][1] * (2 * t3 - 3 * t2 + 1) + m[i] * h * (t3 - 2 * t2 + t) + pts[i + 1][1] * (3 * t2 - 2 * t3) + m[i + 1] * h * (t3 - t2); };
 }
-// v57: linia z załamaniami – punkt [x, y, 1] jest ostry (z obu stron osobna krzywa), reszta gładka
+// v58: linia z załamaniami – punkt [x, y, 1] jest ostry (z obu stron osobna krzywa), reszta gładka
 export function curveH(pts) {
   const cut = pts.map((p, i) => (p[2] || !i || i === pts.length - 1 ? i : -1)).filter((i) => i >= 0), seg = cut.slice(1).map((e, i) => { const l = pts.slice(cut[i], e + 1); return [l.at(-1)[0], curve(l)]; });
   return (x) => (seg.find(([e]) => x <= e) || seg.at(-1))[1](x);

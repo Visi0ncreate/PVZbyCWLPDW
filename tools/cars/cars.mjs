@@ -1,4 +1,4 @@
-// node tools/cars/cars.mjs [nazwa…] → client/models/car_*.glb (wszystkie auta; v57: ostre krawędzie blach, bez znaczków)
+// node tools/cars/cars.mjs [nazwa…] → client/models/car_*.glb (wszystkie auta; v58: ostre krawędzie blach, bez znaczków)
 // Całe auto to jedna powłoka (body.mjs). Szyby, słupki, światła, grille i plastiki są WYCIĘTE z tej powłoki,
 // a nie nałożone na nią, więc nic nie wystaje i nic nie prześwituje.
 import { THREE, lerp, splitBy, cutDoors, cockpit, livery } from './lib.mjs';

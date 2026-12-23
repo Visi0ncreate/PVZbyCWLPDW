@@ -1,5 +1,5 @@
 // Nadwozie jako jedna powłoka: sylwetka boczna (top), linia okien (belt), szerokość (plan) i przekrój boku (cols).
-// v57: powłoka jest dzielona na pasy w miejscach prawdziwych załamań blachy (próg, przetłoczenie drzwi, linia okien, garb maski,
+// v58: powłoka jest dzielona na pasy w miejscach prawdziwych załamań blachy (próg, przetłoczenie drzwi, linia okien, garb maski,
 // krawędź zderzaka, początek szyby i dachu). Każdy pas ma własne normalne, więc krawędź jest ostra, a panel między nimi gładki.
 import { Model, curve, curveH, poly, facing, lerp, clamp, THREE } from './lib.mjs';
 
