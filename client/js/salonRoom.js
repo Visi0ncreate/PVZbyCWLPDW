@@ -14,7 +14,7 @@ const wallText = (t, sub) => IT.canvasTexture('salonWall:' + t, 1024, 256, (x, w
 const tvTexture = () => IT.canvasTexture('salonTV', 768, 432, (x, w, h) => {
   const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#0b3f8a'); g.addColorStop(1, '#38a4e8'); x.fillStyle = g; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle';
   x.fillStyle = 'rgba(255,255,255,.12)'; for (let i = 0; i < 5; i++) { x.beginPath(); x.moveTo(i * 190 - 80, h); x.lineTo(i * 190 + 40, h); x.lineTo(i * 190 + 240, 0); x.lineTo(i * 190 + 120, 0); x.fill(); }
-  x.fillStyle = '#fff'; x.font = `700 92px ${IT.FONT}`; x.fillText('LANCER · FIESTA', w / 2, h * 0.36, w - 60); x.font = `700 48px ${IT.FONT}`; x.fillStyle = '#ffe07a'; x.fillText('Odbiór w bazie od ręki', w / 2, h * 0.64, w - 60); x.fillStyle = '#d7f1ff'; x.font = `700 36px ${IT.FONT}`; x.fillText('Zapytaj sprzedawcę [E]', w / 2, h * 0.84, w - 60);
+  x.fillStyle = '#fff'; x.font = `700 92px ${IT.FONT}`; x.fillText('SZERSZEŃ · ISKRA', w / 2, h * 0.36, w - 60); x.font = `700 48px ${IT.FONT}`; x.fillStyle = '#ffe07a'; x.fillText('Odbiór w bazie od ręki', w / 2, h * 0.64, w - 60); x.fillStyle = '#d7f1ff'; x.font = `700 36px ${IT.FONT}`; x.fillText('Zapytaj sprzedawcę [E]', w / 2, h * 0.84, w - 60);
 });
 
 function podium(r, x, z, def) { // okrągły obrotowy podest z cyjanową obręczą
@@ -43,7 +43,7 @@ export function buildSalonRoom(r, b, F) {
   // listwy światła na suficie
   for (const x of [-8.6, -3, 3, 8.6]) { r.box(0.12, 0.05, 11, 0xffffff, x, r.H - 0.055, 0, 'glow'); for (const z of [-3.6, 3.6]) r.lamp(x, r.H - 0.4, z, 0xf4f8ff, 0.32, 3.6); }
   for (const f of FS) if (!f.holes.length && f.plane < 0 && f.alongX) band(r, f, 0.02, 0.05, 0.02, CYAN, 'glow');
-  // podesty z Lancerem i Fiestą
+  // podesty z Szerszeniem i Iskrą
   TURNTABLES.forEach((t, i) => podium(r, ...L(...t), VEHICLE_BY_ID[['p_lancer', 'p_fiesta'][i]]));
   // drewniana ściana z listew za czarnym autem, podświetlona od góry; dwa panele przy ladzie
   { const [x] = L(INSIDE_CAR.x, 0); r.box(5.4, 3.3, 0.06, 0x3a2a1c, x, 0, zb + 0.05); for (let i = 0; i < 27; i++) r.box(0.12, 3.3, 0.09, i % 2 ? OAK : OAK2, x - 2.6 + i * 0.2, 0, zb + 0.12); r.box(5.4, 0.05, 0.16, INK, x, 3.3, zb + 0.12, 'gloss'); r.box(5.3, 0.03, 0.05, 0xffe9c4, x, 3.27, zb + 0.22, 'glow'); r.lamp(x, 3.1, zb + 0.9, 0xffe2b8, 0.5, 2.6); r.lamp(x, r.H - 0.5, zb + 2.2, 0xffffff, 0.4, 3); }

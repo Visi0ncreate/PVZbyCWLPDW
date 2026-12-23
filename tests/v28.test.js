@@ -8,12 +8,12 @@ const STATS = ['kind', 'price', 'maxSpeed', 'accel', 'handling', 'hp', 'seats', 
 
 test('v28: Lancer i Fiesta są w obu drużynach z identycznymi statystykami, cena 60 000 $', () => {
   const ref = VEHICLE_BY_ID.t_shadow;
-  assert.equal(ref.name, 'Lancer');
+  assert.equal(ref.name, 'Szerszeń');
   assert.equal(ref.body, 'lancer');
   assert.equal(ref.price, 60000);
   for (const team of ['police', 'thieves']) {
     const v = vehiclesForTeam(team);
-    const lancer = v.find((x) => x.name === 'Lancer'), fiesta = v.find((x) => x.name === 'Fiesta');
+    const lancer = v.find((x) => x.name === 'Szerszeń'), fiesta = v.find((x) => x.name === 'Iskra');
     assert.ok(lancer && fiesta, team);
     assert.equal(lancer.body, 'lancer');
     assert.equal(fiesta.body, 'fiesta');

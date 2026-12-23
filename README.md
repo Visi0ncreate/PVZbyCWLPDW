@@ -129,8 +129,7 @@ tests/                    testy node:test
   znaki), `nature.js` (drzewa z liśćmi, trawa). Rekwizyty uliczne nie mają kolizji, więc jazda i zasady gry się nie zmieniły.
 - **Pojazdy:** `node tools/cars/cars.mjs` (auta) i `node tools/cars/others.mjs` (motocykle, helikopter, łódź, samolot) zapisują modele do
   `client/models/`. Wspólna karoseria i części: `tools/cars/body.mjs` i `lib.mjs` (v56). Autobusy: `node tools/cars/buses.mjs`.
-  Lancer i Fiesta mają osobny generator `node tools/cars/photo.mjs`:
-  są odwzorowane ze zdjęć prawdziwych aut Patryka (czerwony Lancer X, czarna Fiesta), a tablice rejestracyjne są zmyślone.
+  Szerszeń (w kodzie `lancer`) i Iskra (`fiesta`) mają proporcje ze zdjęć Patryka, ale bez znaczków i nazw marek. Tablice rejestracyjne są zmyślone.
 - **Broń:** `weapons.js`. **Cywile i NPC:** `people.js` (płeć, 6 strojów, fryzury, zarost, okulary, plecaki – losowane z numeru NPC),
   na dotychczasowym szkielecie i animacjach. **Policjant, złodziej i Artur** – od v41 nowe, realistyczne modele,
   zob. „Nowości v41”. Bez zmian została wywrotka.
@@ -609,6 +608,13 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Graffiti:** napis był rysowany drugi raz po wczytaniu czcionki i za każdym razem przesuwał się na obrazku. Teraz jest cały i pojedynczy.
 - **Wydajność:** 12 aut ma ok. 10–14 tys. trójkątów (wcześniej 10–12 tys.), Lancer i Fiesta ok. 12–13 tys. zamiast 20–23 tys. Lekkie wersje aut z daleka powstają same z nowych modeli.
 - Po zmianie nadwozia trzeba od nowa zmierzyć wysokość dachu (`CABINS.roof` w `shared/vehicles.js`). Podgląd aut: `/dev/auta.html`. Testy: `tests/v56.test.js`.
+
+### Nowości v57 – auta z krawędziami, bez marek, terenówka Taran
+
+- **Krawędzie:** 14 aut dostało ostre załamania blachy: przetłoczenie na drzwiach, próg, półkę pod szybami, garb maski, stopień zderzaka, wyraźny początek szyby i dachu. Przód jest wyższy i bardziej pionowy. Linie ustawia trzecia liczba `1` w `top`, `belt` i `cols` (`tools/cars/cars.mjs`).
+- **Bez znaczków:** z aut zniknęły logo. Lancer nazywa się teraz **Szerszeń**, a Fiesta **Iskra** (także na szyldach i reklamach). Identyfikatory w kodzie (`t_shadow`, `p_lancer`, `t_fiesta`…) są bez zmian. Starego `photo.mjs` już nie ma, wszystkie auta robi `cars.mjs`.
+- **Taran 4x4** (`p_taran`, `t_taran`): kanciasta terenówka w obu drużynach za 45 000 $, 4 miejsca, wytrzymałość 300. **165 km/h po ziemi, 130 km/h na ulicy** (`onroad`). Stoi też na placu salonu.
+- W salonie i garażu pojazdy wolniejsze na ulicy mają osobny pasek „Na ulicy”. Tło menu jest wyrenderowane z nowymi autami. Testy: `tests/v57.test.js`.
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 

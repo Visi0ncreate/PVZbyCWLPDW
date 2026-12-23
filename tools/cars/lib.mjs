@@ -16,9 +16,15 @@ export function curve(pts) {
   m[0] = (pts[1][1] - pts[0][1]) / (pts[1][0] - pts[0][0]); m[n - 1] = (pts[n - 1][1] - pts[n - 2][1]) / (pts[n - 1][0] - pts[n - 2][0]);
   return (x) => { if (x <= pts[0][0]) return pts[0][1]; if (x >= pts[n - 1][0]) return pts[n - 1][1]; let i = 0; while (x > pts[i + 1][0]) i++; const h = pts[i + 1][0] - pts[i][0], t = (x - pts[i][0]) / h, t2 = t * t, t3 = t2 * t; return pts[i][1] * (2 * t3 - 3 * t2 + 1) + m[i] * h * (t3 - 2 * t2 + t) + pts[i + 1][1] * (3 * t2 - 2 * t3) + m[i + 1] * h * (t3 - t2); };
 }
+// v57: linia z załamaniami – punkt [x, y, 1] jest ostry (z obu stron osobna krzywa), reszta gładka
+export function curveH(pts) {
+  const cut = pts.map((p, i) => (p[2] || !i || i === pts.length - 1 ? i : -1)).filter((i) => i >= 0), seg = cut.slice(1).map((e, i) => { const l = pts.slice(cut[i], e + 1); return [l.at(-1)[0], curve(l)]; });
+  return (x) => (seg.find(([e]) => x <= e) || seg.at(-1))[1](x);
+}
+export const poly = (pts) => (x) => { if (x <= pts[0][0]) return pts[0][1]; for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) return lerp(pts[i - 1][1], pts[i][1], (x - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0])); return pts.at(-1)[1]; };
 
 // suma (normalna · oczekiwany kierunek) po komórkach siatki – znak mówi, czy odwrócić trójkąty
-function facing(rows, out) {
+export function facing(rows, out) {
   let sum = 0; const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3();
   for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < rows[0].length - 1; j++) { A.set(...rows[i][j]); B.set(...rows[i][j + 1]); C.set(...rows[i + 1][j]); D.set(...rows[i + 1][j + 1]); const n = B.clone().sub(C).cross(D.clone().sub(A)).negate(), c = A.clone().add(B).add(C).add(D).multiplyScalar(0.25); sum += n.dot(new THREE.Vector3(...out([c.x, c.y, c.z]))); }
   return -sum;
@@ -49,13 +55,14 @@ export class Model {
     const lathe = (mat, pr, sg = seg, cr = 32) => m.add(mat, new THREE.LatheGeometry(pr.map((p) => new THREE.Vector2(p[0], p[1] * s)), sg).rotateZ(-Math.PI / 2), cr);
     const L = (mat, pr, sg, cr) => lathe(mat, s > 0 ? pr : [...pr].reverse(), sg, cr); // h > 0 = strona zewnętrzna
     L('Tire', [[ri, -h * 0.86], [r * 0.93, -h], [r * 0.985, -h * 0.8], [r, -h * 0.45], [r, h * 0.45], [r * 0.985, h * 0.8], [r * 0.93, h], [lerp(ri, r, 0.45), h * 1.02], [ri, h * 0.86]]);
-    const RM = style === 'star' ? 'DarkRim' : 'Rim'; L(RM, [[ri * 0.9, -h * 0.5], [ri * 0.92, h * 0.5], [ri * 0.95, h * 0.88], [ri * 1.02, h * 0.93], [ri * 1.02, h * 0.84]]);
+    const RM = style === 'star' || style === 'offroad' ? 'DarkRim' : 'Rim'; L(RM, [[ri * 0.9, -h * 0.5], [ri * 0.92, h * 0.5], [ri * 0.95, h * 0.88], [ri * 1.02, h * 0.93], [ri * 1.02, h * 0.84]]);
     if (style !== 'wire') L('Rim', [[ri * 0.95, h * 0.87], [ri * 0.91, -h * 0.42]]); // wewnętrzna strona obręczy
+    if (style === 'offroad') { for (let k = 0; k < 20; k++) for (const e of [-1, 1]) { const a = (k + (e > 0 ? 0.5 : 0)) / 20 * 6.283; m.box('Tire', w * 0.4, 0.05, r * 0.2, e * w * 0.27, Math.cos(a) * r * 0.985, Math.sin(a) * r * 0.985, { rx: a }); } L('Steel', [[ri * 0.97, h * 0.94], [ri * 1.03, h * 0.94]]); } // klocki bieżnika i pierścień
     const face = (q) => s * h * q;
     if (style === 'wire') { for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283; m.cyl('Chrome', 0.006, 0.006, ri * 0.95, 0, Math.cos(a) * ri * 0.47, Math.sin(a) * ri * 0.47, { rx: a, rz: (k % 2 ? 1 : -1) * 0.1, seg: 3, open: true }); } m.cyl('Rim', ri * 0.17, ri * 0.17, w * 0.8, 0, 0, 0, { rz: Math.PI / 2, seg: 10 }); }
     else {
       m.cyl('Dark', ri * 0.92, ri * 0.92, w * 0.06, face(-0.35), 0, 0, { rz: Math.PI / 2, seg: 16 }); m.cyl('Steel', ri * 0.68, ri * 0.68, w * 0.07, face(0.12), 0, 0, { rz: Math.PI / 2, seg: 16 }); // wnętrze felgi i tarcza hamulcowa
-      const n = { five: 5, multi: 9, steel: 6, truck: 6, star: 5, ten: 10 }[style] || 5, sw = { star: 0.62, ten: 0.3, five: 0.4, multi: 0.2, steel: 0.62, truck: 0.55 }[style] || 0.3;
+      const n = { five: 5, multi: 9, steel: 6, truck: 6, star: 5, ten: 10, offroad: 8 }[style] || 5, sw = { star: 0.62, ten: 0.3, five: 0.4, multi: 0.2, steel: 0.62, truck: 0.55, offroad: 0.36 }[style] || 0.3;
       for (let k = 0; k < n; k++) { const a = k / n * 6.283, c = Math.cos(a), q = Math.sin(a), P = (rr, t, f) => [face(f), c * rr - q * t, q * rr + c * t], F = [[0.14, 0.42, 0.6], [0.55, 0.36, 0.72], [0.95, 0.5, 0.86]].map(([u, k2, f]) => { const rr = u * ri, t = sw * ri * k2; return [P(rr, -t, f - 0.3), P(rr, -t * 0.72, f), P(rr, t * 0.72, f), P(rr, t, f - 0.3)]; }); m.grid(RM, F, { out: [s, 0, 0], crease: 30 }); }
       m.cyl(RM, ri * 0.2, ri * 0.25, w * 0.1, face(0.6), 0, 0, { rz: -Math.PI / 2 * s, seg: 12 }); m.cyl('Dark', ri * 0.1, ri * 0.1, w * 0.02, face(0.72), 0, 0, { rz: -Math.PI / 2 * s, seg: 10 });
     }
@@ -152,7 +159,8 @@ function doorFrame(m, poly, { x: xi, belt, at }) {
   const P = []; poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.12)); for (let k = 0; k < n; k++) P.push([lerp(p[0], q[0], k / n), lerp(p[1], q[1], k / n)]); }); P.push(P[0]);
   const E = P.map(([z, y]) => { const o = X(z, y); return o === null ? null : [o, Math.min(o - 0.03, y < belt(z) + 0.02 ? xi : o - 0.045), y, z]; }).filter(Boolean), rows = [0, 1].map((j) => E.map((e) => [e[j], e[2], e[3]]));
   const inward = (c) => [0, cy - c[1], cz - c[2]], out = (c) => [0, c[1] - cy, c[2] - cz];
-  for (const [n, s] of [['Door_L', 1], ['Door_R', -1]]) { const S = (r) => r.map((l) => l.map(([x, y, z]) => [x * s, y, z])), sh = rows.map((r) => r.map(([x, y, z]) => { const k = 0.005 / (Math.hypot(y - cy, z - cz) || 1); return [x, y - (y - cy) * k, z - (z - cz) * k]; })); m.grid('Paint', S(sh), { out, node: n, crease: 50 }); m.grid('Dark', S(rows), { out: inward, crease: 50 });
+  for (const [n, s] of [['Door_L', 1], ['Door_R', -1]]) { const S = (r) => r.map((l) => l.map(([x, y, z]) => [x * s, y, z])), sh = rows.map((r) => r.map(([x, y, z]) => { const k = 0.005 / (Math.hypot(y - cy, z - cz) || 1); return [x, y - (y - cy) * k, z - (z - cz) * k]; })); { const up = E.map((e) => e[2] > belt(e[3]) - 0.01), i0 = up.indexOf(true), i1 = up.lastIndexOf(true), part = (mat, a, b) => { if (b - a > 1) m.grid(mat, S(sh.map((r) => r.slice(a, b))), { out, node: n, crease: 50 }); }; part('Paint', 0, i0); part('Dark', Math.max(0, i0 - 1), i1 + 2); part('Paint', i1 + 1, E.length); } // przy szybie rant jest czarny jak uszczelka
+    m.grid('Dark', S(rows), { out: inward, crease: 50 });
     const L = poly.map(([z, y]) => [z, Math.min(y, belt(z) + 0.012)]).filter((p, i, l) => !i || Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > 0.01), T = THREE.ShapeUtils.triangulateShape(L.map((p) => new THREE.Vector2(...p)), []), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(L.flatMap(([z, y]) => [xi * s, y, z]), 3));
     const a = THREE.ShapeUtils.area(L.map((p) => new THREE.Vector2(...p))); g.setIndex(T.flatMap((t) => (a * s > 0) ? t : [t[1], t[0], t[2]])); m.add('Interior', g, 30, n);
     const zs = L.map((p) => p[0]), z0 = Math.min(...zs), z1 = Math.max(...zs), y0 = Math.min(...L.map((p) => p[1])), H = belt((z0 + z1) / 2) - y0, zc = (z0 + z1) / 2; m.box('Seat', 0.05, 0.06, (z1 - z0) * 0.5, (xi - 0.025) * s, y0 + H * 0.62, zc - 0.05, { node: n, r: 0.015 }); m.box('Chrome', 0.014, 0.022, 0.1, (xi - 0.01) * s, y0 + H * 0.82, z1 - 0.3, { node: n }); m.box('Dark', 0.03, H * 0.2, (z1 - z0) * 0.55, (xi - 0.015) * s, y0 + H * 0.2, zc, { node: n, r: 0.01 });

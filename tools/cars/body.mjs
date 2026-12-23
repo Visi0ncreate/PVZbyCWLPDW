@@ -1,6 +1,7 @@
-// Nadwozie jako jedna gładka powłoka: sylwetka boczna (top), linia okien (belt), szerokość (plan) i przekrój (barrel).
-// Z tej samej klasy powstają Lancer i Fiesta (photo.mjs) oraz pozostałe auta (cars.mjs).
-import { Model, curve, lerp, clamp, THREE } from './lib.mjs';
+// Nadwozie jako jedna powłoka: sylwetka boczna (top), linia okien (belt), szerokość (plan) i przekrój boku (cols).
+// v57: powłoka jest dzielona na pasy w miejscach prawdziwych załamań blachy (próg, przetłoczenie drzwi, linia okien, garb maski,
+// krawędź zderzaka, początek szyby i dachu). Każdy pas ma własne normalne, więc krawędź jest ostra, a panel między nimi gładki.
+import { Model, curve, curveH, poly, facing, lerp, clamp, THREE } from './lib.mjs';
 
 export const V3 = (a) => new THREE.Vector3(...a), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const F = [0, 0, -1], R = [0, 0, 1], SD = [-1, 0, 0], FS = [-0.75, 0, -0.66], RS = [-0.75, 0, 0.66], WS = [0, -0.72, -0.7], RW = [0, -0.6, 0.8], DN = [0, -1, 0];
@@ -8,26 +9,32 @@ export const F = [0, 0, -1], R = [0, 0, 1], SD = [-1, 0, 0], FS = [-0.75, 0, -0.
 export class Car {
   constructor(name, D) {
     this.m = new Model('car_' + name); this.D = D; const m = this.m;
-    const top = curve(D.top), belt = curve(D.belt), W = curve(D.plan), nf = curve(D.nf), nr = curve(D.nr), barrel = curve(D.barrel), Ra = D.Ra;
+    const top = curveH(D.top), belt = curveH(D.belt), W = curve(D.plan), Ra = D.Ra, COLS = D.cols, barrel = poly(COLS.map(([t, k]) => [t, k])), bF = belt(D.zf), bR = belt(D.zr), nfT = poly(D.nf), nrT = poly(D.nr);
+    const nf = (y) => nfT((y - D.sill) / (bF - D.sill)), nr = (y) => nrT((y - D.sill) / (bR - D.sill)), bp = D.bp || 3; // zderzak i czoło: [część wysokości, cofnięcie]
     Object.assign(this, { top, belt, W });
     const arch = (z) => { let y = 0; for (const c of [D.zA, D.zB]) { const d = Math.abs(z - c); if (d < Ra) y = Math.max(y, D.wr + Math.sqrt(Ra * Ra - d * d)); } return y; };
-    const warp = ([x, y, z]) => { const w = W(z) || 1, q = Math.min(1, Math.abs(x) / w); const f = sm(D.zf - 1.05, D.zf, z) * (D.bowF * q ** 2.5 + nf(y)), r = sm(D.zr + 0.95, D.zr, z) * (D.bowR * q ** 2.7 + nr(y)); const g = (D.gbF || 0) * sm(D.gm ?? -0.3, (D.gm ?? -0.3) + 0.9, z) * q * q - (D.gbR || 0) * sm(D.gm ?? -0.3, (D.gm ?? -0.3) - 0.9, z) * q * q; return [x, y, z - f + r - g]; }; this.warp = warp;
+    const warp = ([x, y, z]) => { const w = W(z) || 1, q = Math.min(1, Math.abs(x) / w); const f = sm(D.zf - 1.05, D.zf, z) * D.bowF * q ** bp + sm(D.zf - 0.7, D.zf, z) * nf(y), r = sm(D.zr + 0.95, D.zr, z) * D.bowR * q ** bp + sm(D.zr + 0.6, D.zr, z) * nr(y); const g = (D.gbF || 0) * sm(D.gm ?? -0.3, (D.gm ?? -0.3) + 0.9, z) * q * q - (D.gbR || 0) * sm(D.gm ?? -0.3, (D.gm ?? -0.3) - 0.9, z) * q * q; return [x, y, z - f + r - g]; }; this.warp = warp;
     const zw = (z) => warp([W(z), D.wr, z])[2], inv = (t) => { let a = D.zr, b = D.zf; for (let i = 0; i < 30; i++) { const c = (a + b) / 2; if (zw(c) < t) a = c; else b = c; } return (a + b) / 2; }; // nadkola liczone po wygięciu narożników
-    const side = (z, y) => { let d = 9; for (const c of [D.zA, D.zB]) d = Math.min(d, Math.abs(Math.hypot(zw(z) - c, y - D.wr) - Ra)); const l = D.crease(z), k = Math.max(0, 1 - Math.abs(y - l) / 0.2); return W(z) * barrel((y - D.sill) / (belt(z) - D.sill)) + 0.014 * Math.exp(-d / 0.045) + D.creaseH * k * k * sm(D.zf - 0.7, D.zf - 1.2, z) * sm(D.zr + 0.2, D.zr + 0.7, z); };
+    const side = (z, y) => { let d = 9; for (const c of [D.zA, D.zB]) d = Math.min(d, Math.abs(Math.hypot(zw(z) - c, y - D.wr) - Ra)); return W(z) * barrel((y - D.sill) / (belt(z) - D.sill)) + (D.flare ?? 0.02) * Math.exp(-((d / 0.06) ** 2)); };
     const archAt = (z) => { let y = arch(zw(z)); for (let i = 0; i < 3 && y; i++) y = arch(warp([W(z), y, z])[2]); return y; };
-    const NS = D.NS || 12, NU = D.NU || 14, [n0, n1] = D.n || [2.6, 4.6], section = (z) => {
-      const b = belt(z), t = Math.max(b + 0.012, top(z)), h = t - b, cab = sm(0.12, 0.42, h), n = lerp(n0, n1, cab), out = [], a = archAt(z), w0 = side(z, b);
-      for (let i = 0; i < NS; i++) { const y = Math.max(Math.min(a, b - 0.02), lerp(D.sill, b, i / NS)); out.push([side(z, y), y, z]); }
-      for (let i = 0; i <= NU; i++) { const f = i / NU * Math.PI / 2, u = Math.sin(f) ** (2 / n), x = w0 * (1 - 0.03 * sm(0, 0.15, u) * cab) * Math.cos(f) ** (2 / n) * (1 - D.tumble * cab * u); out.push([i === NU ? 0 : x, b + h * u, z]); }
+    const NU = D.NU || 12, [n0, n1] = D.n, J0 = Math.round(NU * 0.7), J1 = J0 + 1, FJ = (j) => j / NU * Math.PI / 2;
+    // punkt poszycia nad linią okien: f = 0 – bok, π/2 – oś auta; sh – półka pod szybami, dome – garb maski
+    const topPt = (z, f) => { const b = belt(z), h = Math.max(0.012, top(z) - b), cab = sm(0.12, 0.42, h), n = lerp(n0, n1, cab), u = Math.sin(f) ** (2 / n), w = side(z, b) - (D.shelf ?? 0.028) * cab, d = (D.dome ?? 0.014) * (1 - cab) * sm(D.zf - 0.02, D.zf - 0.35, z) * sm(D.cowl - 0.1, D.cowl + 0.12, z) * clamp((f - FJ(J0)) / (FJ(J1) - FJ(J0)), 0, 1); return [w * Math.max(0, Math.cos(f)) ** (2 / n) * (1 - D.tumble * cab * u), b + 0.006 + (h - 0.006) * u + d, z]; };
+    const section = (z) => {
+      const b = belt(z), out = [], a = archAt(z);
+      for (const [t] of COLS) { const y = t === 1 ? b : Math.max(Math.min(a, b - 0.02), lerp(D.sill, b, t)); out.push([side(z, y), y, z]); }
+      for (let i = 0; i <= NU; i++) { const p = topPt(z, FJ(i)); if (i === NU) p[0] = 0; out.push(p); }
       return out;
     };
-    // punkt poszycia nad linią okien: f = 0 – bok, π/2 – oś auta (ten sam wzór co w section)
-    this.surf = (z, f) => { const b = belt(z), h = Math.max(0.012, top(z) - b), cab = sm(0.12, 0.42, h), n = lerp(n0, n1, cab), u = Math.sin(f) ** (2 / n); return warp([side(z, b) * (1 - 0.03 * sm(0, 0.15, u) * cab) * Math.max(0, Math.cos(f)) ** (2 / n) * (1 - D.tumble * cab * u), b + h * u, z]); };
+    this.surf = (z, f) => warp(topPt(z, f));
     this.surfU = (z, u) => { const h = Math.max(0.012, top(z) - belt(z)), n = lerp(n0, n1, sm(0.12, 0.42, h)); return this.surf(z, Math.asin(Math.min(1, u ** (n / 2)))); };
-    const zs = new Set(); for (let i = 0; i <= (D.rows || 38); i++) zs.add(+lerp(D.zr, D.zf, i / (D.rows || 38)).toFixed(3)); for (const c of [D.zA, D.zB]) for (const k of [-1.1, -1.03, -1.0, -0.985, -0.94, -0.86, -0.72, -0.5, -0.25, 0, 0.25, 0.5, 0.72, 0.86, 0.94, 0.985, 1.0, 1.03, 1.1]) zs.add(+inv(c + k * Ra).toFixed(4)); for (const z of D.zs || []) zs.add(z);
-    const Z = [...zs].sort((a, b) => a - b).filter((z, i, l) => !i || z - l[i - 1] > 0.003), rows = Z.map(section);
+    const zs = new Set(), kink = D.top.filter((p, i, l) => p[2] && i && i < l.length - 1).map((p) => p[0]); for (let i = 0; i <= (D.rows || 38); i++) zs.add(+lerp(D.zr, D.zf, i / (D.rows || 38)).toFixed(3)); for (const c of [D.zA, D.zB]) for (const k of [-1.1, -1.03, -1.0, -0.985, -0.94, -0.86, -0.72, -0.5, -0.25, 0, 0.25, 0.5, 0.72, 0.86, 0.94, 0.985, 1.0, 1.03, 1.1]) zs.add(+inv(c + k * Ra).toFixed(4)); for (const z of D.zs || []) zs.add(z);
+    for (const k of [...kink, ...D.belt.filter((p) => p[2]).map((p) => p[0])]) { for (const z of [...zs]) if (Math.abs(z - k) < 0.012) zs.delete(z); zs.add(k); }
+    const Z = [...zs].sort((a, b) => a - b).filter((z, i, l) => !i || z - l[i - 1] > 0.003 || kink.includes(z)), rows = Z.map(section);
     const NC = D.caps || 10, cap = (r) => Array.from({ length: NC }, (_, i) => r.map((p) => [p[0] * (1 - ((i + 1) / NC) ** 1.3), p[1], p[2]])); // przód i tył domknięte tą samą siatką, więc narożniki są gładkie
-    m.grid('Paint', [...cap(rows[0]).reverse(), ...rows, ...cap(rows[rows.length - 1])].map((r) => r.map(warp)), { out: (q) => (q[2] > D.zf - 0.2 ? [0, 0, 1] : q[2] < D.zr + 0.2 ? [0, 0, -1] : [q[0], (q[1] - 0.7) * 0.6, 0]), mirror: true, crease: 62 });
+    const full = [...cap(rows[0]).reverse(), ...rows, ...cap(rows[rows.length - 1])].map((r) => r.map(warp)), flip = facing(full, (q) => (q[2] > D.zf - 0.2 ? [0, 0, 1] : q[2] < D.zr + 0.2 ? [0, 0, -1] : [q[0], (q[1] - 0.7) * 0.6, 0])) < 0;
+    const nS = COLS.length, hard = [0, ...COLS.map((c, i) => (c[2] && i ? i : -1)).filter((i) => i > 0), nS, nS + J0, nS + J1, nS + NU].filter((v, i, l) => l.indexOf(v) === i), brk = [NC, ...kink.map((k) => NC + Z.indexOf(k)), NC + Z.length - 1];
+    for (let i = 0; i < hard.length - 1; i++) { const [a, b] = [hard[i], hard[i + 1]], cuts = a >= nS - 1 ? [0, ...brk, full.length - 1] : [0, full.length - 1]; for (let k = 0; k < cuts.length - 1; k++) if (cuts[k + 1] > cuts[k]) m.grid('Paint', full.slice(cuts[k], cuts[k + 1] + 1).map((r) => r.slice(a, b + 1)), { flip, mirror: true, crease: 50 }); }
     // trójkąty blachy do rzutowania
     this.tris = []; for (const gg of m.parts.get('Body|Paint')) { const p = gg.attributes.position, ix = gg.index; const n = ix ? ix.count : p.count, at = (i) => new THREE.Vector3().fromBufferAttribute(p, ix ? ix.getX(i) : i); for (let i = 0; i < n; i += 3) this.tris.push([at(i), at(i + 1), at(i + 2)]); }
     // nadkola, podwozie, koła
@@ -77,7 +84,7 @@ export class Car {
     const FNT = { P: ['1111', '1001', '1111', '1000', '1000'], V: ['1001', '1001', '1001', '1001', '0110'], Z: ['1111', '0001', '0110', '1000', '1111'], 0: ['0110', '1001', '1001', '1001', '0110'], 1: ['0010', '0110', '0010', '0010', '0111'], 7: ['1111', '0001', '0010', '0010', '0010'], X: ['1001', '1001', '0110', '1001', '1001'], F: ['1111', '1000', '1110', '1000', '1000'] };
     let x = -0.2; for (const c of text) { if (FNT[c]) FNT[c].forEach((r, j) => { for (const k of r.matchAll(/1+/g)) q('Dark', x + k.index * 0.0115, 0.038 - (j + 1) * 0.0155, x + (k.index + k[0].length) * 0.0115, 0.038 - j * 0.0155, 0.0135); }); x += FNT[c] ? 0.058 : 0.03; }
   }
-  mirror(mat, z, y, x) { const m = this.m; m.sphere(mat, 0.105, x + 0.13, y, z, { sx: 1.0, sy: 0.68, sz: 0.62, seg: 12, mirror: true }); m.box(mat, 0.1, 0.035, 0.06, x + 0.03, y - 0.045, z + 0.01, { mirror: true, rz: 0.25 }); m.box('Chrome', 0.155, 0.1, 0.012, x + 0.13, y, z - 0.062, { mirror: true, r: 0.004 }); }
+  mirror(mat, z, y, x) { const m = this.m; m.box(mat, 0.2, 0.135, 0.12, x + 0.13, y, z, { mirror: true, r: 0.028, rz: 0.06, ry: -0.12 }); m.box(mat, 0.1, 0.035, 0.06, x + 0.03, y - 0.045, z + 0.01, { mirror: true, rz: 0.25 }); m.box('Chrome', 0.155, 0.1, 0.012, x + 0.13, y, z - 0.062, { mirror: true, r: 0.004 }); }
   police(z, y0, y1, z0, z1) { // pas z napisem i belka świetlna (gra ukrywa je poza policją)
     const m = this.m, ry = this.top(z) + 0.012; m.box('Dark', 1.02, 0.05, 0.28, 0, ry + 0.02, z, { node: 'LightbarBase', r: 0.015 }); m.box('LightRed', 0.4, 0.09, 0.23, -0.28, ry + 0.09, z, { node: 'LightbarRed', r: 0.03 }); m.box('LightBlue', 0.4, 0.09, 0.23, 0.28, ry + 0.09, z, { node: 'LightbarBlue', r: 0.03 });
     this.livery = [y0, y1, z0, z1];
