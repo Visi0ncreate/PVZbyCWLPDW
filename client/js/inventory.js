@@ -134,7 +134,7 @@ export class Inventory {
       });
     } else {
       $('invInfo').innerHTML = `<p class="muted">Przeciągnij przedmiot, żeby go przenieść lub zamienić miejscami. Pierwszy rząd to pasek szybkiego dostępu – klawisze <kbd>1</kbd>–<kbd>5</kbd>. Upuść przedmiot na pole „Wyrzuć”, żeby położyć go na ziemi. Układ zostanie zapamiętany na następną rundę.</p>
-        <p class="muted">💵 Pieniądze nie są przedmiotem – nie można ich wyrzucić.${this.g.team === 'thieves' ? ' Zabezpieczysz je w sejfie w kryjówce.' : ''}</p>`;
+        <p class="muted">Pieniądze nie są przedmiotem – nie można ich wyrzucić.${this.g.team === 'thieves' ? ' Zabezpieczysz je w sejfie w kryjówce.' : ''}</p>`;
     }
     $('invMoney').textContent = `Gotówka: $${Math.round(me.money).toLocaleString('pl-PL')}`;
   }

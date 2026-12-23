@@ -228,7 +228,7 @@ export class GameClient {
       obj.position.set(b.npc.x, b.y + FLOOR_Y, b.npc.z);
       obj.rotation.y = b.npc.yaw;
       const own = this.isOwnBase(b);
-      const tag = textSprite(police ? '🛡 Kwatermistrz' : '🎭 Magazynier', { size: 34, color: police ? '#bfdbfe' : '#fecaca', scale: 0.36 });
+      const tag = textSprite(police ? 'Kwatermistrz' : 'Magazynier', { size: 34, color: police ? '#bfdbfe' : '#fecaca', scale: 0.36 });
       tag.position.y = 2.60; obj.add(tag);
       if (own) { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.26 }); t2.position.y = 2.05; obj.add(t2); }
       this.scene.add(obj);
@@ -240,7 +240,7 @@ export class GameClient {
       setCharacterWeapon(obj, null);
       obj.add(blobShadow(1, 1));
       obj.position.set(s.npc.x, s.y + FLOOR_Y, s.npc.z); obj.rotation.y = s.npc.yaw;
-      const tag = textSprite(gun ? '🔫 Rusznikarz' : '🚗 Sprzedawca aut', { size: 34, color: '#fde68a', scale: 0.3 }); tag.position.y = 2.60; obj.add(tag);
+      const tag = textSprite(gun ? 'Rusznikarz' : 'Sprzedawca aut', { size: 34, color: '#fde68a', scale: 0.3 }); tag.position.y = 2.60; obj.add(tag);
       const t2 = textSprite('[E] sklep', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.05; obj.add(t2);
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b: { team: 'civ', npc: s.npc } });
@@ -253,7 +253,7 @@ export class GameClient {
       setCharacterWeapon(obj, null);
       obj.add(blobShadow(1, 1));
       obj.position.set(M.npc.x, heightAt(this.map, M.npc.x, M.npc.z), M.npc.z); obj.rotation.y = M.npc.yaw;
-      const tag = textSprite('🔑 Ślusarz', { size: 34, color: '#fde68a', scale: 0.26 }); tag.position.y = 2.55; obj.add(tag);
+      const tag = textSprite('Ślusarz', { size: 34, color: '#fde68a', scale: 0.26 }); tag.position.y = 2.55; obj.add(tag);
       if (this.team === 'thieves') { const t2 = textSprite('[E] zlecenie', { size: 26, color: '#fde68a', scale: 0.2 }); t2.position.y = 2.02; obj.add(t2); }
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b: { team: 'civ', npc: M.npc } });
@@ -271,7 +271,7 @@ export class GameClient {
     fill.rotation.x = -Math.PI / 2; fill.position.y = 0.22; g.add(fill);
     const col = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 120, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     col.position.y = 60; g.add(col);
-    const tag = textSprite('📦 ODDAJ BUS TUTAJ', { size: 40, color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)', scale: 0.9 }); tag.position.y = 6; g.add(tag);
+    const tag = textSprite('{paczka} ODDAJ BUS TUTAJ', { size: 40, color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)', scale: 0.9 }); tag.position.y = 6; g.add(tag);
     g.position.set(d.x, heightAt(this.map, d.x, d.z), d.z); g.visible = false;
     this.scene.add(g); this.missionDrop = g;
     const vb = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 90, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, fog: false }));
@@ -281,7 +281,7 @@ export class GameClient {
       const tg = new THREE.Group();
       const c2 = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 160, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, fog: false }));
       c2.position.y = 80; tg.add(c2);
-      const lb = textSprite(`🛬 PRZELEĆ NAD DACHEM · ${t.name} ${t.h} m`, { size: 40, color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)', scale: 1.6 }); lb.position.y = 14; tg.add(lb);
+      const lb = textSprite(`PRZELEĆ NAD DACHEM · ${t.name} ${t.h} m`, { size: 40, color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)', scale: 1.6 }); lb.position.y = 14; tg.add(lb);
       tg.position.set(t.x, t.y, t.z); tg.visible = false; this.scene.add(tg); return tg;
     });
     const deco = (def, pos, y) => { const o = buildVehicle(def); o.position.set(pos.x, y, pos.z); o.rotation.y = pos.yaw; if (o.userData.padlock) o.userData.padlock.visible = true; this.scene.add(o); return o; };
@@ -322,7 +322,7 @@ export class GameClient {
   }
   closeMission() { $('missionModal').classList.add('hidden'); this.requestLock(); }
   renderMission() {
-    $('missionModal').querySelector('h2').textContent = '🔑 Robota dla Ślusarza';
+    $('missionModal').querySelector('h2').textContent = 'Robota dla Ślusarza';
     const ms = this.snap?.me?.ms || {}, S = this.setup, M = this.map.mission;
     const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
     const km = (M.length / 1000).toFixed(1);
@@ -332,12 +332,12 @@ export class GameClient {
     else if (ms.cd > 0) status = `Następna robota będzie gotowa za ${ms.cd} s.`;
     else { status = 'Bierzesz?'; can = true; }
     $('missionBody').innerHTML = `<p class="mission-quote">„Otworzę każdy zamek, ale do roboty potrzebuję ludzi z jajami. Zawieź mój bus do latarni morskiej. Tam przy pomoście stoi łódka – kłódkę zbijesz łomem. Popłyniesz nią na pas startowy na morzu i ukradniesz samolot. Posadź go na dachu najwyższego wieżowca w Jaśle – Wieży Zachodniej. Tylko nie zahacz o żaden budynek, bo zostanie z ciebie mokra plama.”</p>
-      <ul class="mission-list"><li>🚐 Bus z hangaru: trasa ok. ${km} km do latarni (mapa [M]); po ${Math.round((S.missionAlertShare ?? 0.3) * 100)}% trasy policja dostaje zgłoszenie · oddaj bus na znaczniku [E]</li>
-      <li>🚤 Łódź przy pomoście latarni: <b>3 uderzenia łomem</b> w kłódkę, potem płyń na pas startowy na morzu (na północ od wyspy) i zacumuj w kręgu ⚓ – [E] stawia cię od razu na pasie</li>
-      <li>✈ Samolot: <b>10 uderzeń łomem</b> w zamek (policja dostaje zgłoszenie) · W/S gaz/hamulec, A/D skręt, Spacja ↑, Ctrl/C ↓ · start od ${MISSION_PLANE.stall} km/h</li>
-      <li>🛬 Przeleć nad dachem <b>wyższego</b> wieżowca w Jaśle, a samolot sam na nim zaparkuje – <b>Wieży Zachodniej</b> (zielony słup, 🛬 na mapie). Niższa wieża się nie liczy.</li>
-      <li>💥 Uderzenie w budynek, w wodę albo zbyt twarde przyziemienie = wybuch: giniesz i odradzasz się w losowej kryjówce, robota przepada${(S.planeCrashShare || 0) > 0 ? ` (odszkodowanie ${fmtM((S.lootThreshold || 100000) * S.planeCrashShare)})` : ''}</li>
-      <li>💰 Nagroda: <b>${fmtM(reward)}</b> gotówki dla załogi samolotu, po równo (${S.half ? '' : `${Math.round((S.missionRewardShare ?? 0.35) * 100)}% celu, ale `}nie do sejfu) + <b>paralotnia</b> – zejdź z krawędzi dachu i leć · przerwa między zleceniami ${S.missionCooldownSec ?? 200} s</li></ul>
+      <ul class="mission-list"><li>Bus z hangaru: trasa ok. ${km} km do latarni (mapa [M]); po ${Math.round((S.missionAlertShare ?? 0.3) * 100)}% trasy policja dostaje zgłoszenie · oddaj bus na znaczniku [E]</li>
+      <li>Łódź przy pomoście latarni: <b>3 uderzenia łomem</b> w kłódkę, potem płyń na pas startowy na morzu (na północ od wyspy) i zacumuj w kręgu – [E] stawia cię od razu na pasie</li>
+      <li>Samolot: <b>10 uderzeń łomem</b> w zamek (policja dostaje zgłoszenie) · W/S gaz/hamulec, A/D skręt, Spacja ↑, Ctrl/C ↓ · start od ${MISSION_PLANE.stall} km/h</li>
+      <li>Przeleć nad dachem <b>wyższego</b> wieżowca w Jaśle, a samolot sam na nim zaparkuje – <b>Wieży Zachodniej</b> (zielony słup, na mapie). Niższa wieża się nie liczy.</li>
+      <li>Uderzenie w budynek, w wodę albo zbyt twarde przyziemienie = wybuch: giniesz i odradzasz się w losowej kryjówce, robota przepada${(S.planeCrashShare || 0) > 0 ? ` (odszkodowanie ${fmtM((S.lootThreshold || 100000) * S.planeCrashShare)})` : ''}</li>
+      <li>Nagroda: <b>${fmtM(reward)}</b> gotówki dla załogi samolotu, po równo (${S.half ? '' : `${Math.round((S.missionRewardShare ?? 0.35) * 100)}% celu, ale `}nie do sejfu) + <b>paralotnia</b> – zejdź z krawędzi dachu i leć · przerwa między zleceniami ${S.missionCooldownSec ?? 200} s</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
     const btn = $('missionAccept'); btn.disabled = !can;
     btn.onclick = () => { this.net.send({ t: 'mission', a: 'start' }); this.closeMission(); };
@@ -478,11 +478,12 @@ export class GameClient {
     const p = this.players.get(m.by);
     const w = WEAPON_BY_ID[m.w];
     if (p) { if (w.melee) p.melee = 1; else p.recoil = 1; }
-    if (m.by !== this.myId && !w.melee) for (const e of m.e) this.addTracer(m.o, e);
+    const mz = m.by !== this.myId && !w.melee ? this.muzzleOf(p) : null, from = mz ? [mz.x, mz.y, mz.z] : m.o;
+    if (m.by !== this.myId && !w.melee) for (const e of m.e) this.addTracer(from, e);
     const d = dist(this.me.x, this.me.z, m.o[0], m.o[2]);
     if (m.by !== this.myId) sfx.playShot(m.w, Math.max(0, 1 - d / 250));
     if (!w.melee && d < 250) {
-      if (m.by !== this.myId) this.effects.muzzle(m.o[0], m.o[1], m.o[2]);
+      if (m.by !== this.myId) this.effects.muzzle(...from);
       for (const e of m.e) if (this.solidAt(e[0], e[1], e[2])) this.effects.impact(e[0], e[1], e[2]); // kurz / iskry w miejscu trafienia
     }
   }
@@ -504,7 +505,7 @@ export class GameClient {
     if (!(this.baseToastAt > now - 3)) {
       this.baseToastAt = now;
       const el = document.createElement('div'); el.className = 'toast';
-      el.textContent = this.ownBase ? '🚫 To nie jest baza twojej ekipy' : this.team === 'police' ? '🚫 Do bazy złodziei tylko w pościgu' : '🚫 Do komendy tylko w pościgu albo gdy kolega siedzi w areszcie';
+      el.textContent = this.ownBase ? 'To nie jest baza twojej ekipy' : this.team === 'police' ? 'Do bazy złodziei tylko w pościgu' : 'Do komendy tylko w pościgu albo gdy kolega siedzi w areszcie';
       $('toasts')?.appendChild(el); setTimeout(() => el.remove(), 2500);
     }
     return true;
@@ -537,7 +538,7 @@ export class GameClient {
       sfx.playLock(m.on, Math.max(0, 1 - d / 60));
       const v = this.vehicles.get(m.vid);
       if (v && d < 120) {
-        const s = textSprite(m.on ? '🔒' : '🔓', { size: 64, scale: 0.9, bg: m.on ? 'rgba(127,29,29,0.85)' : 'rgba(21,128,61,0.85)' });
+        const s = textSprite(m.on ? '{klodka-zamknieta}' : '{klodka-otwarta}', { size: 64, scale: 0.9, bg: m.on ? 'rgba(127,29,29,0.85)' : 'rgba(21,128,61,0.85)' });
         s.position.set(v.x, v.y + 3.2, v.z); this.scene.add(s);
         this.beacons.push({ m: s, until: performance.now() / 1000 + 1.6 });
       }
@@ -731,7 +732,7 @@ export class GameClient {
           return { text: '[E] Oddaj bus – dostarcz tajny towar', action: () => this.net.send({ t: 'mission', a: 'deliver' }) };
         }
       }
-      if (v?.fl) return { text: '💧 Silnik zalany – [E] wysiądź i płyń do brzegu', action: () => this.net.send({ t: 'exit' }) };
+      if (v?.fl) return { text: 'Silnik zalany – [E] wysiądź i płyń do brzegu', action: () => this.net.send({ t: 'exit' }) };
       const heli = v && v.def.kind === 'heli', plane = v && v.def.kind === 'plane', boat = v && v.def.kind === 'boat';
       const car = v && v.drv === this.myId && !heli && !plane && !boat;
       if (plane && v.drv === this.myId) {
@@ -767,7 +768,7 @@ export class GameClient {
     // v11/v19: Ślusarz w porcie – zlecenie
     const mn = this.map.mission?.npc;
     if (mn && d(mn) < this.setup.npcRadius + 0.5) {
-      if (this.team !== 'thieves') return { text: '🔑 Ślusarz: „Dorabiam klucze, panie władzo. Nic więcej.”' };
+      if (this.team !== 'thieves') return { text: 'Ślusarz: „Dorabiam klucze, panie władzo. Nic więcej.”' };
       return this.jobCtx('mission', { text: '[E] Ślusarz – zlecenie: Robota dla Ślusarza', action: () => this.openMission() });
     }
     // v13: sklepy w miastach (wspólne dla obu drużyn)
@@ -824,20 +825,20 @@ export class GameClient {
       const B = dr.b, own = this.isOwnBase(B), nm = B.team === 'police' ? 'komendy' : 'kryjówki';
       if (dr.inside) return { text: `[E] Wyjdź z ${nm}`, action: () => this.useDoor() };
       if (own || (me.eb || [])[this.foreignBases().indexOf(B)]) return { text: `[E] Wejdź do ${nm}`, action: () => this.useDoor() };
-      if (this.ownBase) return { text: '🔒 To nie jest baza twojej ekipy' };
-      return { text: '🔒 Drzwi zamknięte – wejście tylko w pościgu' + (this.team === 'thieves' ? ' albo po kolegę z aresztu' : '') };
+      if (this.ownBase) return { text: '{klodka-zamknieta} To nie jest baza twojej ekipy' };
+      return { text: '{klodka-zamknieta} Drzwi zamknięte – wejście tylko w pościgu' + (this.team === 'thieves' ? ' albo po kolegę z aresztu' : '') };
     }
     const v = this.nearestVehicle();
     if (v) {
       const mine = v.own === this.myId, enemy = v.def.team !== this.team || (this.crew != null && !!v.own && this.crewOf.get(v.own) !== this.crew);
-      if (v.fl) return { text: `💧 ${v.def.name} – zalany silnik` };
+      if (v.fl) return { text: `${v.def.name} – zalany silnik` };
       if (v.lk && v.def.lockHits) { // v19: łódź / samolot Ślusarza – kłódka do rozbicia łomem
         const nm = v.def.kind === 'plane' ? 'Samolot – zamek' : 'Łódź – kłódka', k = `${v.kh || 0}/${v.def.lockHits}`;
-        if (this.team !== 'thieves') return { text: `🔒 ${nm} (${k})` };
-        if (me.cur !== 'crowbar') { const sl = (me.inv || []).findIndex((e) => e && e[0] === 'crowbar'); return { text: `🔒 ${nm} ${k} · weź łom${sl >= 0 && sl < HOTBAR ? ` [${sl + 1}]` : ''} i uderzaj [LPM]` }; }
-        return { text: `🔒 ${nm} ${k} · uderzaj łomem [LPM]` };
+        if (this.team !== 'thieves') return { text: `{klodka-zamknieta} ${nm} (${k})` };
+        if (me.cur !== 'crowbar') { const sl = (me.inv || []).findIndex((e) => e && e[0] === 'crowbar'); return { text: `{klodka-zamknieta} ${nm} ${k} · weź łom${sl >= 0 && sl < HOTBAR ? ` [${sl + 1}]` : ''} i uderzaj [LPM]` }; }
+        return { text: `{klodka-zamknieta} ${nm} ${k} · uderzaj łomem [LPM]` };
       }
-      if (v.lk) return { text: v.def.tipper ? '🔒 Wywrotka – zamknięta. Pogadaj z właścicielem przed garażem.' : `🔒 ${v.def.name} – zamknięty${mine ? ' · [U] otwórz kluczykami' : ''}` };
+      if (v.lk) return { text: v.def.tipper ? 'Wywrotka – zamknięta. Pogadaj z właścicielem przed garażem.' : `${v.def.name} – zamknięty${mine ? ' · [U] otwórz kluczykami' : ''}` };
       const foe = (v.occ || []).some((id) => id && !this.same(this.players.get(id)));
       if (foe) return { text: `${v.def.name} – w środku jest przeciwnik` };
       return { text: `[E] ${enemy ? 'Ukradnij' : 'Wsiądź'}: ${v.def.name}${v.drv ? ' (pasażer)' : ''}${!mine && v.own ? ` · auto gracza ${this.names.get(v.own) || ''}` : ''}${mine ? ' · [U] zamknij' : ''}`, action: () => this.net.send({ t: 'enter', id: v.id }) };
@@ -889,6 +890,9 @@ export class GameClient {
     // v27: pasażer zamkniętego pojazdu strzela przez okno swojej burty (z ramion wychylonych na zewnątrz)
     const win = this.windowSeat();
     if (win) { const wp = windowPos(win.v, win.v.def, win.seat, 0.45); o.set(wp.x, wp.y + 0.15, wp.z); }
+    // v54: pocisk wylatuje z lufy. Tylko gdy cel jest tuż przed postacią (bliżej niż koniec lufy), liczy się tor od tułowia; z okna auta – jak dotąd.
+    const mz = w.melee ? null : this.muzzleOf(myP);
+    if (mz && !win && !myP.v && o.distanceTo(aim) > o.distanceTo(mz) + 1.2) o.copy(mz);
     const d = _p.copy(aim).sub(o).normalize();
     if (w.melee) { d.set(Math.sin(this.camYaw), -0.1, Math.cos(this.camYaw)).normalize(); }
     if (win && !windowAimOk(win.v, win.side, d.x, d.z)) { this.lastShotT = now - w.fireInterval + 0.1; if (!w.melee) this.localMag++; if (now - (this.winWarn || 0) > 4) { this.winWarn = now; this.hud.feed({ kind: 'error', text: 'Z tego okna tam nie wycelujesz – obróć kamerę w stronę swojej strony auta.' }); } return; }
@@ -900,9 +904,16 @@ export class GameClient {
     }
     if (myP) { if (w.melee) myP.melee = 1; else myP.recoil = 1; }
     sfx.playShot(w.id, 1);
-    if (!w.melee) this.effects.muzzle(o.x + d.x * 0.8, o.y + d.y * 0.8, o.z + d.z * 0.8);
-    if (!w.melee) this.addTracer([o.x, o.y, o.z], [o.x + d.x * Math.min(w.range, o.distanceTo(aim)), o.y + d.y * Math.min(w.range, o.distanceTo(aim)), o.z + d.z * Math.min(w.range, o.distanceTo(aim))]);
+    const s = mz || o;
+    if (!w.melee) this.effects.muzzle(s.x, s.y, s.z);
+    if (!w.melee) this.addTracer([s.x, s.y, s.z], [o.x + d.x * Math.min(w.range, o.distanceTo(aim)), o.y + d.y * Math.min(w.range, o.distanceTo(aim)), o.z + d.z * Math.min(w.range, o.distanceTo(aim))]);
     if (!w.melee && this.localMag <= 0) setTimeout(() => this.reload(), 150);
+  }
+
+  // v54: koniec lufy broni trzymanej przez gracza (punkt błysku z modelu) albo null, gdy postaci lub broni nie widać
+  muzzleOf(p) {
+    const f = p?.obj?.visible && p.obj.userData.weapon?.userData.flash;
+    return f ? f.getWorldPosition(new THREE.Vector3()) : null;
   }
 
   // v27: moje miejsce pasażera przy oknie (zamknięty pojazd, nie kierowca) albo null

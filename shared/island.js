@@ -128,7 +128,7 @@ export const ROADS = [
   // dojazd do bazy #2
   [[146, 476], [195, 470]],
   // Rotex
-  [[528, 606], [528, 624]],
+  [[528, 606], [528, 631]], // v54: aż na plac przed sklepem (wcześniej kończyła się 11 m przed nim)
   // v11: zjazd z południowej obwodnicy do portu rybackiego (plaża na zachód od Rotex)
   [[300, 616], [318, 680], [337, 711]],
 ];
@@ -165,7 +165,7 @@ export const MISSION_ROUTE = [
 // wschodnią drogą na północ do Gamratu i ulicą na wschód, do dzielnicy hal – tam czeka Simon kicked.
 // Wierzchołki niecałkowite = skrzyżowania ulic w miastach (siatka co 52 m).
 export const ROTEX_ROUTE = [
-  [528, 624], [528, 606], [546, 604], [690, 598], [738, 604], [760, 632.56], [783.46, 632.56],
+  [528, 631], [528, 606], [546, 604], [690, 598], [738, 604], [760, 632.56], [783.46, 632.56],
   [808.83, 632.56], [935.66, 632.56], [935.66, 607.22], [940, 606], // Święcany
   [930, 562], [965, 532], [1000, 500], [1062, 500], [1064.44, 505.73], [1202, 505.73], // Gamrat
 ];

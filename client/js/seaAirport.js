@@ -160,7 +160,7 @@ export function buildSeaAirport(p) {
 
   // --- napisy
   const sign = (t, o, x, yy, z) => { const s = textSprite(t, { size: 40, scale: 1.4, ...o }); s.position.set(x, y + yy, z); out.add(s); };
-  sign('✈ PAS STARTOWY', { color: '#f8fafc', bg: 'rgba(30,41,59,0.85)' }, T.x, 26, T.z); sign('⚓ CUMOWANIE ŁODZI', { color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)' }, K.x, 5, zS);
+  sign('PAS STARTOWY', { color: '#f8fafc', bg: 'rgba(30,41,59,0.85)' }, T.x, 26, T.z); sign('CUMOWANIE ŁODZI', { color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)' }, K.x, 5, zS);
   const solid = bake(g); solid.children.forEach((m) => { m.castShadow = m.receiveShadow = true; }); out.add(...solid.children.slice());
   return out;
 }

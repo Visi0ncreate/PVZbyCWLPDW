@@ -41,7 +41,7 @@ export class KombajnClient {
     this.homeBeam = beam(0x22c55e); this.truckBeam = beam(0xf59e0b);
     const mk = new THREE.Group(), ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.05, 32), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.1; mk.add(ring);
     const cone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.6, 4), new THREE.MeshBasicMaterial({ color: 0x22c55e })); cone.rotation.x = Math.PI; mk.add(cone);
-    const tag = textSprite('🏠 Domek', { size: 32, color: '#dcfce7', bg: 'rgba(20,83,45,.85)', scale: 0.4 }); tag.position.y = 4; mk.add(tag);
+    const tag = textSprite('Domek', { size: 32, color: '#dcfce7', bg: 'rgba(20,83,45,.85)', scale: 0.4 }); tag.position.y = 4; mk.add(tag);
     mk.visible = false; g.scene.add(mk); Object.assign(this, { mark: mk, markRing: ring, markCone: cone, markTag: tag });
     // kropki nad rzeczami w zasięgu wzroku i większa nad wybraną
     const pts = new THREE.BufferGeometry(); pts.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 48), 3));
@@ -55,7 +55,7 @@ export class KombajnClient {
     const o = buildCharacter('civ', { seed: 4404, look: { Skin: 0xe3b48f, Hair: 0x0b0a0a, Shirt: 0xf5f5f4, Pants: 0x101113, Shoes: 0xe5e7eb, Accent: 0xd6d3d1 }, spec: { sex: 'm', outfit: 'hoodie', hair: 'short', beard: '', glasses: 0, pack: 0 } });
     setCharacterWeapon(o, null); o.add(blobShadow(0.9, 0.9)); o.scale.set(0.86, 1.1, 0.86);
     o.position.set(n.x, n.y, n.z); o.rotation.y = n.yaw;
-    const t1 = textSprite('🌾 Kombajn', { size: 34, color: '#bbf7d0', scale: 0.3 }); t1.position.y = 2.55; o.add(t1);
+    const t1 = textSprite('Kombajn', { size: 34, color: '#bbf7d0', scale: 0.3 }); t1.position.y = 2.55; o.add(t1);
     if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.08; o.add(t2); }
     g.scene.add(o); g.baseNpcs.push({ obj: o, b: { team: 'civ', npc: n } }); this.npc = o;
   }
@@ -95,7 +95,7 @@ export class KombajnClient {
     const phone = box(0.06, 0.13, 0.02, 0x111827, -0.12, 1.6, 0.04); phone.visible = false; o.add(phone); this.phone = phone;
     this.duvet = buildDuvet(H, false); this.duvetOpen = buildDuvet(H, true); for (const d of [this.duvet, this.duvetOpen]) { d.position.set(H.bed.u, 0, H.bed.v); L.add(d); }
     this.zzz = buildZzz(); L.add(this.zzz);
-    this.cry = textSprite('📞 „Halo, policja?! Złodzieje w domu!”', { size: 30, color: '#fecaca', bg: 'rgba(127,29,29,.9)', scale: 0.075 }); this.cry.position.set(H.wake.u, 2.15, H.wake.v); L.add(this.cry);
+    this.cry = textSprite('„Halo, policja?! Złodzieje w domu!”', { size: 30, color: '#fecaca', bg: 'rgba(127,29,29,.9)', scale: 0.075 }); this.cry.position.set(H.wake.u, 2.15, H.wake.v); L.add(this.cry);
     this.g.scene.add(root);
   }
 
@@ -294,11 +294,11 @@ export class KombajnClient {
       const it = ITEMS[m.hl];
       if (sellCtx) return sellCtx;
       if (load) return { text: `[E] Załaduj na pick-upa: ${it.name}${mine.length ? ` i drobiazgi (${mine.length})` : ''}`, action: () => this.send('load') };
-      if (atDoor) return m.lk ? { text: `🔒 Drzwi zablokowane jeszcze ${m.lk} s` } : { text: inside ? `[E] Wynieś: ${it.name}` : '[E] Wróć do domku', action: () => this.useDoor() };
+      if (atDoor) return m.lk ? { text: `{klodka-zamknieta} Drzwi zablokowane jeszcze ${m.lk} s` } : { text: inside ? `[E] Wynieś: ${it.name}` : '[E] Wróć do domku', action: () => this.useDoor() };
       return { text: `Niesiesz: ${it.name} (${fmtM(it.v)}) · ${inside ? 'nie zahacz o ściany i meble' : 'zanieś na pick-upa albo przyczepkę'} · [E] odstaw`, action: () => this.send('load') };
     }
     if (atDoor) {
-      if (m.lk) return { text: `🔒 Drzwi zablokowane jeszcze ${m.lk} s` };
+      if (m.lk) return { text: `{klodka-zamknieta} Drzwi zablokowane jeszcze ${m.lk} s` };
       const t = inside && !kc.aw ? this.pickTarget() : null; // rower stoi blisko drzwi – patrząc na niego, bierze się rower
       if (!t || dist(me.x + Math.sin(g.camYaw) * 0.75, me.z + Math.cos(g.camYaw) * 0.75, t.x, t.z) > 0.7) return { text: inside ? '[E] Wyjdź z domku' : '[E] Wejdź do domku (po cichu, na kucaka)', action: () => this.useDoor() };
     }
@@ -325,7 +325,7 @@ export class KombajnClient {
   }
   copContext(H, inside, at, m, kc) {
     const g = this.g, me = g.me;
-    if (at(this.M.npc, K.NPC_R)) return { text: '🌾 Kombajn: „Ja? Ja tu tylko na autobus czekam, panie władzo”.' };
+    if (at(this.M.npc, K.NPC_R)) return { text: 'Kombajn: „Ja? Ja tu tylko na autobus czekam, panie władzo”.' };
     if (!this.active) return null;
     for (const p of g.players.values()) if (p.team === 'thieves' && !p.v && p.st !== 'jailed' && dist(p.x, p.z, me.x, me.z) <= g.setup.cuffRange && (p.st === 'downed' || p.stn || p.hp <= g.setup.cuffHpThreshold)) return null; // kajdanki mają pierwszeństwo
     if (H && at(inside ? H.inside : H.outside)) return { text: inside ? '[E] Wyjdź z domu' : '[E] Wejdź do okradanego domu', action: () => this.useDoor() };
@@ -343,17 +343,17 @@ export class KombajnClient {
   }
   render() {
     const g = this.g, m = this.me || {}, lock = g.setup.kombajnLockSec ?? 25;
-    $('missionModal').querySelector('h2').textContent = '🏠 Skok na domek';
+    $('missionModal').querySelector('h2').textContent = 'Skok na domek';
     let status, can = false;
     if (this.active) status = 'Robota już trwa. Domek jest zaznaczony na mapie [M].';
     else if (m.cd > 0) status = `Kombajn: „Teraz za gorąco”. Nowe zlecenie za ${m.cd} s.`;
     else { status = 'Kombajn czeka na odpowiedź. Bierzesz?'; can = true; }
     $('missionBody').innerHTML = `<p class="mission-quote">„Siema. Mam namiar na domek, właściciel śpi jak zabity. Bierzesz mojego pick-upa z przyczepką, wchodzisz na palcach i wynosisz wszystko, co ma jakąś wartość. Potem do lombardu. Tylko go nie obudź, bo cię tam zamknie i zadzwoni po psy.”</p>
-      <ul class="mission-list"><li>🏠 <b>Losowy domek</b> gdzieś na mapie: zielony znacznik i mapa [M]. <b>[E]</b> przy drzwiach – wejście</li>
-      <li>🤫 W środku tylko <b>na kucaka [C]</b>. Hałasują: chodzenie i bieg, skok, zahaczenie niesioną rzeczą o ścianę lub mebel, cios, strzał. Pasek hałasu pełny = domownik się budzi</li>
-      <li>📺 <b>${K.N_ITEMS} rzeczy za ${fmtM(K.TOTAL)}</b>: duże (telewizor, lodówka…) niesiesz w rękach po jednej, drobiazgi do kieszeni (${K.POCKET_MAX}), a gotówki poszukaj w szafkach</li>
-      <li>🛻 <b>[E]</b> przy pace albo przyczepce – załadunek. Potem <b>dowolny lombard</b>: pick-up obok, <b>[E]</b> przy ladzie. Sprzedaż kończy zlecenie, kasa po równo na ekipę</li>
-      <li>🚨 Obudzisz domownika: policja wie od razu, drzwi <b>zablokowane na ${lock} s</b> i nic więcej nie weźmiesz. Cicha robota: policja dostaje cynk dopiero po ${K.ALERT_AT} wyniesionych rzeczach, a dom zostaje otwarty</li></ul>
+      <ul class="mission-list"><li><b>Losowy domek</b> gdzieś na mapie: zielony znacznik i mapa [M]. <b>[E]</b> przy drzwiach – wejście</li>
+      <li>W środku tylko <b>na kucaka [C]</b>. Hałasują: chodzenie i bieg, skok, zahaczenie niesioną rzeczą o ścianę lub mebel, cios, strzał. Pasek hałasu pełny = domownik się budzi</li>
+      <li><b>${K.N_ITEMS} rzeczy za ${fmtM(K.TOTAL)}</b>: duże (telewizor, lodówka…) niesiesz w rękach po jednej, drobiazgi do kieszeni (${K.POCKET_MAX}), a gotówki poszukaj w szafkach</li>
+      <li><b>[E]</b> przy pace albo przyczepce – załadunek. Potem <b>dowolny lombard</b>: pick-up obok, <b>[E]</b> przy ladzie. Sprzedaż kończy zlecenie, kasa po równo na ekipę</li>
+      <li>Obudzisz domownika: policja wie od razu, drzwi <b>zablokowane na ${lock} s</b> i nic więcej nie weźmiesz. Cicha robota: policja dostaje cynk dopiero po ${K.ALERT_AT} wyniesionych rzeczach, a dom zostaje otwarty</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
     const btn = $('missionAccept'); btn.disabled = !can;
     btn.onclick = () => { this.send('accept'); g.closeMission(); };
@@ -363,18 +363,18 @@ export class KombajnClient {
   panel() {
     const g = this.g, kc = this.kc, m = this.me || {}; if (!this.M || !kc || kc.st !== 1 || g.rival('kombajn')) return null;
     const T = this.onTruck(), n = kc.n || 0;
-    if (g.team === 'police') return m.al ? { title: '🚨 WŁAMANIE DO DOMU', pct: n / K.N_ITEMS, html: `${kc.aw ? 'Domownik nie śpi i zablokował drzwi.' : 'Złodzieje wynoszą rzeczy z domu.'} Dom i pick-up z przyczepką są na mapie [M] (czerwone słupy). Złap złodziei albo <b>[E]</b> zabezpiecz pick-up.` } : null;
+    if (g.team === 'police') return m.al ? { title: '{alarm} WŁAMANIE DO DOMU', pct: n / K.N_ITEMS, html: `${kc.aw ? 'Domownik nie śpi i zablokował drzwi.' : 'Złodzieje wynoszą rzeczy z domu.'} Dom i pick-up z przyczepką są na mapie [M] (czerwone słupy). Złap złodziei albo <b>[E]</b> zabezpiecz pick-up.` } : null;
     const pk = this.myPocket(), cash = pk.filter((i) => ITEMS[i].cash).reduce((s, i) => s + ITEMS[i].v, 0);
     const own = [m.hl != null ? `w rękach: ${ITEMS[m.hl].name}` : '', pk.length ? `w kieszeniach: ${pk.filter((i) => !ITEMS[i].cash).length} szt.${cash ? ` i ${fmtM(cash)}` : ''}` : ''].filter(Boolean).join(', ');
     const line = kc.aw ? '<b style="color:#fca5a5">Domownik obudzony, policja jedzie! Sprzedajcie to, co macie na aucie.</b>' : m.al ? '<b style="color:#fca5a5">Sąsiad wezwał policję!</b> Dom jest dalej otwarty.' : n ? `Policja nic nie wie. Cynk po ${K.ALERT_AT} rzeczach.` : this.inside() ? 'Cicho i na kucaka! Domownik śpi w sypialni. Zanieś rzeczy na pakę albo przyczepkę.' : 'Weź pick-upa z rynku i jedź pod domek (zielony słup, mapa [M]).';
-    return { title: '🏠 SKOK NA DOMEK', pct: n / K.N_ITEMS, html: `Wyniesione: <b>${n}/${K.N_ITEMS}</b> · na pick-upie: <b>${T.n} szt. (${fmtM(T.v)})</b>${own ? `<br>Ty: ${own}` : ''}<br>${line}${T.n ? ' Łup sprzedasz w lombardzie [E].' : ''}` };
+    return { title: 'SKOK NA DOMEK', pct: n / K.N_ITEMS, html: `Wyniesione: <b>${n}/${K.N_ITEMS}</b> · na pick-upie: <b>${T.n} szt. (${fmtM(T.v)})</b>${own ? `<br>Ty: ${own}` : ''}<br>${line}${T.n ? ' Łup sprzedasz w lombardzie [E].' : ''}` };
   }
   bar() {
     const m = this.me || {}; if (!this.active || !this.inside()) return null;
-    if (m.lk) return { title: '🔒 DRZWI ZABLOKOWANE', pr: m.lk / (this.g.setup.kombajnLockSec ?? 25), text: `Domownik dzwoni na policję! Drzwi otworzą się za ${m.lk} s` };
+    if (m.lk) return { title: '{klodka-zamknieta} DRZWI ZABLOKOWANE', pr: m.lk / (this.g.setup.kombajnLockSec ?? 25), text: `Domownik dzwoni na policję! Drzwi otworzą się za ${m.lk} s` };
     if (this.g.team !== 'thieves' || this.kc.aw) return null;
     const n = m.nz || 0;
-    return { title: n >= 60 ? '😠 ZARAZ SIĘ OBUDZI!' : n >= 25 ? '👂 ROBISZ HAŁAS' : '🤫 CICHO', pr: n / 100, text: `Hałas ${n}/100 · ${n >= 60 ? 'zastygnij i poczekaj, aż ucichnie' : 'kucaj [C] i omijaj meble'}`, color: n >= 60 ? '#ef4444' : n >= 25 ? '#f59e0b' : '#22c55e' };
+    return { title: n >= 60 ? 'ZARAZ SIĘ OBUDZI!' : n >= 25 ? 'ROBISZ HAŁAS' : 'CICHO', pr: n / 100, text: `Hałas ${n}/100 · ${n >= 60 ? 'zastygnij i poczekaj, aż ucichnie' : 'kucaj [C] i omijaj meble'}`, color: n >= 60 ? '#ef4444' : n >= 25 ? '#f59e0b' : '#22c55e' };
   }
   drawMap(ctx, P, inView, upright, k, full, now, PIN) {
     if (!this.M) return;

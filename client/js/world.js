@@ -299,7 +299,8 @@ function buildWater(root, map) {
   };
   const water = new THREE.Mesh(waterGeometry(), mat); water.frustumCulled = false; water.userData.dynamic = true;
   water.onBeforeRender = (_r, _s, cam) => { water.position.set(cam.position.x, 0.02, cam.position.z); water.updateMatrixWorld(); }; // siatka jedzie za kamerą
-  water.position.y = 0.02; water.renderOrder = 1; water.receiveShadow = true; water.userData.noCull = true;
+  // v54: tafla nie zapisuje głębi, więc musi być rysowana PRZED resztą przezroczystych rzeczy (napisy, szyby, kręgi) – inaczej je zamalowuje
+  water.position.y = 0.02; water.renderOrder = -1; water.receiveShadow = true; water.userData.noCull = true;
   root.add(water);
   // mgiełka nad bagnem: kilka płaskich, półprzezroczystych warstw
   const fogTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'); const gr = x.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(225,232,226,0.5)'); gr.addColorStop(1, 'rgba(225,232,226,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(cv); })();

@@ -35,8 +35,8 @@ export class Shop {
     $('shop').classList.toggle('safe-mode', mode === 'safe');
     $('shop').classList.toggle('garage-mode', mode === 'garage' || mode === 'city'); // v25: niższy podgląd – miejsce na tuning (v36: i na opis tuningu)
     const CS = this.g.map.cityShops || {};
-    $('shopTitle').textContent = mode === 'npc' ? (team === 'police' ? '🛡 Kwatermistrz – wydawanie broni i sprzętu' : '🎭 Magazynier – wydawanie broni')
-      : mode === 'guns' ? `🔫 Sklep z bronią – ${CS.weapons?.town || ''}` : mode === 'vehicle' ? `🚗 Salon samochodowy – ${CS.vehicles?.town || ''}` : mode === 'safe' ? '💰 Sejf drużyny' : mode === 'city' ? '🚗 Garaż miejski – twoje auta' : '🔧 Garaż';
+    $('shopTitle').textContent = mode === 'npc' ? (team === 'police' ? 'Kwatermistrz – wydawanie broni i sprzętu' : 'Magazynier – wydawanie broni')
+      : mode === 'guns' ? `Sklep z bronią – ${CS.weapons?.town || ''}` : mode === 'vehicle' ? `Salon samochodowy – ${CS.vehicles?.town || ''}` : mode === 'safe' ? 'Sejf drużyny' : mode === 'city' ? 'Garaż miejski – twoje auta' : 'Garaż';
     if (mode === 'npc' || mode === 'guns') { const list = this.npcList(); this.sel = list.includes(this.sel) ? this.sel : list[0]; }
     else if (mode === 'safe') { this.sel = null; }
     else {
@@ -64,7 +64,7 @@ export class Shop {
   render() {
     if (!this.mode) return;
     const g = this.g, me = g.snap?.me; if (!me) return;
-    $('shopMoney').textContent = 'Gotówka: ' + money(me.money) + (g.team === 'thieves' ? ` · sejf ${g.crew != null ? 'ekipy' : 'drużyny'}: ${money(g.snap.loot)}` : '') + (me.disc ? ` · zniżka −${Math.round(me.disc * 100)}% 🌋` : '');
+    $('shopMoney').textContent = 'Gotówka: ' + money(me.money) + (g.team === 'thieves' ? ` · sejf ${g.crew != null ? 'ekipy' : 'drużyny'}: ${money(g.snap.loot)}` : '') + (me.disc ? ` · zniżka −${Math.round(me.disc * 100)}% ` : '');
     const tabs = $('shopTabs');
     if (this.mode === 'safe') { tabs.innerHTML = ''; this.renderSafe(me); return; }
     if (this.mode === 'npc' || this.mode === 'guns') {
@@ -73,7 +73,7 @@ export class Shop {
       $('shopList').innerHTML = this.npcList().map((id) => {
         const it = ITEM_BY_ID[id], n = this.count(me, id), free = police && POLICE_FREE_GEAR[id], weapon = it.kind === 'weapon', own = weapon && this.owns(me, id);
         const pr = shop ? (own ? 'kupiona' : money(this.pr(it.price))) : free ? 'przydział' : weapon ? (own ? (n ? 'przy sobie' : 'do odbioru') : 'nie kupiona') : '';
-        const tag = n ? `✔ masz${n > 1 ? ' ×' + n : ''}` : own ? (shop ? '✔ w bazie' : '📦 odbierz') : '';
+        const tag = n ? `✓ masz${n > 1 ? ' ×' + n : ''}` : own ? (shop ? '✓ w bazie' : 'odbierz') : '';
         return `<div class="card ${id === this.sel ? 'sel' : ''} ${n || own ? 'owned' : ''} ${!shop && weapon && !own ? 'locked' : ''}" data-id="${id}">
         <img src="${itemIcon(id)}" alt=""><div class="nm">${esc(it.name)}</div>
         <div class="pr">${pr}</div>${tag ? `<div class="own">${tag}</div>` : ''}</div>`;
@@ -89,7 +89,7 @@ export class Shop {
       if (!list.find((v) => v.id === this.sel)) this.sel = list[0]?.id;
       $('shopList').innerHTML = list.length ? list.map((v) => `<div class="card ${v.id === this.sel ? 'sel' : ''} ${me.garage.includes(v.id) ? 'owned' : ''}" data-id="${v.id}">
         <img src="${vehicleIcon(v)}" alt=""><div class="nm">${esc(v.name)}</div>
-        <div class="pr">${v.limited ? 'limitowany' : v.price ? money(this.pr(v.price)) : 'darmowy'}</div>${me.garage.includes(v.id) ? '<div class="own">✔ w garażu</div>' : ''}</div>`).join('')
+        <div class="pr">${v.limited ? 'limitowany' : v.price ? money(this.pr(v.price)) : 'darmowy'}</div>${me.garage.includes(v.id) ? '<div class="own">✓ w garażu</div>' : ''}</div>`).join('')
         : `<p class="muted">Nie masz jeszcze pojazdów tego typu. Kup je w salonie samochodowym w ${esc(g.map.cityShops?.vehicles?.town || 'mieście')}.</p>`;
       if (this.sel) this.renderVehicle(VEHICLE_BY_ID[this.sel], me); else $('shopInfo').innerHTML = '';
     }
@@ -120,7 +120,7 @@ export class Shop {
     const bought = this.owns(me, w.id), shop = this.mode === 'guns';
     const CS = this.g.map.cityShops || {}, home = this.g.team === 'police' ? 'u kwatermistrza w komendzie' : 'u magazyniera w kryjówce';
     const main = shop
-      ? (bought ? `<button class="btn ghost" disabled>✔ Kupiona – odbierz ją ${home}</button>` : `<button class="btn green" id="buyBtn" ${me.money < this.pr(w.price) ? 'disabled' : ''}>Kup za ${money(this.pr(w.price))}</button>`)
+      ? (bought ? `<button class="btn ghost" disabled>✓ Kupiona – odbierz ją ${home}</button>` : `<button class="btn green" id="buyBtn" ${me.money < this.pr(w.price) ? 'disabled' : ''}>Kup za ${money(this.pr(w.price))}</button>`)
       : (owned ? `<button class="btn ghost" disabled>Masz ją przy sobie</button>` : bought ? `<button class="btn green" id="issueBtn">Odbierz broń</button>` : `<button class="btn ghost" disabled>Kup ją w sklepie z bronią (${esc(CS.weapons?.town || '')})</button>`);
     const rpm = Math.round(60 / w.fireInterval);
     const stat = (label, val, max, txt) => `<div class="stat"><span>${label}</span><div class="bar"><div style="width:${Math.min(100, (val / max) * 100)}%"></div></div><span>${txt}</span></div>`;
@@ -163,10 +163,10 @@ export class Shop {
       <div class="row">
         ${owned ? '' : `<button class="btn green" id="buyBtn" ${pick ? 'disabled' : ''}>Kup za ${money(this.pr(v.price))}</button>`}
         ${owned && pick ? `<button class="btn" id="spawnBtn" ${canSpawn ? '' : 'disabled'}>Wyjmij z garażu${wait ? ` (${wait} s)` : ''}</button>` : ''}
-        ${owned && this.mode === 'vehicle' ? `<button class="btn ghost" disabled>✔ Masz go w garażu ${this.g.team === 'police' ? 'komendy' : 'bazy'}</button>` : ''}
+        ${owned && this.mode === 'vehicle' ? `<button class="btn ghost" disabled>✓ Masz go w garażu ${this.g.team === 'police' ? 'komendy' : 'bazy'}</button>` : ''}
       </div>
       ${owned && me.av && pick ? '<p class="muted">Wyjęcie nowego pojazdu odstawia poprzedni do garażu.</p>' : ''}
-      ${city && owned ? `<p class="muted">🔧 ${isTuned(tn) ? `Twój tuning: silnik ${tn.e}/${MAX_LEVEL}, pancerz ${tn.a}/${MAX_LEVEL}, lakier: ${esc(PAINTS[tn.c].name)}.` : 'Bez tuningu.'} Tuningować można tylko w garażu ${this.g.team === 'police' ? 'komendy' : 'kryjówki'}.</p>` : ''}
+      ${city && owned ? `<p class="muted">${isTuned(tn) ? `Twój tuning: silnik ${tn.e}/${MAX_LEVEL}, pancerz ${tn.a}/${MAX_LEVEL}, lakier: ${esc(PAINTS[tn.c].name)}.` : 'Bez tuningu.'} Tuningować można tylko w garażu ${this.g.team === 'police' ? 'komendy' : 'kryjówki'}.</p>` : ''}
       ${canTune ? this.tuningHtml(tn, me) : ''}
       ${this.mode === 'vehicle' ? `<p class="muted">Model ${this.g.team === 'police' ? 'policyjny – tylko dla policji' : 'złodziejski – tylko dla złodziei'}. Kupiony pojazd wyjmiesz z garażu w ${this.g.team === 'police' ? 'komendzie' : 'kryjówce'} albo z garażu miejskiego i jest twój do końca rundy.</p>` : ''}`;
     $('buyBtn') && ($('buyBtn').onclick = () => this.g.net.send({ t: 'buyVehicle', id: v.id }));
@@ -186,7 +186,7 @@ export class Shop {
     const paintPr = this.pr(tunePrice({ ...tn, c: 0 }, 'c', 1) ?? 0);
     const sw = PAINTS.map((p, i) => `<button class="tn-sw ${i === tn.c ? 'sel' : ''} ${i ? '' : 'factory'}" data-tune="c" data-v="${i}" title="${esc(p.name)}${i ? ' · ' + money(paintPr) : ' · za darmo'}"
       style="${p.hex != null ? `background:#${p.hex.toString(16).padStart(6, '0')}` : ''}" ${i === tn.c || (i && me.money < paintPr) ? 'disabled' : ''}>${i ? '' : 'F'}</button>`).join('');
-    return `<div class="tuning"><h4>🔧 Tuning</h4>
+    return `<div class="tuning"><h4>Tuning</h4>
       ${part('e', 'Silnik', tn.e, ENGINE_LEVELS, (l) => `+${Math.round((l.speed - 1) * 100)}% prędkości, +${Math.round((l.accel - 1) * 100)}% przysp.`)}
       ${part('a', 'Pancerz', tn.a, ARMOR_LEVELS, (l) => `+${Math.round((l.hp - 1) * 100)}% HP, −${Math.round((1 - l.bullet) * 100)}% od kul`)}
       <div class="tn-row"><span class="tn-lbl">Lakier</span><span class="tn-eff">${esc(PAINTS[tn.c].name)}</span></div>
@@ -207,7 +207,7 @@ export class Shop {
         <input id="safeAmt" type="number" min="1" step="500" value="1000"><button class="btn" id="depAmt">Wpłać</button><button class="btn ghost" id="wdAmt">Wypłać</button></div>
       <p class="muted">Za zakupy w sklepach płacisz gotówką przy sobie – wypłać ją z sejfu, jeśli potrzebujesz. Cena zakupów w salonie i sklepie z bronią dalej liczy się do zarobionych pieniędzy.</p></div>`;
     const list = me.bail || [];
-    $('shopInfo').innerHTML = `<h3>⛓ Koledzy w areszcie</h3>` + (list.length ? list.map((b) => `<div class="bail-row"><span>${esc(g.names.get(b.id) || b.name)} · ${b.left < 0 ? 'bez limitu czasu' : `zostało ${b.left} s`}</span>
+    $('shopInfo').innerHTML = `<h3>Koledzy w areszcie</h3>` + (list.length ? list.map((b) => `<div class="bail-row"><span>${esc(g.names.get(b.id) || b.name)} · ${b.left < 0 ? 'bez limitu czasu' : `zostało ${b.left} s`}</span>
       <button class="btn small" data-bail="${b.id}" data-src="bank" ${bank < b.amount ? 'disabled' : ''}>Kaucja z sejfu ${money(b.amount)}</button></div>`).join('')
       : '<p class="muted">Nikt nie siedzi. Odbić kolegę możesz też siłą: stań przy drzwiach aresztu w komendzie i naciśnij [E].</p>');
     $('shopInfo').querySelectorAll('[data-bail]').forEach((b) => b.onclick = () => g.net.send({ t: 'bail', target: b.dataset.bail, source: b.dataset.src }));
@@ -229,7 +229,7 @@ export class Shop {
     const list = me.bail || [];
     const bank = g.snap.loot;
     $('bailList').innerHTML = (g.crew != null ? `<p class="muted">Gotówka przy sobie: ${money(me.money)} · sejf ekipy: ${money(bank)}.</p>` : `<p class="muted">Gotówka przy sobie: ${money(me.money)} · sejf drużyny: ${money(bank)}. ${g.setup.half && g.setup.bailOfThreshold > 0 ? 'Kaucja ma stałą kwotę.' : g.setup.bailOfThreshold > 0 ? `Kaucja = ${Math.round(g.setup.bailOfThreshold * 100)}% progu łupu (${money(g.setup.lootThreshold)}).` : `Kaucja = ${Math.round(g.setup.bailShare * 100)}% łupu ukradzionego w tej rundzie (min. ${money(g.setup.bailMin)}).`} Kaucję można wpłacić z dowolnego miejsca.</p>`) +
-      (list.length ? list.map((b) => `<div class="bail-row"><span>⛓ ${esc(g.names.get(b.id) || b.name)}${b.id === g.myId ? ' (ty)' : ''} · ${b.left < 0 ? 'bez limitu' : b.left + ' s'}</span>
+      (list.length ? list.map((b) => `<div class="bail-row"><span>${esc(g.names.get(b.id) || b.name)}${b.id === g.myId ? ' (ty)' : ''} · ${b.left < 0 ? 'bez limitu' : b.left + ' s'}</span>
         <span><button class="btn small" data-bail="${b.id}" data-src="cash" ${me.money < b.amount ? 'disabled' : ''}>Gotówką ${money(b.amount)}</button>
         <button class="btn small" data-bail="${b.id}" data-src="bank" ${bank < b.amount ? 'disabled' : ''}>Z sejfu ${money(b.amount)}</button></span></div>`).join('')
         : `<p>${g.crew != null ? 'W tym trybie nie ma aresztu ani kaucji.' : 'Nikt z drużyny nie siedzi w areszcie.'}</p>`);

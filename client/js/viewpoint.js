@@ -37,6 +37,13 @@ function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.w
 const font = (x, px) => { x.font = `700 ${px}px Rajdhani, system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; };
 function plate(root, t, w, h, x, y, z, yaw) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: t })); m.position.set(x, y, z); m.rotation.y = yaw; m.receiveShadow = true; root.add(m); }
 
+// piktogram miejsca dla niepełnosprawnych, środek w (0, 0)
+function wheelchair(x) {
+  x.save(); x.lineWidth = 5; x.lineCap = x.lineJoin = 'round';
+  x.beginPath(); x.arc(-3, -20, 5, 0, 7); x.fill();
+  x.beginPath(); x.moveTo(-3, -12); x.lineTo(-1, 3); x.lineTo(12, 3); x.lineTo(18, 18); x.moveTo(-2, -5); x.lineTo(9, -5); x.stroke();
+  x.beginPath(); x.arc(-1, 9, 13, -0.1, 4.1); x.stroke(); x.restore();
+}
 // malowane oznakowanie całej płyty (1 m = 40 px): miejsca parkingowe, P, strefa zrzutu ze strzałką do krateru
 function markings(V, X0, Z0, w, d) {
   const K = 40, P = V.park, D = dumpSpot(V);
@@ -44,7 +51,7 @@ function markings(V, X0, Z0, w, d) {
     const px = (a) => (a - X0) * K, pz = (a) => (a - Z0) * K, C = '#e9e6dc';
     x.lineCap = 'butt'; x.strokeStyle = C; x.fillStyle = C; x.lineWidth = 5;
     for (let i = 0; i <= BAYS.n; i++) { const z = pz(BAYS.z0 + i * BAYS.w); x.beginPath(); x.moveTo(px(BAYS.x0), z); x.lineTo(px(BAYS.x1), z); x.stroke(); }
-    for (let i = 0; i < BAYS.n; i++) { x.save(); x.translate(px(BAYS.x0 + 0.95), pz(BAYS.z0 + (i + 0.5) * BAYS.w)); x.rotate(Math.PI / 2); font(x, 46); x.globalAlpha = 0.8; x.fillText(i ? String(i) : '♿', 0, 0); x.restore(); }
+    for (let i = 0; i < BAYS.n; i++) { x.save(); x.translate(px(BAYS.x0 + 0.95), pz(BAYS.z0 + (i + 0.5) * BAYS.w)); x.rotate(Math.PI / 2); font(x, 46); x.globalAlpha = 0.8; if (i) x.fillText(String(i), 0, 0); else wheelchair(x); x.restore(); }
     x.save(); x.translate(px(13.4), pz(-1.8)); x.rotate(Math.PI / 2); font(x, 120); x.globalAlpha = 0.85; x.fillText('P', 0, 0); x.restore();
     // strefa zrzutu: oś od środka placu do krateru
     x.save(); x.translate(px(0), pz(0)); x.rotate(Math.atan2(D.uz, D.ux) - Math.PI / 2); // +y = od krateru

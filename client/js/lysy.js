@@ -280,7 +280,7 @@ export class LysyClient {
       poster.position.set(0, Y0 + H / 2, 0.02); root.add(poster);
       const glue = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); // błysk przy zawieszeniu
       glue.position.set(0, Y0 + H / 2, 0.04); root.add(glue);
-      const tag = textSprite(`🪧 Billboard · ${b.town}`, { size: 34, color: '#fde68a', scale: 0.5 }); tag.position.set(0, Y0 + H + 1.6, 0); root.add(tag);
+      const tag = textSprite(`Billboard · ${b.town}`, { size: 34, color: '#fde68a', scale: 0.5 }); tag.position.set(0, Y0 + H + 1.6, 0); root.add(tag);
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 120, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false }));
       beam.position.set(0, Y0 + H + 2 + 60, 0); beam.visible = false; root.add(beam);
       g.scene.add(root);
@@ -295,7 +295,7 @@ export class LysyClient {
     setCharacterWeapon(o, null); o.add(blobShadow(1, 1));
     o.scale.setScalar(0.935); // pół głowy niższy od zwykłej postaci
     o.position.set(n.x, n.y ?? heightAt(g.map, n.x, n.z), n.z); o.rotation.y = n.yaw;
-    const t1 = textSprite('👨‍🦲 Łysy', { size: 34, color: '#fca5a5', scale: 0.32 }); t1.position.y = 2.65; o.add(t1);
+    const t1 = textSprite('Łysy', { size: 34, color: '#fca5a5', scale: 0.32 }); t1.position.y = 2.65; o.add(t1);
     if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.23 }); t2.position.y = 2.1; o.add(t2); }
     g.scene.add(o); g.baseNpcs.push({ obj: o, b: { team: 'civ', npc: n } });
     this.npc = o;
@@ -358,9 +358,9 @@ export class LysyClient {
     const n = LY.npc;
     if (dist(me.x, me.z, n.x, n.z) < NPC_R) {
       if (!thief) return g.snap?.me?.lt ? { text: '[E] Łysy – odbierz traktor za powstrzymanie jego ludzi', action: () => g.net.send({ t: 'lysy', a: 'accept' }) } // v27
-        : { text: '👨‍🦲 Łysy: „Panie władzo, ja tu tylko podpisy pod kandydaturą zbieram”.' };
+        : { text: 'Łysy: „Panie władzo, ja tu tylko podpisy pod kandydaturą zbieram”.' };
       if (lc.st === 2) return { text: '[E] Łysy – odbierz nagrodę i „furę marzeń”', action: () => g.net.send({ t: 'lysy', a: 'accept' }) };
-      if (lc.st === 3) return { text: '👨‍🦲 Łysy: „Jak tam traktorek? Głosujcie na Łysego!”' };
+      if (lc.st === 3) return { text: 'Łysy: „Jak tam traktorek? Głosujcie na Łysego!”' };
       return { text: '[E] Łysy – zlecenie „Na kopaninach”', action: () => this.open() };
     }
     return null;
@@ -374,17 +374,17 @@ export class LysyClient {
   }
   render() {
     const g = this.g, lc = this.lc || {}, S = g.setup;
-    $('missionModal').querySelector('h2').textContent = '👨‍🦲 Na kopaninach';
+    $('missionModal').querySelector('h2').textContent = 'Na kopaninach';
     let status, can = false;
     if (lc.st === 3) status = 'Plakaty wiszą, nagroda wydana.';
     else if (lc.st === 2) status = 'Wszystko wisi! Zamknij okno i odbierz nagrodę [E].';
     else if (lc.st === 1) status = 'Ktoś z twojej drużyny już rozwiesza plakaty.';
     else { status = 'Łysy czeka na odpowiedź. Bierzesz?'; can = true; }
     $('missionBody').innerHTML = `<p class="mission-quote">„Słuchaj, wybory za pasem, a ja potrzebuję, żeby cały powiat zobaczył moją łysinę. Rozwieś mi plakaty w pięciu miastach. Zrobisz to porządnie – dostaniesz furę, o jakiej ci się nie śniło. Czerwona jak Ferrari, 140 na liczniku, limitowana, a w całym powiecie drugiej takiej nie ma. Słowo Łysego!”</p>
-      <ul class="mission-list"><li>🪧 Billboardy: <b>Jasło, Święcany, Gamrat, Szerzyny, Skołyszyn</b> – na placu w każdym mieście (zielone promienie, mapa [M])</li>
-      <li>🪜 Idź prosto na drabinę – sam się po niej wspinasz, <b>[E]</b> przy tablicy – wieszanie plakatu (${S.lysyHangSec ?? 10} s, nie schodź z pomostu)</li>
-      <li>🚨 Policja dostaje cynk, gdy wjedziesz do miasta z billboardem, i przy każdym wieszaniu – może wejść na pomost i zerwać plakat</li>
-      <li>💰 Nagroda: <b>${fmtM(S.lysyReward ?? 25000)}</b> do sejfu i <b>limitowana fura</b> do twojego garażu</li></ul>
+      <ul class="mission-list"><li>Billboardy: <b>Jasło, Święcany, Gamrat, Szerzyny, Skołyszyn</b> – na placu w każdym mieście (zielone promienie, mapa [M])</li>
+      <li>Idź prosto na drabinę – sam się po niej wspinasz, <b>[E]</b> przy tablicy – wieszanie plakatu (${S.lysyHangSec ?? 10} s, nie schodź z pomostu)</li>
+      <li>Policja dostaje cynk, gdy wjedziesz do miasta z billboardem, i przy każdym wieszaniu – może wejść na pomost i zerwać plakat</li>
+      <li>Nagroda: <b>${fmtM(S.lysyReward ?? 25000)}</b> do sejfu i <b>limitowana fura</b> do twojego garażu</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
     const btn = $('missionAccept'); btn.disabled = !can;
     btn.onclick = () => { g.net.send({ t: 'lysy', a: 'accept' }); g.closeMission(); };
@@ -395,16 +395,16 @@ export class LysyClient {
   panel() {
     const g = this.g, lc = this.lc; if (!this.LY || !lc || (lc.st !== 1 && lc.st !== 2) || g.rival('lysy')) return null;
     const n = [...(lc.b || '')].filter((c) => c === '1').length, pol = g.team === 'police';
-    const list = this.LY.boards.map((b) => `${this.posted(b.i) ? '✅' : '⬜'} ${b.town}`).join(' · ');
-    if (pol) return { title: '🚨 PLAKATY ŁYSEGO', pct: n / 5, html: `Ludzie Łysego oklejają billboardy (${n}/5 wisi). Cynki pokażą, gdzie są – wejdź na pomost i zerwij plakat [E].<br>${list}` };
-    if (lc.st === 2) return { title: '🪧 NA KOPANINACH', pct: 1, html: 'Wszystkie plakaty wiszą! <b>Wracaj do Łysego</b> do willi w lesie Kopaniny po nagrodę.' };
-    return { title: '🪧 NA KOPANINACH', pct: n / 5, html: `Plakaty: ${n}/5 · ${list}<br>Policja dostaje cynk po twoim wjeździe do miasta i przy wieszaniu.` };
+    const list = this.LY.boards.map((b) => `${this.posted(b.i) ? '<b class="ok">✓</b>' : '–'} ${b.town}`).join(' · ');
+    if (pol) return { title: '{alarm} PLAKATY ŁYSEGO', pct: n / 5, html: `Ludzie Łysego oklejają billboardy (${n}/5 wisi). Cynki pokażą, gdzie są – wejdź na pomost i zerwij plakat [E].<br>${list}` };
+    if (lc.st === 2) return { title: 'NA KOPANINACH', pct: 1, html: 'Wszystkie plakaty wiszą! <b>Wracaj do Łysego</b> do willi w lesie Kopaniny po nagrodę.' };
+    return { title: 'NA KOPANINACH', pct: n / 5, html: `Plakaty: ${n}/5 · ${list}<br>Policja dostaje cynk po twoim wjeździe do miasta i przy wieszaniu.` };
   }
   // pasek wieszania / zrywania (moje): { title, pr, text } albo null
   bar() {
     const g = this.g, h = (this.lc?.hg || []).find((q) => q.pid === g.myId); if (!h) return null;
     const b = this.LY.boards[h.b], dur = h.tr ? (g.setup.lysyTearSec ?? 4) : (g.setup.lysyHangSec ?? 10);
-    return { title: h.tr ? '✂ ZRYWANIE PLAKATU' : '🪧 WIESZANIE PLAKATU', pr: h.pr, text: `${b.town} – ${Math.floor(h.pr * dur)} / ${dur} s · nie schodź z pomostu!` };
+    return { title: h.tr ? 'ZRYWANIE PLAKATU' : 'WIESZANIE PLAKATU', pr: h.pr, text: `${b.town} – ${Math.floor(h.pr * dur)} / ${dur} s · nie schodź z pomostu!` };
   }
   // mapa: ikony billboardów i willi
   drawMap(ctx, P, inView, upright, k, full, PIN = 15 * k) {

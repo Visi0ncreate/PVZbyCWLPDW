@@ -1,4 +1,5 @@
 // Aplikacja: przełączanie ekranów (menu → lobby → gra → podsumowanie) i obsługa lobby.
+import { iconHtml } from './uiIcons.js';
 import { Net } from './net.js';
 import { GameClient } from './game.js';
 import { esc, money } from './hud.js';
@@ -273,7 +274,7 @@ function renderWinner(r) {
 
 // v25: ranking po rundzie – MVP, MVP drużyn, wyróżnienia i tabela z miejscami.
 const TEAM_PL = { police: 'Policja', thieves: 'Złodzieje' };
-const MEDAL = ['🥇', '🥈', '🥉'];
+const medal = (n) => `<span class="medal m${n}">${n}</span>`; // v54: złoty, srebrny i brązowy krążek zamiast emotek
 function renderRanking(r) {
   const players = r.players || [];
   players.forEach((p, i) => { if (p.place == null) p.place = i + 1; }); // starszy serwer – bez miejsc
@@ -287,12 +288,12 @@ function renderRanking(r) {
   const teamMvp = (crews ? r.mvp.map((_, i) => i) : match ? ['A', 'B'] : ['thieves', 'police']).map((t) => players.find((p) => p.id === r.mvp?.[t])).filter((p) => p && p.id !== mvp?.id);
   $('bestPlayer').innerHTML = mvp ? `<div class="mvp-main"><span class="mvp-badge">MVP</span><div><div class="mvp-name">${esc(mvp.name)}${mvp.id === app.pid ? ' <small>(ty)</small>' : ''}</div>
       <div class="muted">${tm(mvp[tk])} · ${mvp.score} pkt · ${mvpLine(mvp)}</div></div></div>` +
-    (teamMvp.length ? `<div class="mvp-teams">${teamMvp.map((p) => `<div class="mvp-team ${p.team || ''}">⭐ MVP ${crews ? `ekipy ${CREWS[p.crew].name}` : match ? `drużyny ${p.side}` : p.team === 'police' ? 'policji' : 'złodziei'}: <b>${esc(p.name)}</b> · ${p.score} pkt</div>`).join('')}</div>` : '')
+    (teamMvp.length ? `<div class="mvp-teams">${teamMvp.map((p) => `<div class="mvp-team ${p.team || ''}">MVP ${crews ? `ekipy ${CREWS[p.crew].name}` : match ? `drużyny ${p.side}` : p.team === 'police' ? 'policji' : 'złodziei'}: <b>${esc(p.name)}</b> · ${p.score} pkt</div>`).join('')}</div>` : '')
     : '<div class="muted">Nikt nie zdobył punktów w tej rundzie.</div>';
   // moje miejsce
-  const mine = me ? `<div class="my-place">Twoje miejsce: <b>${(me.score > 0 && MEDAL[me.place - 1]) || ''} ${me.place}.</b> z ${players.length} · <b>${me.score}</b> pkt${me.place === 1 && me.score > 0 ? ' – brawo!' : ''}</div>` : '';
+  const mine = me ? `<div class="my-place">Twoje miejsce: <b>${me.score > 0 && me.place <= 3 ? medal(me.place) : `${me.place}.`}</b> z ${players.length} · <b>${me.score}</b> pkt${me.place === 1 && me.score > 0 ? ' – brawo!' : ''}</div>` : '';
   // wyróżnienia
-  const aw = (r.awards || []).map((a) => `<div class="award ${a.pid === app.pid ? 'me' : ''}"><div class="aw-ic">${a.icon}</div><div><div class="aw-t">${esc(a.title)}</div>
+  const aw = (r.awards || []).map((a) => `<div class="award ${a.pid === app.pid ? 'me' : ''}"><div class="aw-ic">${iconHtml(a.icon)}</div><div><div class="aw-t">${esc(a.title)}</div>
       <div class="aw-n ${a.team === 'police' ? 'pol' : a.team ? 'thf' : ''}">${esc(a.name)}</div><div class="muted">${a.unit === 'money' ? money(a.value) : a.value} · ${esc(a.desc)}</div></div></div>`).join('');
   $('sumAwards').innerHTML = mine + (aw ? `<h3>Wyróżnienia</h3><div class="awards">${aw}</div>` : '');
   // tabela
@@ -301,7 +302,7 @@ function renderRanking(r) {
   const act = (p) => match ? `${actThf(p)}<br>${actPol(p)}` : p.team === 'thieves' ? actThf(p) : actPol(p);
   const cash = (p) => { const t = `${money(p.stolen)}<span class="muted"> / ${money(p.deposited || 0)}</span>`, c = money(p.seized || 0); return match ? `${t}<br><span class="muted">przejęte</span> ${c}` : p.team === 'thieves' ? t : c; };
   $('sumTable').innerHTML = '<tr><th>#</th><th>Gracz</th><th>' + (crews ? 'Ekipa' : 'Drużyna') + '</th><th>Kasa</th><th>Akcje</th><th>Powalenia</th><th>Padł</th><th>Punkty</th></tr>' +
-    players.map((p) => `<tr class="${p.id === app.pid ? 'me' : ''} ${p.place <= 3 && p.score > 0 ? 'top' : ''}"><td class="plc">${p.score > 0 && MEDAL[p.place - 1] ? MEDAL[p.place - 1] : p.place}</td>
+    players.map((p) => `<tr class="${p.id === app.pid ? 'me' : ''} ${p.place <= 3 && p.score > 0 ? 'top' : ''}"><td class="plc">${p.score > 0 && p.place <= 3 ? medal(p.place) : p.place}</td>
       <td>${esc(p.name)}${p.id === mvp?.id ? ' <span class="mvp-tag">MVP</span>' : ''}${p.connected ? '' : ' <span class="muted">(rozł.)</span>'}</td><td>${tm(p[tk])}</td>
       <td title="${match ? 'ukradzione / wpłacone do sejfu, niżej przejęte od złodziei' : p.team === 'thieves' ? 'ukradzione / wpłacone do sejfu' : 'przejęte od złodziei'}">${cash(p)}</td>
       <td>${act(p)}</td><td>${p.downs}</td><td>${(p.timesDowned || 0) + (p.jailed ? ` <span class="muted">· ${p.jailed}× areszt</span>` : '')}</td><td><b>${p.score}</b></td></tr>`).join('');

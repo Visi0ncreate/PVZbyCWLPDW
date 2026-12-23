@@ -92,6 +92,7 @@
   <link rel="modulepreload" href="/js/kombajn.js">
   <link rel="modulepreload" href="/js/kombajnHome.js">
   <link rel="modulepreload" href="/js/signs.js">
+  <link rel="modulepreload" href="/js/uiIcons.js">
   <link rel="modulepreload" href="/js/interiors.js">
   <link rel="modulepreload" href="/js/interiorsHeist.js">
   <link rel="modulepreload" href="/js/interiorKit.js">
@@ -207,7 +208,7 @@
       </div>
       <!-- środek góra: zegar i łup -->
       <div id="hudTop">
-        <div id="timerPill" class="glass"><span class="ico">⏱</span><span id="timer">30:00</span></div>
+        <div id="timerPill" class="glass"><span id="timer">30:00</span></div>
         <div id="lootBar" class="glass"><div id="lootFill"></div><span id="lootText"></span></div>
         <div id="rainChip" class="hidden"></div>
       </div>
@@ -220,10 +221,10 @@
       <div id="scope"><div class="ring"></div></div>
       <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
       <div id="hint"></div>
-      <div id="heistBox" class="glass hidden"><div class="heist-title" id="heistTitle">💰 NAPAD W TOKU</div><div class="bar"><div id="heistFill"></div></div><div id="heistText"></div></div>
+      <div id="heistBox" class="glass hidden"><div class="heist-title" id="heistTitle">NAPAD W TOKU</div><div class="bar"><div id="heistFill"></div></div><div id="heistText"></div></div>
       <div id="missionBox" class="glass hidden"><div class="ms-title" id="missionTitle"></div><div class="bar"><div id="missionFill"></div><i id="missionMark"></i></div><div id="missionText"></div></div>
-      <div id="chase" class="hidden">🚨 POŚCIG</div>
-      <div id="stunChip" class="hidden">⚡ SPARALIŻOWANY <span id="stunLeft"></span></div>
+      <div id="chase" class="hidden"><img class="icn" src="img/icons/alarm.png" alt=""> POŚCIG</div>
+      <div id="stunChip" class="hidden">SPARALIŻOWANY <span id="stunLeft"></span></div>
       <!-- lewy dół: zdrowie i pojazd -->
       <div id="hudBottomLeft">
         <div id="vehBox" class="glass hidden">
@@ -272,11 +273,11 @@
       <canvas id="bigmapCv"></canvas>
       <div class="bm-n" aria-hidden="true">N<i></i></div>
       <div class="bm-tools">
-        <button id="bmClose" tabindex="-1" title="Zamknij [M]" aria-label="Zamknij mapę">✕</button>
+        <button id="bmClose" tabindex="-1" title="Zamknij [M]" aria-label="Zamknij mapę">×</button>
         <button id="bmIn" tabindex="-1" title="Przybliż [+]" aria-label="Przybliż">+</button>
         <button id="bmOut" tabindex="-1" title="Oddal [-]" aria-label="Oddal">−</button>
         <button id="bmMe" tabindex="-1" title="Pokaż mnie" aria-label="Pokaż mnie">➤</button>
-        <button id="bmAll" tabindex="-1" title="Cała wyspa" aria-label="Cała wyspa">⛶</button>
+        <button id="bmAll" tabindex="-1" title="Cała wyspa" aria-label="Cała wyspa">⤢</button>
       </div>
       <div id="bmLegend"></div>
       <div class="bm-scale"><i id="bmBar"></i><span id="bmDist"></span></div>
@@ -287,12 +288,12 @@
     <!-- Ekwipunek [TAB] -->
     <div id="invPanel" class="modal hidden">
       <div class="panel inv-panel">
-        <div class="shop-head"><h2>Ekwipunek</h2><div id="invMoney"></div><button class="btn small ghost" data-close>✕ Zamknij [Tab]</button></div>
+        <div class="shop-head"><h2>Ekwipunek</h2><div id="invMoney"></div><button class="btn small ghost" data-close>Zamknij [Tab]</button></div>
         <div class="inv-body">
           <div>
             <div class="inv-label">Pasek szybkiego dostępu (1–5)</div>
             <div id="invGrid" class="inv-grid"></div>
-            <div id="invDrop" class="inv-drop">🗑 Upuść tutaj, żeby wyrzucić przedmiot na ziemię</div>
+            <div id="invDrop" class="inv-drop">Upuść tutaj, żeby wyrzucić przedmiot na ziemię</div>
           </div>
           <div id="invInfo" class="inv-info"></div>
         </div>
@@ -302,7 +303,7 @@
     <!-- Sklep / garaż -->
     <div id="shop" class="modal hidden">
       <div class="panel shop-panel">
-        <div class="shop-head"><h2 id="shopTitle">Sklep</h2><div id="shopMoney"></div><button class="btn small ghost" data-close>✕ Zamknij [Esc]</button></div>
+        <div class="shop-head"><h2 id="shopTitle">Sklep</h2><div id="shopMoney"></div><button class="btn small ghost" data-close>Zamknij [Esc]</button></div>
         <div class="shop-tabs" id="shopTabs"></div>
         <div class="shop-body">
           <div id="shopList" class="shop-list"></div>
@@ -317,7 +318,7 @@
     <!-- Zlecenie rybaka (v11) -->
     <div id="missionModal" class="modal hidden">
       <div class="panel mission-panel">
-        <div class="shop-head"><h2>Przewóz tajnego towaru</h2><button class="btn small ghost" id="missionClose">✕ Zamknij [Esc]</button></div>
+        <div class="shop-head"><h2>Przewóz tajnego towaru</h2><button class="btn small ghost" id="missionClose">Zamknij [Esc]</button></div>
         <div id="missionBody"></div>
         <div class="row end"><button class="btn ghost" id="missionCancel">Nie teraz</button><button class="btn big" id="missionAccept">Przyjmij zlecenie</button></div>
       </div>
@@ -326,7 +327,7 @@
     <!-- Kaucja -->
     <div id="bailModal" class="modal hidden">
       <div class="panel bail-panel">
-        <div class="shop-head"><h2>Kaucja i przelewy</h2><button class="btn small ghost" data-close>✕</button></div>
+        <div class="shop-head"><h2>Kaucja i przelewy</h2><button class="btn small ghost" data-close>×</button></div>
         <div id="bailList"></div>
         <div id="transferBox"></div>
       </div>
