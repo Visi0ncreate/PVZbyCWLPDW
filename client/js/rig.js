@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { ASSETS } from './assets.js';
-import { TEAM_BONES, makeSkeleton, newGait, gunHold, solveGait, overlayClip, restPose, fadeFrom, applyFade } from './gait.js';
+import { TEAM_BONES, makeSkeleton, newGait, gunHold, solveGait, solveClimb, overlayClip, restPose, fadeFrom, applyFade } from './gait.js';
 
 const SKINS = [0xffffff, 0xf0e2d6, 0xdcc0aa, 0xae917c, 0x7c6355, 0xfff6ee].map((c) => new THREE.Color(c)); // mnożniki tekstury skóry
 const tonedCache = new WeakMap(); // geometria → wersje z odcieniem (wspólne dla wszystkich graczy o tym odcieniu)
@@ -59,6 +59,7 @@ export function setRigWeapon(ch, model, buildFn) {
 
 // a: { speed, recoil, reload (0..1 lub -1), melee (0..1), downed, seated, driver, noAim,
 //      crouch, air (w powietrzu), jailed (skute ręce), salute, pitch (pochylenie kamery – celowanie w górę/dół), aim (celuje PPM),
+//      climb (drabina albo burta łodzi – patrz solveClimb w gait.js),
 //      turn (kierunek ruchu względem przodu), carry (niesie / pcha coś przed sobą), snap (bez płynnego przejścia) }
 // v43: poza w locie (a.fly) – 'hang': leży pod lotnią, ręce na drążku; 'para': siedzi w uprzęży, ręce na sterówkach.
 // Kości: obrót ramienia wokół X od „ręka w dół” (0) przez „do przodu” (−90°) do „w górę” (−180°).
@@ -101,10 +102,11 @@ function flyPose(u, kind) {
 // Cała postać: ruch pieszy liczy gait.js, a klipy z pliku (siedzenie, leżenie, przeładowanie, cios, kajdanki, salut) nakładamy na wierzch.
 export function animateRig(ch, dt, a) {
   const u = ch.userData, small = ['pistol', 'revolver', 'taser'].includes(u.weaponModel), S = u.skel, C = u.clips, G = u.gait, down = a.downed && !a.seated && !a.fly, seat = !!a.seated || a.fly === 'para';
-  const key = a.fly || (seat ? 'sit' + (a.car || '') : down ? 'down' : 'foot');
+  const key = a.climb ? 'climb' : a.fly || (seat ? 'sit' + (a.car || '') : down ? 'down' : 'foot');
   fadeFrom(u, S, key, a.snap ? 0 : down ? 0.42 : key === 'foot' ? 0.3 : 0.22);
-  const armed = !u.melee && !a.noAim && !a.driver && !down && !a.jailed && !a.fly, rel = a.reload >= 0 && armed;
-  if (a.fly && !seat) restPose(S); // pływanie i lotnia: dalej ustawia swimPose / flyPose
+  const armed = !u.melee && !a.noAim && !a.driver && !down && !a.jailed && !a.fly && !a.climb, rel = a.reload >= 0 && armed;
+  if (a.climb) solveClimb(S, G, dt, a.climb); // v55: drabina, burta łodzi
+  else if (a.fly && !seat) restPose(S); // pływanie i lotnia: dalej ustawia swimPose / flyPose
   else {
     const yaw = Math.abs(ch.rotation.x) + Math.abs(ch.rotation.z) < 1e-3 && key === 'foot' ? ch.rotation.y : null; // w aucie i na motorze stopy nie „zostają” na ziemi
     if (key === 'foot' || seat && armed) solveGait(S, G, dt, seat ? { gun: true, aim: a.aim, recoil: a.recoil, pitch: 0, busy: rel, small } : { ...a, gun: armed, busy: rel, small }, u.hold, yaw);
@@ -123,7 +125,8 @@ export function animateRig(ch, dt, a) {
     if (u.weapon.userData.flash) u.weapon.userData.flash.visible = (a.recoil || 0) > 0.7;
   }
   u.model.rotation.x = 0; u.model.position.set(0, 0, 0);
-  if (a.fly === 'swim') swimPose(u, dt, a.speed || 0); else if (a.fly) flyPose(u, a.fly);
+  if (a.fly === 'swim') { swimPose(u, dt, a.speed || 0); if (a.melee > 0) overlayClip(u, C['Melee:arms'], o.MeleeT || 0, 1); } // v55: cios łomem w wodzie
+  else if (a.fly) flyPose(u, a.fly);
   else if (a.car) carPose(u, a.car, a.steer, a.recline, a.low);
   applyFade(u, S, dt);
 }

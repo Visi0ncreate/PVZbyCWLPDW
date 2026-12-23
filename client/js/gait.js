@@ -228,6 +228,42 @@ export function solveGait(S, G, dt, a, hold, yaw) {
   }
   applyPose(S);
 }
+// ---------------------------------------------------------------- v55: wspinanie po drabinie i wciąganie się na burtę łodzi
+// Dłonie i stopy trzymają się PRAWDZIWYCH szczebli: wszystko wynika z wysokości h nad ziemią, więc ta sama funkcja działa w górę,
+// w dół i w bezruchu (także u innych graczy), a kończyna stoi na szczeblu, dopóki nie przyjdzie jej kolej (prawa ręka z lewą nogą).
+//   c: { h, d, r0, rs, rail, top } – drabina (shared/ladders.js), top = wysokość wejścia; albo { edge: [y, z] } – krawędź burty, nogi w wodzie
+export function rungOf(c, phase, up) { // { y, k } – wysokość dłoni / stopy nad ziemią (y) i jak bardzo jest w ruchu (k 0..1)
+  const w = (c.h - c.r0) / (2 * c.rs) + phase, n = Math.floor(w), f = w - n, S = sstep(0, 0.45, f);
+  return { y: c.r0 + c.rs * (2 * (n + S) + up - 2 * phase), k: f < 0.45 ? Math.sin(PI * f / 0.45) : 0 };
+}
+export function solveClimb(S, G, dt, c) {
+  S0 = S; G.t += clamp(dt, 0, 0.25);
+  const br = Math.sin(G.t * 1.9), E = c.edge, w = E ? 0 : (c.h - c.r0) / (2 * c.rs), sway = E ? 0 : Math.sin(TAU * (w - 0.2));
+  const pel = P[HIPS].copy(S.pelvis); pel.x += 0.035 * sway; pel.y -= E ? 0 : 0.05; pel.z += E ? 0 : c.d - 0.45;
+  eul(D[HIPS], E ? 0.05 : 0.1, -0.06 * sway, 0.07 * sway); eul(D[SPINE], 0.1, 0, 0.03 * sway); eul(D[CHEST], 0.1 + 0.012 * br, 0.07 * sway, -0.03 * sway);
+  for (const i of [SPINE, CHEST]) joint(i);
+  eul(D[NECK], -0.08, 0, 0); eul(D[HEAD], -0.2, 0.05 * sway, 0); joint(NECK); joint(HEAD);
+  for (const s of SIDES) {
+    const k = s === 'L' ? 1 : -1; let i = LEG[s]; joint(i);
+    if (E) { const q = Math.sin(G.t * 7 + (k > 0 ? 0 : PI)); _T.set(k * (S.w + 0.03), S.ankle + 0.1 + 0.05 * q, -0.12 + 0.16 * q); foot.pitch = 0.7; }
+    else {
+      const f = rungOf(c, k > 0 ? 0 : 0.5, 0), y = Math.max(0, f.y - (f.y < c.r0 - 0.01 ? 1 : 0)) - c.h; // poniżej pierwszego szczebla jest ziemia
+      _T.set(k * 0.13, Math.max(y, -c.h) + S.ankle + 0.03 + 0.05 * f.k, c.d - 0.13 - 0.07 * f.k); foot.pitch = 0.12 - 0.25 * f.k;
+    }
+    _pole.set(k * 0.75, 0.1, 1); ik(i, _T, _pole, false); D[i].copy(_q); D[i + 1].copy(_q2); eul(D[i + 2], foot.pitch, k * 0.18, 0);
+    i = ARM[s]; joint(i);
+    if (E) _T.set(k * 0.3, E[0], E[1]);
+    else {
+      const f = rungOf(c, k > 0 ? 0.5 : 0, Math.round(1.3 / c.rs)), last = c.r0 + c.rs * Math.floor((c.top + 0.12 - c.r0) / c.rs), over = f.y > last + 0.01; // nad ostatnim szczeblem – poręcz
+      _T.set(k * (over ? 0.26 : 0.17), Math.max(0.72, Math.min(f.y, Math.max(last, c.rail - 0.05)) - c.h) + 0.05 * f.k, c.d - 0.05 - 0.09 * f.k);
+    }
+    // nadgarstek jest tuż przed szczeblem, dłoń zagina się na nim
+    _T.z -= 0.05; _T.y -= 0.03; ik(i, _T, _pole.set(k * 0.75, -0.8, -0.35), true); D[i].copy(_q); D[i + 1].copy(_q2);
+    D[i + 2].copy(eul(_u1, -2.2, 0, 0)).multiply(eul(_u2, 0, k * GRIP_TWIST, 0)).multiply(S.al[i + 1]);
+  }
+  applyPose(S);
+}
+const GRIP_TWIST = -1.4; // dłoń wnętrzem do drabiny
 // poza w układzie modelu → obroty lokalne kości (zapisywane wszystkie, co klatkę)
 function applyPose(S) {
   for (let i = 0; i < SLOTS.length; i++) {

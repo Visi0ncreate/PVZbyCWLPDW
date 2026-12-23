@@ -873,7 +873,7 @@ function buildProps(root0, map) {
       m.position.set(p.x, p.y + 1.2 * p.s, p.z); m.rotation.y = 0.4; root.add(m);
     } else if (p.type === 'volcano') { // v15: jezioro lawy w kraterze (świecące, pulsuje – patrz animated)
       root0.add(buildLava(p));
-    } else if (p.type === 'boat' || p.type === 'fishingBoat') { // łodzie na wodzie (kołyszą się – osobno niżej)
+    } else if (p.type === 'fishingBoat') { // łodzie na wodzie (kołyszą się – osobno niżej)
       continue;
     } else if (p.type === 'hangar') { root.add(portHangar(p));
     } else if (p.type === 'pier') { root.add(portPier(p));
@@ -968,16 +968,6 @@ function buildProps(root0, map) {
     root0.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x27272a })));
   }
   // łódki (kołyszą się na wodzie) i ogniska (ogień i dym rysuje system efektów)
-  for (const p of map.props) {
-    if (p.type === 'boat') {
-      const g = new THREE.Group();
-      g.add(box(2, 0.7, 4.4, 0xf8fafc, 0, 0.35, 0)); g.add(box(2.05, 0.18, 4.45, 0x1d4ed8, 0, 0.62, 0));
-      g.add(new THREE.Mesh(new THREE.ConeGeometry(1.02, 1.6, 4).rotateX(Math.PI / 2).rotateZ(Math.PI / 4).scale(1, 0.5, 1).translate(0, 0.42, 3), mat(0xf8fafc)));
-      g.add(box(1.3, 0.8, 1.3, 0xe5e7eb, 0, 1.1, -0.6)); g.add(box(1.0, 0.35, 0.05, 0x7dd3fc, 0, 1.25, 0.06));
-      const b = bake(g); b.rotation.y = p.rot || 0; b.position.set(p.x, p.y, p.z);
-      b.userData.bob = { y: p.y, ph: p.x * 0.13 }; root0.add(b);
-    }
-  }
   for (const p of map.props) if (p.type === 'fishingBoat') { const b = bake(fishingBoat()); b.rotation.y = p.rot || 0; b.position.set(p.x, p.y, p.z); b.userData.bob = { y: p.y, ph: 2.1 }; root0.add(b); }
   // obracające się / świecące elementy osobno
   for (const p of map.props) {

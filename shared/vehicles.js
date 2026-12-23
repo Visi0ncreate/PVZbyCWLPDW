@@ -86,10 +86,13 @@ export const LIMITED_VEHICLES = [LIMITED_TRACTOR, LIMITED_TRACTOR_POLICE];
 // dopiero od prędkości startowej (stall, km/h) – wolniej spada. Każde uderzenie samolotu w budynek = wybuch.
 export const MISSION_BOAT = V({ id: 'm_boat', team: 'thieves', kind: 'boat', name: 'Łódź motorowa', price: null, mission: true, lockHits: 3, paint: 0xf8fafc,
   maxSpeed: 80, accel: 5.5, handling: 0.75, hp: 260, seats: 4, mass: 1.6, offroad: 1, body: 'speedboat', desc: 'Łódź motorowa spod latarni morskiej.' });
+// v55: zwykłe łodzie dla każdego (obie drużyny, bez kluczyków) – miejsca: map.freeBoats, serwer: systems/boats.js
+export const FREE_BOAT = V({ id: 'w_boat', team: 'free', kind: 'boat', name: 'Łódka', price: null, free: true, paint: 0x2563eb,
+  maxSpeed: 60, accel: 4.5, handling: 0.75, hp: 220, seats: 4, mass: 1.5, offroad: 1, body: 'speedboat', desc: 'Łódka z rzeki albo z portu. Kto pierwszy, ten płynie.' });
 export const MISSION_PLANE = V({ id: 'm_plane', team: 'thieves', kind: 'plane', name: 'Samolot Ślusarza', price: null, mission: true, lockHits: 10, paint: 0xf1f5f9,
   maxSpeed: 230, accel: 7.5, handling: 0.7, hp: 220, seats: 2, mass: 1.4, offroad: 1, stall: 70, body: 'plane', desc: 'Mały samolot z pasa startowego na morzu.' });
 
-export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, MISSION_VAN, MISSION_ROTEX_VAN, MISSION_PICKUP, MISSION_TRUCK, MISSION_BOAT, MISSION_PLANE, ...LIMITED_VEHICLES].map((v) => [v.id, v]));
+export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, MISSION_VAN, MISSION_ROTEX_VAN, MISSION_PICKUP, MISSION_TRUCK, MISSION_BOAT, FREE_BOAT, MISSION_PLANE, ...LIMITED_VEHICLES].map((v) => [v.id, v]));
 
 export function vehiclesForTeam(team) {
   return VEHICLES.filter((v) => v.team === team);
@@ -148,6 +151,7 @@ export const CABINS = {
 export const cabinOf = (def) => (def && def.kind === 'car' && !def.open && CABINS[def.body]) || null;
 // Czy siedzących widać (i można ich trafić) – w autach przez szyby, w łodzi wprost. Helikopter i samolot mają ciemne szyby.
 export const showsSeats = (def) => !!def && (def.kind === 'boat' || !!cabinOf(def));
+export const GUNWALE = { l: 1.12, y: 0.95 }; // v55: burta łodzi (pół szerokości i wysokość krawędzi) – tego łapie się pływak
 const BOAT_SEATS = [[0.52, 0.93, -0.58], [-0.52, 0.93, -0.58], [0.5, 0.9, -2.3], [-0.5, 0.9, -2.3]];
 // Miejsce siedzące: { l, y, f, top } – biodra i sufit nad nimi; null, gdy pasażer jedzie w zamkniętej części (paka dostawczaka).
 export function seatPos(def, seat) {

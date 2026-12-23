@@ -996,9 +996,10 @@ function buildMap() {
       map.props.push({ type: 'volcano', x: V.x, z: V.z, r: V.r, rimY: V.rimY, lavaY: V.lavaY });
       buildViewpoint(map);
     }
-    // łodzie: przy latarni i na rzece
-    const boatAt = (x, z, rot) => { if (heightAt(map, x, z) < DEEP_WATER) map.props.push({ type: 'boat', x, z, y: 0.05, rot }); };
-    boatAt(light.x - 34, light.z + 26, 0.6); boatAt(light.x + 30, light.z - 34, 2.2);
+    // łodzie na rzece
+    // v55: to prawdziwe łodzie, do których można wsiąść (systems/boats.js)
+    map.freeBoats ||= [];
+    const boatAt = (x, z, yaw) => { if (heightAt(map, x, z) < DEEP_WATER) map.freeBoats.push({ x, z, yaw }); };
     { const rv = map.rivers[0]; for (const k of [5, 11]) { const [ax, az] = rv.pts[k], [bx, bz] = rv.pts[k + 1]; boatAt((ax + bx) / 2, (az + bz) / 2, Math.atan2(bx - ax, bz - az)); } }
     // biwak w lesie: namiot i ognisko (ogień rysuje klient)
     {
@@ -1397,6 +1398,7 @@ export const PORT = {
   pier: { x: -712, z0: 558, z1: 597, w: 4, y: 1.75 },     // kładka na południe, w morze
   head: { x0: -723, x1: -701, z: 594.5, d: 5 },            // poprzeczny pomost na końcu kładki
   boat: { x: -719.5, z: 582, rot: 0 },
+  freeBoat: { x: -698, z: 597, yaw: 0 },                   // v55: łódka przy końcu pomostu
 };
 // v19: misja Ślusarza – drewniany pomost na północnym brzegu wysepki z latarnią (tu cumuje łódź motorowa)
 // i pas startowy na palach na morzu na północ od wyspy (samolot stoi na wschodnim końcu, przodem na zachód).
@@ -1458,6 +1460,7 @@ function buildPort(map, addBuilding, light) {
     b.len = dist(b.ax, b.az, b.bx, b.bz);
   }
   map.props.push({ type: 'pier', x: pr.x, z0: pr.z0, z1: pr.z1, w: pr.w, y: pr.y, y0: y, head: hd });
+  (map.freeBoats ||= []).push({ ...P.freeBoat });
   map.props.push({ type: 'fishingBoat', x: P.boat.x, z: P.boat.z, y: 0.05, rot: P.boat.rot });
   // rekwizyty: skrzynie, beczki, sieć na stojaku, latarnie na słupach, płot przy domku
   const crate = (x, z, s = 1.1) => { map.props.push({ type: 'crate', x, z, y, s }); solid(x - s / 2, x + s / 2, z - s / 2, z + s / 2, s, 'crate'); };

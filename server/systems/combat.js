@@ -82,7 +82,7 @@ export function shoot(g, p, m) {
   const now = g.now;
   if (p.state !== 'alive' || p.stunnedUntil > now) return;
   if (p.haul != null) return; // v44: ręce zajęte łupem z domku
-  if (!p.vehicleId && isSwimming(g.map, p)) return; // v46: w wodzie ręce płyną
+  const swim = !p.vehicleId && isSwimming(g.map, p); if (swim && p.cur !== 'crowbar') return; // v46: w wodzie ręce płyną; v55: łomem można rozbić kłódkę łodzi
   if (p.pallet != null) return; // v29: pchając wózek paletowy nie strzela się
   if (p.cur === 'medkit') return useMedkit(g, p);
   const w = WEAPON_BY_ID[p.cur], a = p.weapons[p.cur];
@@ -119,6 +119,8 @@ export function shoot(g, p, m) {
   g._kombajn?.noteShot(g, p, w); // v44: strzał albo cios budzi domownika
   if (p.team === TEAMS.THIEVES && w.id !== 'crowbar') p.flaggedUntil = Math.max(p.flaggedUntil, now + 10);
   if (w.id === 'crowbar' && !veh && !g._jeweler?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range)) g._mission?.crowbarHit(g, p, ox, oy, oz, dx, dy, dz, w.range); // v19: kłódka łodzi / zamek samolotu, v20: gabloty jubilera
+
+  if (swim) return; // v55: w wodzie łom działa tylko na kłódkę
 
   const tracers = [], fell = new Set(); // v34: fell – powaleni tym strzałem (reszta śrutu ich nie dobija)
   for (let i = 0; i < w.pellets; i++) {
