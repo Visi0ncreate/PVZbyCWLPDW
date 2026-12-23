@@ -3,7 +3,7 @@
 // Konwencja: yaw = 0 -> przód w +Z, przód = (sin yaw, cos yaw), prawo = (-cos yaw, sin yaw).
 // Wysokość y jest bezwzględna (poziom terenu + wysokość nad nim).
 import { clamp, wrapAngle } from './geom.js';
-import { resolveCircle, isOnRoad, heightAt, slopeAt, DEEP_WATER, WATER_LEVEL, deckAt, terrainAt } from './map.js';
+import { resolveCircle, isOnRoad, heightAt, slopeAt, groundAt, DEEP_WATER, WATER_LEVEL, deckAt, terrainAt } from './map.js';
 import { KMH, vehicleRadius } from './vehicles.js';
 import { clampPerch, platY } from './lysy.js';
 import { ladderAt, ladderBelow, ladderYaw, CLIMB_SPEED } from './ladders.js';
@@ -91,13 +91,16 @@ export function stepFoot(s, input, dt, map) {
     if (roof) { s.fall = true; s.fallTop = g0; s.y = g0 + (s.jh || 0); s.jh = 0; s.vy = Math.max(0, s.vy || 0); s.x = res.x; s.z = res.z; s.crouch = false; s.speed = Math.hypot(s.vx, s.vz); return s; }
     res.x = s.x; res.z = s.z; s.vx = 0; s.vz = 0;
   }
+  // v50: wejście na rzecz (auto, skrzynia, ławka…) albo zejście z niej: wysokość bezwzględna zostaje, więc postać spada, a nie przeskakuje
+  let landed = false; const yAbs = g0 + (s.jh || 0), gn = Math.max(h1, SWIM_Y), on = (x, z, g) => g - groundAt(map, x, z, yh) > 0.01;
+  if (Math.abs(gn - g0) > 0.01 && (on(s.x, s.z, g0) || on(res.x, res.z, gn))) { s.jh = Math.max(0, yAbs - gn); s.drop = Math.max(0, (s.drop || 0) + g0 - gn); if (!s.jh && (s.vy || 0) < 0) { landed = s.vy < -2; s.vy = 0; } }
   s.x = res.x; s.z = res.z;
-  s.landed = false;
+  s.landed = landed;
   if ((s.jh || 0) > 0 || (s.vy || 0) > 0) {
     s.vy = (s.vy || 0) - JUMP_GRAVITY * dt;
-    s.jh = Math.min(MAX_JUMP_H, (s.jh || 0) + s.vy * dt);
-    if (s.jh <= 0) { s.jh = 0; s.landed = s.vy < -2; s.vy = 0; }
-  } else { s.jh = 0; s.vy = 0; }
+    s.jh = Math.min(MAX_JUMP_H + (s.drop || 0), (s.jh || 0) + s.vy * dt);
+    if (s.jh <= 0) { s.jh = 0; s.drop = 0; s.landed = s.vy < -2; s.vy = 0; }
+  } else { s.jh = 0; s.vy = 0; s.drop = 0; }
   s.y = Math.max(heightAt(map, s.x, s.z, yh), SWIM_Y) + s.jh;
   s.speed = Math.hypot(s.vx, s.vz);
   if (s.speed > 0.3) s.moveYaw = Math.atan2(s.vx, s.vz);

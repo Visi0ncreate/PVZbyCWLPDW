@@ -2,7 +2,7 @@
 // i zegar, dzięki czemu cała rozgrywka jest testowalna w node:test.
 import { spawnSpot, nearStairs } from '../shared/bases.js';
 import { CONFIG, TEAMS, CREWS } from '../shared/config.js';
-import { gameMap, inBase, heightAt, baseAt, basesOf, nearestBase, WATER_LEVEL, DEEP_WATER, deckAt } from '../shared/map.js';
+import { gameMap, inBase, heightAt, groundAt, standAt, STAND_MAX, baseAt, basesOf, nearestBase, WATER_LEVEL, DEEP_WATER, deckAt } from '../shared/map.js';
 import { STARTER_ITEMS, starterOwned } from '../shared/items.js';
 import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
@@ -233,7 +233,9 @@ export class Game {
     p.speed = Number.isFinite(m.speed) ? Math.min(Math.abs(m.speed), vehicles.plausibleSpeed(def)) : 0;
     // v20: piętra wieżowca jubilera; v40: przy schodach bazy piętro podaje klient (przy lagu krok przeskakuje całe schody)
     const yHint = !veh && Number.isFinite(m.y) && Math.abs(m.y - p.y) < 6 && nearStairs(this.map, p.x, p.z) ? m.y : p.y;
-    let ground = veh ? heightAt(this.map, p.x, p.z, veh.flooded ? CAR_WATER_Y : undefined) : heightAt(this.map, p.x, p.z, yHint);
+    let ground = veh ? heightAt(this.map, p.x, p.z, veh.flooded ? CAR_WATER_Y : undefined) : groundAt(this.map, p.x, p.z, yHint);
+    // v50: gracz stoi na aucie, skrzyni, ławce… – wysokość kroku podaje klient, ale tylko tyle, ile naprawdę ma rzecz w tym miejscu
+    if (!veh) ground = standAt(this.map, p.x, p.z, Math.max(p.y ?? ground, Number.isFinite(m.y) ? Math.min(m.y, ground + STAND_MAX) : -1e9), ground);
     if (!veh && ground < DEEP_WATER) ground = Math.max(ground, SWIM_Y); // v46: pływa
     if (veh) {
       // v43: wyżej niż pułap nad terenem tylko wtedy, gdy teren opadł pod maszyną (wtedy nie da się już wznosić)
@@ -247,7 +249,7 @@ export class Game {
       vehicles.syncOccupants(this, veh);
     } else {
       // skok i kucanie (pieszo): wysokość skoku ograniczona fizyką, kucanie zmniejsza sylwetkę
-      p.jh = Number.isFinite(m.jh) ? Math.min(MAX_JUMP_H, Math.max(0, m.jh)) : 0;
+      p.jh = Number.isFinite(m.jh) ? Math.min(MAX_JUMP_H + Math.min(STAND_MAX, Math.max(0, (p.standY ?? ground) - ground)), Math.max(0, m.jh)) : 0; // v50: przy zeskoku z auta nad ziemią jest się wyżej niż w zwykłym skoku
       if (p.pallet != null || p.haul != null) p.jh = 0; // v29: z wózkiem paletowym bez skoków i kucania
       p.crouch = !!m.cr && p.jh === 0 && p.pallet == null;
       // v19: lot na paralotni (v20: albo jednorazowej lotni) – wysokość od klienta, ale tylko w dół (nie da się nią wznosić)
@@ -260,7 +262,7 @@ export class Game {
       else {
         const top = p.fallTop ?? p.y ?? ground;
         p.fall = false; p.fallTop = null;
-        p.y = ground + p.jh;
+        p.y = ground + p.jh; if (!p.jh) p.standY = ground;
         if (!wasGlide && top - ground > this.cfg.fallDeathHeight) return combat.accidentDeath(this, p, 'fall');
       }
       if (wasGlide && !p.glide && !para && inventory.useOne(p, 'hangglider')) {

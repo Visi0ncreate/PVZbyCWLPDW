@@ -16,6 +16,8 @@ import * as BS from './bases.js';
 import { buildFences, FARM_STYLE } from './fences.js';
 import { buildLightYard } from './lightyard.js';
 import { viewpointFlat, buildViewpoint } from './viewpoint.js';
+import { buildSalon, SALON_AT } from './salon.js';
+import { pushFromObstacles, obstaclesAt } from './street.js';
 import { buildLadders, platformHeight, TOWER_ROOF } from './ladders.js';
 const { storeyHeight } = BS;
 
@@ -304,9 +306,10 @@ function buildMap() {
   const hitsHighway = (x, z, rad) => highways.some((r) => pointSegDist(x, z, r.ax, r.az, r.bx, r.bz) < r.w / 2 + rad + 1.5);
   const inStreet = (t, x, z, hw, hd) => map.roads.some((r) => r.town === t.id && segRectGap(r, x, z, hw, hd) < r.w / 2 + 1.2);
   const occupied = [];
+  let gone = 0; // v50: ile domów ubyło pod salon – losowania według numeru (sid) zostają takie jak wcześniej, więc reszta mapy się nie zmienia
   const overlaps = (x, z, hw, hd) => occupied.some((o) => Math.abs(o.x - x) < o.hw + hw + 0.2 && Math.abs(o.z - z) < o.hd + hd + 0.2);
   function addBuilding(t, x, z, w, d, h, color, kind, extra = {}) {
-    const b = { id: map.buildings.length, x, z, w, d, h, color, kind, townId: t ? t.id : null, y0: t ? t.plateau : heightAt(map, x, z), style: t ? t.style : 'plaster', roof: 'flat', ...extra };
+    const b = { id: map.buildings.length, sid: map.buildings.length + gone, x, z, w, d, h, color, kind, townId: t ? t.id : null, y0: t ? t.plateau : heightAt(map, x, z), style: t ? t.style : 'plaster', roof: 'flat', ...extra };
     if (extra.y0 != null) b.y0 = extra.y0;
     map.buildings.push(b);
     occupied.push({ x, z, hw: w / 2, hd: d / 2 });
@@ -364,6 +367,7 @@ function buildMap() {
     b.walls.push({ alongX, a0, a1, fixed, gaps: gs, h, kind, out });
   }
   const candidatesT = new Map();
+  let salonBlock = null;
   const truckGarageAt = L.px(...L.TRUCK_GARAGE.c);
   let truckBlock = null;
   const lysyBoardAt = L.LYSY_BOARDS.map((d) => L.px(...d.block)), lysyBlocks = [];
@@ -386,6 +390,12 @@ function buildMap() {
         const tw = t.name === 'Jasło' ? towerAt.findIndex(([px, pz]) => px >= bx && px < bx + BLOCK && pz >= bz && pz < bz + BLOCK) : -1;
         if (tw >= 0) { towerBlocks[tw] = { t, bx, bz, x0, x1, z0, z1 }; continue; }
         const rand = seq(bx, bz, t.id);
+        if (t.name === SALON_AT.town && Math.abs(bx + BLOCK / 2 - SALON_AT.x) < 1 && Math.abs(bz + BLOCK / 2 - SALON_AT.z) < 1) { // v50: kwartał salonu samochodowego
+          const n = [map.buildings, map.colliders, occupied, map.trees].map((l) => l.length);
+          perimeterBlock(t, x0, x1, z0, z1, [], rand); gone += map.buildings.length - n[0];
+          [map.buildings, map.colliders, occupied, map.trees].forEach((l, i) => { l.length = n[i]; });
+          salonBlock = { t, bx, bz, size: BLOCK }; continue;
+        }
         if (d.type === 'downtown') perimeterBlock(t, x0, x1, z0, z1, cand, rand);
         else if (d.type === 'industrial') industrialBlock(t, x0, x1, z0, z1, rand);
         else residentialBlock(t, x0, x1, z0, z1, cand, rand);
@@ -499,7 +509,7 @@ function buildMap() {
   const SHOP_THEMES = { Jubiler: 'jeweler', Elektronika: 'electronics', Apteka: 'pharmacy', Kiosk: 'kiosk', Butik: 'boutique', 'Sklep myśliwski': 'hunting', Monopolowy: 'liquor', Kantor: 'exchange', 'Sklep spożywczy': 'grocery', Zegarmistrz: 'watches', Księgarnia: 'books', 'Salon gier': 'electronics' }; // v35
   let shopNameIdx = 0;
   for (const t of map.towns) {
-    const cand = candidatesT.get(t.id).slice().sort((a, b) => hash01(a.id, 3) - hash01(b.id, 3));
+    const cand = candidatesT.get(t.id).slice().sort((a, b) => hash01(a.sid, 3) - hash01(b.sid, 3));
     const want = t.size === 'city' ? 4 : 2;
     let placed = 0;
     const taken = new Set();
@@ -639,21 +649,9 @@ function buildMap() {
     furn.push(box(-side + 1.6, -deep / 2 + 3.2, 1.6, 1.6, 0.9, 0x9fd8f0, 'case'));
     return { kind: 'gunShop', name: 'Sklep z bronią', short: 'SKLEP Z BRONIĄ', npc: [0, back - 1.2], furn, inner: 0xe7e0d4, floor: 0x7c6a58 };
   });
-  // Salon pojazdów – Jasło (na mapie: centrum miasta)
-  placeCityShop('vehicles', 'Jasło', [690, 460], 15, ({ box, back, side, deep }) => {
-    const cu = side - 2.4;
-    const furn = [box(cu, back - 2.2, 3.6, 0.9, 1.05, 0x1f2937, 'counter')];
-    const displays = [];
-    // v35: zawsze dwa auta obok siebie – Lancer i Fiesta (każda drużyna widzi swoje wersje)
-    const cars = [{ police: 'p_lancer', thieves: 't_shadow' }, { police: 'p_fiesta', thieves: 't_fiesta' }];
-    cars.forEach((vid, i) => {
-      const u = -side + 2.25 + i * 4.1, v = Math.min(0.9, back - 3.6);
-      furn.push(box(u, v, 3.5, 5.2, 1.4, 0xd1d5db, 'podium'));
-      displays.push([u, v, vid]);
-    });
-    furn.push(box(cu + 0.4, -deep / 2 + 2.2, 1.4, 1.4, 0.5, 0x9ca3af, 'table', { solid: false }));
-    return { kind: 'carDealer', name: 'Salon pojazdów', short: 'SALON POJAZDÓW', npc: [cu, back - 1.2], doorOff: 0, doorW: 3.4, furn, displays, inner: 0xf3f4f6, floor: 0xcbd5e1 };
-  });
+  // v50: salon samochodowy – Jasło, własny kwartał przy wschodnim wjeździe (shared/salon.js)
+  if (!salonBlock) throw new Error('Jasło: brak kwartału na salon samochodowy');
+  { const c = buildSalon(map, salonBlock, { addBuilding, makeEnterable }); specials.push({ townId: c.townId, x: map.salon.x, z: map.salon.z }, { townId: c.townId, x: 87.5, z: -37.9 }); } // drugi punkt = dawny salon: garaż miejski w Jaśle zostaje tam, gdzie był
 
   // ---------- 9b2. v24: darmowe garaże miejskie – po jednym w każdym mieście, dla obu drużyn ----------
   // [E] przy bramie: darmowe auto swojej drużyny (najtańsze z garażu), bez czekania. Stoi na ulicy przed bramą.
@@ -1091,10 +1089,22 @@ function buildMap() {
     map.colliders.push({ minX: x - 0.4 * s, maxX: x + 0.4 * s, minZ: z - 0.4 * s, maxZ: z + 0.4 * s, y0: y, h: 6 * s, id: -2, tree: true });
   }
 
+  // v50: duże rekwizyty, przez które dotąd się przechodziło (komin, wiatrak, Orlen: filary, dystrybutory i pylon) – zatrzymują też auta i kule
+  for (const p of map.props) {
+    const solid = (x, z, w, d, h, kind = p.type) => map.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y0: p.y, h, id: -32, kind });
+    if (p.type === 'chimney') solid(p.x, p.z, 2, 2, p.h); else if (p.type === 'windmill') solid(p.x, p.z, 0.95, 0.95, p.h);
+    else if (p.type === 'fuelCanopy') {
+      const c = Math.cos(p.rot || 0), s = Math.sin(p.rot || 0), at = (a, b, w, d, h) => solid(p.x + c * a + s * b, p.z - s * a + c * b, Math.abs(c) * w + Math.abs(s) * d, Math.abs(s) * w + Math.abs(c) * d, h, 'fuel');
+      for (const a of [-1, 1]) for (const b of [-1, 1]) at(a * (p.w / 2 - 1.5), b * (p.d / 2 - 1.5), 0.5, 0.5, 5.3);
+      for (const a of [-1, 0, 1]) at(a * 6, 0, 2.4, 0.6, 2.25);
+      solid(p.x + 16, p.z + 10, 2.3, 2.3, 9.4, 'fuel');
+    }
+  }
   map.props = map.props.filter((p) => p.type !== 'lamp' || !map.roundabouts.some((q) => dist(p.x, p.z, q.x, q.z) < q.R + 2)); // v46: latarnie nie stoją na jezdni ronda
   buildFences(map);
   buildLadders(map);
   buildGrid(map);
+  buildStands(map);
   return map;
 }
 
@@ -1505,6 +1515,11 @@ export function terrainAt(map, x, z) {
 // Wysokość podłoża (teren lub pomost mostu).
 // yHint (v20): wysokość postaci – w obrysie wieżowca z piętrami (deck.levels) zwraca podłogę jej piętra, nie dach.
 export function heightAt(map, x, z, yHint) {
+  const h = groundAt(map, x, z, yHint);
+  return yHint == null || !map.stands ? h : standAt(map, x, z, yHint, h);
+}
+// Sam teren, mosty, piętra i podesty – bez rzeczy, na które się wskakuje.
+export function groundAt(map, x, z, yHint) {
   let h = terrainAt(map, x, z);
   const low = yHint != null && yHint < -0.5 && h < DEEP_WATER; // v46: w wodzie – pod wysokim mostem i pomostem się przepływa
   const br = map.bridges;
@@ -1542,6 +1557,29 @@ export function heightAt(map, x, z, yHint) {
   return h;
 }
 
+// v50: rzeczy, na które da się wskoczyć (auta na placu, skrzynie, bele, lady, ławki, kontenery…). Zwraca najwyższy wierzch, na jaki
+// postać o stopach na wysokości yHint może wejść (krok do STEP_UP), albo podłoże h.
+export const STEP_UP = 0.5, STAND_MAX = 2.6, STAND_EDGE = 0.15; // STAND_EDGE: tyle stopy może wystawać za krawędź
+const STAND_CELL = 12, standKey = (i, j) => i * 4096 + j, standCell = (v) => Math.floor(v / STAND_CELL) + 512;
+export function standAt(map, x, z, yHint, h) {
+  const lim = yHint + STEP_UP; let best = h;
+  const l = map.stands.get(standKey(standCell(x), standCell(z)));
+  if (l) for (const c of l) if (c.top > best && c.top <= lim && x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ) best = c.top;
+  const f = obstaclesAt(map, x, z);
+  if (f) for (const o of f) if (o.stand && o.top > best && o.top <= lim) { const dx = x - o.x, dz = z - o.z; if (Math.abs(dx * o.c - dz * o.s) <= o.hw + STAND_EDGE && Math.abs(dx * o.s + dz * o.c) <= o.hd + STAND_EDGE) best = o.top; }
+  return best;
+}
+const NO_STAND = new Set(['rimRock', 'tent', 'gravel', 'combine', 'pylon', 'flag', 'lamp', 'price', 'bollard', 'plant', 'liftPost']);
+function buildStands(map) {
+  map.stands = new Map();
+  for (const c of map.colliders) {
+    if (c.tree || c.fence || c.wall || c.door || c.slab || c.lintel || c.jw || c.rotex || c.floating || c.noStand || c.h > STAND_MAX || c.id === -11 || NO_STAND.has(c.kind)) continue;
+    if (c.id >= 0 && (!c.furn || c.h > 1.5) || Math.min(c.maxX - c.minX, c.maxZ - c.minZ) < 0.35) continue; // domy; wysokie regały (głowa w suficie); słupki
+    const q = { minX: c.minX - STAND_EDGE, maxX: c.maxX + STAND_EDGE, minZ: c.minZ - STAND_EDGE, maxZ: c.maxZ + STAND_EDGE, top: c.y0 + c.h + (c.id >= 0 ? 0.2 : 0) }; // podłoga wnętrz leży 0,2 m wyżej
+    for (let i = standCell(q.minX); i <= standCell(q.maxX); i++) for (let j = standCell(q.minZ); j <= standCell(q.maxZ); j++) { const k = standKey(i, j); if (!map.stands.has(k)) map.stands.set(k, []); map.stands.get(k).push(q); }
+  }
+}
+
 // v19: płaska powierzchnia (dach wieżowca, pas startowy), na której stoi punkt – albo null.
 export function deckAt(map, x, z, margin = 0) {
   for (const q of map.decks || []) if (x >= q.minX - margin && x <= q.maxX + margin && z >= q.minZ - margin && z <= q.maxZ + margin) return q;
@@ -1562,8 +1600,8 @@ export function isSea(map, x, z) {
 export function isDeepWater(map, x, z) { return heightAt(map, x, z) < DEEP_WATER; }
 
 export function slopeAt(map, x, z, s = 1.5, yHint) {
-  const hx = heightAt(map, x + s, z, yHint) - heightAt(map, x - s, z, yHint);
-  const hz = heightAt(map, x, z + s, yHint) - heightAt(map, x, z - s, yHint);
+  const hx = groundAt(map, x + s, z, yHint) - groundAt(map, x - s, z, yHint);
+  const hz = groundAt(map, x, z + s, yHint) - groundAt(map, x, z - s, yHint);
   return { dx: hx / (2 * s), dz: hz / (2 * s) };
 }
 
@@ -1650,6 +1688,7 @@ export function resolveCircle(map, x, z, r, y = null) {
       }
     }
   }
+  if (r <= 0.5 && y != null && map.stands) { const q = pushFromObstacles(map, { x, z, hit: false, nx, nz }, r, y); if (q.hit) ({ x, z, nx, nz } = q), hit = true; } // v50: latarnie, ławki, wiaty… (tylko piesi)
   if (y != null) for (const b of map.bridges || []) { // v45: barierki mostów
     if (!b.walk || x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
     const q = onDeck(b, x, z), inner = b.w / 2 - BRIDGE_RAIL - r, outer = b.w / 2 + r;

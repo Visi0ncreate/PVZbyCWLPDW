@@ -264,7 +264,7 @@ function parapet(geo, x0, x1, z0, z1, yt, para) {
 // ------------------------------------------------------------------ budynki z wnętrzem
 // Ściany z otworami drzwi (z obu stron), podłoga, meble. Część nad sufitem (wyższe piętra
 // i dach) jest osobną siatką, którą gra chowa, gdy gracz jest w środku – widać wtedy wnętrze.
-const SHOP_KINDS = ['pawn', 'shop', 'fuelShop', 'store', 'gunShop', 'carDealer'];
+const SHOP_KINDS = ['pawn', 'shop', 'fuelShop', 'store', 'gunShop'];
 // v35: witryny – prawdziwe okna w ścianie frontowej (widać wnętrze z ulicy i ulicę ze środka). Kolizja ściany zostaje.
 export function shopPanes(b, w) {
   if (w.win) return w.win.map((q) => ({ a0: q.c - q.w / 2, a1: q.c + q.w / 2, y0: q.y0, y1: q.y1 })).sort((p, q) => p.a0 - q.a0); // v40: okna baz
@@ -279,7 +279,8 @@ function buildEnterable(root, map, b) {
   const ext = wallColor(b, style, new THREE.Color()), inn = new THREE.Color(E.inner), cap = new THREE.Color(0xd6d3cd);
   const shell = new Geo(), wallG = new Geo(), plainG = new Geo(), up = new Geo(), upWall = new Geo(), bars = new Geo(), glass = new Geo();
   const floors = Math.max(1, Math.round(b.h / TILE.h));
-  const frameC = new THREE.Color(b.kind === 'hq' ? 0x1f3557 : b.kind === 'hideout' ? 0x33231a : TRIMS[Math.floor(hb(b.id, 2) * TRIMS.length)]);
+  const salon = !!b.salon; // v50: salon samochodowy – gładkie ściany, ciemne ramy; pas z napisem, dach i daszek rysuje salon.js
+  const frameC = new THREE.Color(salon ? 0x20242b : b.kind === 'hq' ? 0x1f3557 : b.kind === 'hideout' ? 0x33231a : TRIMS[Math.floor(hb(b.id, 2) * TRIMS.length)]);
   const shop = SHOP_KINDS.includes(b.kind), based = b.storey != null; // v40: baza = parter (storey 0) + piętro (storey 1)
   const st = based ? map.storeys.find((q) => q.base.mainId === b.id || q.base.upId === b.id) : null, H0 = st && st.stairs;
   // pionowy prostokąt w płaszczyźnie ściany; n = znak normalnej (na zewnątrz płaszczyzny)
@@ -336,7 +337,7 @@ function buildEnterable(root, map, b) {
     const front = w.gaps.length > 0;
     const panes = shopPanes(b, w), lo = Math.min(pe, pi), hi = Math.max(pe, pi);
     for (const [a0, a1] of pieces(w)) {
-      const PP = panes.filter((q) => q.a0 >= a0 && q.a1 <= a1), g = based || front && shop ? plainG : wallG;
+      const PP = panes.filter((q) => q.a0 >= a0 && q.a1 <= a1), g = based || salon || front && shop ? plainG : wallG;
       const both = (m0, m1, ya, yb) => { if (based) ya = Math.max(ya, b.storey ? y0 : y0 - 0.3); vrect(g, w.alongX, m0, m1, pe, ya, yb, s, ext, opt(m0, m1)); vrect(shell, w.alongX, m0, m1, pi, Math.max(y0, ya), yb, -s, inn); };
       if (!PP.length) { both(a0, a1, y0 - 0.3, yc); continue; }
       both(PP[PP.length - 1].a1, a1, y0 - 0.3, yc);
@@ -346,8 +347,9 @@ function buildEnterable(root, map, b) {
       jamb(shell, w.alongX, P.a0, lo, hi, p0, p1, 1, frameC); jamb(shell, w.alongX, P.a1, lo, hi, p0, p1, -1, frameC);
       hrect(shell, w.alongX, P.a0, P.a1, lo, hi, p0, true, frameC); hrect(shell, w.alongX, P.a0, P.a1, lo, hi, p1, false, frameC);
       vrect(glass, w.alongX, P.a0, P.a1, w.fixed, p0, p1, s, WHITE);
-      const n = Math.max(1, Math.round((P.a1 - P.a0) / 1.5)), bar = (a, wd, ya, h) => { const [bw, bd] = w.alongX ? [wd, 0.08] : [0.08, wd]; cbox(shell, w.alongX ? a : w.fixed, ya, w.alongX ? w.fixed : a, bw, h, bd, frameC, true); }; // szprosy
+      const n = Math.max(1, Math.round((P.a1 - P.a0) / (salon ? 1.9 : 1.5))), bar = (a, wd, ya, h) => { const [bw, bd] = w.alongX ? [wd, 0.08] : [0.08, wd]; cbox(shell, w.alongX ? a : w.fixed, ya, w.alongX ? w.fixed : a, bw, h, bd, frameC, true); }; // szprosy
       for (let i = 0; i <= n; i++) bar(P.a0 + (P.a1 - P.a0) * i / n, 0.07, p0, p1 - p0); bar((P.a0 + P.a1) / 2, P.a1 - P.a0, p0, 0.07); bar((P.a0 + P.a1) / 2, P.a1 - P.a0, p1 - 0.07, 0.07);
+      if (salon && p1 - p0 > 3) bar((P.a0 + P.a1) / 2, P.a1 - P.a0, y0 + DOOR_H, 0.09);
       if (based && b.kind === 'hideout') bar((P.a0 + P.a1) / 2, P.a1 - P.a0, (p0 + p1) / 2, 0.06); // okna jak w starej hali
       });
     }
@@ -358,7 +360,7 @@ function buildEnterable(root, map, b) {
       jamb(shell, w.alongX, g0, Math.min(pe, pi), Math.max(pe, pi), y0, yd, 1, frameC); jamb(shell, w.alongX, g1, Math.min(pe, pi), Math.max(pe, pi), y0, yd, -1, frameC);
       hrect(shell, w.alongX, g0, g1, Math.min(pe, pi), Math.max(pe, pi), yd, false, frameC);
       if (gp.roller) { // v40: brama garażu bazy
-        const pol = b.kind === 'hq', f = pe - s * 0.12, n = 11, c1 = new THREE.Color(pol ? 0x2d4a78 : 0x6d5a48), c2 = new THREE.Color(pol ? 0x3a5b90 : 0x7f6a55);
+        const pol = b.kind === 'hq', f = pe - s * 0.12, n = 11, c1 = new THREE.Color(pol ? 0x2d4a78 : salon ? 0x8b9299 : 0x6d5a48), c2 = new THREE.Color(pol ? 0x3a5b90 : salon ? 0xa2a9af : 0x7f6a55);
         for (let i = 0; i < n; i++) { const [bw, bd] = w.alongX ? [gp.w - 0.04, 0.1 + (i % 2) * 0.05] : [0.1 + (i % 2) * 0.05, gp.w - 0.04]; cbox(shell, w.alongX ? gp.c : f, y0 + i * DH / n, w.alongX ? f : gp.c, bw, DH / n - 0.015, bd, i % 2 ? c1 : c2, true); }
       } else if (gp.closed) { // v35: drzwi bazy są zamknięte – przechodzi się klawiszem [E]
         const pol = b.kind === 'hq', dc = new THREE.Color(pol ? 0x27436e : 0x4a3226), mc = new THREE.Color(pol ? 0xc3ccd6 : 0x8a7a66), f = pe - s * 0.1;
@@ -376,13 +378,13 @@ function buildEnterable(root, map, b) {
       const [fw, fd] = along(gp.w + 0.5, 0.14);
       cbox(shell, cx, yd, cz, fw, 0.22, fd, frameC);
       for (const k of [-1, 1]) { const [px, pz] = w.alongX ? [gp.c + k * (gp.w / 2 + 0.12), cz] : [cx, gp.c + k * (gp.w / 2 + 0.12)]; const [bw, bd] = along(0.22, 0.14); cbox(shell, px, y0, pz, bw, DH, bd, frameC); }
-      if (based) continue; // daszek i szyld rysuje basesExterior.js
+      if (based || salon) continue; // daszek i szyld rysuje basesExterior.js
       const [mw, md] = along(gp.w + 2.4, 1.3);
       const [mx, mz] = w.alongX ? [gp.c, pe + s * 0.65] : [pe + s * 0.65, gp.c];
       cbox(shell, mx, yd + 0.45, mz, mw, 0.18, md, frameC);
     }
     // wyższe piętra (chowane razem z dachem)
-    if (yt > yc + 0.05) vrect(upWall, w.alongX, w.a0, w.a1, pe, yc, yt, s, ext, opt(w.a0, w.a1));
+    if (yt > yc + 0.05 && !salon) vrect(upWall, w.alongX, w.a0, w.a1, pe, yc, yt, s, ext, opt(w.a0, w.a1));
   }
   const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
   // podłoga (nad chodnikiem)
@@ -397,6 +399,7 @@ function buildEnterable(root, map, b) {
     const R = st.terrace; flatUp(shell, yt + 0.2, new THREE.Color(b.kind === 'hq' ? 0xb9b4aa : 0x8a6a4c))(R.minX, R.maxX, R.minZ, R.maxZ);
   } else {
   up.quad([x0, yc - 0.01, z0], [x1, yc - 0.01, z0], [x1, yc - 0.01, z1], [x0, yc - 0.01, z1], [0, -1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], inn);
+  if (!salon) {
   up.quad([x0, yt, z1], [x1, yt, z1], [x1, yt, z0], [x0, yt, z0], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], ROOF_TOP);
   parapet(up, x0, x1, z0, z1, yt, 0.6);
   up.wall(x0, z1, x1, z1, yt, yt + 0.6, ext); up.wall(x1, z1, x1, z0, yt, yt + 0.6, ext); up.wall(x1, z0, x0, z0, yt, yt + 0.6, ext); up.wall(x0, z0, x0, z1, yt, yt + 0.6, ext);
@@ -410,12 +413,13 @@ function buildEnterable(root, map, b) {
     for (let i = 0; i < 2; i++) cbox(up, b.x + (hb(b.id, 30 + i) - 0.5) * (b.w - 3), yt, b.z + (hb(b.id, 32 + i) - 0.5) * (b.d - 3), 1.3, 0.9, 1.0, PROP_GREY);
   }
   }
+  }
   const group = new THREE.Group(), upper = new THREE.Group();
   const mk = (geo, m, parent, cast = true) => { if (geo.empty) return; const mesh = new THREE.Mesh(geo.build(), m); mesh.castShadow = cast; mesh.receiveShadow = true; parent.add(mesh); return mesh; };
   mk(shell, lam({ side: THREE.DoubleSide }), group);
   mk(wallG, facade(style, b.kind === 'hq' ? 0 : b.kind === 'tower' ? 1 : 0), group); mk(plainG, facade(based ? 'gable-' + style : 'wall', 0), group);
   mk(upWall, facade(style, b.kind === 'hq' ? 0 : b.kind === 'tower' ? 1 : 0), upper);
-  mk(glass, new THREE.MeshStandardMaterial({ color: 0x9fc4d6, transparent: true, opacity: based ? 0.26 : 0.16, roughness: 0.05, metalness: 0.4, depthWrite: false, side: THREE.DoubleSide }), group, false);
+  mk(glass, new THREE.MeshStandardMaterial({ color: 0x9fc4d6, transparent: true, opacity: based ? 0.26 : salon ? 0.12 : 0.16, roughness: 0.05, metalness: 0.4, depthWrite: false, side: THREE.DoubleSide }), group, false);
   mk(bars, lam(), group);
   mk(up, lam(), upper);
   group.add(upper);
