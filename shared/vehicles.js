@@ -120,10 +120,10 @@ export function windowPos(v, def, seat, out = 0.25) {
 // Czy kierunek strzału (dx, dz) wychodzi przez okno tej burty (nie przez dach / środek auta): kąt od kierunku
 // „na zewnątrz” najwyżej WINDOW_ARC.
 export const WINDOW_ARC = 1.45; // ~83°
-export function windowAimOk(v, side, dx, dz) {
+export function windowAimOk(v, side, dx, dz, arc = WINDOW_ARC) {
   const ox = -Math.cos(v.yaw) * side, oz = Math.sin(v.yaw) * side, l = Math.hypot(dx, dz);
   if (l < 1e-6) return false;
-  return (ox * dx + oz * dz) / l >= Math.cos(WINDOW_ARC);
+  return (ox * dx + oz * dz) / l >= Math.cos(arc);
 }
 
 // v42: rzeczywiste wymiary nadwozi bez lusterek (połowa szerokości i długości, m; zmierzone na modelach) – zderzenia z autami NPC i znakami.

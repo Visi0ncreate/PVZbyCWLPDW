@@ -113,7 +113,7 @@ export class KombajnClient {
     if (this.homeBeam.visible) { this.homeBeam.position.set(H.b.x, H.y + 45, H.b.z); this.homeBeam.material.color.setHex(col); }
     if (this.mark.visible) { this.mark.position.set(H.outside.x, H.outside.y, H.outside.z); this.markCone.position.y = 2.7 + 0.15 * Math.sin(now * 4); this.markCone.rotation.y = now * 2; this.markCone.material.color.setHex(col); this.markRing.material.color.setHex(col); this.markTag.visible = thief && far > 5; }
     const v = this.truck(), myV = g.myVehicle;
-    this.truckBeam.visible = !!v && this.active && (thief || !!m.al) && myV?.id !== v.id && dist(me.x, me.z, v.x, v.z) > 30;
+    this.truckBeam.visible = !!v && this.active && !g.rival('kombajn') && (thief || !!m.al) && myV?.id !== v.id && dist(me.x, me.z, v.x, v.z) > 30;
     if (this.truckBeam.visible) { this.truckBeam.position.set(v.x, v.y + 45, v.z); this.truckBeam.material.color.setHex(thief ? 0xf59e0b : 0xef4444); }
   }
 
@@ -230,7 +230,7 @@ export class KombajnClient {
     const v = this.truck();
     const atDoor = H && this.active && at(inside ? H.inside : H.outside, inside ? 1.3 : undefined);
     if (m.w) { const [k, i, pr] = m.w; return { text: `${k === 's' ? `Przeszukujesz ${SEARCH[i].name}` : `Zabierasz: ${ITEMS[i].name}`}… ${Math.round(pr * 100)}% · nie ruszaj się` }; }
-    const load = v && !inside && this.active && this.tr && K.atTruck(me, v, this.tr), mine = this.active ? this.myPocket().filter((i) => !ITEMS[i].cash) : [];
+    const load = v && !inside && this.active && !g.rival('kombajn') && this.tr && K.atTruck(me, v, this.tr), mine = this.active ? this.myPocket().filter((i) => !ITEMS[i].cash) : [];
     const sellCtx = this.sellContext(v, mine);
     if (m.hl != null) {
       const it = ITEMS[m.hl];
@@ -258,7 +258,7 @@ export class KombajnClient {
     return null;
   }
   sellContext(v, mine) {
-    const g = this.g, me = g.me; if (!this.active) return null;
+    const g = this.g, me = g.me; if (!this.active || g.rival('kombajn')) return null;
     const t = g.map.targets.find((q) => q.type === 'pawn' && dist(me.x, me.z, q.x, q.z) <= g.setup.heistRadius && Math.abs((q.y ?? me.y) - me.y) < 3); if (!t) return null;
     const near = v && dist(v.x, v.z, me.x, me.z) <= SELL_R, tr = this.onTruck(), hl = this.me?.hl, own = [...mine, ...(hl != null ? [hl] : [])], n = (near ? tr.n : 0) + own.length;
     if (!n) return tr.n ? { text: `Podjedź pick-upem pod lombard (najwyżej ${SELL_R} m od lady)` } : null;
@@ -303,7 +303,7 @@ export class KombajnClient {
 
   // ---------------------------------------------------------------- HUD
   panel() {
-    const g = this.g, kc = this.kc, m = this.me || {}; if (!this.M || !kc || kc.st !== 1) return null;
+    const g = this.g, kc = this.kc, m = this.me || {}; if (!this.M || !kc || kc.st !== 1 || g.rival('kombajn')) return null;
     const T = this.onTruck(), n = kc.n || 0;
     if (g.team === 'police') return m.al ? { title: '🚨 WŁAMANIE DO DOMU', pct: n / K.N_ITEMS, html: `${kc.aw ? 'Domownik nie śpi i zablokował drzwi.' : 'Złodzieje wynoszą rzeczy z domu.'} Dom i pick-up z przyczepką są na mapie [M] (czerwone słupy). Złap złodziei albo <b>[E]</b> zabezpiecz pick-up.` } : null;
     const pk = this.myPocket(), cash = pk.filter((i) => ITEMS[i].cash).reduce((s, i) => s + ITEMS[i].v, 0);
@@ -323,7 +323,7 @@ export class KombajnClient {
     const g = this.g, H = this.home, m = this.me || {}, thief = g.team === 'thieves';
     const at = (x, z, fn) => { const [ex, ey] = P(x, z); if (inView(ex, ey)) upright(ex, ey, fn); };
     if (thief) at(this.M.npc.x, this.M.npc.z, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: !this.active && !m.cd ? 1 : 0.55 }));
-    if (!this.active || (!thief && !m.al)) return;
+    if (!this.active || g.rival('kombajn') || (!thief && !m.al)) return;
     const col = thief ? (this.kc.aw ? '#ef4444' : '#22c55e') : '#ef4444';
     if (H) at(H.b.x, H.b.z, () => { ctx.fillStyle = col; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(-7 * k, 0); ctx.lineTo(0, -8 * k); ctx.lineTo(7 * k, 0); ctx.lineTo(5 * k, 0); ctx.lineTo(5 * k, 6 * k); ctx.lineTo(-5 * k, 6 * k); ctx.lineTo(-5 * k, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 0.5 + 0.4 * Math.sin(now * 4); ctx.strokeStyle = col; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(0, -1 * k, 12 * k, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; });
     const v = this.truck(); if (v) at(v.x, v.z, () => waypoint(ctx, k, thief ? '#f59e0b' : '#ef4444', now));

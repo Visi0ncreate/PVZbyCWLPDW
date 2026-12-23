@@ -20,6 +20,9 @@ cd tools/characters/real
 export MH_DATA=/tmp/mh/package/assets MESHOPT=/tmp/mh/node_modules/meshoptimizer/index.js
 python3 build.py police /tmp/mh/w_police && node simplify.mjs /tmp/mh/w_police && python3 pack.py /tmp/mh/w_police ../../../client/models/police.glb /tmp/mh/police-anim.glb
 python3 build.py thief  /tmp/mh/w_thief  && node simplify.mjs /tmp/mh/w_thief  && python3 pack.py /tmp/mh/w_thief  ../../../client/models/thief.glb  /tmp/mh/thief-anim.glb
+# v48: ekipy z trybu „Złodzieje kontra złodzieje” (szkielet i animacje jak u złodzieja)
+python3 crews.py skory /tmp/mh/w_skory && node simplify.mjs /tmp/mh/w_skory && python3 pack.py /tmp/mh/w_skory ../../../client/models/thief_skory.glb /tmp/mh/thief-anim.glb
+python3 crews.py dresy /tmp/mh/w_dresy && node simplify.mjs /tmp/mh/w_dresy && python3 pack.py /tmp/mh/w_dresy ../../../client/models/thief_dresy.glb /tmp/mh/thief-anim.glb
 python3 build.py artur  /tmp/mh/w_artur  && node simplify.mjs /tmp/mh/w_artur  && python3 pack.py /tmp/mh/w_artur  ../../../client/models/artur.glb   # Artur nie ma szkieletu
 ```
 

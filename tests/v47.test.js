@@ -1,4 +1,4 @@
-// v47: tryby gry – „Zamiana stron” (dwie połowy), puste miejsce i tryb klasyczny.
+// v47: tryby gry – „Zamiana stron” (dwie połowy) i tryb klasyczny.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LobbyManager } from '../server/lobby.js';
@@ -20,7 +20,7 @@ function setup({ mode = 'halves', minutes = 10, breakSec = 0.02, n = 2 } = {}) {
 }
 const until = async (f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 10)); assert.ok(f(), 'nie doczekano się'); };
 
-test('lobby: domyślnie tryb klasyczny, pustego trybu 2 nie da się wybrać, zmienia tylko host', () => {
+test('lobby: domyślnie tryb klasyczny, nieznanego nie da się wybrać, zmienia tylko host', () => {
   const { mgr, lobby, conns } = setup({ mode: undefined });
   mgr.handle(conns[0], { t: 'settings', settings: { mode: 'classic' } });
   assert.equal(lobby.settings.mode, 'classic');

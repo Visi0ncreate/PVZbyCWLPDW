@@ -20,7 +20,7 @@ function glb(name) {
 const CLIPS = ['Idle', 'Walk', 'Run', 'Jump', 'Crouch_Idle', 'Crouch_Walk', 'Weapon_Idle', 'Weapon_Walk', 'Weapon_Run', 'Weapon_Crouch_Idle', 'Weapon_Crouch_Walk', 'Sit', 'Downed', 'Reload', 'Melee', 'Cuffed'];
 const MAX = { LOD0: 20000, LOD1: 7500 };
 
-for (const name of ['police', 'thief', 'artur']) test(`${name}.glb: dwa poziomy szczegółów, poprawna siatka, budżet`, () => {
+for (const name of ['police', 'thief', 'thief_skory', 'thief_dresy', 'artur']) test(`${name}.glb: dwa poziomy szczegółów, poprawna siatka, budżet`, () => {
   const { J, get, size, lods } = glb(name);
   assert.ok(size < 1.3e6, `${size} B`); assert.equal(J.images.length, 3); assert.ok(J.images.every((i) => i.mimeType === 'image/webp' && i.bufferView != null), 'tekstury są w pliku');
   lods.forEach((prims, l) => {

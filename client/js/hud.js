@@ -1,4 +1,5 @@
 // HUD: pieniądze, zegar, broń, prędkość, minimapa, powiadomienia, napad, pościg, nakładki.
+import { CREWS } from '/shared/config.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { VEHICLE_BY_ID, KMH } from '/shared/vehicles.js';
@@ -25,6 +26,10 @@ export class Hud {
     $('hud').classList.toggle('thieves', !police);
     $('teamBadge').textContent = police ? '★' : '$';
     $('teamName').textContent = police ? 'Policja' : 'Złodzieje';
+    // v48: tryb z ekipami – nazwa i kolor ekipy, wspólny pasek z sejfami wszystkich ekip
+    this.crews = game.crew != null ? CREWS.slice(0, game.setup.crews) : null;
+    $('lootBar').classList.toggle('crews', !!this.crews);
+    if (this.crews) { const c = CREWS[game.crew]; $('teamName').textContent = `Ekipa ${c.name}`; $('teamName').style.color = $('teamBadge').style.background = c.color; } else $('teamName').style.color = $('teamBadge').style.background = '';
     // pamięć podręczna DOM: elementy i ostatnio wpisane wartości (zapis tylko przy zmianie)
     this.els = new Map(); this.vals = new Map();
     this.mapAcc = 1; this.bigAcc = 1; this.zoneAcc = 1;
@@ -104,13 +109,16 @@ export class Hud {
       ctx.fillRect(x, y, Math.max(1, b.w * s), Math.max(1, b.d * s));
     }
     for (const b of m.allBases) {
-      const police = b.team === 'police';
+      const police = b.team === 'police', cr = this.crewAt(b);
       const [x, y] = P(b.x - b.halfW, b.z - b.halfD);
-      ctx.fillStyle = police ? 'rgba(59,130,246,.3)' : 'rgba(239,68,68,.3)'; ctx.fillRect(x, y, b.halfW * 2 * s, b.halfD * 2 * s);
-      ctx.strokeStyle = police ? '#3b82f6' : '#ef4444'; ctx.lineWidth = 3; ctx.strokeRect(x, y, b.halfW * 2 * s, b.halfD * 2 * s);
+      const col = police ? '#3b82f6' : !this.crews ? '#ef4444' : cr ? cr.color : '#6b7280'; // v48: baza w kolorze ekipy, zamknięta – szara
+      ctx.globalAlpha = 0.3; ctx.fillStyle = col; ctx.fillRect(x, y, b.halfW * 2 * s, b.halfD * 2 * s);
+      ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.strokeRect(x, y, b.halfW * 2 * s, b.halfD * 2 * s);
     }
     return c;
   }
+
+  crewAt(b) { return this.crews && b.team === 'thieves' ? this.crews.find((c) => c.base === b.index) || null : null; }
 
   addMarker(ev) {
     if (ev.x == null) return;
@@ -175,8 +183,8 @@ export class Hud {
     // ikony baz (zawsze prosto)
     for (const b of m.allBases) {
       const [x, y] = P(b.x, b.z); if (!full && Math.hypot(x, y) > R + 20 * k) continue;
-      const own = b.team === team;
-      upright(x, y, () => pin(ctx, b.team === 'police' ? 'policja' : 'baza', PIN * 1.2, { alpha: own ? 1 : 0.8 }));
+      const own = g.isOwnBase(b), shut = this.crews && b.team === 'thieves' && !this.crewAt(b);
+      upright(x, y, () => pin(ctx, b.team === 'police' ? 'policja' : 'baza', PIN * 1.2, { alpha: shut ? 0.45 : own ? 1 : 0.8, grey: shut }));
     }
     // drzwi aresztu – cel odbijania dla złodziei
     if (team === 'thieves' && (g.snap?.me.bail || []).length) {
@@ -282,16 +290,16 @@ export class Hud {
       if (mk.kind === 'camera' && mk.dir) upright(x, y, () => { ctx.fillStyle = '#facc15'; ctx.font = `bold ${12 * k}px system-ui`; ctx.fillText(mk.dir, 12 * k, -8 * k); });
     }
     for (const v of g.vehicles.values()) {
-      const def = VEHICLE_BY_ID[v.d]; if (def.team !== team) continue;
+      const def = VEHICLE_BY_ID[v.d]; if (def.team !== team || (this.crews && !g.ownVehicle(v))) continue;
       const [x, y] = P(v.x, v.z); if (inView(x, y)) square(ctx, x, y, 3 * k, team === 'police' ? '#93c5fd' : '#fca5a5');
     }
     for (const p of g.players.values()) {
       if (p.id === g.myId) continue;
-      const mine = p.team === team;
+      const mine = g.same(p);
       const visible = mine || (team === 'police' && p.sp) || (dist2(p.x, p.z, me.x, me.z) < 60 * 60);
       if (!visible || p.st === 'jailed' && !mine) continue;
       const [x, y] = P(p.x, p.z); if (!inView(x, y)) continue;
-      dot(ctx, x, y, (p.sp && !mine ? 6 : 4.5) * k, p.team === 'police' ? '#3b82f6' : '#ef4444', p.sp && !mine ? '#fde68a' : '#fff');
+      dot(ctx, x, y, (p.sp && !mine ? 6 : 4.5) * k, CREWS[p.crew]?.color || (p.team === 'police' ? '#3b82f6' : '#ef4444'), p.sp && !mine ? '#fde68a' : '#fff');
     }
     // napisy zawsze prosto (mapa się obraca)
     const label = (text, x, z, col, dy = 0) => {
@@ -301,7 +309,7 @@ export class Hud {
     for (const t of m.towns) label(t.name, t.x, full ? t.minZ - 18 : t.z, '#fff');
     if (full) {
       label('POLICJA', m.bases.police.x, m.bases.police.z - m.bases.police.halfD - 22, '#93c5fd', -PIN * 0.75); // v21: nad pinezką komendy
-      for (const b of m.thiefBases) label(`BAZA #${b.index + 1}`, b.x, b.index === 0 ? b.z - b.halfD - 22 : b.z + b.halfD + 34, '#fca5a5', b.index === 0 ? -PIN * 0.75 : 0);
+      for (const b of m.thiefBases) label(this.crews ? this.crewAt(b)?.name.toUpperCase() || 'ZAMKNIĘTA' : `BAZA #${b.index + 1}`, b.x, b.index === 0 ? b.z - b.halfD - 22 : b.z + b.halfD + 34, this.crews ? this.crewAt(b)?.color || '#9ca3af' : '#fca5a5', b.index === 0 ? -PIN * 0.75 : 0);
       for (const p of Object.values(m.pois)) if (p.name) label(p.name, p.x - (p.key === 'lighthouse' ? 70 : 0), p.z + 40, '#fde68a');
       label(m.swamp.name, m.swamp.x, m.swamp.z, '#d9f99d');
       const fa = m.forest.area; label(m.forest.name, fa.reduce((a, p) => a + p[0], 0) / fa.length, fa.reduce((a, p) => a + p[1], 0) / fa.length, '#bbf7d0');
@@ -378,7 +386,11 @@ export class Hud {
     if (rain.left) { const rl = Math.ceil(rain.left); this.text('rainChip', `🌧 Deszcz ${Math.floor(rl / 60)}:${String(rl % 60).padStart(2, '0')} · ślisko`); }
     const th = g.setup.lootThreshold;
     const half = g.setup.half; // v47: bez progu – w 2. połowie pasek pokazuje wynik do pobicia
-    if (half) {
+    if (this.crews) {
+      this.css('lootFill', 'width', '0%');
+      const top = Math.max(...s.bk);
+      this.html('lootText', this.crews.map((c, i) => `<span class="cb${i === g.crew ? ' me' : ''}${top > 0 && s.bk[i] === top ? ' top' : ''}" style="--c:${c.color}"><i></i>${c.name} <b>${fmt(s.bk[i])}</b></span>`).join(''));
+    } else if (half) {
       this.css('lootFill', 'width', (half.n === 1 ? 0 : half.target > 0 ? Math.min(100, (s.loot / half.target) * 100) : s.loot > 0 ? 100 : 0) + '%');
       this.text('lootText', half.n === 1 ? `1. połowa · sejf złodziei: ${fmt(s.loot)}` : `2. połowa · sejf: ${fmt(s.loot)} · do pobicia: ${fmt(half.target)}`);
     } else {
@@ -388,11 +400,11 @@ export class Hud {
     // pieniądze
     const mm = s.me;
     this.html('hudMoney', g.team === 'thieves'
-      ? `${fmt(mm.money)}<span class="sm">${mm.money > 0 ? '⚠ niezabezpieczone – zanieś do sejfu' : 'gotówka przy sobie'} · sejf drużyny ${fmt(s.loot)}</span>`
+      ? `${fmt(mm.money)}<span class="sm">${mm.money > 0 ? '⚠ niezabezpieczone – zanieś do sejfu' : 'gotówka przy sobie'} · sejf ${this.crews ? 'ekipy' : 'drużyny'} ${fmt(s.loot)}</span>`
       : `${fmt(mm.money)}<span class="sm">wypłata +${fmt(g.setup.policeSalary || 0)} za ${mm.salaryIn ?? '-'} s</span>`);
     // drużyna (z licznikiem odsiadki)
     const left = new Map((mm.bail || []).map((b) => [b.id, b.left]));
-    this.html('hudTeam', [...g.players.values()].filter((p) => p.team === g.team).map((p) =>
+    this.html('hudTeam', [...g.players.values()].filter((p) => g.same(p)).map((p) =>
       `<div class="${p.st === 'jailed' ? 'jail' : p.st === 'downed' ? 'down' : p.stn ? 'stun' : ''}">${esc(g.names.get(p.id) || '?')}${p.id === g.myId ? ' (ty)' : ''}${p.st === 'jailed' ? ` – ARESZT ${left.get(p.id) > 0 ? left.get(p.id) + ' s' : ''}` : p.st === 'downed' ? ' – powalony' : p.stn ? ' – taser' : ''}</div>`).join(''));
     // HP
     this.css('hpFill', 'width', Math.max(0, mm.hp) + '%');
@@ -523,7 +535,7 @@ export class Hud {
     this.cls('missionBox', 'hidden', !boxOn);
     this.cls('chase', 'hidden', !(g.team === 'thieves' && mm.ch && mm.st === 'alive'));
     // nakładki stanu
-    if (mm.st === 'downed') { this.cls('overlay', 'hidden', false); this.html('overlay', `POWALONY<div class="sm">${g.team === 'thieves' ? `Policja może cię skuć (−60% gotówki) lub dobić (−30%). Wykrwawienie` : 'Powrót do komendy'} za ${mm.dl} s</div>`); }
+    if (mm.st === 'downed') { this.cls('overlay', 'hidden', false); this.html('overlay', `POWALONY<div class="sm">${this.crews ? 'Tracisz gotówkę przy sobie. Wracasz do bazy ekipy' : g.team === 'thieves' ? `Policja może cię skuć (−60% gotówki) lub dobić (−30%). Wykrwawienie` : 'Powrót do komendy'} za ${mm.dl} s</div>`); }
     else if (mm.st === 'jailed') {
       const my = (mm.bail || []).find((b) => b.id === g.myId);
       const mmss = `${Math.floor(mm.jl / 60)}:${String(mm.jl % 60).padStart(2, '0')}`;
@@ -548,9 +560,9 @@ export class Hud {
     const g = this.g;
     const rows = g.setup.players.map((p) => {
       const live = g.players.get(p.id);
-      return `<tr><td class="${p.team === 'police' ? 'pol' : 'thf'}">${p.team === 'police' ? 'POLICJA' : 'ZŁODZIEJE'}</td><td>${esc(p.name)}${p.id === g.myId ? ' (ty)' : ''}</td><td>${live ? (live.st === 'jailed' ? 'areszt' : live.st === 'downed' ? 'powalony' : 'w grze') : 'rozłączony'}</td></tr>`;
+      return `<tr><td class="${p.team === 'police' ? 'pol' : 'thf'}"${this.crews ? ` style="color:${CREWS[p.crew].color}"` : ''}>${this.crews ? CREWS[p.crew].name.toUpperCase() : p.team === 'police' ? 'POLICJA' : 'ZŁODZIEJE'}</td><td>${esc(p.name)}${p.id === g.myId ? ' (ty)' : ''}</td><td>${live ? (live.st === 'jailed' ? 'areszt' : live.st === 'downed' ? 'powalony' : 'w grze') : 'rozłączony'}</td></tr>`;
     }).join('');
-    el.innerHTML = `<h2>Gracze</h2><table><tr><th>Drużyna</th><th>Gracz</th><th>Stan</th></tr>${rows}</table>`;
+    el.innerHTML = `<h2>Gracze</h2><table><tr><th>${this.crews ? 'Ekipa' : 'Drużyna'}</th><th>Gracz</th><th>Stan</th></tr>${rows}</table>`;
   }
 }
 

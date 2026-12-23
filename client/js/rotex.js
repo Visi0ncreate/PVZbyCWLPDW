@@ -216,7 +216,7 @@ export class RotexClient {
     this.dropMark.visible = thief && full && !U;
     if (this.dropMark.visible) this.dropRing.material.opacity = 0.55 + 0.35 * Math.sin(now * 4);
     const v = this.van(), myV = g.myVehicle;
-    this.vanBeacon.visible = !!v && rc.st === 1 && (!myV || myV.id !== v.id) && (thief || !!this.me?.al) && dist(me.x, me.z, v.x, v.z) > 25;
+    this.vanBeacon.visible = !!v && !g.rival('rotex') && rc.st === 1 && (!myV || myV.id !== v.id) && (thief || !!this.me?.al) && dist(me.x, me.z, v.x, v.z) > 25;
     if (this.vanBeacon.visible) { this.vanBeacon.position.set(v.x, v.y + 46, v.z); this.vanBeacon.material.color.setHex(thief ? 0xf59e0b : 0xef4444); }
     // alarm: syrena w sklepie
     if (rc.al && rc.st === 1 && dist(me.x, me.z, R.b.x, R.b.z) < 90 && now - this.alarmT > 1.1) { this.alarmT = now; sfx.playAlert(); }
@@ -256,7 +256,12 @@ export class RotexClient {
   }
 
   // ---------------------------------------------------------------- [E]
+  // v48: schody i winda są dla każdego, resztę robi tylko ekipa, która wzięła zlecenie
   context() {
+    const g = this.g, c = this.ctx();
+    return c && /schod|piwnic|Winda/i.test(c.text) && !/palet/i.test(c.text) ? c : g.jobCtx('rotex', c);
+  }
+  ctx() {
     const g = this.g, R = this.R; if (!R) return null;
     const rc = this.rc || {}, me = g.me, thief = g.team === 'thieves', m = this.me || {};
     const at = (s, r = SH.SPOT_R) => dist(me.x, me.z, s.x, s.z) < r && Math.abs((me.y ?? 0) - s.y) < 1.5;
@@ -327,7 +332,7 @@ export class RotexClient {
 
   // ---------------------------------------------------------------- HUD
   panel() {
-    const g = this.g, rc = this.rc, m = this.me || {}; if (!this.R || !rc || rc.st !== 1) return null;
+    const g = this.g, rc = this.rc, m = this.me || {}; if (!this.R || !rc || rc.st !== 1 || g.rival('rotex')) return null;
     const n = rc.n || 0, pol = g.team === 'police', U = rc.u, S = g.setup;
     if (U) {
       const N = SH.PALLETS, pay = fmtM(S.rotexCaptureReward ?? 15000), cap = S.rotexCaptureSec ?? 15;
@@ -340,6 +345,7 @@ export class RotexClient {
     return { title: '🚐 DOSTAWA DO SIMONA', pct: m.via ? 0.85 : 0.7, html: `${m.via ? '✅ Święcany' : '⬜ Przejazd przez <b>Święcany</b>'} · potem do <b>Simona kicked w Gamracie</b> (zielony słup)<br>Stan auta: <b>${hp}%</b> – każda rysa to mniej kasy. <b style="color:#fca5a5">Policja wie o dostawczaku!</b>` };
   }
   bar() {
+    if (this.g.rival('rotex')) return null;
     const up = this.me?.up;
     const U = this.rc?.st === 1 ? this.rc.u : null;
     if (U && U[3] > 0 && (this.g.team === 'thieves' || dist(this.g.me.x, this.g.me.z, U[0], U[1]) < 60)) {
@@ -353,7 +359,7 @@ export class RotexClient {
   drawMap(ctx, P, inView, upright, k, full, now, PIN) {
     const g = this.g, R = this.R, rc = this.rc || {}, m = this.me || {}; if (!R) return;
     const at = (x, z, fn) => { const [ex, ey] = P(x, z); if (inView(ex, ey)) upright(ex, ey, fn); };
-    const thief = g.team === 'thieves', active = rc.st === 1;
+    const thief = g.team === 'thieves', active = rc.st === 1 && !g.rival('rotex');
     if (active && (thief || m.al)) {
       const pts = R.route.route;
       const line = () => { ctx.beginPath(); pts.forEach(([x, z], i) => { const q = P(x, z); if (i) ctx.lineTo(...q); else ctx.moveTo(...q); }); ctx.stroke(); };

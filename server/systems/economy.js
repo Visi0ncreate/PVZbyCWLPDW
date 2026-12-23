@@ -10,7 +10,6 @@
 import { WEAPON_BY_ID, magPrice } from '../../shared/weapons.js';
 import { VEHICLE_BY_ID } from '../../shared/vehicles.js';
 import { ITEM_BY_ID, POLICE_FREE_GEAR, GUN_SHOP_STOCK } from '../../shared/items.js';
-import { baseAt } from '../../shared/map.js';
 import { dist, sameFloor } from '../../shared/geom.js';
 import { TEAMS } from '../../shared/config.js';
 import * as inv from './inventory.js';
@@ -18,7 +17,7 @@ import * as inv from './inventory.js';
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
 const HOME_NPC = (p) => (p.team === TEAMS.POLICE ? 'u kwatermistrza w komendzie' : 'u magazyniera w kryjówce');
 
-function ownBase(g, p) { return baseAt(g.map, p.team, p.x, p.z, 5); }
+function ownBase(g, p) { return g.ownBaseAt(p, 5); }
 
 // Stoi przy NPC własnej drużyny w bazie (kwatermistrz / magazynier)?
 export function nearNpc(g, p) {
@@ -39,7 +38,7 @@ export function nearShop(g, p, kind) {
 export function stockFor(team) { return GUN_SHOP_STOCK[team] || []; }
 
 // v15: zniżka drużyny (nagroda za misję z wulkanem: −20% na wszystkie zakupy złodziei).
-export function discountFor(g, p) { return p.team === TEAMS.THIEVES ? (g.thiefDiscount || 0) : 0; }
+export function discountFor(g, p) { return p.team === TEAMS.THIEVES ? (g.discounts[p.crew ?? 0] || 0) : 0; }
 export function priceFor(g, p, base) { const d = discountFor(g, p); return d ? Math.round(base * (1 - d)) : base; }
 
 // Kupno w sklepie z bronią. Broń → zapisana na rundę (odbiór w bazie); apteczka / wytrych → od razu do ekwipunku.
@@ -128,7 +127,7 @@ function parseAmount(raw, max) {
 
 export function deposit(g, p, raw) {
   if (p.team !== TEAMS.THIEVES) return;
-  if (!nearSafe(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Pieniądze wpłacisz przy sejfie w jednej z kryjówek.' });
+  if (!nearSafe(g, p)) return g.notifyPlayer(p, { kind: 'error', text: `Pieniądze wpłacisz przy sejfie w ${p.crew != null ? 'bazie swojej ekipy' : 'jednej z kryjówek'}.` });
   const a = parseAmount(raw, p.money);
   if (a <= 0) return g.notifyPlayer(p, { kind: 'error', text: 'Nie masz gotówki do wpłaty.' });
   p.money -= a; g.teamBank += a;
@@ -140,7 +139,7 @@ export function deposit(g, p, raw) {
 
 export function withdraw(g, p, raw) {
   if (p.team !== TEAMS.THIEVES) return;
-  if (!nearSafe(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Pieniądze wypłacisz przy sejfie w jednej z kryjówek.' });
+  if (!nearSafe(g, p)) return g.notifyPlayer(p, { kind: 'error', text: `Pieniądze wypłacisz przy sejfie w ${p.crew != null ? 'bazie swojej ekipy' : 'jednej z kryjówek'}.` });
   const a = parseAmount(raw, g.teamBank);
   if (a <= 0) return g.notifyPlayer(p, { kind: 'error', text: 'Sejf drużyny jest pusty.' });
   g.teamBank -= a; p.money += a;
@@ -156,7 +155,7 @@ export function transfer(g, p, toId, amount) {
   if (p.state !== 'alive' || p.stunnedUntil > g.now) return g.notifyPlayer(p, { kind: 'error', text: 'Nie możesz teraz robić przelewów.' });
   const q = g.players.get(toId);
   amount = Math.floor(+amount);
-  if (!q || q === p || q.team !== p.team || !(amount > 0)) return;
+  if (!q || q === p || !g.same(q, p) || !(amount > 0)) return;
   if (!g.spend(p, amount)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });
   q.money += amount;
   g.notifyPlayer(p, { kind: 'info', text: `Przekazano ${fmt(amount)} dla ${q.name}.` });

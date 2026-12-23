@@ -31,7 +31,7 @@ export function accept(g, p) {
   const M = g.lysy;
   if (p.state !== 'alive' || p.vehicleId) return;
   if (!nearNpc(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do Łysego (willa w lesie Kopaniny).' });
-  if (p.team !== TEAMS.THIEVES) return copReward(g, p);
+  if (!g.mine(p)) return copReward(g, p);
   if (M.state === 'done') return g.notifyPlayer(p, { kind: 'error', text: 'Łysy: „Plakaty wiszą, traktor wydany. Głosujcie na Łysego!”' });
   if (M.state === 'return') return finish(g, p);
   if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: `Łysy: „No dalej, zostało ${left(g)} plakatów!”` });
@@ -110,7 +110,7 @@ export function hang(g, p) {
   if (p.state !== 'alive' || p.perch == null || p.climb) return;
   const b = L(g).boards[p.perch];
   if (M.hangs.has(b.i)) return g.notifyPlayer(p, { kind: 'error', text: 'Ktoś już przy tym plakacie pracuje.' });
-  if (p.team === TEAMS.THIEVES) {
+  if (g.mine(p)) {
     if (M.state === 'idle') return g.notifyPlayer(p, { kind: 'error', text: 'Najpierw weź plakaty od Łysego (willa w lesie Kopaniny).' });
     if (M.state === 'done' || M.posted[b.i]) return g.notifyPlayer(p, { kind: 'info', text: 'Tu już wisi plakat Łysego.' });
     M.hangs.set(b.i, { b: b.i, pid: p.id, t0: g.now, dur: g.cfg.lysyHangSec, tear: false });
@@ -159,7 +159,7 @@ export function update(g, now) {
   // cynk: złodziej wjeżdża do miasta, w którym plakat jeszcze nie wisi
   if (M.state === 'active') {
     for (const p of g.players.values()) {
-      if (p.team !== TEAMS.THIEVES || !p.connected || p.state !== 'alive') continue;
+      if (!g.mine(p) || !p.connected || p.state !== 'alive') continue;
       const t = townAt(g.map, p.x, p.z); if (!t) continue;
       const b = boards.find((q) => q.townId === t.id);
       if (!b || M.posted[b.i] || M.alerted.has(b.i)) continue;

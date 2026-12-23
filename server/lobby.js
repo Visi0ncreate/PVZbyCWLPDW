@@ -1,6 +1,6 @@
 // Lobby: kody, host, przypisywanie drużyn, start, powrót do lobby, reconnect.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { CONFIG, TEAMS, MODES, DEFAULT_MODE } from '../shared/config.js';
+import { CONFIG, TEAMS, MODES, DEFAULT_MODE, CREWS } from '../shared/config.js';
 import { Game } from './game.js';
 import { otherTeam, halfSummary, matchResult } from './match.js';
 
@@ -47,7 +47,7 @@ export class LobbyManager {
     const me = lobby.players.get(ctx.pid);
     if (!me) return;
     switch (msg.t) {
-      case 'assign': return this.assign(lobby, me, msg.pid, msg.team);
+      case 'assign': return this.assign(lobby, me, msg.pid, msg.team, msg.crew);
       case 'settings': return this.settings(lobby, me, msg.settings);
       case 'start': return this.start(lobby, me);
       case 'backToLobby': return this.backToLobby(lobby, me);
@@ -64,7 +64,7 @@ export class LobbyManager {
     let code; do code = makeCode(); while (this.lobbies.has(code) || TEST_CODES[code]);
     const lobby = {
       code, hostId: null, test: testCode ? TEST_CODES[testCode].level : 0, testMoney: testCode ? TEST_CODES[testCode].startMoney : 0, state: 'lobby', players: new Map(), game: null, loop: null, lastResult: null,
-      match: null, settings: { mode: DEFAULT_MODE, lootThreshold: CONFIG.lootThreshold, roundMinutes: CONFIG.roundDurationSec / 60, allowMoneyTransfer: CONFIG.allowMoneyTransfer },
+      match: null, settings: { mode: DEFAULT_MODE, crews: 2, lootThreshold: CONFIG.lootThreshold, roundMinutes: CONFIG.roundDurationSec / 60, allowMoneyTransfer: CONFIG.allowMoneyTransfer },
     };
     this.lobbies.set(code, lobby);
     const p = this.addPlayer(lobby, conn, name);
@@ -90,7 +90,7 @@ export class LobbyManager {
     let n = cleanName(name);
     const names = new Set([...lobby.players.values()].map((p) => p.name));
     for (let i = 2; names.has(n); i++) n = `${cleanName(name).slice(0, NAME_MAX - 2)}${i}`;
-    const p = { id: randomUUID().slice(0, 8), name: n, team: null, conn, token: randomUUID(), connected: true, dropTimer: null };
+    const p = { id: randomUUID().slice(0, 8), name: n, team: null, crew: null, conn, token: randomUUID(), connected: true, dropTimer: null };
     lobby.players.set(p.id, p);
     this.sessions.set(p.token, { code: lobby.code, pid: p.id });
     conn.ctx = { code: lobby.code, pid: p.id };
@@ -166,11 +166,13 @@ export class LobbyManager {
     this.lobbies.delete(lobby.code);
   }
 
-  assign(lobby, me, pid, team) {
+  // v48: przydział do ekipy jest osobny od drużyny, więc zmiana trybu niczego nie kasuje
+  assign(lobby, me, pid, team, crew) {
     if (me.id !== lobby.hostId || lobby.state !== 'lobby') return;
     const p = lobby.players.get(pid);
     if (!p) return;
-    p.team = team === TEAMS.POLICE || team === TEAMS.THIEVES ? team : null;
+    if (lobby.settings.mode === 'crews') p.crew = Number.isInteger(crew) && crew >= 0 && crew < lobby.settings.crews ? crew : null;
+    else p.team = team === TEAMS.POLICE || team === TEAMS.THIEVES ? team : null;
     this.broadcastLobby(lobby);
   }
 
@@ -178,6 +180,7 @@ export class LobbyManager {
     if (me.id !== lobby.hostId || lobby.state !== 'lobby' || !s) return;
     const st = lobby.settings;
     if (MODES.some((m) => m.id === s.mode && m.ready)) st.mode = s.mode; // v47
+    if (s.crews === 2 || s.crews === 3) { st.crews = s.crews; for (const p of lobby.players.values()) if (p.crew >= s.crews) p.crew = null; } // v48
     if (s.lootThreshold != null) st.lootThreshold = Math.min(1e7, Math.max(1000, Math.round(+s.lootThreshold) || CONFIG.lootThreshold));
     if (s.roundMinutes != null) st.roundMinutes = Math.min(30, Math.max(1, Math.round(+s.roundMinutes) || 30));
     if (s.allowMoneyTransfer != null) st.allowMoneyTransfer = !!s.allowMoneyTransfer;
@@ -187,6 +190,14 @@ export class LobbyManager {
   validate(lobby) {
     const ps = [...lobby.players.values()].filter((p) => p.connected);
     const errors = [];
+    if (lobby.settings.mode === 'crews') { // v48
+      const list = CREWS.slice(0, lobby.settings.crews);
+      if (lobby.test) { if (!ps.some((p) => p.crew != null)) errors.push('Wybierz ekipę.'); }
+      else for (const [i, c] of list.entries()) if (!ps.some((p) => p.crew === i)) errors.push(`Ekipa ${c.name} nie ma jeszcze nikogo.`);
+      const un = ps.filter((p) => p.crew == null);
+      if (un.length) errors.push(`Nieprzypisani gracze: ${un.map((p) => p.name).join(', ')}.`);
+      return errors;
+    }
     if (lobby.test) {
       // tryb testowy: wystarczy jeden gracz w dowolnej drużynie
       if (!ps.some((p) => p.team)) errors.push('Wybierz drużynę (🚓 policja albo 💰 złodzieje).');
@@ -212,6 +223,8 @@ export class LobbyManager {
       return this.startHalf(lobby);
     }
     lobby.match = null;
+    // v48: bez progu wygranej – od stałej kwoty liczą się tylko nagrody za misje
+    if (s.mode === 'crews') return this.launch(lobby, { lootThreshold: CONFIG.lootThreshold, roundDurationSec: s.roundMinutes * 60, crews: s.crews });
     this.launch(lobby, { lootThreshold: s.lootThreshold, roundDurationSec: s.roundMinutes * 60 });
   }
 
@@ -233,7 +246,7 @@ export class LobbyManager {
       if (lobby.testMoney) config.startMoney = { [TEAMS.POLICE]: lobby.testMoney, [TEAMS.THIEVES]: lobby.testMoney };
     }
     lobby.game = new Game({
-      players: [...lobby.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team })),
+      players: [...lobby.players.values()].map((p) => (round.crews ? { id: p.id, name: p.name, team: TEAMS.THIEVES, crew: p.crew } : { id: p.id, name: p.name, team: p.team })),
       config,
       send: (pid, m) => { const p = lobby.players.get(pid); if (p && p.conn) p.conn.send(m); },
       onEnd: (result) => this.onGameEnd(lobby, result),
@@ -337,8 +350,9 @@ export class LobbyManager {
     me.chatBudget = Math.min(CHAT_BURST, (me.chatBudget ?? CHAT_BURST) + ((now - (me.chatAt || now)) / 1000) * CHAT_PER_SEC); me.chatAt = now;
     if (me.chatBudget < 1) return me.conn?.send({ t: 'info', text: 'Piszesz za szybko – poczekaj chwilę.' });
     me.chatBudget--;
-    const only = team && lobby.state === 'game' && me.team ? me.team : null;
-    for (const p of lobby.players.values()) if (!only || p.team === only) p.conn?.send({ t: 'chat', from: me.name, team: me.team, text: t, only: only ? 1 : 0 });
+    const crews = lobby.settings.mode === 'crews', side = (p) => (crews ? p.crew : p.team); // v48: w trybie z ekipami – do swojej ekipy
+    const only = team && lobby.state === 'game' ? side(me) : null;
+    for (const p of lobby.players.values()) if (only == null || side(p) === only) p.conn?.send({ t: 'chat', from: me.name, team: crews ? 'thieves' : me.team, crew: crews ? me.crew ?? undefined : undefined, text: t, only: only ? 1 : 0 });
   }
 
   sendLobbyEvent(lobby, text) {
@@ -348,7 +362,7 @@ export class LobbyManager {
   broadcastLobby(lobby) {
     const base = {
       t: 'lobby', code: lobby.code, test: lobby.test, hostId: lobby.hostId, state: lobby.state, settings: lobby.settings,
-      players: [...lobby.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, connected: p.connected })),
+      players: [...lobby.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, crew: p.crew, connected: p.connected })),
       errors: this.validate(lobby),
     };
     for (const p of lobby.players.values()) p.conn?.send(base);
