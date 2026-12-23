@@ -6,7 +6,7 @@ import { heightAt } from '/shared/map.js';
 import { roadLift } from '/shared/surface.js';
 import { PED } from '/shared/npcsim.js';
 import { civType } from '/shared/traffic.js';
-import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, animateVehicle, blobShadow } from './models.js';
+import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, animateVehicle, blobShadow, vehicleDetail, personDetail } from './models.js';
 import { wrapAngle } from '/shared/geom.js';
 
 // 13 lakierów i talia modeli z shared/traffic.js (długości bez wspólnego dzielnika) – powtarza się dopiero co kilkaset aut
@@ -110,6 +110,7 @@ export class Npcs {
       const near = live && d < this.pedVis;
       p.obj.visible = near;
       if (!near) { p.acc = 0; continue; } // bardzo daleko: bez animacji i bez rysowania
+      personDetail(p.obj, d);
       // krótki "lot" po potrąceniu
       const fl = now - p.downAt, hop = down && fl < 0.55 ? Math.sin((fl / 0.55) * Math.PI) * 0.9 : 0;
       p.obj.position.set(p.x, p.y + hop, p.z);
@@ -127,6 +128,7 @@ export class Npcs {
       const near = live && d < this.carVis;
       c.obj.visible = near;
       if (!near) { c.acc = 0; continue; }
+      vehicleDetail(c.obj, d);
       const y = heightAt(this.map, c.x, c.z);
       c.y = y + (d < 150 || c.lift == null ? (c.lift = roadLift(this.map, c.x, c.z)) : c.lift);
       c.acc = (c.acc || 0) + dt;

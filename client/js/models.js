@@ -6,6 +6,7 @@ import { personMesh, HAIR_STYLES, OUTFITS } from './people.js';
 import { weaponMesh } from './weapons.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { glassWithout, ASSETS } from './assets.js';
+import { isFar, VIEW } from './lod.js';
 import { busMaterial } from './buses.js';
 import { buildRigCharacter, animateRig, setRigWeapon } from './rig.js';
 
@@ -141,7 +142,7 @@ export function buildCharacter(team, opts = {}) {
   if (opts.bald) colors.Hair = 0xc2410c; // Łysy: łysa głowa i ruda kozia bródka bez wąsów
   const old = model.getObjectByName('HumanBody'); if (old) old.removeFromParent();
   model.updateMatrixWorld(true);
-  personMesh(model, spec, colors);
+  const bodies = personMesh(model, spec, colors);
   const handR = model.getObjectByName('handR'), headTopY = 1.8;
   // mocowanie broni: orientacja liczona w pozie "aim", żeby lufa patrzyła przed siebie
   const mixer = new THREE.AnimationMixer(model);
@@ -168,11 +169,16 @@ export function buildCharacter(team, opts = {}) {
     const a = mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); act[name] = a;
   }
   if (H.clips.sit) { const a = mixer.clipAction(H.clips.sit); a.play(); a.setEffectiveWeight(0); act.sit = a; }
-  root.userData = { glb: true, model, mixer, act, mount, weapon: null, weaponModel: null, melee: true, phase: Math.random() * 10, headTopY };
+  root.userData = { glb: true, model, mixer, act, mount, bodies, weapon: null, weaponModel: null, melee: true, phase: Math.random() * 10, headTopY };
   castShadows(root);
   return root;
 }
 
+// v52: przechodzień z daleka – uproszczona siatka na tym samym szkielecie
+export function personDetail(obj, d) {
+  const u = obj.userData; if (!u.bodies) return; const f = isFar(u.isFar, d, VIEW.ped); if (f === !!u.isFar) return;
+  u.isFar = f; u.bodies[0].visible = !f; u.bodies[1].visible = f;
+}
 export function setCharacterWeapon(ch, model, buildFn = buildWeapon) {
   if (model === 'artur') model = null; // Artura niesie się na plecach (game.js), nie w ręce
   const u = ch.userData;
@@ -288,6 +294,7 @@ export function buildVehicle(def) {
     const n = o.name || '';
     if (/^Wheel_/.test(n)) { u.wheels.push(o); if (/^Wheel_F/.test(n)) { u.frontWheels.push(o); o.rotation.order = 'YXZ'; } } // najpierw skręt, potem toczenie – inaczej koło się chwieje
     if (n === 'Door_L') (u.doors ||= [])[0] = o; if (n === 'Door_R') (u.doors ||= [])[1] = o; // v50
+    if (n === 'merged_Cabin') (u.cabin ||= []).push(o);
     if (n === 'CarGlass') (u.glass ||= []).push({ o, g: o.geometry });
     if (n === 'Rotor') u.rotor = o;
     if (n === 'TailRotor') u.tail = o;
@@ -314,6 +321,11 @@ export function buildVehicle(def) {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
     cone.visible = false; g.add(cone); u.spot = cone;
   }
+  const far = def.kind === 'car' && !def.tipper && ASSETS.vehiclesFar[def.body]; // v52: uproszczone nadwozie z daleka (koguty i napisy zostają)
+  if (far) {
+    u.nearParts = []; body.traverse((o) => { if (o.isMesh && /^(merged_|CarGlass)/.test(o.name) && o.name !== 'merged_Cabin') u.nearParts.push(o); });
+    u.far = far.clone(); for (const o of u.far.children) if (o.name === 'merged_Paint') o.material = paintFor(def, o.material); u.far.visible = false; body.add(u.far);
+  }
   const sz = new THREE.Box3().setFromObject(body).getSize(new THREE.Vector3());
   u.shadow = blobShadow(sz.x * 1.5, sz.z * 1.25); g.add(u.shadow);
   g.userData = u;
@@ -325,6 +337,12 @@ export function buildVehicle(def) {
 export function setGlass(obj, mask) {
   const u = obj.userData; if (!u.glass || u.glassMask === mask) return; u.glassMask = mask;
   for (const q of u.glass) q.o.geometry = glassWithout(q.g, mask);
+}
+// v52: przełącza auto między pełnym a uproszczonym modelem; open – wybita szyba albo otwarte drzwi, wtedy widać wnętrze
+export function vehicleDetail(obj, d, open = false) {
+  const u = obj.userData; if (u.cabin && u.cabinOn !== open) { u.cabinOn = open; for (const o of u.cabin) o.visible = open; }
+  if (!u.far) return; const f = isFar(u.isFar, d, VIEW.car); if (f === !!u.isFar) return;
+  u.isFar = f; u.far.visible = f; for (const o of u.nearParts) o.visible = !f;
 }
 export function setDoor(obj, k, open) { const d = obj.userData.doors?.[k]; if (d) d.rotation.y = (k ? 1 : -1) * 1.15 * open; }
 

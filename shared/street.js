@@ -61,8 +61,15 @@ function layout(map) {
   // przystanki: wiata i kosz
   const walk = (x, z) => map.sidewalks.find((s) => x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1);
   for (const s of trafficOf(map).stops) { const w = walk(s.x, s.z), y = w ? w.y + 0.16 : H(s.x, s.z), c = Math.cos(s.yaw), n = Math.sin(s.yaw); add('stop', s.x, y, s.z, s.yaw); add('bin', s.x + c * 2.05 - n * 0.3, y, s.z - n * 2.05 - c * 0.3, s.yaw); }
+  thinOut(put, inTown);
   highwayBoards(map, add, nearHwy, H);
   return { put, ads };
+}
+// v52: o ok. 20% mniej drobiazgów w miastach (wydajność). Ułamek = ile sztuk zostaje, równo rozłożone; ławki, donice, skrzynki,
+// kontenery na surowce i wiaty (na nich się staje i za nimi chowa) oraz latarnie i światła zostają wszystkie.
+export const KEEP = { poleNotices: 0.25, poleBaskets: 0.5, poleBin: 0.5, bollard: 0.67, wheelie: 0.67, bin: 0.8 };
+function thinOut(put, inTown) {
+  for (const [k, f] of Object.entries(KEEP)) { let n = 0; const a = put[k] || [], out = []; for (let i = 0; i < a.length; i += 4) if (!inTown(a[i], a[i + 2]) || Math.floor(++n * f) > Math.floor((n - 1) * f)) out.push(a[i], a[i + 1], a[i + 2], a[i + 3]); put[k] = out; }
 }
 // billboardy przy szosach, co ok. 300 m
 function highwayBoards(map, add, nearHwy, H) {

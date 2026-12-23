@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CABINS, PANE } from '../../shared/vehicles.js';
+import { simplify, lodReady } from './lod.js';
 
-export const ASSETS = { human: null, chars: {}, vehicles: {}, vehiclesFlat: {}, props: {}, ready: false };
+export const ASSETS = { human: null, chars: {}, vehicles: {}, vehiclesFlat: {}, vehiclesFar: {}, props: {}, ready: false };
 // v15: modele pojedynczych postaci/obiektów (bez szkieletu) – Artur (tools/characters/real).
 const PROP_FILES = { artur: 'artur' };
 // Postacie graczy (szkielet i animacje od Patryka, wygląd z tools/characters/real → client/models/police.glb, thief.glb).
@@ -25,11 +26,11 @@ export function loadAssets(onProgress = () => {}) {
   const loader = new GLTFLoader();
   const jobs = [['human', '/models/human.glb'], ...Object.entries(CHAR_FILES).map(([team, f]) => ['c:' + team, `/models/${f}.glb`]), ...Object.entries(VEHICLE_FILES).map(([body, f]) => ['v:' + body, `/models/${f}.glb`]), ...Object.entries(PROP_FILES).map(([k, f]) => ['p:' + k, `/models/${f}.glb`])];
   let done = 0;
-  promise = Promise.all(jobs.map(([key, url]) => loader.loadAsync(url).then((g) => {
+  promise = Promise.all(jobs.map(([key, url]) => loader.loadAsync(url).then(async (g) => {
     if (key === 'human') ASSETS.human = prepareHuman(g);
     else if (key.startsWith('c:')) ASSETS.chars[key.slice(2)] = prepareRig(g);
     else if (key.startsWith('p:')) { splitLods(g.scene, 2 * LOD_DIST); ASSETS.props[key.slice(2)] = g.scene; }
-    else { const k = key.slice(2), flat = PATRYK.has(k); ASSETS.vehiclesFlat[k] = optimizeVehicle(g.scene.clone(true), false, flat, k); ASSETS.vehicles[k] = optimizeVehicle(g.scene, true, flat, k); }
+    else { const k = key.slice(2), flat = PATRYK.has(k); ASSETS.vehiclesFlat[k] = optimizeVehicle(g.scene.clone(true), false, flat, k); ASSETS.vehicles[k] = optimizeVehicle(g.scene, true, flat, k); if (/^car_/.test(VEHICLE_FILES[k])) await farVehicle(k); }
   }).catch((e) => console.warn('Nie wczytano modelu', url, e)).finally(() => onProgress(++done / jobs.length)))).then(() => { ASSETS.ready = true; return ASSETS; });
   return promise;
 }
@@ -44,12 +45,11 @@ const LOOK = { LightBar: [0x1f3f8f, 0.35, 0.2, 0], // nazwa materiału -> [kolor
 const baseName = (m) => (m.name || '').replace(/\.\d+$/, '');
 export const restMaterial = pbrVertexMaterial();
 const restFlat = pbrVertexMaterial(true);
-// v50: przez szyby widać wnętrze, więc nadwozie z kabiną rysujemy z obu stron (słupki i dach od środka)
+// v50: przez wybitą szybę widać wnętrze, więc nadwozie z kabiną rysujemy z obu stron (słupki i dach od środka)
 const twoSided = (m) => { m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide; return m; };
 const restCabin = twoSided(pbrVertexMaterial()), restCabinFlat = twoSided(pbrVertexMaterial(true));
-// Szkło: z przodu prawie przezroczyste, pod kątem odbija niebo.
-export const glassMaterial = new THREE.MeshStandardMaterial({ name: 'CarGlass', color: 0x10181c, roughness: 0.04, metalness: 0.1, envMapIntensity: 1.6, transparent: true, opacity: 0.3, depthWrite: false });
-glassMaterial.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = mix(0.24, 0.85, pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0));\n#include <opaque_fragment>'); };
+// Szkło aut: czarne, odbija niebo i nie widać przez nie środka (v52). Wnętrze i ludzie pokazują się dopiero przy wybitej szybie albo otwartych drzwiach.
+export const glassMaterial = new THREE.MeshStandardMaterial({ name: 'CarGlass', color: 0x141b21, roughness: 0.06, metalness: 0.55, envMapIntensity: 1.5 });
 export function pbrVertexMaterial(flat = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, flatShading: flat, envMapIntensity: 1.5 });
   m.onBeforeCompile = (sh) => {
@@ -88,13 +88,11 @@ export function glassWithout(g, mask) { // wspólne dla wszystkich aut tego mode
   }
   return m.get(mask);
 }
-// Kierowca auta NPC: prosta postać w tej samej siatce co nadwozie (bez dodatkowych wywołań rysowania).
-function civDriver(at) {
-  const out = [], put = (g, col, x, y, z, rx = 0, rz = 0) => { const q = g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz)).setPosition(at.x + x, at.y + y, at.z + z)); q.deleteAttribute('uv'); out.push(paintGeometry(q, col, 0.9, 0)); };
-  put(new THREE.CapsuleGeometry(0.17, 0.3, 4, 10).scale(1.15, 1, 0.78), 0x39465a, 0, 0.27, -0.06, -0.12); put(new THREE.CylinderGeometry(0.05, 0.06, 0.12, 8), 0xc99a7c, 0, 0.58, -0.1);
-  put(new THREE.SphereGeometry(0.105, 12, 9).scale(0.92, 1.2, 1.05), 0xc99a7c, 0, 0.72, -0.08); put(new THREE.SphereGeometry(0.114, 12, 6, 0, 6.29, 0, 1.45).scale(0.96, 1.2, 1.08), 0x2c2119, 0, 0.735, -0.1, -0.3);
-  for (const s of [1, -1]) { put(new THREE.CapsuleGeometry(0.052, 0.24, 3, 7), 0x39465a, s * 0.21, 0.32, 0.02, -0.75); put(new THREE.CapsuleGeometry(0.042, 0.22, 3, 7), 0x39465a, s * 0.17, 0.27, 0.22, -1.75); put(new THREE.SphereGeometry(0.048, 7, 5), 0xc99a7c, s * 0.13, 0.31, 0.38); put(new THREE.CapsuleGeometry(0.075, 0.34, 3, 7), 0x23272e, s * 0.1, -0.02, 0.2, 1.5); }
-  return out;
+// v52: auto z daleka – dwie siatki (lakier i reszta) ok. 2400 trójkątów razem, dla każdego modelu tyle samo (autobus 3800).
+async function farVehicle(k) {
+  await lodReady; const g = new THREE.Group(); g.name = 'FarBody';
+  ASSETS.vehiclesFlat[k].traverse((o) => { if (o.isMesh && /^merged_/.test(o.name)) { const m = new THREE.Mesh(simplify(o.geometry, (o.name === 'merged_Paint' ? 900 : 1500) * (/^(mks|pgzk)$/.test(k) ? 1.6 : 1), 0.03), o.material); m.name = o.name; g.add(m); } });
+  if (g.children.length) ASSETS.vehiclesFar[k] = g;
 }
 
 // Mniej wywołań rysowania: części pojazdu scalone względem "kotwic" (nadwozie, każde koło, wirniki).
@@ -102,7 +100,7 @@ function civDriver(at) {
 const ANCHOR = /^(Wheel_(F|R|FL|FR|RL|RR)$|Rotor$|Prop$|TailRotor$|Bed$|Tailgate$|Load$|Hoist$|Hoist_Stage\d$|Door_[LR]$)/, KEEP = /^(Lightbar|Livery)/;
 function optimizeVehicle(scene, movingParts = true, flat = false, bodyId = '') {
   scene.updateMatrixWorld(true);
-  const cabin = scene.getObjectByName('Cabin'), C = CABINS[bodyId] || { split: -9 }, clear = cabin ? (o) => /Glass/.test(o.material.name) : () => false; // v50: jest wnętrze – szyby przezroczyste
+  const cabin = scene.getObjectByName('Cabin'), C = CABINS[bodyId] || { split: -9 }, clear = cabin && movingParts ? (o) => /Glass/.test(o.material.name) : () => false; // auto gracza: szyby osobno, bo dają się wybić
   const anchors = [scene];
   if (movingParts) scene.traverse((o) => { if (o !== scene && ANCHOR.test(o.name)) anchors.push(o); });
   const anchorOf = (o) => { let p = o; while (p) { if (anchors.includes(p)) return p; if (KEEP.test(p.name)) return null; p = p.parent; } return scene; };
@@ -116,19 +114,19 @@ function optimizeVehicle(scene, movingParts = true, flat = false, bodyId = '') {
     for (const q of Object.keys(g.attributes)) if (q !== 'position' && q !== 'normal') g.deleteAttribute(q);
     if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().copy(a.matrixWorld).invert(), o.matrixWorld));
-    if (!groups.has(a)) groups.set(a, { paint: [], rest: [], glass: [] });
-    if (clear(o)) groups.get(a).glass.push(glassPanes(g, C, a.matrixWorld));
-    else if (k === 'Paint') { paintMat ||= new THREE.MeshPhysicalMaterial({ name: 'Paint', color: o.material.color, roughness: 0.34, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08, flatShading: flat, envMapIntensity: 1.35 }); if (cabin) twoSided(paintMat); groups.get(a).paint.push(g); }
+    if (!groups.has(a)) groups.set(a, { paint: [], rest: [], glass: [], cabin: [] });
+    if (cabin && /^(Interior|Seat)$/.test(k)) { if (movingParts) groups.get(a).cabin.push(paintGeometry(g, L[0], L[1], L[2])); }
+    else if (clear(o)) groups.get(a).glass.push(glassPanes(g, C, a.matrixWorld));
+    else if (k === 'Paint') { paintMat ||= new THREE.MeshPhysicalMaterial({ name: 'Paint', color: o.material.color, roughness: 0.34, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08, flatShading: flat, envMapIntensity: 1.35 }); if (cabin && movingParts) twoSided(paintMat); groups.get(a).paint.push(g); }
     else groups.get(a).rest.push(paintGeometry(g, L ? L[0] : o.material.color, L ? L[1] : Math.max(0.35, o.material.roughness ?? 0.7), L ? L[2] : Math.min(0.6, o.material.metalness ?? 0), L ? L[3] : 0));
     remove.push(o);
   });
   for (const o of remove) if (!anchors.includes(o)) o.parent.remove(o); else o.geometry = new THREE.BufferGeometry();
-  if (cabin && !movingParts) groups.get(scene).rest.push(...civDriver(cabin.position));
-  const shell = (a) => cabin && (a === scene || /^Door_/.test(a.name)); // koła zostają jednostronne
-  for (const [a, { paint, rest, glass }] of groups) for (const [list, m, n] of [[paint, paintMat, 'merged_Paint'], [rest, shell(a) ? (flat ? restCabinFlat : restCabin) : flat ? restFlat : restMaterial, 'merged_Rest'], [glass, glassMaterial, 'CarGlass']]) {
+  const shell = (a) => cabin && movingParts && (a === scene || /^Door_/.test(a.name)); // koła zostają jednostronne
+  for (const [a, { paint, rest, glass, cabin: inner }] of groups) for (const [list, m, n] of [[paint, paintMat, 'merged_Paint'], [rest, shell(a) ? (flat ? restCabinFlat : restCabin) : flat ? restFlat : restMaterial, 'merged_Rest'], [glass, glassMaterial, 'CarGlass'], [inner, restMaterial, 'merged_Cabin']]) {
     if (!list.length) continue;
     const geo = m === glassMaterial && list.length === 1 ? list[0] : mergeGeometries(list, false);
-    const mesh = new THREE.Mesh(geo, m); mesh.name = n; if (m === glassMaterial) mesh.renderOrder = 2; a.add(mesh); // po wodzie (renderOrder 1)
+    const mesh = new THREE.Mesh(geo, m); mesh.name = n; if (n === 'merged_Cabin') mesh.visible = false; a.add(mesh);
   }
   return scene;
 }

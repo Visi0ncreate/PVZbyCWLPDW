@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VEHICLE_BY_ID } from '/shared/vehicles.js';
 import { SHOW, SERV, BAYS, LIFT, PODIUM_H } from '/shared/salon.js';
 import { canvasTexture, FONT } from './interiorTextures.js';
-import { box, cyl, mat, bake, buildVehicle } from './models.js';
+import { box, cyl, mat, bake, buildVehicle, vehicleDetail } from './models.js';
 
 const PI = Math.PI, G = 0.18; // wierzch placu nad y0 (chodnik miejski ma 0,16)
 const DARK = 0x20242b, DARK2 = 0x2c323b, ROOF = 0xc4c9cd, LIGHT = 0xe3e6e8, GREY = 0x8d959d, CYAN = 0x35d6f5, YEL = 0xf5b81e, LEAF = 0x4f8a3c, LEAF2 = 0x3f7433, WOOD = 0x8a5a35, LINE = 0xe9e8e2;
@@ -140,7 +140,7 @@ export class SalonCars {
         made = true; const def = VEHICLE_BY_ID[c.id]; // lakier z salonu: bez malowania drużyny (radiowozy oklejamy po zakupie)
         c.obj = buildVehicle(c.paint == null ? def : { ...def, team: 'thieves', paint: c.paint }); c.obj.position.set(c.x, c.y, c.z); c.obj.rotation.y = c.yaw; this.g.scene.add(c.obj);
       }
-      if (c.obj) { c.obj.visible = vis; if (c.turn && vis) c.obj.rotation.y = c.yaw = (c.yaw + dt * 0.22) % (2 * PI); }
+      if (c.obj) { c.obj.visible = vis; vehicleDetail(c.obj, Math.hypot(c.x - cam.x, c.z - cam.z)); if (c.turn && vis) c.obj.rotation.y = c.yaw = (c.yaw + dt * 0.22) % (2 * PI); }
     }
   }
 }

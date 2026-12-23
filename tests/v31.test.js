@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { personMesh, HAIR_STYLES, OUTFITS } from '../client/js/people.js';
+import { lodReady } from '../client/js/lod.js';
 import { weaponMesh, WEAPON_MODELS } from '../client/js/weapons.js';
 import { WEAPONS } from '../shared/weapons.js';
 
@@ -11,13 +12,15 @@ const BONES = ['Bone', 'spine', 'chest', 'head', ...['L', 'R'].flatMap((s) => ['
 const rig = () => { const g = new THREE.Group(); for (const n of BONES) { const b = new THREE.Bone(); b.name = n; g.add(b); } return g; };
 const finite = (a) => a.array.every(Number.isFinite);
 
-test('NPC: każdy wariant ma poprawną siatkę przypiętą do istniejących kości i mieści się w budżecie', () => {
+test('NPC: każdy wariant ma poprawną siatkę przypiętą do istniejących kości i mieści się w budżecie', async () => {
+  await lodReady;
   for (const sex of ['m', 'f']) for (const outfit of new Set(OUTFITS[sex])) for (const hair of new Set(HAIR_STYLES[sex])) {
-    const m = personMesh(rig(), { sex, outfit, hair, beard: sex === 'm' ? 'full' : '', glasses: 1, pack: 1 }, { Skin: 0xe9c1a0 }), g = m.geometry, id = `${sex}/${outfit}/${hair}`;
+    const [m, far] = personMesh(rig(), { sex, outfit, hair, beard: sex === 'm' ? 'full' : '', glasses: 1, pack: 1 }, { Skin: 0xe9c1a0 }), g = m.geometry, id = `${sex}/${outfit}/${hair}`;
     assert.ok(finite(g.attributes.position) && finite(g.attributes.normal) && finite(g.attributes.color), id);
     const w = g.attributes.skinWeight; for (let i = 0; i < w.count; i++) assert.ok(Math.abs(w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i) - 1) < 1e-3, id);
     assert.ok(g.attributes.skinIndex.array.every((i) => i < BONES.length), id);
     assert.ok(g.index.count / 3 < 9000, `${id}: ${g.index.count / 3} trójkątów`);
+    assert.ok(far.geometry.index.count < g.index.count / 2 && far.geometry.attributes.skinIndex === g.attributes.skinIndex, `${id}: wersja z daleka`);
     g.computeBoundingBox(); assert.ok(g.boundingBox.min.y > -0.01 && g.boundingBox.max.y < 1.9, id);
   }
 });

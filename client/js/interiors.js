@@ -198,6 +198,8 @@ export class Interiors {
     }
     if (best) this.build(best);
   }
+  // v52: wszystkie wnętrza powstają na ekranie ładowania – wjazd do miasta nie szarpie. step(ułamek) pozwala odświeżyć pasek.
+  async prebuild(step) { let i = 0; for (const e of this.list) { if (!this.g.alive) return; if (!e.group) { this.build(e); e.group.visible = false; } await step(++i / this.list.length); } }
   build(e) {
     const { group, F, staff } = buildInterior(e.b, this.g.map); e.group = group; this.g.scene.add(group);
     if (e.b.storey === 0) baseExtras(this.g, e.b, F, group);

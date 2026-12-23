@@ -94,7 +94,7 @@ export function buildWorld(map, myTeam) {
     label.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + 4.6, b.z + fz * (b.d / 2 + 0.6)); root.add(signBoard(label, fx, fz, (fx ? b.d : b.w) * 0.94)); }
     const icon = placeSign(cs.short, { icon: gun ? 'sklep-bron' : 'salon', sub: gun ? 'BROŃ I AMUNICJA' : 'LANCER · FIESTA · I INNE', accent: gun ? '#ff6b5e' : '#5cc8ff', scale: 2.8 }); icon.position.set(b.x, b.y0 + b.h + 2.8, b.z); root.add(icon);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.7 }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(cs.zone.x, b.y0 + 0.24, cs.zone.z); root.add(ring);
+    ring.rotation.x = -Math.PI / 2; ring.position.set(cs.zone.x, b.y0 + 0.24, cs.zone.z); ring.userData.cull = 'detail'; root.add(ring);
   }
 
   // v24: darmowe garaże miejskie – brama rolowana, szyld, ikona na dachu, krąg przed bramą
@@ -114,7 +114,7 @@ export function buildWorld(map, myTeam) {
     label.position.set(fr.x + fx * 0.5, b.y0 + cg.door.h + 1.5, fr.z + fz * 0.5); root.add(signBoard(label, fx, fz, (fx ? b.d : b.w) * 0.94));
     const icon = placeSign('Garaż', { icon: 'garaz', sub: 'TWOJE AUTA', accent: '#ff6b5e', scale: 2.6 }); icon.position.set(b.x, b.y0 + b.h + 2.8, b.z); root.add(icon);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.75 }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(cg.zone.x, b.y0 + 0.24, cg.zone.z); root.add(ring);
+    ring.rotation.x = -Math.PI / 2; ring.position.set(cg.zone.x, b.y0 + 0.24, cg.zone.z); ring.userData.cull = 'detail'; root.add(ring);
   }
 
   // Fotoradary
@@ -138,7 +138,8 @@ export function buildWorld(map, myTeam) {
   const skip = new Set(); root.traverse((o) => { if (o.userData.noCull || o.userData.dynamic) skip.add(o); });
   const zones = [...map.towns.map((t) => ({ minX: t.minX - 60, maxX: t.maxX + 60, minZ: t.minZ - 60, maxZ: t.maxZ + 60 })),
     ...map.allBases.map((b) => ({ minX: b.x - b.halfW - 40, maxX: b.x + b.halfW + 40, minZ: b.z - b.halfD - 40, maxZ: b.z + b.halfD + 40 }))];
-  const culler = optimizeWorld(root, { skip, zones });
+  const keep = new Set([...rings.values(), ...camLights.values()]); for (const e of enterables) for (const o of Object.values(e)) if (o?.isObject3D) keep.add(o); // tych gra chowa albo zmienia
+  const culler = optimizeWorld(root, { skip, zones, keep });
   culler.onPreset = (P) => { TREE_LOD.value = P.treeLod; grass.setCount(P.grass); TERRAIN_Q.value = P.detail ? 1 : 0; };
   culler.onCamera = (cam) => { CAM_POS.value.copy(cam); };
   return { root, rings, camLights, sky, sunDir, spinners, waters, enterables, animated, fires, lava, culler };

@@ -3,6 +3,7 @@
 // Każdy wariant to jedna siatka (1 wywołanie rysowania); kształt jest wspólny, a kolory ma każda postać własne.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { simplify } from './lod.js';
 
 export const PARTS = ['Skin', 'Hair', 'Shirt', 'Pants', 'Shoes', 'Accent', 'White', 'Dark', 'Lip', 'Metal', 'Sole', 'Iris', 'Gold'];
 const P = Object.fromEntries(PARTS.map((k, i) => [k, i]));
@@ -167,12 +168,16 @@ function build(bones, { sex, outfit, hair, beard, glasses, pack }) {
   return b.done();
 }
 
-const cache = new Map();
+const cache = new Map(), farIndex = new Map(), BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.7); // człowiek w każdej pozie – poza kadrem nie jest rysowany
 // Siatka cywila gotowa do dodania do sklonowanego szkieletu (model = klon sceny human.glb w pozie spoczynkowej).
 export function personMesh(model, spec, colors) {
   const bones = []; model.traverse((o) => { if (o.isBone) bones.push(o); });
   const names = bones.map((o) => o.name), key = [spec.sex, spec.outfit, spec.hair, spec.beard || '', spec.glasses ? 1 : 0, spec.pack ? 1 : 0, names.length].join('|');
   if (!cache.has(key)) cache.set(key, build(names, spec));
+  if (!farIndex.has(key)) { // v52: te same wierzchołki i kości, ok. 1/5 trójkątów – dla przechodniów z daleka
+    const b = cache.get(key), t = new THREE.BufferGeometry(), c = new Float32Array(b.attributes.part.count * 3); for (let i = 0; i < c.length; i++) c[i] = ((b.attributes.part.getX((i / 3) | 0) + 1) * [0.37, 0.61, 0.83][i % 3]) % 1;
+    t.setAttribute('position', b.attributes.position); t.setAttribute('normal', b.attributes.normal); t.setAttribute('color', new THREE.BufferAttribute(c, 3)); t.setIndex(b.index); farIndex.set(key, simplify(t, 1000, 0.03, false).index);
+  }
   const base = cache.get(key), g = new THREE.BufferGeometry(), part = base.attributes.part, n = part.count, col = new Float32Array(n * 3);
   for (const k of Object.keys(base.attributes)) if (k !== 'part') g.setAttribute(k, base.attributes[k]);
   g.setIndex(base.index);
@@ -181,7 +186,9 @@ export function personMesh(model, spec, colors) {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   model.updateMatrixWorld(true);
   const mesh = new THREE.SkinnedMesh(g, mat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, side: THREE.DoubleSide }));
-  mesh.name = 'Person'; mesh.frustumCulled = false; model.add(mesh); mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4());
-  return mesh;
+  mesh.name = 'Person'; mesh.boundingSphere = BOUNDS.clone(); model.add(mesh); mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4());
+  const fg = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) fg.setAttribute(k, a); fg.setIndex(farIndex.get(key));
+  const far = new THREE.SkinnedMesh(fg, mat); far.name = 'PersonFar'; far.boundingSphere = BOUNDS.clone(); far.visible = false; model.add(far); far.bind(mesh.skeleton, mesh.bindMatrix);
+  return [mesh, far];
 }
 let mat = null;

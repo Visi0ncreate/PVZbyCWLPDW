@@ -2,6 +2,7 @@
 // strzelanie (wysyłane na serwer), efekty, HUD. Serwer ma ostatnie słowo we wszystkim.
 import * as THREE from 'three';
 import { PostFX } from './postfx.js';
+import { VIEW } from './lod.js';
 import { QUALITY, QUALITY_PL, getQuality, getQualityMode, setQualityMode, setAutoLevel, presetFor, gfxFlags, PerfMeter } from './perf.js';
 import { ServerClock, Track, INTERP_DELAY } from './interp.js';
 import { settings } from './settings.js';
@@ -28,7 +29,7 @@ import { rainAt } from '/shared/weather.js';
 import { GARAGE_R } from '/shared/bases.js';
 import { attachAt } from '/shared/ladders.js';
 import { setMaterialDetail } from './materials.js';
-import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS, setGlass, setDoor } from './models.js';
+import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS, setGlass, setDoor, vehicleDetail, personDetail } from './models.js';
 import { seatCharacter, startBoarding, boardingPose, resetScale, seatLow } from './boarding.js';
 import { buildParaglider, buildHangGlider, GLIDER_PIVOT } from './gliders.js';
 import { Npcs } from './npc.js';
@@ -150,7 +151,7 @@ export class GameClient {
     this.npcs.onPedDown = (p) => { const d = dist(p.x, p.z, this.me.x, this.me.z); if (d < 80) { sfx.playThud(1 - d / 80); this.effects.dust(p.x, p.y, p.z, { n: 4, size: 1, col: 0xb8b0a0 }); } };
     this.shake = 0; this.npcHitT = new Map();
     this.buildBaseNpcs();
-    this.interiors = new Interiors(this); // v35: wnętrza powstają, gdy gracz podejdzie
+    this.interiors = new Interiors(this); // v35: wnętrza sklepów i baz, widoczne z bliska
     this.volcano = new VolcanoClient(this);
     this.lysy = new LysyClient(this);
     this.jeweler = new JewelerClient(this); // v20: napad na jubilera w Wieży Wschodniej
@@ -177,7 +178,7 @@ export class GameClient {
   applyQuality(q) {
     const P = presetFor(q), F = gfxFlags();
     this.quality = q;
-    this.fx.apply(q);
+    this.fx.apply(q); Object.assign(VIEW, { car: P.carLod, ped: P.pedLod });
     this.fogBase = [P.fogNear, P.fogFar]; this.applyWeather();
     this.world.culler.setPreset(P);
     setMaterialDetail(this.scene, P.detail);
@@ -985,6 +986,7 @@ export class GameClient {
     const nowMs = performance.now();
     const dt = Math.min(0.05, (nowMs - this.lastFrame) / 1000); this.lastFrame = nowMs;
     const now = nowMs / 1000;
+    VIEW.k = Math.tan(70 * Math.PI / 360) / Math.tan(this.camera.fov * Math.PI / 360); // luneta
     if (this.snap) this.step(dt, now);
     for (const m of this.world.animated) if (m.userData.sh) m.userData.sh.uniforms.time.value = now;
     SWAY_TIME.value = now; SKY_TIME.value = now; if (this.roundT0 != null) setTrafficTime(now - this.roundT0);
@@ -997,9 +999,21 @@ export class GameClient {
     this.autoQuality(now);
   }
 
+  // v52: gdy poziom jakości jest już dobrany, a nadal brakuje FPS, tryb automatyczny zmniejsza samą rozdzielczość obrazu 3D
+  // (najwyżej do 70%). Jeżeli to nie pomaga (hamuje procesor, nie karta), wraca do pełnej i więcej nie próbuje.
+  autoScale(now) {
+    const S = this.scaler ||= { t: now, from: 0, off: false, up: 20 }; if (S.off || document.hidden || (this.autoChecks ?? 0) < 3) { S.t = now; return; }
+    if (now - S.t < 4) return;
+    const fps = this.perf.avgFps(3), k = this.fx.scale, set = (v) => { this.fx.setScale(+v.toFixed(2)); this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov); S.t = now; };
+    if (S.from) { const gain = fps / S.from; S.from = 0; if (gain < 1.04) { set(1); S.off = true; return; } }
+    if (fps > 0 && fps < 45 && k > 0.7) { S.from = fps; S.up = Math.min(120, S.up * 2); set(Math.max(0.7, k - 0.1)); }
+    else if (fps > 57 && k < 1 && now - S.t > S.up) set(Math.min(1, k + 0.1));
+  }
   // Tryb automatyczny: po starcie mierzymy FPS i w razie potrzeby obniżamy (albo podnosimy) jakość.
   autoQuality(now) {
-    if (getQualityMode() !== 'auto' || !this.snap) return;
+    if (getQualityMode() !== 'auto') { this.fx.setScale(1); return; }
+    if (!this.snap) return;
+    this.autoScale(now);
     if (!this.autoT) { this.autoT = now; this.autoChecks = 0; return; }
     if (now - this.autoT < 8 || this.autoChecks >= 3 || document.hidden) return;
     const fps = this.perf.avgFps(5);
@@ -1145,7 +1159,8 @@ export class GameClient {
       v.obj.position.set(v.x, v.y + v.lift, v.z); v.obj.rotation.y = v.yaw;
       // koła, syreny, wirniki: z bliska co klatkę, z daleka rzadziej
       if (W) { const k = mine ? this.local : { wPitch: W.pitch, wRoll: W.roll }; v.wP = k.wPitch || 0; v.wR = k.wRoll || 0; }
-      setGlass(v.obj, v.gb | (v.leanMask || 0)); v.leanMask = 0;
+      const gm = v.gb | (v.leanMask || 0); setGlass(v.obj, gm); v.leanMask = 0; // v52: czarne szyby – do środka zagląda się tylko przez wybitą szybę, opuszczone okno albo otwarte drzwi
+      v.seeIn = !!gm || !!v.doorSw || !!v.boardN; v.boardN = 0; vehicleDetail(v.obj, Math.hypot(v.x - cam.x, v.z - cam.z), v.seeIn);
       if (v.doorSw) { const t = (now - v.doorSw.t0) / 0.75; setDoor(v.obj, v.doorSw.k, t >= 1 ? 0 : Math.sin(Math.PI * Math.sqrt(Math.max(0, t)))); if (t >= 1) v.doorSw = null; }
       v.animAcc += dt;
       if (mine || W && near || v.animAcc >= animStep(Math.hypot(v.x - cam.x, v.z - cam.z))) {
@@ -1174,7 +1189,8 @@ export class GameClient {
       if (lean && vdef.kind === 'car') veh.leanMask = (veh.leanMask || 0) | (1 << (seatI === 1 ? PANE.FR : seatI % 2 ? PANE.RR : PANE.RL)); // wychylony = szyba opuszczona
       const hidden = veh && !rides && !lean && (!inside || Math.hypot(veh.x - cam.x, veh.z - cam.z) > 130);
       let bp = null; if (!inside) resetScale(p.obj);
-      p.obj.visible = !hidden;
+      if (p.board) veh.boardN = 1;
+      p.obj.visible = !hidden; const inDark = inside && !p.board && vdef.kind !== 'boat' && !veh.seeIn; if (p.obj.userData.model) p.obj.userData.model.visible = !inDark; // nazwa kolegi nad autem zostaje
       if (lean) {
         // stoi w aucie wychylony przez okno: biodra na parapecie, tułów przechylony na zewnątrz burty i obrócony
         // w stronę celu, nogi zostają w środku (schowane w karoserii). Obrót = yaw auta · przechył · obrót do celu.
@@ -1226,7 +1242,7 @@ export class GameClient {
       const swim = !veh && !gl && isSwimming(this.map, p); // v46
       const crouch = !veh && (isMe ? !!this.me.crouch : !!p.cr);
       p.animAcc += dt;
-      if (isMe || (p.obj.visible && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
+      if (!inDark && isMe || (p.obj.visible && !inDark && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
         animateCharacter(p.obj, p.animAcc, { speed: bp?.walk ? 5 : veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh && !lean && (!bp || !!bp.sit), noAim: stn || inside,
           car: inside && (!bp || bp.sit) ? (seatI ? 'ride' : 'drive') : null, steer: isMe && !seatI && inside ? (this.local?.st ?? inp.steer ?? 0) : 0, recline: 0.12, low: inside ? seatLow(vdef, seatI) : 0,
           driver: !!veh && veh.drv === p.id, crouch: crouch || !!bp?.crouch, air: air && !swim || !!bp?.air, turn: veh ? 0 : turn, fly: gl ? (hang ? 'hang' : 'para') : swim && p.st === 'alive' ? 'swim' : null, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0 });
@@ -1303,6 +1319,7 @@ export class GameClient {
       const dc = Math.hypot(n.obj.position.x - cam.x, n.obj.position.z - cam.z);
       n.obj.visible = dc < this.npcs.pedVis;
       n.acc = (n.acc || 0) + dt;
+      if (n.obj.visible) personDetail(n.obj, dc);
       if (n.obj.visible && n.acc >= animStep(dc)) { animateCharacter(n.obj, n.acc, { speed: 0, recoil: 0, reload: -1, melee: 0, salute: n.salT > 0 }); n.acc = 0; }
       const want = d0 < 14 ? Math.atan2(this.me.x - n.obj.position.x, this.me.z - n.obj.position.z) : n.b.npc.yaw; n.obj.rotation.y += wrapAngle(want - n.obj.rotation.y) * Math.min(1, dt * 4); }
 
