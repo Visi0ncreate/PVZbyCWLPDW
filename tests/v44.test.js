@@ -9,11 +9,11 @@ import { MISSION_PICKUP } from '../shared/vehicles.js';
 
 const M = gameMap(), I = Object.fromEntries(K.ITEMS.map((q, i) => [q.id, i]));
 
-test('30 przedmiotów o różnej wartości, razem dokładnie 20 000 $', () => {
-  assert.equal(K.N_ITEMS, 30); assert.equal(K.TOTAL, 20000);
-  assert.ok(new Set(K.ITEMS.map((i) => i.v)).size > 20);
+test('20 przedmiotów po 1000 $, razem dokładnie 20 000 $', () => {
+  assert.equal(K.N_ITEMS, 20); assert.equal(K.TOTAL, 20000);
+  assert.ok(K.ITEMS.every((i) => i.v === 1000));
   for (const n of ['Telewizor', 'Lodówka', 'Gotówka']) assert.ok(K.ITEMS.some((i) => i.name === n), n);
-  assert.equal(K.ALERT_AT, 23);
+  assert.equal(K.ALERT_AT, 15);
   for (const it of K.ITEMS) if (it.big) assert.ok(K.SLOTS[it.id], it.id);
 });
 
@@ -69,7 +69,7 @@ function start(opts) {
     for (let r = 0.5; r < 1.5; r += 0.1) for (let a = 0; a < 6.28; a += 0.2) { const x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r; if (K.inHome(H, x, z) && !resolveCircle(g.map, x, z, 0.45, H.y + 0.5).hit && K.canReach(H, x, z, o)) return { x, z }; }
     throw new Error('brak miejsca');
   };
-  const take = (k, i, pid = 't0') => { const p = P(pid), q = by(k === 's' ? H.search[i] : H.items[i]); p.x = q.x; p.z = q.z; p.speed = 0; p.crouch = true; g.handle(pid, { t: 'kombajn', a: 'take', k, i }); c.advance(5); g.kombajn.noise = Math.min(g.kombajn.noise, 20); };
+  const take = (k, i, pid = 't0') => { const p = P(pid), q = by(k === 's' ? H.search[i] : H.items[i]); p.x = q.x; p.z = q.z; p.speed = 0; p.crouch = true; g.handle(pid, { t: 'kombajn', a: 'take', k, i }); c.advance(5); };
   const stow = (pid = 't0') => { const p = P(pid), b = K.bedPoint(truck()); p.x = b.x + 1.5; p.z = b.z; p.y = truck().y; g.handle(pid, { t: 'kombajn', a: 'load' }); };
   const park = (x, z) => { const v = truck(); v.x = x; v.z = z; v.y = heightAt(g.map, x, z); c.advance(0.1); };
   park(H.outside.x + g.map.buildings.find((b) => b.id === H.id).facing[0] * 6, H.outside.z + H.b.facing[1] * 6);
@@ -83,8 +83,8 @@ test('cichy skok: rzeczy na pick-upa, po 3/4 zgłoszenie bez blokady, sprzedaż 
   assert.equal(g.snapshotFor(c.P('c0'), g.snapshotCommon()).me.kb.h, undefined, 'policja nie zna domku przed zgłoszeniem');
   door(); assert.ok(K.inHome(H, t.x, t.z));
   for (let i = 0; i < 10; i++) take('s', i); // szukanie pieniędzy
-  assert.equal(g.kombajn.items.filter((o) => o.at === 'pocket').length, 6);
-  door(); assert.equal(t.money - money, 1500, 'znaleziona gotówka');
+  assert.equal(g.kombajn.items.filter((o) => o.at === 'pocket').length, 4);
+  door(); assert.equal(t.money - money, 4000, 'znaleziona gotówka');
   const objs = K.ITEMS.map((_, i) => i).filter((i) => !K.ITEMS[i].cash); let alertedAt = 0;
   for (const i of objs) {
     door(); take('i', i); assert.equal(t.haul ?? null, K.ITEMS[i].big ? i : null, K.ITEMS[i].name);
@@ -92,7 +92,7 @@ test('cichy skok: rzeczy na pick-upa, po 3/4 zgłoszenie bez blokady, sprzedaż 
     door(); assert.ok(!K.inHome(H, t.x, t.z), 'drzwi otwarte'); if (!alertedAt && g.kombajn.alerted) alertedAt = g.kombajn.out.size;
     stow(); assert.equal(g.kombajn.items[i].at, 'truck');
   }
-  assert.equal(alertedAt, 23); assert.equal(g.kombajn.awake, false); assert.equal(evs('c0', 'missionAlert').length, 1);
+  assert.equal(alertedAt, 15); assert.equal(g.kombajn.awake, false); assert.equal(evs('c0', 'missionAlert').length, 1);
   const pawn = g.map.targets.find((q) => q.type === 'pawn');
   c.place('t0', pawn.x, pawn.z); g.handle('t0', { t: 'kombajn', a: 'sell' }); assert.equal(g.kombajn.state, 'active', 'bez pick-upa nie ma sprzedaży');
   park(pawn.x + 12, pawn.z); g.handle('t0', { t: 'kombajn', a: 'sell' });
@@ -152,5 +152,5 @@ test('powalony złodziej upuszcza rzecz, kolega może ją podnieść; łup sprze
   t.state = 'alive';
   const o = g.kombajn.items[I.fridge]; c.place('t1', o.x, o.z + 0.5); g.handle('t1', { t: 'kombajn', a: 'take', k: 'i', i: I.fridge }); assert.equal(c.P('t1').haul, I.fridge); stow('t1');
   const pawn = g.map.targets.find((q) => q.type === 'pawn'), a = t.money, b = c.P('t1').money; park(pawn.x + 10, pawn.z); c.place('t1', pawn.x, pawn.z);
-  g.handle('t1', { t: 'kombajn', a: 'sell' }); assert.equal(t.money - a, 950); assert.equal(c.P('t1').money - b, 950);
+  g.handle('t1', { t: 'kombajn', a: 'sell' }); assert.equal(t.money - a, 500); assert.equal(c.P('t1').money - b, 500);
 });
