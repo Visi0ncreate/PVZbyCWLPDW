@@ -2,7 +2,8 @@
 // Auta odwzorowane ze zdjęć Patryka (czerwony Lancer X, czarna Fiesta Mk7). Nadwozie to jedna gładka powłoka z sylwetki
 // bocznej, linii okien i szerokości; szyby, światła, grille i szczeliny są rysowane jako obrysy i rzutowane na blachę.
 // Tablice rejestracyjne są zmyślone.
-import { Model, curve, lerp, clamp, THREE } from './lib.mjs';
+import { Model, curve, lerp, clamp, THREE, splitBy, cutDoors, cockpit, livery } from './lib.mjs';
+import { CABINS } from '../../shared/vehicles.js';
 
 const V3 = (a) => new THREE.Vector3(...a), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const F = [0, 0, -1], R = [0, 0, 1], SD = [-1, 0, 0], FS = [-0.75, 0, -0.66], RS = [-0.75, 0, 0.66], WS = [0, -0.72, -0.7], RW = [0, -0.6, 0.8], DN = [0, -1, 0];
@@ -42,6 +43,7 @@ class Car {
   drop(P2, B, off) { const o = B.a.clone().multiplyScalar(P2.x).addScaledVector(B.b, P2.y).addScaledVector(B.d, -8), h = this.hit(o, B.d); if (!h) { this.miss = (this.miss || 0) + 1; return null; } return h[0].addScaledVector(h[1], off); }
   // obrys z punktów 3D [x, y, z] rzutowany w kierunku dir; sym – dana prawa połowa, mirror – lustrzana kopia
   decal(mat, pts, dir, off = 0.006, { sym = false, mirror = !sym, max = 0.16 } = {}) {
+    if (mat === 'Glass' && [WS, RW, SD, R].includes(dir)) (this.holes ||= []).push([pts, dir, sym, this.m.parts.get('Body|Paint').length]);
     const B = this.basis(dir); if (sym) pts = [...pts, ...pts.filter((p) => p[0] > 1e-6).reverse().map(([x, y, z]) => [-x, y, z])];
     const P = pts.map((p) => { const v = V3(p); return new THREE.Vector2(v.dot(B.a), v.dot(B.b)); }); let T = THREE.ShapeUtils.triangulateShape(P, []);
     for (let it = 0; it < 7; it++) { const mid = new Map(), key = (i, j) => (i < j ? i + '_' + j : j + '_' + i), M = (i, j) => { const k = key(i, j); if (P[i].distanceTo(P[j]) <= max) return -1; if (!mid.has(k)) { mid.set(k, P.length); P.push(P[i].clone().add(P[j]).multiplyScalar(0.5)); } return mid.get(k); }; const N = [];
@@ -72,9 +74,20 @@ class Car {
   mirror(mat, z, y, x) { const m = this.m; m.sphere(mat, 0.105, x + 0.13, y, z, { sx: 1.0, sy: 0.68, sz: 0.62, seg: 12, mirror: true }); m.box(mat, 0.1, 0.035, 0.06, x + 0.03, y - 0.045, z + 0.01, { mirror: true, rz: 0.25 }); m.box('Glass', 0.155, 0.1, 0.012, x + 0.13, y, z - 0.062, { mirror: true, r: 0.004 }); }
   police(z, y0, y1, z0, z1) { // pas z napisem i belka świetlna (gra ukrywa je poza policją)
     const m = this.m, ry = this.top(z) + 0.012; m.box('Dark', 1.02, 0.05, 0.28, 0, ry + 0.02, z, { node: 'LightbarBase', r: 0.015 }); m.box('LightRed', 0.4, 0.09, 0.23, -0.28, ry + 0.09, z, { node: 'LightbarRed', r: 0.03 }); m.box('LightBlue', 0.4, 0.09, 0.23, 0.28, ry + 0.09, z, { node: 'LightbarBlue', r: 0.03 });
-    for (const sx of [1, -1]) { const p = [], uv = [], idx = [], nx = []; for (let j = 0; j < 2; j++) for (let i = 0; i <= 10; i++) { const v = this.on([1, j ? y1 : y0, lerp(z0, z1, i / 10)], SD, 0.007); p.push(v[0] * sx, v[1], v[2]); uv.push(sx > 0 ? i / 10 : 1 - i / 10, j); nx.push(sx, 0, 0); } for (let i = 0; i < 10; i++) { const a = i, b = i + 1, c = i + 11, d = i + 12; idx.push(...(sx > 0 ? [a, b, c, b, d, c] : [a, c, b, b, c, d])); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nx, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); const o = new THREE.Mesh(g, m.mat('Livery')); o.name = sx > 0 ? 'LiveryR' : 'LiveryL'; m.root.add(o); }
+    this.livery = [y0, y1, z0, z1];
   }
+}
+// v50: otwory pod szybami (blacha i ciemne ramki), drzwi na zawiasach i wnętrze
+function finish(c, name, door) {
+  const m = c.m, C = CABINS[name], D = c.D;
+  for (const [pts, dir, sym] of c.holes) for (const k of sym ? [1] : [1, -1]) {
+    const d = V3(dir).normalize(); d.x *= k; const B = c.basis(d.toArray()), full = sym ? [...pts, ...pts.filter((p) => p[0] > 1e-6).reverse().map(([x, y, z]) => [-x, y, z])] : pts.map(([x, y, z]) => [x * k, y, z]), pr = (v) => [v.dot(B.a), v.dot(B.b)], poly = full.map((p) => pr(V3(p)));
+    for (const mat of ['Paint', 'Dark']) { const key = 'Body|' + mat, out = []; for (const g0 of m.parts.get(key)) { const g = g0.index ? g0.toNonIndexed() : g0, q = splitBy(g, poly, pr, (p, n) => n.dot(d) < -0.05 && p.y > c.belt(p.z) - 0.02 && (sym || p.x * k > 0.4)); if (q.outside) out.push(q.outside); } m.parts.set(key, out); }
+  }
+  const y0 = Math.min(...door.map((p) => p[1])), z1 = Math.max(...door.map((p) => p[0])), belt = c.belt(C.seat[2]);
+  cutDoors(m, door, { belt: belt - 0.03, xLow: 0.81, xHigh: 0.5, hinge: 0.85 }); void y0;
+  cockpit(m, C, { w: 0.76, floor: D.sill + 0.17, belt: belt - 0.01, zb: C.back - 0.42, zf: z1 - 0.12 });
+  const [a, b, zL, zR] = c.livery; livery(m, (z, j) => c.on([1, j ? b : a, z], SD, 0.007), zL, zR); return c;
 }
 const S = (pts, x = 1) => pts.map(([z, y]) => [x, y, z]), Q = (pts, z = 2) => pts.map(([x, y]) => [x, y, z]); // widok z boku [z,y], z przodu/tyłu [x,y]
 
@@ -115,7 +128,8 @@ function lancer() {
   for (const a of [0, 2.094, -2.094]) { const L = 0.042, w = 0.024, u = [Math.sin(a), Math.cos(a)], n = [u[1], -u[0]], y = 1.0; c.decal('Chrome', Q([[0, y], [u[0] * L / 2 + n[0] * w / 2, y + u[1] * L / 2 + n[1] * w / 2], [u[0] * L, y + u[1] * L], [u[0] * L / 2 - n[0] * w / 2, y + u[1] * L / 2 - n[1] * w / 2]], -2), R, 0.012, { mirror: false }); }
   c.decal('TailLight', Q([[0.62, 0.42], [0.76, 0.43], [0.76, 0.46], [0.62, 0.45]], -2), R, 0.008); c.decal('Dark', Q([[0, 0.3], [0.5, 0.3], [0.56, 0.21], [0, 0.21]], -2), R, 0.006, { sym: true }); m.cyl('Chrome', 0.034, 0.034, 0.12, -0.5, 0.225, -2.17, { rx: Math.PI / 2, seg: 12 });
   c.mirror('Dark', 0.68, 1.0, 0.8); for (const s of [1, -1]) m.tube('Dark', [c.on([0.05 * s, 1.08, 1.0], WS, 0.016), c.on([s > 0 ? 0.55 : -0.4, 1.09, 0.93], WS, 0.016)], 0.008, { seg: 4, n: 3 }); m.tube('Dark', [[0, c.top(-1.0) - 0.005, -1.0], [0, c.top(-1.0) + 0.05, -1.2]], 0.007, { seg: 5, n: 1 }); m.sphere('Dark', 0.025, 0, c.top(-1.0) + 0.003, -1.0, { sz: 1.6, seg: 8 });
-  c.police(-0.45, 0.5, 0.72, 0.8, -0.82); return c;
+  c.police(-0.45, 0.5, 0.72, 0.8, -0.82);
+  return finish(c, 'lancer', [[0.84, 0.285], [0.84, 0.95], [0.55, 1.115], [0.31, 1.255], [0.05, 1.35], [-0.12, 1.375], [-0.335, 1.378], [-0.28, 0.98], [-0.24, 0.6], [-0.25, 0.285]]);
 }
 
 function fiesta() {
@@ -154,7 +168,8 @@ function fiesta() {
   c.line('Dark', Q([[0.57, 0.9], [0.52, 0.7], [0.44, 0.665], [0, 0.655]], -2), R, 0.009, 0.004, { sym: true }); c.decal('Dark', Q([[0, 0.4], [0.35, 0.385], [0.55, 0.32], [0.62, 0.23], [0, 0.22]], -2), R, 0.007, { sym: true }); c.decal('TailLight', [[0.6, 0.41, -1.9], [0.78, 0.44, -1.75], [0.77, 0.395, -1.77], [0.62, 0.37, -1.9]], RS, 0.008);
   m.tube('Dark', [c.on([-0.02, 1.01, -2], R, 0.014), c.on([0.2, 1.05, -2], R, 0.016), c.on([0.4, 1.07, -2], R, 0.014)], 0.011, { seg: 5, n: 5 });
   c.mirror('Paint', 0.68, 0.99, 0.79); for (const s of [1, -1]) m.tube('Dark', [c.on([0.06 * s, 1.07, 0.96], WS, 0.016), c.on([s > 0 ? 0.52 : -0.42, 1.08, 0.9], WS, 0.016)], 0.008, { seg: 4, n: 3 }); m.tube('Dark', [[0, c.top(-0.02) - 0.005, -0.02], [0, c.top(-0.02) + 0.3, -0.34]], 0.005, { seg: 4, n: 1 }); m.sphere('Dark', 0.024, 0, c.top(-0.02) + 0.002, -0.02, { sz: 1.5, seg: 8 });
-  c.police(-0.6, 0.48, 0.7, 0.76, -0.86); return c;
+  c.police(-0.6, 0.48, 0.7, 0.76, -0.86);
+  return finish(c, 'fiesta', [[0.8, 0.28], [0.8, 1.02], [0.55, 1.15], [0.28, 1.265], [0, 1.345], [-0.215, 1.365], [-0.21, 1.0], [-0.2, 0.6], [-0.22, 0.28]]);
 }
 const only = process.argv.slice(2);
 for (const [n, f] of Object.entries({ lancer, fiesta })) if (!only.length || only.includes(n)) { const c = f(); if (c.miss) console.log(n, 'punkty poza blachą:', c.miss); if (process.env.STAT) for (const [k, l] of c.m.parts) console.log(k, l.reduce((s, g) => s + (g.index ? g.index.count : g.attributes.position.count) / 3, 0)); await c.m.save('car_' + n); }

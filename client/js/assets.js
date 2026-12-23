@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CABINS, PANE } from '/shared/vehicles.js';
 
 export const ASSETS = { human: null, chars: {}, vehicles: {}, vehiclesFlat: {}, props: {}, ready: false };
 // v15: modele pojedynczych postaci/obiektów (bez szkieletu) – Artur (tools/characters/real).
@@ -28,7 +29,7 @@ export function loadAssets(onProgress = () => {}) {
     if (key === 'human') ASSETS.human = prepareHuman(g);
     else if (key.startsWith('c:')) ASSETS.chars[key.slice(2)] = prepareRig(g);
     else if (key.startsWith('p:')) { splitLods(g.scene, 2 * LOD_DIST); ASSETS.props[key.slice(2)] = g.scene; }
-    else { const k = key.slice(2), flat = PATRYK.has(k); ASSETS.vehiclesFlat[k] = optimizeVehicle(g.scene.clone(true), false, flat); ASSETS.vehicles[k] = optimizeVehicle(g.scene, true, flat); }
+    else { const k = key.slice(2), flat = PATRYK.has(k); ASSETS.vehiclesFlat[k] = optimizeVehicle(g.scene.clone(true), false, flat, k); ASSETS.vehicles[k] = optimizeVehicle(g.scene, true, flat, k); }
   }).catch((e) => console.warn('Nie wczytano modelu', url, e)).finally(() => onProgress(++done / jobs.length)))).then(() => { ASSETS.ready = true; return ASSETS; });
   return promise;
 }
@@ -43,6 +44,12 @@ const LOOK = { LightBar: [0x1f3f8f, 0.35, 0.2, 0], // nazwa materiału -> [kolor
 const baseName = (m) => (m.name || '').replace(/\.\d+$/, '');
 export const restMaterial = pbrVertexMaterial();
 const restFlat = pbrVertexMaterial(true);
+// v50: przez szyby widać wnętrze, więc nadwozie z kabiną rysujemy z obu stron (słupki i dach od środka)
+const twoSided = (m) => { m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide; return m; };
+const restCabin = twoSided(pbrVertexMaterial()), restCabinFlat = twoSided(pbrVertexMaterial(true));
+// Szkło: z przodu prawie przezroczyste, pod kątem odbija niebo.
+export const glassMaterial = new THREE.MeshStandardMaterial({ name: 'CarGlass', color: 0x10181c, roughness: 0.04, metalness: 0.1, envMapIntensity: 1.6, transparent: true, opacity: 0.3, depthWrite: false });
+glassMaterial.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = mix(0.24, 0.85, pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0));\n#include <opaque_fragment>'); };
 export function pbrVertexMaterial(flat = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, flatShading: flat, envMapIntensity: 1.5 });
   m.onBeforeCompile = (sh) => {
@@ -59,11 +66,43 @@ export function paintGeometry(g, color, rough, metal, emi = 0) { // kolor + wła
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('rme', new THREE.BufferAttribute(rme, 3)); return g;
 }
 
+// v50: szyby kabiny w jednej siatce, trójkąty posortowane wg numeru szyby (PANE) – zbita szyba to ta sama siatka bez jej trójkątów.
+function glassPanes(g, C, inv) {
+  const p = g.attributes.position, ix = g.index.array, lists = [[], [], [], [], [], []], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i < ix.length; i += 3) {
+    a.fromBufferAttribute(p, ix[i]).applyMatrix4(inv); b.fromBufferAttribute(p, ix[i + 1]).applyMatrix4(inv); c.fromBufferAttribute(p, ix[i + 2]).applyMatrix4(inv);
+    const z = (a.z + b.z + c.z) / 3, x = (a.x + b.x + c.x) / 3; n.copy(b).sub(a).cross(c.sub(a)).normalize();
+    const k = Math.abs(n.x) > 0.62 ? (z > C.split ? (x > 0 ? PANE.FL : PANE.FR) : x > 0 ? PANE.RL : PANE.RR) : n.z > 0 ? PANE.FRONT : PANE.REAR;
+    lists[k].push(ix[i], ix[i + 1], ix[i + 2]);
+  }
+  g.setIndex(lists.flat()); g.userData.panes = lists.map((l) => l.length); return g;
+}
+const paneCache = new WeakMap();
+export function glassWithout(g, mask) { // wspólne dla wszystkich aut tego modelu
+  if (!mask || !g.userData.panes) return g;
+  if (!paneCache.has(g)) paneCache.set(g, new Map());
+  const m = paneCache.get(g);
+  if (!m.has(mask)) {
+    const o = new THREE.BufferGeometry(), idx = []; let k = 0; g.userData.panes.forEach((n, i) => { if (!(mask & (1 << i))) idx.push(...g.index.array.slice(k, k + n)); k += n; });
+    for (const [n, a] of Object.entries(g.attributes)) o.setAttribute(n, a); o.setIndex(idx); o.boundingSphere = g.boundingSphere || (g.computeBoundingSphere(), g.boundingSphere); m.set(mask, o);
+  }
+  return m.get(mask);
+}
+// Kierowca auta NPC: prosta postać w tej samej siatce co nadwozie (bez dodatkowych wywołań rysowania).
+function civDriver(at) {
+  const out = [], put = (g, col, x, y, z, rx = 0, rz = 0) => { const q = g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz)).setPosition(at.x + x, at.y + y, at.z + z)); q.deleteAttribute('uv'); out.push(paintGeometry(q, col, 0.9, 0)); };
+  put(new THREE.CapsuleGeometry(0.17, 0.3, 4, 10).scale(1.15, 1, 0.78), 0x39465a, 0, 0.27, -0.06, -0.12); put(new THREE.CylinderGeometry(0.05, 0.06, 0.12, 8), 0xc99a7c, 0, 0.58, -0.1);
+  put(new THREE.SphereGeometry(0.105, 12, 9).scale(0.92, 1.2, 1.05), 0xc99a7c, 0, 0.72, -0.08); put(new THREE.SphereGeometry(0.114, 12, 6, 0, 6.29, 0, 1.45).scale(0.96, 1.2, 1.08), 0x2c2119, 0, 0.735, -0.1, -0.3);
+  for (const s of [1, -1]) { put(new THREE.CapsuleGeometry(0.052, 0.24, 3, 7), 0x39465a, s * 0.21, 0.32, 0.02, -0.75); put(new THREE.CapsuleGeometry(0.042, 0.22, 3, 7), 0x39465a, s * 0.17, 0.27, 0.22, -1.75); put(new THREE.SphereGeometry(0.048, 7, 5), 0xc99a7c, s * 0.13, 0.31, 0.38); put(new THREE.CapsuleGeometry(0.075, 0.34, 3, 7), 0x23272e, s * 0.1, -0.02, 0.2, 1.5); }
+  return out;
+}
+
 // Mniej wywołań rysowania: części pojazdu scalone względem "kotwic" (nadwozie, każde koło, wirniki).
 // Koguty i pasy policyjne zostają osobno (ukrywane u złodziei).
-const ANCHOR = /^(Wheel_(F|R|FL|FR|RL|RR)$|Rotor$|Prop$|TailRotor$|Bed$|Tailgate$|Load$|Hoist$|Hoist_Stage\d$)/, KEEP = /^(Lightbar|Livery)/;
-function optimizeVehicle(scene, movingParts = true, flat = false) {
+const ANCHOR = /^(Wheel_(F|R|FL|FR|RL|RR)$|Rotor$|Prop$|TailRotor$|Bed$|Tailgate$|Load$|Hoist$|Hoist_Stage\d$|Door_[LR]$)/, KEEP = /^(Lightbar|Livery)/;
+function optimizeVehicle(scene, movingParts = true, flat = false, bodyId = '') {
   scene.updateMatrixWorld(true);
+  const cabin = scene.getObjectByName('Cabin'), C = CABINS[bodyId] || { split: -9 }, clear = cabin ? (o) => /Glass/.test(o.material.name) : () => false; // v50: jest wnętrze – szyby przezroczyste
   const anchors = [scene];
   if (movingParts) scene.traverse((o) => { if (o !== scene && ANCHOR.test(o.name)) anchors.push(o); });
   const anchorOf = (o) => { let p = o; while (p) { if (anchors.includes(p)) return p; if (KEEP.test(p.name)) return null; p = p.parent; } return scene; };
@@ -77,15 +116,19 @@ function optimizeVehicle(scene, movingParts = true, flat = false) {
     for (const q of Object.keys(g.attributes)) if (q !== 'position' && q !== 'normal') g.deleteAttribute(q);
     if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().copy(a.matrixWorld).invert(), o.matrixWorld));
-    if (!groups.has(a)) groups.set(a, { paint: [], rest: [] });
-    if (k === 'Paint') { paintMat ||= new THREE.MeshPhysicalMaterial({ name: 'Paint', color: o.material.color, roughness: 0.34, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08, flatShading: flat, envMapIntensity: 1.35 }); groups.get(a).paint.push(g); }
+    if (!groups.has(a)) groups.set(a, { paint: [], rest: [], glass: [] });
+    if (clear(o)) groups.get(a).glass.push(glassPanes(g, C, a.matrixWorld));
+    else if (k === 'Paint') { paintMat ||= new THREE.MeshPhysicalMaterial({ name: 'Paint', color: o.material.color, roughness: 0.34, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08, flatShading: flat, envMapIntensity: 1.35 }); if (cabin) twoSided(paintMat); groups.get(a).paint.push(g); }
     else groups.get(a).rest.push(paintGeometry(g, L ? L[0] : o.material.color, L ? L[1] : Math.max(0.35, o.material.roughness ?? 0.7), L ? L[2] : Math.min(0.6, o.material.metalness ?? 0), L ? L[3] : 0));
     remove.push(o);
   });
   for (const o of remove) if (!anchors.includes(o)) o.parent.remove(o); else o.geometry = new THREE.BufferGeometry();
-  for (const [a, { paint, rest }] of groups) for (const [list, m, n] of [[paint, paintMat, 'merged_Paint'], [rest, flat ? restFlat : restMaterial, 'merged_Rest']]) {
+  if (cabin && !movingParts) groups.get(scene).rest.push(...civDriver(cabin.position));
+  const shell = (a) => cabin && (a === scene || /^Door_/.test(a.name)); // koła zostają jednostronne
+  for (const [a, { paint, rest, glass }] of groups) for (const [list, m, n] of [[paint, paintMat, 'merged_Paint'], [rest, shell(a) ? (flat ? restCabinFlat : restCabin) : flat ? restFlat : restMaterial, 'merged_Rest'], [glass, glassMaterial, 'CarGlass']]) {
     if (!list.length) continue;
-    const mesh = new THREE.Mesh(mergeGeometries(list, false), m); mesh.name = n; a.add(mesh);
+    const geo = m === glassMaterial && list.length === 1 ? list[0] : mergeGeometries(list, false);
+    const mesh = new THREE.Mesh(geo, m); mesh.name = n; if (m === glassMaterial) mesh.renderOrder = 2; a.add(mesh); // po wodzie (renderOrder 1)
   }
   return scene;
 }

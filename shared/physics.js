@@ -3,6 +3,7 @@
 // Konwencja: yaw = 0 -> przód w +Z, przód = (sin yaw, cos yaw), prawo = (-cos yaw, sin yaw).
 // Wysokość y jest bezwzględna (poziom terenu + wysokość nad nim).
 import { clamp, wrapAngle } from './geom.js';
+import { hullOnWave } from './waves.js';
 import { resolveCircle, isOnRoad, heightAt, slopeAt, DEEP_WATER, WATER_LEVEL, deckAt, terrainAt } from './map.js';
 import { KMH, vehicleRadius } from './vehicles.js';
 import { clampPerch, platY } from './lysy.js';
@@ -438,6 +439,9 @@ export function stepBoat(s, def, input, dt, map) {
   if (thr > 0) vF += def.accel * thr * Math.max(0, 1 - vF / vmax) * dt;
   else if (thr < 0) vF = vF > 0.3 ? vF - 6 * -thr * dt : Math.max(-vmax * 0.3, vF - def.accel * 0.5 * -thr * dt);
   else vF -= Math.sign(vF) * Math.min(Math.abs(vF), (0.8 + Math.abs(vF) * 0.07) * dt);
+  // v50: fale (input.sea = czas rundy) – pod falę łódź zwalnia, z fali przyspiesza, a boczna fala ją znosi
+  const W = input.sea != null ? hullOnWave(map, s.x, s.z, s.yaw, input.sea) : null;
+  if (W) { vF -= 9.81 * 0.6 * W.slopeF * dt; vR -= 9.81 * 0.4 * W.slopeR * dt; }
   vR *= Math.exp(-1.6 * dt); // woda słabo trzyma bokiem – łódź lekko „ślizga się” w zakrętach
   const steer = clamp(input.steer || 0, -1, 1);
   const target = -steer * def.handling * 1.15 * clamp(Math.abs(vF) / 4, 0, 1) * Math.sign(vF || 1);
@@ -456,7 +460,17 @@ export function stepBoat(s, def, input, dt, map) {
   }
   s.x = nx; s.z = nz; s.vx = vx; s.vz = vz;
   s.speed = vx * nfx + vz * nfz;
-  s.y = WATER_LEVEL;
+  s.y = WATER_LEVEL; s.slam = 0;
+  if (W) { // kadłub leży na fali, a gdy fala ucieka spod niego szybciej niż grawitacja – podskakuje i uderza o wodę
+    const want = (W.y - (s.waveY ?? W.y)) / Math.max(dt, 1e-3), top = (s.hy ?? W.y) + (s.hv || 0) * dt - 4.9 * dt * dt; s.waveY = W.y;
+    if (top > W.y + 0.01) { s.hy = Math.min(top, W.y + 1.2); s.hv = (s.hv || 0) - 9.81 * dt; s.hop = true; }
+    else {
+      if (s.hop && (s.hv || 0) < want - 1.2) { s.slam = want - s.hv; s.vx *= 1 - Math.min(0.1, s.slam * 0.02); s.vz *= 1 - Math.min(0.1, s.slam * 0.02); }
+      s.hop = false; s.hy = W.y; s.hv = Math.max(-4, Math.min(4, want));
+    }
+    s.y = WATER_LEVEL + s.hy;
+    const k = Math.min(1, dt * (s.hop ? 1.5 : 7)); s.wPitch = (s.wPitch || 0) + (W.pitch - (s.wPitch || 0)) * k; s.wRoll = (s.wRoll || 0) + (W.roll - (s.wRoll || 0)) * k;
+  }
   s.pitch = (s.pitch || 0) + (clamp(-s.speed / vmax, -1, 1) * 0.09 - (s.pitch || 0)) * Math.min(1, dt * 3); // dziób w górę przy gazie
   s.roll = (s.roll || 0) + (clamp(s.yawRate * s.speed * 0.012, -0.15, 0.15) - (s.roll || 0)) * Math.min(1, dt * 3);
   s.lean = 0; s.drift = 0; s.slip = 0;

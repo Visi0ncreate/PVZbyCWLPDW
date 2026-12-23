@@ -48,6 +48,7 @@ export const CONFIG = {
   policeDownedSec: 10,    // powalony policjant odradza się w bazie po tym czasie
   cuffHpThreshold: 40,    // kajdanki działają na powalonego LUB osłabionego (HP <= 40) złodzieja
   cuffRange: 3,
+  glassDamage: 0.5,       // v50: pocisk, który dopiero zbija szybę auta, zabiera siedzącemu tylko tyle obrażeń; przez zbitą – pełne
   taserStunSec: 3.5,      // tyle sekund trafiony taserem nie może się ruszać ani strzelać
 
   // --- Kaucja ---

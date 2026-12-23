@@ -1,0 +1,25 @@
+<!doctype html><html><body style="margin:0;background:#9ab">
+<script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three-addons/" } }</script>
+<script type="module">
+// Podgląd aut z ludźmi w środku: /dev/auta.html?id=t_getaway&ry=0.6&d=8&n=2&gb=4&door=1 (id – pojazd albo civ:nadwozie)
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { loadAssets } from '/js/assets.js';
+import { buildVehicle, buildCharacter, animateCharacter, setGlass, setDoor } from '/js/models.js';
+import { seatCharacter } from '/js/boarding.js';
+import { VEHICLE_BY_ID } from '/shared/vehicles.js';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setPixelRatio(devicePixelRatio); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+r.toneMapping = THREE.NeutralToneMapping; r.shadowMap.enabled = true;
+const s = new THREE.Scene(); s.background = new THREE.Color(0xa9bccb); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture; s.environmentIntensity = 0.45;
+s.add(new THREE.HemisphereLight(0xdfeaf5, 0x6a6a55, 0.9)); const sun = new THREE.DirectionalLight(0xfff0dc, 2.4); sun.position.set(3, 6, 5); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); s.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x8b9096 })); floor.receiveShadow = true; s.add(floor);
+await loadAssets();
+window.shot = ({ id = 't_getaway', ry = 0.6, d = 8, y = 1.7, n = 2, gb = 0, door = 0, fov = 32, ty = 0.9 } = {}) => {
+  for (const c of [...s.children]) if (c.userData.dev) s.remove(c);
+  const civ = id.startsWith('civ:'), def = civ ? { id: 'civ1', team: 'civ', kind: 'car', body: id.slice(4), type: {}, paint: 0x1d4ed8 } : VEHICLE_BY_ID[id];
+  const g = new THREE.Group(), v = { x: 0, y: 0, z: 0, yaw: 0, def, obj: buildVehicle(def) }; g.userData.dev = true; g.add(v.obj); g.rotation.y = +ry; s.add(g); setGlass(v.obj, +gb); setDoor(v.obj, 0, +door);
+  if (!civ) for (let i = 0; i < Math.min(+n, def.seats); i++) { const c = buildCharacter(def.team, { seed: 3 + i }); if (!seatCharacter(c, v, i)) continue; for (let q = 0; q < 6; q++) animateCharacter(c, 0.1, { speed: 0, reload: -1, melee: 0, seated: true, driver: !i, noAim: true, car: i ? 'ride' : 'drive', recline: 0.12 }); g.add(c); }
+  const cam = new THREE.PerspectiveCamera(+fov, innerWidth / innerHeight, 0.05, 100); cam.position.set(0, +y, +d); cam.lookAt(0, +ty, 0); r.render(s, cam);
+};
+window.shot(Object.fromEntries(new URLSearchParams(location.search))); window.done = true;
+</script></body></html>

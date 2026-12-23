@@ -1,6 +1,10 @@
 // node tools/cars/cars.mjs → client/models/car_*.glb  (v31: nowe nadwozia; Lancer i Fiesta powstają osobno w photo.mjs)
 // Nadwozie = powłoka dolna (zderzaki, boki z nadkolami, maska, klapa) + przeszklona kabina + detale jako łaty.
-import { Model, Shell, curve, lerp, clamp, THREE } from './lib.mjs';
+import { Model, Shell, curve, lerp, clamp, THREE, cutDoors, cockpit, livery } from './lib.mjs';
+import { CABINS } from '../../shared/vehicles.js';
+const CIV_CABINS = { // auta tylko dla NPC
+  kombi: { y1: 1.5, seat: [0.36, 0.48, -0.06], back: -1.0 }, mikro: { y1: 1.55, seat: [0.33, 0.55, 0.02] }, kontener: { y1: 2.16, seat: [0.45, 1.0, 1.45] },
+};
 
 const CARS = {
   // zf/zr – przód/tył, w – pół szerokości, wx/wr/zA/zB – koła, belt – linia maski/okien [z,y], gh – kabina
@@ -19,7 +23,7 @@ const CARS = {
   kontener: { kind: 'van', zf: 3.3, zr: -3.3, w: 1.02, sill: 0.34, wx: 0.88, wr: 0.39, zA: 2.4, zB: -2.0, bow: 0.12, rf: 0.34, rr: 0.1, belt: [[-3.3, 0.86], [0.7, 0.86], [1.0, 1.2], [2.0, 1.22], [2.75, 1.1], [3.3, 0.88]], gh: { f0: 2.75, f1: 1.95, r1: 0.86, r0: 0.8, y: [[0.8, 2.12], [1.4, 2.18], [2.0, 2.1]], wt: 0.84 }, pil: [0.95], doors: [2.0, 1.0], grille: 'big', rims: 'steel', clad: true, box: true },
 };
 function build(name, D) {
-  const m = new Model('car_' + name); name = D.kind || name; const belt = curve(D.belt), Ra = D.wr + (D.clad ? 0.1 : 0.065), H = (z) => belt(z);
+  const CB = CABINS[name] || CIV_CABINS[name], m = new Model('car_' + name); name = D.kind || name; const belt = curve(D.belt), Ra = D.wr + (D.clad ? 0.1 : 0.065), H = (z) => belt(z);
   const prof = D.sharp ? curve([[0, 0.965], [0.3, 1], [0.75, 1], [0.93, 0.985], [1, 0.95]]) : curve([[0, 0.93], [0.16, 0.975], [0.45, 1], [0.66, 0.992], [0.9, 0.965], [1, 0.9]]);
   const nose = D.sharp ? curve([[0, 0.05], [0.3, 0], [0.8, 0], [1, 0.05]]) : curve([[0, 0.12], [0.18, 0.015], [0.42, 0], [0.75, 0.05], [0.93, 0.13], [1, 0.24]]);
   const arch = (z) => { let y = 0; for (const c of [D.zA, D.zB]) { const d = Math.abs(z - c); if (d < Ra) y = Math.max(y, D.wr + Math.sqrt(Ra * Ra - d * d)); } return y; };
@@ -28,7 +32,10 @@ function build(name, D) {
   const S = low.stations(), T = [0, 0.07, 0.16, 0.3, 0.45, 0.58, 0.66, 0.78, 0.9, 0.96, 1];
   m.grid('Paint', T.map((t) => S.map((s) => low.at(s, t))), { mirror: true, crease: 34 });
   // maska / półka / klapa: wypełnienie między bokami, lekko wypukłe
-  const K = 8, crown = D.sharp ? 0.015 : 0.05; m.grid('Paint', S.map((s) => { const [x, y, z] = low.at(s, 1); return Array.from({ length: K + 1 }, (_, i) => { const u = 1 - 2 * i / K; return [x * u, y + crown * (1 - u ** 4) * Math.min(1, x / 0.4), z]; }); }), { flip: true, crease: 34 });
+  // v50: pod szybami otwór do wnętrza (wanna kabiny niżej); brzeg otworu to półka przy drzwiach
+  const K = 8, crown = D.sharp ? 0.015 : 0.05, UU = [1, 0.88, 0.6, 0.3, 0, -0.3, -0.6, -0.88, -1], hz1 = D.gh.f0 - 0.36, hz0 = CB.back != null ? CB.back - 0.42 : CB.seat[2] - 0.5;
+  const DS = [...new Set([...S, low.sz(hz1, 1), low.sz(hz0, 1)])].sort((a, b) => a - b), deck = DS.map((s) => { const [x, y, z] = low.at(s, 1); return UU.map((u) => [x * u, y + crown * (1 - u ** 4) * Math.min(1, x / 0.4), z]); }), inHole = (i) => deck[i][0][2] <= hz1 + 1e-3 && deck[i + 1][0][2] >= hz0 - 1e-3;
+  { let a = deck.findIndex((_, i) => i < deck.length - 1 && inHole(i)), b = a; while (inHole(b)) b++; const o = { flip: true, crease: 34 }; m.grid('Paint', deck.slice(0, a + 1), o); m.grid('Paint', deck.slice(b), o); for (const [p, q] of [[0, 2], [7, 9]]) m.grid('Paint', deck.slice(a, b + 1).map((r) => r.slice(p, q)), o); }
   // podwozie i nadkola
   m.box('Dark', D.w * 1.5, 0.16, (D.zA - D.zB) - Ra * 2 - 0.02, 0, D.sill + 0.06, (D.zA + D.zB) / 2); m.box('Dark', D.w * 1.05, 0.2, D.zf - D.zr - 0.5, 0, D.sill + 0.12, (D.zf + D.zr) / 2);
   for (const c of [D.zA, D.zB]) { const A = Array.from({ length: 13 }, (_, i) => { const a = lerp(-0.18, Math.PI + 0.18, i / 12); return [Math.cos(a) * Ra, Math.sin(a) * Ra]; }), xo = D.w * 0.985, xi = D.w - 0.42; m.grid('Dark', [xo, xi].map((x) => A.map(([z, y]) => [x, D.wr + y, c + z])), { out: (q) => [0, D.wr - q[1], c - q[2]], mirror: true }); m.grid('Dark', [A.map(([z, y]) => [xi, D.wr + y, c + z]), A.map(() => [xi, D.wr, c])], { out: [1, 0, 0], mirror: true });
@@ -84,9 +91,13 @@ function build(name, D) {
   if (D.bed) { m.box('Dark', D.w * 1.72, 0.05, 1.72, 0, H(-1.7) + 0.075, -1.76, { r: 0.015 }); for (const z of [-1.2, -1.75, -2.3]) m.box('Steel', D.w * 1.66, 0.012, 0.03, 0, H(-1.7) + 0.106, z); m.tube('Chrome', [[D.w * 0.76, 1.12, -0.95], [D.w * 0.74, 1.62, -1.0], [D.w * 0.6, 1.7, -1.02], [0, 1.7, -1.02]], 0.035, { mirror: true, n: 10 }); }
   if (D.box) { m.box('Plate', 2.24, 2.02, 3.98, 0, 1.98, -1.33, { r: 0.03 }); m.box('Paint', 2.262, 0.34, 3.9, 0, 1.34, -1.33); m.box('Dark', 2.0, 0.12, 3.9, 0, 0.93, -1.33); m.box('Steel', 2.27, 0.05, 4.02, 0, 2.98, -1.33); for (const x of [0, 0.62]) m.box('Steel', 0.03, 1.84, 0.03, x, 1.98, -3.34, { mirror: x > 0 }); m.box('Paint', 1.6, 0.42, 0.5, 0, 2.34, 1.15, { r: 0.1, rx: 0.35 }); }
   // policja: pas boczny (z napisem nakładanym w grze) i belka świetlna – ukrywane u złodziei i cywili
-  const zL = D.zA - Ra - 0.06, zR = D.zB + Ra + 0.06; for (const sx of [1, -1]) { const rows = [0.52, 0.8].map((t) => Array.from({ length: 11 }, (_, i) => { const p = low.at(sd(lerp(zL, zR, i / 10)), t, 0.006); return [p[0] * sx, p[1], p[2]]; })); m.livery ||= []; m.livery.push([sx, rows]); }
+  const zL = D.zA - Ra - 0.06, zR = D.zB + Ra + 0.06;
   m.box('Dark', 1.12, 0.05, 0.3, 0, ry + 0.02, -0.25 + (g.f1 + g.r1) / 2 * 0.4, { node: 'LightbarBase', r: 0.015 }); const lz = -0.25 + (g.f1 + g.r1) / 2 * 0.4; m.box('LightRed', 0.44, 0.1, 0.25, -0.31, ry + 0.095, lz, { node: 'LightbarRed', r: 0.03 }); m.box('LightBlue', 0.44, 0.1, 0.25, 0.31, ry + 0.095, lz, { node: 'LightbarBlue', r: 0.03 }); m.box('Chrome', 0.17, 0.09, 0.24, 0, ry + 0.09, lz, { node: 'LightbarMid', r: 0.02 });
-  for (const [sx, rows] of m.livery) { const p = [], uv = [], idx = [], nx = []; rows.forEach((r, j) => r.forEach((v, i) => { p.push(...v); uv.push(sx > 0 ? i / 10 : 1 - i / 10, j); nx.push(sx, 0, 0); })); for (let i = 0; i < 10; i++) { const a = i, b = i + 1, c = i + 11, d = i + 12; idx.push(...(sx > 0 ? [a, b, c, b, d, c] : [a, c, b, b, c, d])); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(nx, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); q.setIndex(idx); const me = new THREE.Mesh(q, m.mat('Livery')); me.name = 'Livery' + sx; m.root.add(me); }
+  // v50: drzwi na zawiasach, wnętrze kabiny i pas (z kawałkiem na drzwiach)
+  const d1 = doors[0], d0 = doors[1], bl = H(d1), ytop = lerp(H((d0 + g.f1) / 2), roof(g.f1), 0.865), ft = Math.max(d0 + 0.12, g.f1 - 0.24);
+  cutDoors(m, [[d1, D.sill + 0.07], [d1, bl], [Math.min(d1, g.f0 - 0.24), bl + 0.01], [ft, ytop], [d0, ytop], [d0, D.sill + 0.07]], { belt: bl - 0.02, xLow: D.w * 0.77, xHigh: 0.5, hinge: D.w * 0.95 });
+  cockpit(m, CB, { w: D.w * 0.79, floor: D.sill + 0.235, belt: H(CB.seat[2]) + 0.005, zb: hz0, zf: hz1 });
+  livery(m, (z, j) => low.at(sd(z), j ? 0.8 : 0.52, 0.006), zL, zR);
   return m;
 }
 const only = process.argv.slice(2);

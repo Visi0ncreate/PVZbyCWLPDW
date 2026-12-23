@@ -5,7 +5,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { personMesh, HAIR_STYLES, OUTFITS } from './people.js';
 import { weaponMesh } from './weapons.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ASSETS } from './assets.js';
+import { glassWithout, ASSETS } from './assets.js';
 import { busMaterial } from './buses.js';
 import { buildRigCharacter, animateRig, setRigWeapon } from './rig.js';
 
@@ -276,7 +276,7 @@ export function buildVehicle(def) {
   if (def.body === 'ursus') return buildUrsus(def); // v17: traktor z misji Łysego – model z brył
   if (def.kind === 'boat') return buildSpeedboat(def); // v19: misja Ślusarza
   if (def.kind === 'plane') return buildPlane(def);
-  const src = (def.team === 'civ' && ASSETS.vehiclesFlat[def.body]) || ASSETS.vehicles[def.body];
+  const src = (def.team === 'civ' && def.id !== 'civwreck' && ASSETS.vehiclesFlat[def.body]) || ASSETS.vehicles[def.body];
   if (!src) return buildVehicleBox(def);
   const g = new THREE.Group();
   const body = src.clone(true);
@@ -287,6 +287,8 @@ export function buildVehicle(def) {
   body.traverse((o) => {
     const n = o.name || '';
     if (/^Wheel_/.test(n)) { u.wheels.push(o); if (/^Wheel_F/.test(n)) { u.frontWheels.push(o); o.rotation.order = 'YXZ'; } } // najpierw skręt, potem toczenie – inaczej koło się chwieje
+    if (n === 'Door_L') (u.doors ||= [])[0] = o; if (n === 'Door_R') (u.doors ||= [])[1] = o; // v50
+    if (n === 'CarGlass') (u.glass ||= []).push({ o, g: o.geometry });
     if (n === 'Rotor') u.rotor = o;
     if (n === 'TailRotor') u.tail = o;
     if (n === 'SeatPoint') { const sp = o.getWorldPosition(new THREE.Vector3()); u.seatY = sp.y; u.seatZ = sp.z; }
@@ -318,6 +320,13 @@ export function buildVehicle(def) {
   castShadows(g);
   return g;
 }
+
+// v50: zbite szyby (maska jak v.gb na serwerze) i otwarcie drzwi (0..1; 0 = lewe, 1 = prawe)
+export function setGlass(obj, mask) {
+  const u = obj.userData; if (!u.glass || u.glassMask === mask) return; u.glassMask = mask;
+  for (const q of u.glass) q.o.geometry = glassWithout(q.g, mask);
+}
+export function setDoor(obj, k, open) { const d = obj.userData.doors?.[k]; if (d) d.rotation.y = (k ? 1 : -1) * 1.15 * open; }
 
 const _wp = new THREE.Vector3();
 export function animateVehicle(obj, def, dt, t, st) {

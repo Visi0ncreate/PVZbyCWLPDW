@@ -531,7 +531,7 @@ export class Game {
       v: [...this.vehicles.values()].map((v) => ({
         id: v.id, d: v.def, x: r2(v.x), y: r2(v.y), z: r2(v.z), yaw: r2(v.yaw), s: r2(v.speed),
         ln: r2(v.lean || 0), pt: r2(v.pitch || 0), rl: r2(v.roll || 0),
-        hp: Math.round(v.hp), tn: packTune(v.tune), drv: v.driver, occ: v.occupants.filter(Boolean), sir: v.siren ? 1 : 0, own: v.owner, lk: v.locked ? 1 : 0, fl: v.flooded ? 1 : undefined,
+        hp: Math.round(v.hp), tn: packTune(v.tune), drv: v.driver, occ: trimSeats(v.occupants), gb: v.gb || undefined, sir: v.siren ? 1 : 0, own: v.owner, lk: v.locked ? 1 : 0, fl: v.flooded ? 1 : undefined,
         tp: v.tip ? r2(v.tip) : undefined,
         kh: v.locked && v.mission && v.lockHits != null ? v.lockHits : undefined, // v19: uderzenia łomem w zamek łodzi / samolotu
       })),
@@ -612,6 +612,8 @@ function r2(v) { return Math.round(v * 100) / 100; }
 
 // Zasięg wysyłania pojazdów innym graczom (dalej i tak giną we mgle) i pola wysyłane tylko po zmianie.
 export const VEHICLE_SEND_RANGE = 700;
+// v50: miejsca zostają na swoich numerach (pusty fotel = null), bez pustych na końcu
+const trimSeats = (o) => { let n = o.length; while (n && !o[n - 1]) n--; return o.slice(0, n); };
 const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'];
 const DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb'];
 function omitSame(obj, k, last) {

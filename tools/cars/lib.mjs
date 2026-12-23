@@ -61,7 +61,8 @@ export class Model {
   }
   build(parent = this.root) { // scal części per węzeł i materiał
     const nodes = new Map([['Body', parent]]);
-    for (const [key, gs] of this.parts) { const [n, k] = key.split('|'); if (!nodes.has(n)) { const o = new THREE.Group(); o.name = n; parent.add(o); nodes.set(n, o); } const uv = this.uvs?.[n]; const g = mergeVertices(mergeGeometries(gs, false), 1e-4); void uv; const me = new THREE.Mesh(g, this.mat(k)); me.name = n === 'Body' ? `${parent.name}_${k}` : n + '_m'; nodes.get(n).add(me); }
+    for (const [key, gs] of this.parts) { const [n, k] = key.split('|'); if (!nodes.has(n)) { const o = new THREE.Group(); o.name = n; parent.add(o); nodes.set(n, o); if (this.pivots?.[n]) o.position.set(...this.pivots[n]); } const g = mergeVertices(mergeGeometries(gs, false), 1e-4); if (this.pivots?.[n]) g.translate(...this.pivots[n].map((q) => -q)); const me = new THREE.Mesh(g, this.mat(k)); me.name = n === 'Body' ? `${parent.name}_${k}` : n + '_m'; nodes.get(n).add(me); }
+    for (const [n, o] of this.extra || []) { const q = nodes.get(n) || parent; if (this.pivots?.[n]) o.geometry.translate(...this.pivots[n].map((v) => -v)); q.add(o); }
     this.parts.clear(); return parent;
   }
   async save(file) {
@@ -101,4 +102,53 @@ export class Shell {
     if (edge) { const inn = (v) => { const c = [v[0] * 0.985, v[1], v[2] * (1 - 0.02 / Math.max(0.5, Math.abs(v[2])))]; return c; }; for (const r of rows) { if (s0 > 0) r.unshift(inn(r[0])); if (s1 < 5) r.push(inn(r[r.length - 1])); } rows.unshift(rows[0].map(inn)); rows.push(rows[rows.length - 1].map(inn)); }
     m.grid(mat, rows, { flip: false, mirror, crease, node });
   }
+}
+
+// ------------------------------------------------------------------ v50: wycinanie otworów i drzwi, wnętrze kabiny
+// Dzieli geometrię (trójkąty bez indeksu) wielokątem poly rzutowanym funkcją proj(v) → [a, b]: { inside, outside }.
+export function splitBy(g, poly, proj, accept) {
+  let P = poly.map((p) => new THREE.Vector2(...p)); if (THREE.ShapeUtils.area(P) < 0) P = P.reverse();
+  const cells = THREE.ShapeUtils.triangulateShape(P, []).map((t) => t.map((i) => P[i])), box = new THREE.Box2().setFromPoints(P), pos = g.attributes.position, nor = g.attributes.normal, res = { inside: [], outside: [] };
+  const mix = (a, b, t) => ({ v: a.v.clone().lerp(b.v, t), n: a.n.clone().lerp(b.n, t), q: a.q.clone().lerp(b.q, t) }), emit = (list, pl) => { for (let i = 1; i < pl.length - 1; i++) { const [a, b, c] = [pl[0], pl[i], pl[i + 1]]; if (b.v.clone().sub(a.v).cross(c.v.clone().sub(a.v)).length() > 1e-8) list.push(a, b, c); } };
+  for (let i = 0; i < pos.count; i += 3) {
+    const tri = [0, 1, 2].map((k) => { const v = new THREE.Vector3().fromBufferAttribute(pos, i + k); return { v, n: new THREE.Vector3().fromBufferAttribute(nor, i + k), q: new THREE.Vector2(...proj(v)) }; }), c = tri[0].v.clone().add(tri[1].v).add(tri[2].v).divideScalar(3), N = tri[1].v.clone().sub(tri[0].v).cross(tri[2].v.clone().sub(tri[0].v)).normalize();
+    if (!accept(c, N) || !new THREE.Box2().setFromPoints(tri.map((t) => t.q)).intersectsBox(box)) { res.outside.push(...tri); continue; }
+    let rest = [tri], hit = false; const inn = [];
+    for (const C of cells) { const next = []; for (let pl of rest) { const out = []; for (let e = 0; e < 3 && pl.length > 2; e++) { const A = C[e], B = C[(e + 1) % 3], side = (p) => (B.x - A.x) * (p.q.y - A.y) - (B.y - A.y) * (p.q.x - A.x), I = [], O = []; pl.forEach((p, k) => { const w = pl[(k + 1) % pl.length], s0 = side(p), s1 = side(w); (s0 >= 0 ? I : O).push(p); if (s0 >= 0 !== s1 >= 0) { const m = mix(p, w, s0 / (s0 - s1)); I.push(m); O.push(m); } }); if (O.length > 2) out.push(O); pl = I; } if (pl.length > 2) { inn.push(pl); hit = true; next.push(...out); } else next.push(...(out.length ? out : [])); } rest = next; }
+    if (!hit) res.outside.push(...tri); else { for (const q of rest) emit(res.outside, q); for (const q of inn) emit(res.inside, q); }
+  }
+  const mk = (l) => { if (!l.length) return null; const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(l.flatMap((p) => p.v.toArray()), 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(l.flatMap((p) => p.n.clone().normalize().toArray()), 3)); return o; };
+  return { inside: mk(res.inside), outside: mk(res.outside) };
+}
+const inPoly = (P, a, b) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i][1] > b !== P[j][1] > b && a < (P[j][0] - P[i][0]) * (b - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+// Przednie drzwi jako osobne węzły Door_L (+X) i Door_R z zawiasem z przodu. poly – obrys [z, y]; xLow / xHigh – od jakiej
+// odległości od osi blacha należy do drzwi pod linią okien (belt) i nad nią.
+export function cutDoors(m, poly, { belt, xLow, xHigh, hinge }) {
+  const z1 = Math.max(...poly.map((p) => p[0])), z0 = Math.min(...poly.map((p) => p[0])); m.pivots ||= {}; m.doorZ = [z0, z1];
+  for (const [n, s] of [['Door_L', 1], ['Door_R', -1]]) {
+    m.pivots[n] = [hinge * s, 0, z1];
+    for (const [key, gs] of [...m.parts]) { const [node, mat] = key.split('|'); if (node !== 'Body') continue; const keep = [], door = [];
+      for (const g0 of gs) { const g = g0.index ? g0.toNonIndexed() : g0; g.computeBoundingBox(); const b = g.boundingBox, c = b.getCenter(new THREE.Vector3()), d = b.getSize(new THREE.Vector3());
+        if (Math.max(d.x, d.y, d.z) < 0.34) { (c.x * s > xHigh && (inPoly(poly, c.z, c.y) || (c.x * s > hinge - 0.1 && c.y > belt - 0.12 && c.z < z1 + 0.1 && c.z > z0)) ? door : keep).push(g); continue; }
+        const q = splitBy(g, poly, (v) => [v.z, v.y], (p) => p.x * s > (p.y < belt ? xLow : xHigh)); if (q.outside) keep.push(q.outside); if (q.inside) door.push(q.inside); }
+      m.parts.set(key, keep); if (!keep.length) m.parts.delete(key); if (door.length) m.parts.set(n + '|' + mat, door); }
+  }
+}
+// Wnętrze: podłoga, ściany, deska rozdzielcza, kierownica i fotele. C – kabina z shared/vehicles.js, w – pół szerokości wanny.
+export function cockpit(m, C, { w, floor, belt, zb, zf, wheel = 0.17 }) {
+  const [dz0, dz1] = m.doorZ || [0, 0], H = belt - floor, cy = floor + H / 2, wall = (mat, a, b, node, x = w) => { for (const s of [1, -1]) if (b - a > 0.02) m.grid(mat, [[[x * s, floor, a], [x * s, belt, a]], [[x * s, floor, b], [x * s, belt, b]]], { out: [-s, 0, 0], node: node ? node + (s > 0 ? 'L' : 'R') : undefined }); };
+  m.box('Dark', 2 * w, 0.02, zf - zb, 0, floor, (zf + zb) / 2); wall('Interior', zb, Math.min(dz0, zf)); wall('Interior', Math.min(dz1, zf), zf); if (m.doorZ) wall('Interior', dz0 + 0.01, dz1 - 0.01, 'Door_', w + 0.01);
+  m.box('Interior', 2 * w, H, 0.02, 0, cy, zb); m.box('Interior', 2 * w, H, 0.02, 0, cy, zf);
+  const [sl, sy, sz] = C.seat, dz = zf - 0.1; m.box('Interior', 2 * w - 0.02, 0.24, 0.24, 0, belt - 0.09, dz, { r: 0.05 }); m.box('Dark', 0.3, 0.12, 0.02, sl, belt + 0.02, dz - 0.115); m.box('Lens', 0.2, 0.11, 0.015, 0, belt - 0.06, dz - 0.125); m.box('Interior', 0.2, Math.max(0.1, sy - floor - 0.05), zf - sz, 0, floor + Math.max(0.1, sy - floor - 0.05) / 2, (zf + sz) / 2 - 0.05, { r: 0.03 });
+  const wy = Math.min(belt + 0.03, sy + 0.36), wz = Math.min(sz + 0.46, dz - 0.16); m.add('Dark', new THREE.TorusGeometry(wheel, 0.017, 7, 20).rotateX(-0.42).translate(sl, wy, wz), 80); m.box('Dark', wheel * 1.9, 0.035, 0.02, sl, wy, wz, { rx: -0.42 }); m.tube('Dark', [[sl, wy, wz], [sl, wy - 0.08, dz]], 0.022, { n: 1 });
+  const fw = Math.min(0.25, w - sl - 0.02, sl - 0.1), chair = (x, z) => { m.box('Seat', fw * 2, 0.13, 0.5, x, sy - 0.15, z + 0.1, { r: 0.045, rx: -0.08 }); const top = Math.min(C.y1 - 0.2 - sy, 0.62); m.box('Seat', fw * 1.9, top + 0.1, 0.12, x, sy + top / 2 - 0.1, z - 0.235, { r: 0.045, rx: -0.16 }); m.box('Seat', fw * 1.05, 0.15, 0.09, x, sy + top + 0.02, z - 0.31, { r: 0.035, rx: -0.12 }); m.box('Interior', fw * 1.7, Math.max(0.02, sy - 0.2 - floor), 0.42, x, (floor + sy - 0.2) / 2, z + 0.08); };
+  for (const s of [1, -1]) chair(sl * s, sz);
+  if (C.back != null) { const bw = 2 * w - 0.06, top = Math.min(C.y1 - 0.24 - sy, 0.56); m.box('Seat', bw, 0.14, 0.48, 0, sy - 0.15, C.back + 0.1, { r: 0.045 }); m.box('Seat', bw, top + 0.1, 0.12, 0, sy + top / 2 - 0.1, C.back - 0.23, { r: 0.045, rx: -0.16 }); m.box('Interior', bw, Math.max(0.02, sy - 0.2 - floor), 0.42, 0, (floor + sy - 0.2) / 2, C.back + 0.06); }
+  const o = new THREE.Object3D(); o.name = 'Cabin'; o.position.set(sl, sy, sz); m.root.add(o); // znacznik: szyby przezroczyste; miejsce kierowcy
+}
+// Pas policyjny z napisem: at(z, j) → punkt na boku (j = 0 dół, 1 góra). Kawałek na drzwiach jest częścią drzwi.
+export function livery(m, at, zL, zR) {
+  const [d0, d1] = m.doorZ || [zR, zR], seg = [[zL, Math.max(zR, Math.min(zL, d1)), ''], [Math.min(zL, d1), Math.max(zR, d0), 'Door'], [Math.max(zR, d0), zR, 'Rear']].filter(([a, b]) => a - b > 0.02); m.extra ||= [];
+  for (const sx of [1, -1]) for (const [a, b, tag] of seg) { const p = [], uv = [], idx = [], nx = [], n = Math.max(2, Math.ceil((a - b) / 0.2)); for (let j = 0; j < 2; j++) for (let i = 0; i <= n; i++) { const z = lerp(a, b, i / n), v = at(z, j), u = (zL - z) / (zL - zR); p.push(v[0] * sx, v[1], v[2]); uv.push(sx > 0 ? u : 1 - u, j); nx.push(sx, 0, 0); } for (let i = 0; i < n; i++) { const q = i, e = i + 1, c = i + n + 1, d = i + n + 2; idx.push(...(sx > 0 ? [q, e, c, e, d, c] : [q, c, e, e, c, d])); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nx, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); const o = new THREE.Mesh(g, m.mat('Livery')); o.name = 'Livery' + tag + (sx > 0 ? 'R' : 'L'); m.extra.push([tag === 'Door' ? (sx > 0 ? 'Door_L' : 'Door_R') : 'Body', o]); }
 }

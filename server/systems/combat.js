@@ -1,8 +1,9 @@
 // Walka: strzały hitscan liczone na serwerze, obrażenia, przeładowanie, powalenie.
 import { isSwimming } from '../../shared/physics.js';
 import { WEAPON_BY_ID, maxReserve } from '../../shared/weapons.js';
-import { VEHICLE_BY_ID, vehicleRadius, canWindowShoot, windowSeat, windowPos, windowAimOk } from '../../shared/vehicles.js';
+import { VEHICLE_BY_ID, vehicleRadius, canWindowShoot, windowSeat, windowPos, windowAimOk, paneHit, seatHit } from '../../shared/vehicles.js';
 import { bulletFactor } from '../../shared/tuning.js';
+import { hullOnWave } from '../../shared/waves.js';
 import { raySphere, rayAabb, rayCapsuleY, dist } from '../../shared/geom.js';
 import { collidersInBox, terrainBlocks } from '../../shared/map.js';
 import { TEAMS } from '../../shared/config.js';
@@ -122,10 +123,12 @@ export function shoot(g, p, m) {
       ddx += (g.random() - 0.5) * 2 * sp; ddy += (g.random() - 0.5) * 2 * sp; ddz += (g.random() - 0.5) * 2 * sp;
       const l = Math.hypot(ddx, ddy, ddz); ddx /= l; ddy /= l; ddz /= l;
     }
-    const hit = raycast(g, p, ox, oy, oz, ddx, ddy, ddz, w.range + (w.melee ? 0.6 : 0));
+    const hit = raycast(g, p, ox, oy, oz, ddx, ddy, ddz, w.range + (w.melee ? 0.6 : 0), !w.melee && !w.stun);
     const t = hit ? hit.t : w.range;
     tracers.push([r1(ox + ddx * t), r1(oy + ddy * t), r1(oz + ddz * t)]);
     if (!hit) continue;
+    const thick = hit.pane != null && !paneOpen(hit.car, hit.pane); // v50: cała szyba – pęka i osłabia ten pocisk
+    if (thick) breakPane(g, hit.car, hit.pane);
     if (hit.player) {
       if (w.stun && hit.player.state === 'alive') {
         hit.player.stunnedUntil = now + g.cfg.taserStunSec;
@@ -134,7 +137,7 @@ export function shoot(g, p, m) {
       }
       if (!fell.has(hit.player)) {
         const up = hit.player.state === 'alive';
-        applyDamage(g, hit.player, w.damage, p.id, { weapon: w });
+        applyDamage(g, hit.player, w.damage * (thick ? g.cfg.glassDamage ?? 0.5 : 1), p.id, { weapon: w });
         if (up && hit.player.state === 'downed') fell.add(hit.player);
       }
       g.send(p.id, { t: 'hit', pid: hit.player.id });
@@ -147,9 +150,18 @@ export function shoot(g, p, m) {
   if (!w.melee) g.npcs?.panic(ox, oz, 70, now);
 }
 
+// v50: szyby w autach. v.gb – maska zbitych szyb (numery: PANE w shared/vehicles.js).
+export const paneOpen = (v, pane) => !!((v.gb || 0) & (1 << pane));
+export function breakPane(g, v, pane) {
+  if (paneOpen(v, pane)) return;
+  v.gb = (v.gb || 0) | (1 << pane);
+  g.fx({ k: 'pane', vid: v.id, pane, x: v.x, y: v.y, z: v.z });
+}
+
 // Najbliższe trafienie: wrogi gracz, wrogi pojazd albo budynek (blokuje).
-export function raycast(g, p, ox, oy, oz, dx, dy, dz, range) {
+export function raycast(g, p, ox, oy, oz, dx, dy, dz, range, gun = false) {
   let best = null;
+  const seatHits = []; // v50: siedzący za szybą (gun – tylko ostra amunicja; taser i pałka przez szybę nie sięgają)
   const winHits = []; // v27: pasażerowie wychyleni przez okno
   for (const q of g.players.values()) {
     if (g.same(q, p) || !q.connected || q.state === 'jailed') continue;
@@ -158,6 +170,11 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range) {
       if (v && def.kind !== 'moto' && !def.open) {
         // w aucie/heli chroni karoseria – chyba że pasażer wychyla się przez okno (v27): wtedy trafić można tułów w oknie
         const seat = v.occupants.indexOf(q.id);
+        if (gun && !(q.windowUntil > g.now)) {
+          const sea = def.kind === 'boat' ? { ...v, y: v.y + hullOnWave(g.map, v.x, v.z, v.yaw, g.cfg.roundDurationSec - g.timeLeft).y } : v; // łódź kołysze się na fali
+          const h = seatHit(def, sea, seat, ox, oy, oz, dx, dy, dz);
+          if (h && h.t <= range) seatHits.push({ t: h.t, player: q, pane: h.pane, car: v });
+        }
         if (!(q.windowUntil > g.now) || !canWindowShoot(def, seat)) continue;
         const wp = windowPos(v, def, seat, 0.2);
         const t = rayCapsuleY(ox, oy, oz, dx, dy, dz, wp.x, wp.y - 0.35, wp.y + 0.45, wp.z, g.cfg.hitBoxR * 0.75);
@@ -179,6 +196,12 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range) {
   }
   // v27: kula, która trafia w auto tuż przy wychylonym pasażerze, trafia pasażera (karoseria go nie zasłania)
   if (best?.vehicle) { const w = winHits.find((h) => h.vid === best.vehicle.id && h.t <= best.t + 2.5); if (w) best = { t: w.t, player: w.player }; }
+  // v50: kula leci przez szybę do kabiny – trafia siedzącego, a jeśli nikogo tam nie ma, zbija samą szybę
+  if (best?.vehicle && gun) {
+    const v = best.vehicle, h = seatHits.filter((q) => q.car === v).sort((a, b) => a.t - b.t)[0];
+    if (h) best = h;
+    else { const q = paneHit(VEHICLE_BY_ID[v.def], v, ox, oy, oz, dx, dy, dz); if (q && q.t <= range) best = { ...best, t: Math.max(best.t, q.t), pane: q.pane, car: v }; }
+  }
   const maxT = best ? best.t : range;
   const ex = ox + dx * maxT, ez = oz + dz * maxT;
   for (const c of collidersInBox(g.map, Math.min(ox, ex), Math.min(oz, ez), Math.max(ox, ex), Math.max(oz, ez))) {

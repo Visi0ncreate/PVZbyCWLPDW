@@ -23,6 +23,7 @@ import { buildSpeedCamera, buildCctvMast } from './speedcam.js';
 import { cctvOf } from '/shared/cctv.js';
 import { buildSeaAirport } from './seaAirport.js';
 import { buildViewpointProps } from './viewpoint.js';
+import { waterGeometry, waveUniforms, WAVE_VERT, WAVE_FRAG } from './water.js';
 import { terrainMaterial, buildBoulders, TERRAIN_Q } from './terrainMat.js';
 import { textSprite, placeSign, boardSprite } from './signs.js';
 
@@ -260,12 +261,12 @@ function buildWater(root, map) {
   const { n, data } = map.hgrid, H = map.half, dep = new Uint8Array(n * n);
   for (let i = 0; i < n * n; i++) dep[i] = Math.max(0, Math.min(255, (-data[i] / 12) * 230 + 25)); // 25 = poziom wody
   const dt = new THREE.DataTexture(dep, n, n, THREE.RedFormat); dt.minFilter = dt.magFilter = THREE.LinearFilter; dt.unpackAlignment = 1; dt.needsUpdate = true;
-  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, depthWrite: false }), waves = waveUniforms(map); // v50: fale
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { time: { value: 0 }, uDepth: { value: dt }, uNoise: { value: TX.noiseTexture() }, uSunD: { value: SUN_DIR }, uRain: RAIN });
+    Object.assign(sh.uniforms, { time: { value: 0 }, uDepth: { value: dt }, uNoise: { value: TX.noiseTexture() }, uSunD: { value: SUN_DIR }, uRain: RAIN }, waves);
     mat.userData.sh = sh;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;').replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform float time; uniform sampler2D uDepth, uNoise; uniform vec3 uSunD; uniform float uRain; vec3 wV; vec3 wN; float wF;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;' + WAVE_VERT.head).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + WAVE_VERT.body).replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform float time; uniform sampler2D uDepth, uNoise; uniform vec3 uSunD; uniform float uRain; vec3 wV; vec3 wN; float wF;' + WAVE_FRAG.head)
       .replace('#include <color_fragment>', `
       vec2 w = vWPos.xz; float dist = length(vWPos - cameraPosition);
       vec2 du = (w + ${H.toFixed(1)}) / ${(2 * H).toFixed(1)};
@@ -275,10 +276,13 @@ function buildWater(root, map) {
       #define WH(o) (texture2D(uNoise, p1 + o).r * 0.55 + texture2D(uNoise, p2 + o * 2.0).b * 0.28 + texture2D(uNoise, p3 + o * 0.4).r * 0.9)
       float h0 = WH(vec2(0.0)), hx = WH(vec2(e, 0.0)), hz = WH(vec2(0.0, e));
       float fl = 1.0 / (1.0 + dist * 0.006);
-      wN = normalize(vec3((h0 - hx) * 2.6 * fl, 1.0, (h0 - hz) * 2.6 * fl)); wV = normalize(cameraPosition - vWPos);
+      ${WAVE_FRAG.slope}
+      wN = normalize(vec3((h0 - hx) * 2.6 * fl - slope.x, 1.0, (h0 - hz) * 2.6 * fl - slope.y)); wV = normalize(cameraPosition - vWPos);
       wF = 0.03 + 0.97 * pow(1.0 - max(dot(wN, wV), 0.0), 5.0);
-      vec3 body = mix(vec3(0.10, 0.36, 0.36), vec3(0.018, 0.115, 0.20), smoothstep(0.3, 7.0, d));
+      vec3 body = mix(vec3(0.10, 0.36, 0.36), vec3(0.018, 0.115, 0.20), smoothstep(0.3, 7.0, d)) * (1.0 + vAmp.z * 0.55) + vec3(0.0, 0.05, 0.045) * max(0.0, vAmp.z);
       float foam = smoothstep(0.75, 0.05, d + (h0 - 0.8) * 1.1 + sin(time * 0.7 + w.x * 0.05) * 0.12) * smoothstep(0.35, 0.65, texture2D(uNoise, w / 5.0 + time * 0.01).r);
+      // v50: grzywy na szczytach największych fal
+      foam = max(foam, smoothstep(0.27, 0.5, vAmp.z) * smoothstep(0.5, 0.72, texture2D(uNoise, w / 7.0 + time * vec2(0.03, 0.02)).r) * vAmp.x * 0.8);
       diffuseColor.rgb = mix(body, vec3(0.92), foam * 0.85);
       diffuseColor.a = clamp(mix(0.42, 0.94, smoothstep(0.0, 3.6, d)) + wF * 0.5 + foam * 0.4, 0.0, 1.0);`)
       .replace('#include <opaque_fragment>', `
@@ -290,7 +294,8 @@ function buildWater(root, map) {
       outgoingLight += vec3(1.0, 0.86, 0.62) * (pow(sp, 420.0) * 7.0 + pow(sp, 40.0) * 0.16) * (1.0 - uRain);
       #include <opaque_fragment>`);
   };
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), mat);
+  const water = new THREE.Mesh(waterGeometry(), mat); water.frustumCulled = false; water.userData.dynamic = true;
+  water.onBeforeRender = (_r, _s, cam) => { water.position.set(cam.position.x, 0.02, cam.position.z); water.updateMatrixWorld(); }; // siatka jedzie za kamerą
   water.position.y = 0.02; water.renderOrder = 1; water.receiveShadow = true; water.userData.noCull = true;
   root.add(water);
   // mgiełka nad bagnem: kilka płaskich, półprzezroczystych warstw

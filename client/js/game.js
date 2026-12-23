@@ -833,7 +833,7 @@ export class GameClient {
         return { text: `🔒 ${nm} ${k} · uderzaj łomem [LPM]` };
       }
       if (v.lk) return { text: v.def.tipper ? '🔒 Wywrotka – zamknięta. Pogadaj z właścicielem przed garażem.' : `🔒 ${v.def.name} – zamknięty${mine ? ' · [U] otwórz kluczykami' : ''}` };
-      const foe = (v.occ || []).some((id) => !this.same(this.players.get(id)));
+      const foe = (v.occ || []).some((id) => id && !this.same(this.players.get(id)));
       if (foe) return { text: `${v.def.name} – w środku jest przeciwnik` };
       return { text: `[E] ${enemy ? 'Ukradnij' : 'Wsiądź'}: ${v.def.name}${v.drv ? ' (pasażer)' : ''}${!mine && v.own ? ` · auto gracza ${this.names.get(v.own) || ''}` : ''}${mine ? ' · [U] zamknij' : ''}`, action: () => this.net.send({ t: 'enter', id: v.id }) };
     }
