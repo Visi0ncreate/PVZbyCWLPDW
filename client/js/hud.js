@@ -99,7 +99,8 @@ export class Hud {
     const upright = (x, y, fn) => { ctx.save(); ctx.translate(x, y); ctx.rotate(-rot); fn(); ctx.restore(); };
     // v21: ikony-pinezki (czubek = miejsce na mapie); PIN = wysokość ikony
     const zoom = full ? Math.min(1, Math.log2(V.zoom) / 3) : 0; // 0 = cała wyspa, 1 = blisko
-    const PIN = (full ? 33 + 12 * zoom : 29) * k; // wysokość pinezki; v51: większe o ok. 20%
+    const PIN = (full ? 40 + 13 * zoom : 35) * k; // wysokość pinezki
+    const townY = (t) => P(0, t.minZ - 4)[1] - PIN * 0.85; // wysokość napisu z nazwą miasta na dużej mapie
     // napady: małe (sklepy) – zielona pinezka, średnie (lombard, Orlen, Rotex) – bank; trwający = czerwony pierścień, odnowienie = szara
     for (const t of m.targets) {
       const [x, y] = P(t.x, t.z); if (!inView(x, y)) continue;
@@ -207,7 +208,13 @@ export class Hud {
         if (ph === 2) at(m.volcano.x, m.volcano.z, () => waypoint(ctx, k, pol ? '#ef4444' : '#c084fc', now));
       }
       // wywrotka w Święcanach – zleceniodawca (ikona misji)
-      if (team === 'thieves' && vc && vc.st !== 2) at(VM.owner.x, VM.owner.z, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: vc.st === 0 && !vm?.cd ? 1 : 0.55 }));
+      if (team === 'thieves' && vc && vc.st !== 2) at(VM.owner.x, VM.owner.z, () => {
+        // na dużej mapie pinezka weszłaby na nazwę miasta – wtedy stoi nad napisem, a kreska prowadzi do właściwego miejsca
+        const y0 = P(0, VM.owner.z)[1], T = m.towns.find((t) => VM.owner.x > t.minX && VM.owner.x < t.maxX && VM.owner.z > t.minZ - 5 && VM.owner.z < t.maxZ), ly = T ? townY(T) : 0, half = 12 * k;
+        const up = full && T && y0 - PIN * MISSION_PIN < ly + half && y0 > ly - half ? y0 - ly + half : 0;
+        if (up) { ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -up); ctx.stroke(); dot(ctx, 0, 0, 3.5 * k, '#f59e0b', '#10151f'); }
+        ctx.translate(0, -up); pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: vc.st === 0 && !vm?.cd ? 1 : 0.55 });
+      });
       if (vc && vc.st === 1 && ph) { const [mx, my] = P(vc.x, vc.z); if (inView(mx, my)) { ctx.strokeStyle = team === 'police' ? '#ef4444' : '#c084fc'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(mx, my, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
     g.lysy?.drawMap(ctx, P, inView, upright, k, full, PIN); // v17: billboardy, willa Łysego, błotnista droga
@@ -256,12 +263,12 @@ export class Hud {
     };
     const mid = (a, i) => a.reduce((q, p) => q + p[i], 0) / a.length;
     if (full) { for (const a of [m.mountains, m.forest]) label(a.name, mid(a.area, 0), mid(a.area, 1), 'area', a === m.mountains ? '#f1f5f9' : null); label(m.swamp.name, m.swamp.x, m.swamp.z, 'area'); }
-    for (const t of m.towns) { if (full) label(t.name, t.x, t.minZ - 4, 'town', null, -PIN * 0.85); else label(t.name, t.x, t.z, 'town'); }
+    for (const t of m.towns) { if (full) label(t.name, t.x, t.minZ - 4, 'town', null, townY(t) - P(0, t.minZ - 4)[1]); else label(t.name, t.x, t.z, 'town'); }
     if (full) {
       const above = (b) => [b.x, b.z, 'poi'], up = -PIN * 1.2 - 8 * k;
       label('Policja', ...above(m.bases.police), '#a9cbff', up);
       for (const b of m.thiefBases) label(this.crews ? this.crewAt(b)?.name || 'Zamknięta' : `Baza #${b.index + 1}`, ...above(b), this.crews ? this.crewAt(b)?.color || '#c3c9d4' : '#ffb3b3', up);
-      for (const p of Object.values(m.pois)) if (p.name) label(p.name, p.x, p.z, 'poi', null, 16 * k);
+      for (const p of Object.values(m.pois)) if (p.name) label(p.name, p.x, p.z, 'poi', null, p.key === 'fuel' ? -PIN * 0.7 - 12 * k : 16 * k); // Orlen: nad ikoną, bo niżej jest napis Jasło
       label('Pas startowy', m.mission?.runway ? (m.mission.runway.x0 + m.mission.runway.x1) / 2 : 0, m.mission?.runway?.z ?? -1e5, 'poi', '#dbeafe', 24 * k);
       if (V.s > 1.5) { // z bliska: podpisy sklepów pod pinezkami
         const nm = (o, t, col) => label(t, o.x, o.z, 'shop', col, 9 * k);
