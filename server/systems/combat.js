@@ -158,7 +158,7 @@ export function shoot(g, p, m) {
   if (!w.melee) g.npcs?.panic(ox, oz, 70, now);
 }
 
-// v61: cios pałką / łomem trafia najbliższego przeciwnika przed graczem, a nie tylko tego, kto stoi dokładnie na linii kamery
+// v63: cios pałką / łomem trafia najbliższego przeciwnika przed graczem, a nie tylko tego, kto stoi dokładnie na linii kamery
 // (klient bije zawsze poziomo, więc przy stoku, kucaniu i lekkim skręcie ciosy przechodziły obok). Ściana i auto zasłaniają.
 export const MELEE_ARC = 0.96; // rad (~55°) w każdą stronę
 function meleeHit(g, p, dx, dz, reach) {

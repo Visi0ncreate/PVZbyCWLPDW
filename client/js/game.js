@@ -566,7 +566,9 @@ export class GameClient {
     this.requestLock = () => { if (!this.shop.open && !this.inv?.open && document.pointerLockElement !== canvas) canvas.requestPointerLock?.()?.catch?.(() => {}); };
     // v46: Esc zamyka otwarte menu i wraca do gry. Przeglądarka po samym Esc nie oddaje kursora od razu, więc do pierwszego
     // klawisza albo kliknięcia gra działa bez przechwyconej myszy (freeLook), zamiast pokazywać menu gry.
-    this.freeLook = false;
+    // v61: runda też zaczyna się w tym trybie – kursora nie da się przechwycić bez klawisza albo kliknięcia, więc menu gry
+    // wyskakiwało zaraz po wczytaniu.
+    this.freeLook = true;
     $('missionClose').onclick = $('missionCancel').onclick = () => this.closeMission();
     // v14: menu gry (Esc) – powrót, ustawienia, klawisze
     $('pmResume').onclick = () => { sfx.initAudio(); this.freeLook = true; this.requestLock(); };
