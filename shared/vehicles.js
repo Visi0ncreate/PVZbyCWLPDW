@@ -72,13 +72,13 @@ export const MISSION_TRUCK = V({ id: 'm_truck', team: 'thieves', kind: 'car', na
   maxSpeed: 85, accel: 3.0, handling: 0.4, hp: 450, seats: 2, mass: 3.2, offroad: 0.65, body: 'wywrotka', desc: 'Wywrotka z garażu w Święcanach. [Y] – wywrot paki.' });
 
 // v17: nagroda z misji „Na kopaninach” – limitowany traktor Ursus C-330 (Łysy obiecywał „furę marzeń”…).
-// Nie ma go w salonie: dostaje go do garażu złodziej, który odbierze nagrodę u Łysego. v54: 120 km/h na drodze, 160 w terenie (onroad = część maxSpeed na asfalcie).
+// Nie ma go w salonie: dostaje go do garażu złodziej, który odbierze nagrodę u Łysego. v57: 120 km/h na drodze, 145 w terenie (onroad = część maxSpeed na asfalcie).
 export const LIMITED_TRACTOR = V({ id: 'l_ursus', team: 'thieves', kind: 'car', name: 'Ursus C-330 (limitowany)', price: null, limited: true, paint: 0xc62828,
-  maxSpeed: 160, accel: 7.5, handling: 0.66, hp: 260, seats: 1, mass: 1.9, onroad: 120 / 160, offroad: 1, body: 'ursus', open: true, desc: 'Prezent od Łysego. Legenda polskich pól, podrasowana: 160 km/h po ziemi, 120 na drodze. Terenowy, ciężki, nie do zdobycia w salonie.' });
+  maxSpeed: 145, accel: 7.5, handling: 0.66, hp: 260, seats: 1, mass: 1.9, onroad: 120 / 145, offroad: 1, body: 'ursus', open: true, desc: 'Prezent od Łysego. Legenda polskich pól, podrasowana: 145 km/h po ziemi, 120 na drodze. Terenowy, ciężki, nie do zdobycia w salonie.' });
 // v27: policyjna wersja traktora – dostaje ją policjant, który powstrzymał złodziei w misji Łysego
 // (zerwał plakat albo powalił / skuł złodzieja, który ją robił) i potem zgłosił się do Łysego w willi.
 export const LIMITED_TRACTOR_POLICE = V({ id: 'l_ursus_p', team: 'police', kind: 'car', name: 'Ursus C-330 (policyjny)', price: null, limited: true, paint: 0x1d4ed8,
-  maxSpeed: 160, accel: 7.5, handling: 0.66, hp: 260, seats: 1, mass: 1.9, onroad: 120 / 160, offroad: 1, body: 'ursus', open: true, desc: 'Łysy oddał go policji „w ramach współpracy”. Ten sam Ursus C-330 – 160 km/h po ziemi, 120 na drodze, terenowy i ciężki.' });
+  maxSpeed: 145, accel: 7.5, handling: 0.66, hp: 260, seats: 1, mass: 1.9, onroad: 120 / 145, offroad: 1, body: 'ursus', open: true, desc: 'Łysy oddał go policji „w ramach współpracy”. Ten sam Ursus C-330 – 145 km/h po ziemi, 120 na drodze, terenowy i ciężki.' });
 export const LIMITED_VEHICLES = [LIMITED_TRACTOR, LIMITED_TRACTOR_POLICE];
 
 // v19: misja Ślusarza. Łódź motorowa przy pomoście latarni (kłódka: 3 uderzenia łomem) i mały samolot

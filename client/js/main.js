@@ -161,7 +161,7 @@ const STEPS = { setMin: (v, d) => (v + d < 5 || (v <= 5 && d < 0) ? v + d : snap
 const snap = (v, d, s) => (d > 0 ? Math.floor(v / s) + 1 : Math.ceil(v / s) - 1) * s;
 for (const b of document.querySelectorAll('[data-step]')) b.onclick = () => {
   const el = $(b.dataset.for), v = STEPS[el.id](+el.value || 0, +b.dataset.step);
-  el.value = Math.min(el.id === 'setMin' ? 30 : 1e7, Math.max(+el.min, v));
+  el.value = Math.min(+el.max || 1e7, Math.max(+el.min, v));
   clearTimeout(stepTimer); stepTimer = setTimeout(() => { stepTimer = null; sendSettings(); }, 250);
 };
 
