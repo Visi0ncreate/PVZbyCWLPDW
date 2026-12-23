@@ -99,7 +99,7 @@ export class Hud {
     const upright = (x, y, fn) => { ctx.save(); ctx.translate(x, y); ctx.rotate(-rot); fn(); ctx.restore(); };
     // v21: ikony-pinezki (czubek = miejsce na mapie); PIN = wysokość ikony
     const zoom = full ? Math.min(1, Math.log2(V.zoom) / 3) : 0; // 0 = cała wyspa, 1 = blisko
-    const PIN = (full ? 27 + 11 * zoom : 24) * k; // v27: większe pinezki na minimapie (było 17)
+    const PIN = (full ? 33 + 12 * zoom : 29) * k; // wysokość pinezki; v51: większe o ok. 20%
     // napady: małe (sklepy) – zielona pinezka, średnie (lombard, Orlen, Rotex) – bank; trwający = czerwony pierścień, odnowienie = szara
     for (const t of m.targets) {
       const [x, y] = P(t.x, t.z); if (!inView(x, y)) continue;
