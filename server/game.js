@@ -23,6 +23,7 @@ import * as mission from './systems/mission.js';
 import * as volcano from './systems/volcano.js';
 import * as lysy from './systems/lysy.js';
 import * as ladders from './systems/ladders.js';
+import * as boats from './systems/boats.js';
 import * as jeweler from './systems/jeweler.js';
 import * as doors from './systems/doors.js';
 import * as rotex from './systems/rotex.js';
@@ -82,6 +83,7 @@ export class Game {
     this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory; this._mission = mission; this._jeweler = jeweler; this._economy = economy; this._rotex = rotex; this._kombajn = kombajn; this._npcPolice = npcPolice;
     if (this.cfg.crews) crews.init(this);
     roadside.init(this);
+    boats.init(this); // v55: łódki dla każdego
     mission.initMission(this);
     volcano.initVolcano(this);
     lysy.initLysy(this);
@@ -308,6 +310,7 @@ export class Game {
     crews.step(this, 'mission', () => mission.update(this, now));
     crews.step(this, 'volcano', () => volcano.update(this, now, dt));
     ladders.update(this);
+    boats.update(this, now);
     crews.step(this, 'lysy', () => lysy.update(this, now));
     jeweler.update(this, now);
     crews.step(this, 'kombajn', () => kombajn.update(this, now, dt));

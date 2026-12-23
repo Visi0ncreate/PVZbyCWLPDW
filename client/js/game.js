@@ -27,7 +27,7 @@ import { SKY_TIME, HORIZON, makeEnvironment } from './sky.js';
 import { Rain, RAIN, RAIN_HORIZON } from './rain.js';
 import { rainAt } from '/shared/weather.js';
 import { GARAGE_R } from '/shared/bases.js';
-import { attachAt } from '/shared/ladders.js';
+import { attachAt, holdsLadder } from '/shared/ladders.js';
 import { setMaterialDetail } from './materials.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS, setGlass, setDoor, vehicleDetail, personDetail } from './models.js';
 import { seatCharacter, startBoarding, boardingPose, resetScale, seatLow } from './boarding.js';
@@ -708,7 +708,7 @@ export class GameClient {
     let best = null, bd = Infinity;
     for (const v of this.vehicles.values()) {
       // v12: auta własnej drużyny oraz auta innych graczy (także drugiej drużyny); bez busa misji
-      if (v.def.team !== this.team && (!v.own || v.def.mission)) continue;
+      if (v.def.team !== this.team && !v.def.free && (!v.own || v.def.mission)) continue;
       const d = dist(this.me.x, this.me.z, v.x, v.z);
       if (d < vehicleRadius(v.def) + 3.5 && d < bd && Math.abs(this.me.y - v.y) < 4.5 && (v.def.kind === 'boat' || this.alt(v) < 3)) { bd = d; best = v; }
     }
@@ -830,7 +830,7 @@ export class GameClient {
     }
     const v = this.nearestVehicle();
     if (v) {
-      const mine = v.own === this.myId, enemy = v.def.team !== this.team || (this.crew != null && !!v.own && this.crewOf.get(v.own) !== this.crew);
+      const mine = v.own === this.myId, enemy = !v.def.free && v.def.team !== this.team || (this.crew != null && !!v.own && this.crewOf.get(v.own) !== this.crew);
       if (v.fl) return { text: `${v.def.name} – zalany silnik` };
       if (v.lk && v.def.lockHits) { // v19: łódź / samolot Ślusarza – kłódka do rozbicia łomem
         const nm = v.def.kind === 'plane' ? 'Samolot – zamek' : 'Łódź – kłódka', k = `${v.kh || 0}/${v.def.lockHits}`;
@@ -846,6 +846,8 @@ export class GameClient {
     // v42: drabina – bez [E], wystarczy w nią wejść
     const ld = this.map.ladders.find((L) => d(L.foot) < 1.8 && Math.abs(this.me.y - L.y0) < 1.5);
     if (ld) return { text: `Drabina ${ld.name} – idź prosto na nią` };
+    // v55: łódź Ślusarza stoi zamknięta, dopóki nie zacznie się jego robota
+    if (this.idleBoat?.visible && d(this.idleBoat.position) < 6.5 && Math.abs(this.me.y) < 4) return { text: '{klodka-zamknieta} Łódź Ślusarza – otworzysz ją dopiero w jego robocie. Wolne łódki: port i rzeka' };
     // v20: dach wieżowca – bez lotni / paralotni skok to śmierć
     return this.jeweler.roofHint();
   }
@@ -867,7 +869,7 @@ export class GameClient {
   // ---------------------------------------------------------------- strzelanie
   tryShoot(now) {
     const me = this.snap?.me; const myP = this.players.get(this.myId);
-    if (!me || !myP || me.st !== 'alive' || this.shop.open || this.inv.open || me.stun > 0 || (!myP.v && this.me.swim) || this.rotex.carrying() || this.kombajn.hauling() != null) return; // v29: z wózkiem paletowym bez strzelania
+    if (!me || !myP || me.st !== 'alive' || this.shop.open || this.inv.open || me.stun > 0 || (!myP.v && this.me.swim && !(me.cur === 'crowbar' && this.nearestVehicle()?.lk)) || this.rotex.carrying() || this.kombajn.hauling() != null) return; // v29: z wózkiem paletowym bez strzelania
     if (me.cur === 'medkit') {
       if (now - this.lastShotT < 1 || myP.v) return;
       this.lastShotT = now;
@@ -1227,13 +1229,18 @@ export class GameClient {
         p.obj.position.x += veh.x + Math.sin(veh.yaw) * bz; p.obj.position.y += veh.y + (veh.lift || 0) + (bp?.y || 0); p.obj.position.z += veh.z + Math.cos(veh.yaw) * bz;
       } else {
         p.obj.position.set(p.x, p.y + this.floorLift(p.x, p.y, p.z) + (isSwimming(this.map, p) ? this.seaY(p.x, p.z) : 0), p.z); p.obj.rotation.set(0, p.yaw, 0);
+        this.ladderStep(p, isMe, dt);
       }
       // v19: paralotnia, v20: lotnia (delta) – zależnie od tego, czym gracz leci
       const gl = !veh && (isMe ? !!this.me.glide : !!p.gl), hang = gl && (isMe ? !!this.me.hang : p.gl === 2);
       if (gl) this.tiltGlider(p, isMe, hang, dt); else p.gB = p.gP = p.gR = 0;
       const wid = isMe ? meS.cur : p.w;
+      // v55: drabina – obie ręce na szczeblach; gdy strzela, bije albo celuje, bierze broń do rąk jak dotąd
+      if (p.recoil > 0 || p.melee > 0 || isMe && this.aiming) p.armsT = now;
+      const L = !veh && !gl && p.st === 'alive' && p.onLadder && now - (p.armsT ?? -9) > 0.9 ? p.onLadder : null;
+      const climb = bp?.edge ? { edge: bp.edge } : L ? { h: p.y - L.y0, top: L.y1 - L.y0, d: L.d, r0: L.r0, rs: L.rs, rail: L.rail } : null;
       const w = WEAPON_BY_ID[wid];
-      setCharacterWeapon(p.obj, gl || inside || (!veh && isSwimming(this.map, p)) || this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id) ? null : w ? w.model : ITEM_BY_ID[wid]?.model || null); // v29: z wózkiem – ręce na dyszlu
+      setCharacterWeapon(p.obj, gl || inside || climb || (!veh && isSwimming(this.map, p) && !(p.melee > 0 && wid === 'crowbar')) || this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id) ? null : w ? w.model : ITEM_BY_ID[wid]?.model || null); // v29: z wózkiem – ręce na dyszlu
       p.recoil = Math.max(0, (p.recoil || 0) - dt * 8);
       p.melee = Math.max(0, (p.melee || 0) - dt * 3);
       const reloadLeft = isMe ? this.reloadingUntil - now : (p.rl ? 1 : -1);
@@ -1254,9 +1261,9 @@ export class GameClient {
       const crouch = !veh && (isMe ? !!this.me.crouch : !!p.cr);
       p.animAcc += dt;
       if (!inDark && isMe || (p.obj.visible && !inDark && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
-        animateCharacter(p.obj, p.animAcc, { speed: bp?.walk ? 5 : veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh && !lean && (!bp || !!bp.sit), noAim: stn || inside,
+        animateCharacter(p.obj, p.animAcc, { climb, speed: bp?.walk ? 5 : bp?.swim ? bp.swim : veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh && !lean && (!bp || !!bp.sit), noAim: stn || inside,
           car: inside && (!bp || bp.sit) ? (seatI ? 'ride' : 'drive') : null, steer: isMe && !seatI && inside ? (this.local?.st ?? inp.steer ?? 0) : 0, recline: 0.12, low: inside ? seatLow(vdef, seatI) : 0,
-          driver: !!veh && veh.drv === p.id, crouch: crouch || !!bp?.crouch, air: air && !swim || !!bp?.air, turn: veh ? 0 : turn, fly: gl ? (hang ? 'hang' : 'para') : swim && p.st === 'alive' ? 'swim' : null, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0, aim: isMe && this.aiming || lean, carry: !veh && (this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id)) });
+          driver: !!veh && veh.drv === p.id, crouch: crouch || !!bp?.crouch, air: air && !swim || !!bp?.air, turn: veh ? 0 : turn, fly: gl ? (hang ? 'hang' : 'para') : swim && p.st === 'alive' || bp?.swim ? 'swim' : null, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0, aim: isMe && this.aiming || lean, carry: !veh && (this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id)) });
         p.animAcc = 0;
       }
       if (stn && !veh) { p.obj.rotation.z = Math.sin(now * 40) * 0.05; p.obj.rotation.x = 0.25; }
@@ -1265,7 +1272,7 @@ export class GameClient {
       if (p.glider) p.glider.visible = gl && !hang;
       if (p.hangGlider) p.hangGlider.visible = gl && hang;
       if (swim && spd > 1 && Math.random() < dt * 5) this.effects.splash(p.x + (Math.random() - 0.5), 0.02 + this.seaY(p.x, p.z), p.z + (Math.random() - 0.5));
-      if (p.shadow) p.shadow.visible = !veh && !gl && !swim;
+      if (p.shadow) p.shadow.visible = !veh && !gl && !swim && !p.onLadder;
       p.spotRing.visible = !inside && this.team === 'police' && !!p.sp && p.team === 'thieves';
       p.tag.visible = !isMe && (this.same(p) || !inside && dist(p.x, p.z, this.me.x, this.me.z) < 45);
     }
@@ -1547,6 +1554,15 @@ export class GameClient {
     this.me.x = res.x; this.me.z = res.z;
   }
 
+  // v55: wejście na drabinę i zejście z niej (ok. metra w bok w jednej klatce) – postać i kamera przechodzą płynnie, a nie skokiem
+  ladderStep(p, isMe, dt) {
+    const L = p.st !== 'alive' ? null : isMe ? this.me.ladder : holdsLadder(this.map, p.x, p.y, p.z), o = p.obj.position;
+    if (isMe && L !== (p.onLadder || null) && p.stepAt) { const g = p.stepAt, off = _a.set(g.x - p.x, g.y - p.y, g.z - p.z); if (off.length() < 2.5) p.stepOff = { x: off.x, y: off.y, z: off.z, k: 1 }; }
+    p.onLadder = L || null; const s = p.stepOff;
+    if (s) { s.k = Math.max(0, s.k - dt / 0.35); const e = s.k * s.k * (3 - 2 * s.k); s.dx = s.x * e; s.dy = s.y * e; s.dz = s.z * e; o.x += s.dx; o.y += s.dy; o.z += s.dz; if (!s.k) p.stepOff = null; }
+    p.stepAt = { x: o.x, y: p.y + (s?.dy || 0), z: o.z };
+  }
+
   // v43: przechył i pochylenie lotni / paralotni z pilotem. Moje – z fizyki, innych graczy – z tego, jak skręcają i opadają.
   tiltGlider(p, isMe, hang, dt) {
     if (isMe) { p.gB = this.me.gBank || 0; p.gP = this.me.gPitch || 0; }
@@ -1600,6 +1616,7 @@ export class GameClient {
     } else this.camY = null;
     const swell = !v && isSwimming(this.map, this.me) ? this.seaY(this.me.x, this.me.z) : v && !this.driving && v.def.kind === 'boat' ? v.lift || 0 : 0; // v50: kamera na fali
     const target = _t.set(this.me.x, (this.camY ?? this.me.y) + h + swell, this.me.z).addScaledVector(right, shoulder);
+    { const s = !v && this.players.get(this.myId)?.stepOff; if (s) { target.x += s.dx; target.y += s.dy; target.z += s.dz; } } // v55
     { // v50: przy wsiadaniu kamera płynnie przechodzi z postaci na pojazd
       const F = this.camFrom, k = F ? (performance.now() / 1000 - F.t0) / F.len : 1;
       if (k < 1) { const e = k * k * (3 - 2 * k); target.lerp(_s3.set(F.x, F.y + 1.65, F.z).addScaledVector(right, 0.7), 1 - e); distC = 5.2 + (distC - 5.2) * e; } else this.camFrom = null;

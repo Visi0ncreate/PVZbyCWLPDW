@@ -474,7 +474,7 @@ export function stepHeli(s, def, input, dt, map) {
 }
 
 // v19: łódź motorowa – tylko po głębokiej wodzie; brzeg, pomosty i pas startowy działają jak ściana.
-const wet = (map, x, z) => heightAt(map, x, z) < DEEP_WATER + 0.2;
+const wet = (map, x, z) => heightAt(map, x, z, SWIM_Y) < DEEP_WATER + 0.2; // v55: pod wysokim mostem łódź przepływa
 export function stepBoat(s, def, input, dt, map) {
   const vmax = def.maxSpeed * KMH;
   const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -fz, rz = fx;

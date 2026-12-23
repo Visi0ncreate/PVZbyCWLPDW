@@ -426,7 +426,7 @@ tests/                    testy node:test
 
 ### Nowości v42 – drabiny, strzelanie, garaż w bazie, deszcz, ochroniarz
 
-- **Drabiny**: wystarczy w drabinę wejść – idąc na nią gracz się wspina, idąc od niej schodzi, spacja = zeskok. Bez [E] i bez odtwarzanej animacji. Działa na 14 drabinach: 5 billboardów i po 3 w każdej kryjówce złodziei (schody pożarowe: ziemia → podest → dach, oraz wieżyczka). Po dachu, podeście i wieżyczce można chodzić. Nowa drabina = wpis w `shared/ladders.js`; serwer sprawdza ruch w `server/systems/ladders.js`.
+- **Drabiny**: wystarczy w drabinę wejść – idąc na nią gracz się wspina, idąc od niej schodzi, spacja = zeskok. Bez [E] (animacja: v55). Działa na 14 drabinach: 5 billboardów i po 3 w każdej kryjówce złodziei (schody pożarowe: ziemia → podest → dach, oraz wieżyczka). Po dachu, podeście i wieżyczce można chodzić. Nowa drabina = wpis w `shared/ladders.js`; serwer sprawdza ruch w `server/systems/ladders.js`.
 - **Kręcenie się postaci przy strzelaniu**: pochylenie tułowia przy celowaniu (PPM) sumowało się co klatkę, więc tułów robił pełne obroty; tak samo nogi po ruchu w bok. Naprawione w `client/js/rig.js`.
 - **Garaż w bazie**: [E] działa 6 m od kręgu (`GARAGE_R` w `shared/bases.js`), wcześniej 13 m, więc nie nachodzi na drzwi bazy.
 - **Dźwięk deszczu**: wyciszenie jest zaplanowane w zegarze audio, więc deszcz milknie o czasie także wtedy, gdy karta z grą jest w tle.
@@ -510,6 +510,15 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Tryb 1 – Zamiana stron**: czas rundy z lobby dzieli się na dwie równe połowy. Po pierwszej jest 12 s przerwy (`halfBreakSec`) i drużyny zamieniają się rolami. Druga połowa startuje od zera: mapa, misje, pieniądze i ekwipunek. Wygrywa drużyna, która na koniec swojej połowy jako złodzieje miała więcej w sejfie (wypłaty i kaucje z sejfu obniżają wynik), a przy równych kwotach jest remis. Gdy policja zamknie wszystkich, połowa kończy się wcześniej. Progu łupu nie ma; nagrody za misje i kaucja liczą się od domyślnych $100 000. Wynik meczu: `server/match.js`.
 - **Tryb 2 – Złodzieje kontra złodzieje**: patrz v48 niżej.
 - **Tryb 3 – Klasyczny** (domyślny): dotychczasowa rozgrywka z progiem łupu.
+
+### Nowości v55 – animacja drabiny, wsiadanie do łodzi z wody
+
+- **Drabiny:** postać wspina się i schodzi ręka za nogą, a dłonie i stopy trafiają w prawdziwe szczeble (`solveClimb` w `client/js/gait.js`). Poza wynika z samej wysokości, więc działa w górę, w dół, w bezruchu i u innych graczy. Opis szczebli (`d, r0, rs, rail`) jest w `shared/ladders.js` – nowa drabina musi go mieć. Wejście i zejście jest płynne (`ladderStep` w `client/js/game.js`). Przy celowaniu i strzale postać bierze broń do rąk.
+- **Z wody do łodzi:** pływak naciska [E] przy łodzi, podpływa do burty, wciąga się na nią i siada (`waterPose` w `client/js/boarding.js`).
+- **Łódki dla każdego:** dwie na rzece i jedna przy pomoście w porcie (`map.freeBoats`, `server/systems/boats.js`), wcześniej na rzece były to tylko dekoracje. 60 km/h, 4 miejsca, bez kluczyków, dla obu drużyn. Zniszczona wraca po minucie, porzucona – po 2 minutach bez ludzi w pobliżu.
+- **Łódź Ślusarza:** kłódkę da się rozbić łomem także z wody (ludzi w wodzie łom nie bije).
+- Łodzie przepływają pod wysokimi mostami.
+- Testy: `tests/v55.test.js`. Podgląd póz: `/dev/postacie.html?a=climb&lh=1.2`.
 
 ### Nowości v54 – napisy nad wodą, Rotex, przyczepność, ikony, strzał z lufy
 

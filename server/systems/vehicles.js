@@ -35,7 +35,7 @@ export function giveKey(g, p) {
 export function canBoard(g, p, v) {
   if (v.flooded) return { ok: false, why: 'Silnik zalany – to auto już nie pojedzie.' };
   if (v.locked) return { ok: false, why: 'Pojazd jest zamknięty.' };
-  if (v.team !== p.team && (v.mission || !v.owner)) return { ok: false, why: 'Tego pojazdu nie możesz użyć.' };
+  if (v.team !== p.team && !VEHICLE_BY_ID[v.def].free && (v.mission || !v.owner)) return { ok: false, why: 'Tego pojazdu nie możesz użyć.' };
   if (v.mission && missionRival(g, v, p)) return { ok: false, why: 'Tym pojazdem jeździ teraz inna ekipa.' };
   for (const id of v.occupants) { const q = id && g.players.get(id); if (q && !g.same(q, p)) return { ok: false, why: 'W środku siedzi ktoś z drugiej drużyny.' }; }
   return { ok: true };
