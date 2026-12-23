@@ -11,7 +11,7 @@ export const FONT = "'Rajdhani', system-ui, sans-serif";
 export function canvasTexture(key, w, h, draw, { repeat = false } = {}) {
   if (cache.has(key)) return cache.get(key);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const x = c.getContext('2d'), paint = () => { seed = 7; for (const ch of key) seed = (seed * 31 + ch.charCodeAt(0)) % 2147483646 + 1; x.clearRect(0, 0, w, h); draw(x, w, h); };
+  const x = c.getContext('2d'), paint = () => { seed = 7; for (const ch of key) seed = (seed * 31 + ch.charCodeAt(0)) % 2147483646 + 1; x.save(); x.clearRect(0, 0, w, h); draw(x, w, h); x.restore(); }; // save/restore: przy ponownym rysowaniu (po wczytaniu czcionki) obrót i przesunięcie zaczynają się od zera
   paint();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;

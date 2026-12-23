@@ -1,104 +1,209 @@
-// node tools/cars/cars.mjs → client/models/car_*.glb  (v31: nowe nadwozia; Lancer i Fiesta powstają osobno w photo.mjs)
-// Nadwozie = powłoka dolna (zderzaki, boki z nadkolami, maska, klapa) + przeszklona kabina + detale jako łaty.
-import { Model, Shell, curve, lerp, clamp, THREE, cutDoors, cockpit, livery } from './lib.mjs';
+// node tools/cars/cars.mjs [nazwa…] → client/models/car_*.glb (v56: nowe, opływowe nadwozia; Lancer i Fiesta: photo.mjs)
+// Całe auto to jedna gładka powłoka (body.mjs). Szyby, słupki, światła, grille i plastiki są WYCIĘTE z tej powłoki,
+// a nie nałożone na nią, więc nic nie wystaje i nic nie prześwituje.
+import { THREE, lerp, splitBy, cutDoors, cockpit, livery } from './lib.mjs';
+import { Car, V3, F, R, SD, FS, RS } from './body.mjs';
 import { CABINS } from '../../shared/vehicles.js';
 const CIV_CABINS = { // auta tylko dla NPC
   kombi: { y1: 1.5, seat: [0.36, 0.48, -0.06], back: -1.0 }, mikro: { y1: 1.55, seat: [0.33, 0.55, 0.02] }, kontener: { y1: 2.16, seat: [0.45, 1.0, 1.45] },
 };
+const HP = Math.PI / 2, range = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n));
+// pomniejszenie obrysu do środka; w połówkach (sym) punkty na osi zostają na osi
+const inset = (P, k) => { const n = P.length, c = P.reduce((s, p) => s.map((v, i) => v + p[i] / n), [0, 0, 0]); return P.map((p) => { const d = Math.hypot(...p.map((v, i) => v - c[i])) || 1; return p.map((v, i) => (Math.abs(p[0]) < 1e-6 && i === 0 ? 0 : v - (v - c[i]) / d * k)); }); };
 
+// top – sylwetka (oś auta), belt – dolna linia okien i krawędź maski, w – pół szerokości, glass – [góra szyby, dół] przodu,
+// back – to samo z tyłu albo okna w płaskiej tylnej ścianie (xy), panes – szyby boczne [tył, przód] na dole i górze,
+// doors – linie drzwi od przodu; hl / tl – światła: punkty ['f', x, y] z przodu (tyłu) i ['s', z, y] z boku.
 const CARS = {
-  // zf/zr – przód/tył, w – pół szerokości, wx/wr/zA/zB – koła, belt – linia maski/okien [z,y], gh – kabina
-  hatch: { zf: 2.02, zr: -1.98, w: 0.88, sill: 0.24, wx: 0.75, wr: 0.33, zA: 1.22, zB: -1.2, bow: 0.1, rf: 0.28, rr: 0.26, belt: [[-1.98, 0.92], [-1.2, 0.98], [0.2, 0.94], [0.95, 0.9], [1.6, 0.8], [2.02, 0.66]], gh: { f0: 1.05, f1: 0.2, r1: -1.45, r0: -1.86, y: [[-1.5, 1.44], [-0.5, 1.5], [0.25, 1.46]], wt: 0.64 }, pil: [-0.32, -1.12], grille: 'slim', rims: 'five', spoiler: 'roof' },
-  sedan: { zf: 2.42, zr: -2.42, w: 0.92, sill: 0.23, wx: 0.79, wr: 0.34, zA: 1.45, zB: -1.45, bow: 0.14, rf: 0.42, rr: 0.34, belt: [[-2.42, 0.88], [-1.8, 0.98], [-0.6, 0.95], [0.9, 0.91], [1.8, 0.8], [2.42, 0.64]], gh: { f0: 1.1, f1: 0.25, r1: -0.95, r0: -1.75, y: [[-1.0, 1.41], [-0.35, 1.45], [0.3, 1.41]], wt: 0.63 }, pil: [-0.32, -1.18], grille: 'wide', rims: 'multi' },
-  coupe: { zf: 2.32, zr: -2.32, w: 0.94, sill: 0.2, wx: 0.8, wr: 0.35, zA: 1.38, zB: -1.38, bow: 0.16, rf: 0.34, rr: 0.32, belt: [[-2.32, 0.86], [-1.7, 0.95], [-0.7, 0.9], [0.7, 0.85], [1.6, 0.76], [2.32, 0.56]], gh: { f0: 0.95, f1: 0.0, r1: -0.75, r0: -1.8, y: [[-0.9, 1.25], [-0.35, 1.29], [0.05, 1.26]], wt: 0.6 }, pil: [-0.62], grille: 'low', rims: 'five', spoiler: 'lip' },
-  suv: { zf: 2.44, zr: -2.44, w: 0.99, sill: 0.36, wx: 0.86, wr: 0.42, zA: 1.5, zB: -1.5, bow: 0.1, rf: 0.34, rr: 0.26, belt: [[-2.44, 1.12], [-1.5, 1.16], [0.3, 1.13], [1.05, 1.1], [1.9, 1.03], [2.44, 0.9]], gh: { f0: 1.2, f1: 0.55, r1: -2.05, r0: -2.34, y: [[-2.1, 1.76], [-0.8, 1.83], [0.6, 1.78]], wt: 0.76 }, pil: [-0.12, -1.15, -1.95], grille: 'big', rims: 'multi', clad: true, rails: true },
-  van: { zf: 2.7, zr: -2.7, w: 1.0, sill: 0.3, wx: 0.87, wr: 0.38, zA: 1.76, zB: -1.74, bow: 0.12, rf: 0.36, rr: 0.12, belt: [[-2.7, 1.24], [0.9, 1.24], [1.6, 1.2], [2.2, 1.08], [2.7, 0.86]], gh: { f0: 2.05, f1: 1.2, r1: -2.62, r0: -2.68, y: [[-2.7, 2.18], [0.2, 2.22], [1.25, 2.12]], wt: 0.86 }, pil: [0.28], panel: true, grille: 'big', rims: 'steel', clad: true },
-  super: { zf: 2.34, zr: -2.34, w: 1.0, sill: 0.16, wx: 0.86, wr: 0.36, zA: 1.4, zB: -1.38, bow: 0.2, rf: 0.28, rr: 0.3, belt: [[-2.34, 0.84], [-1.6, 0.94], [-0.8, 0.86], [0.5, 0.76], [1.4, 0.76], [2.34, 0.42]], gh: { f0: 1.15, f1: 0.05, r1: -0.6, r0: -1.75, y: [[-0.8, 1.1], [-0.3, 1.14], [0.1, 1.12]], wt: 0.56 }, pil: [-0.6], grille: 'low', rims: 'five', spoiler: 'wing', vents: true },
-  muscle: { zf: 2.55, zr: -2.6, w: 0.98, sill: 0.24, wx: 0.84, wr: 0.38, zA: 1.6, zB: -1.55, bow: 0.06, rf: 0.24, rr: 0.22, belt: [[-2.6, 0.9], [-1.9, 1.0], [-0.8, 0.95], [0.75, 0.93], [1.8, 0.91], [2.55, 0.8]], gh: { f0: 0.8, f1: 0.1, r1: -0.75, r0: -1.65, y: [[-0.9, 1.34], [-0.4, 1.38], [0.15, 1.35]], wt: 0.66 }, pil: [-0.6], grille: 'muscle', rims: 'five', spoiler: 'lip', scoop: true, stripes: true },
-  armored: { zf: 2.56, zr: -2.6, w: 1.08, sill: 0.42, wx: 0.94, wr: 0.46, zA: 1.62, zB: -1.6, bow: 0.04, rf: 0.16, rr: 0.1, belt: [[-2.6, 1.34], [0.8, 1.34], [1.2, 1.28], [2.56, 1.16]], gh: { f0: 1.28, f1: 0.85, r1: -2.45, r0: -2.56, y: [[-2.6, 2.06], [0, 2.1], [0.9, 2.06]], wt: 0.9 }, pil: [-0.1, -1.2, -2.3], grille: 'bars', rims: 'truck', clad: true, bull: true, sharp: true },
-  // auta cywilne (NPC): kombi, małe miejskie, pickup, dostawczak z kontenerem (autobusy: buses.mjs)
-  kombi: { kind: 'sedan', zf: 2.4, zr: -2.4, w: 0.91, sill: 0.24, wx: 0.78, wr: 0.34, zA: 1.44, zB: -1.42, bow: 0.13, rf: 0.38, rr: 0.26, belt: [[-2.4, 0.95], [-1.8, 1.0], [-0.6, 0.96], [0.9, 0.92], [1.8, 0.82], [2.4, 0.66]], gh: { f0: 1.12, f1: 0.28, r1: -2.0, r0: -2.3, y: [[-2.0, 1.42], [-0.6, 1.5], [0.3, 1.45]], wt: 0.65 }, pil: [-0.3, -1.2, -1.95], tail: [0.6, 0.95], grille: 'slim', rims: 'multi', rails: true, spoiler: 'roof' },
-  mikro: { kind: 'hatch', zf: 1.76, zr: -1.74, w: 0.8, sill: 0.23, wx: 0.68, wr: 0.29, zA: 1.12, zB: -1.12, bow: 0.12, rf: 0.34, rr: 0.3, belt: [[-1.74, 0.94], [-1.0, 0.96], [0.2, 0.93], [0.95, 0.9], [1.4, 0.8], [1.76, 0.66]], gh: { f0: 1.12, f1: 0.42, r1: -1.32, r0: -1.64, y: [[-1.3, 1.48], [-0.4, 1.55], [0.4, 1.5]], wt: 0.6 }, pil: [-0.4, -1.15], doors: [0.84, -0.42], light: [0.5, 0.86], tail: [0.55, 0.92], grille: 'low', rims: 'steel' },
-  pickup: { kind: 'suv', zf: 2.7, zr: -2.7, w: 0.98, sill: 0.38, wx: 0.85, wr: 0.42, zA: 1.72, zB: -1.66, bow: 0.08, rf: 0.3, rr: 0.12, belt: [[-2.7, 1.1], [-0.6, 1.12], [1.05, 1.1], [1.9, 1.04], [2.7, 0.92]], gh: { f0: 1.3, f1: 0.6, r1: -0.66, r0: -0.86, y: [[-0.7, 1.76], [-0.1, 1.82], [0.6, 1.77]], wt: 0.74 }, pil: [-0.02, -0.64], doors: [1.0, 0.06, -0.78], grille: 'big', rims: 'truck', clad: true, bed: true },
-  kontener: { kind: 'van', zf: 3.3, zr: -3.3, w: 1.02, sill: 0.34, wx: 0.88, wr: 0.39, zA: 2.4, zB: -2.0, bow: 0.12, rf: 0.34, rr: 0.1, belt: [[-3.3, 0.86], [0.7, 0.86], [1.0, 1.2], [2.0, 1.22], [2.75, 1.1], [3.3, 0.88]], gh: { f0: 2.75, f1: 1.95, r1: 0.86, r0: 0.8, y: [[0.8, 2.12], [1.4, 2.18], [2.0, 2.1]], wt: 0.84 }, pil: [0.95], doors: [2.0, 1.0], grille: 'big', rims: 'steel', clad: true, box: true },
+  hatch: { zf: 2.02, zr: -1.98, w: 0.88, sill: 0.21, wx: 0.765, wr: 0.33, zA: 1.22, zB: -1.2, rims: 'five',
+    top: [[-1.98, 0.98], [-1.94, 1.08], [-1.84, 1.26], [-1.72, 1.4], [-1.55, 1.455], [-1.1, 1.51], [-0.6, 1.53], [-0.15, 1.515], [0.15, 1.465], [0.4, 1.365], [1.0, 1.065], [1.15, 1.02], [1.45, 0.955], [1.75, 0.865], [1.92, 0.785], [2.02, 0.72]],
+    belt: [[-1.98, 0.92], [-1.6, 1.03], [-1, 1.0], [0, 0.96], [0.9, 0.9], [1.4, 0.83], [1.75, 0.745], [2.02, 0.65]],
+    glass: [0.2, 1.0], back: { z: [-1.93, -1.72], f: 0.75 }, panes: [[-0.3, 0.78, -0.33, 0.6], [-1.12, -0.38, -1.05, -0.4], [-1.56, -1.2, -1.42, -1.13]], doors: [0.76, -0.34],
+    grille: [[0, 0.66], [0.42, 0.655], [0.5, 0.615], [0, 0.605]], bars: 1, intake: [[0, 0.4], [0.5, 0.4], [0.56, 0.27], [0, 0.26]], fog: [0.68, 0.34],
+    hl: [['f', 0.53, 0.68], ['f', 0.66, 0.725], ['s', 1.58, 0.8], ['s', 1.42, 0.815], ['s', 1.47, 0.72], ['s', 1.66, 0.61], ['f', 0.62, 0.59], ['f', 0.52, 0.6]],
+    tl: [['f', 0.5, 0.9], ['f', 0.6, 0.955], ['s', -1.6, 0.97], ['s', -1.5, 0.93], ['s', -1.56, 0.82], ['s', -1.72, 0.74], ['f', 0.6, 0.735], ['f', 0.5, 0.75]], plateF: 0.5, plateR: 0.6, hatchback: true, spoiler: 'roof', exhaust: [0.52] },
+  sedan: { zf: 2.42, zr: -2.42, w: 0.92, sill: 0.21, wx: 0.8, wr: 0.34, zA: 1.45, zB: -1.45, rims: 'multi',
+    top: [[-2.42, 1.0], [-2.3, 1.1], [-2.1, 1.14], [-1.85, 1.135], [-1.7, 1.15], [-1.4, 1.27], [-1.1, 1.39], [-0.85, 1.45], [-0.4, 1.485], [-0.05, 1.47], [0.2, 1.425], [0.45, 1.325], [1.05, 1.045], [1.2, 1.01], [1.6, 0.955], [2.0, 0.875], [2.25, 0.8], [2.42, 0.73]],
+    belt: [[-2.42, 0.93], [-2, 1.02], [-1.3, 0.995], [-0.3, 0.955], [0.8, 0.91], [1.4, 0.87], [2.0, 0.78], [2.42, 0.66]],
+    glass: [0.24, 1.05], back: { z: [-1.66, -1.02], f: 0.72 }, panes: [[-0.3, 0.84, -0.34, 0.66], [-1.16, -0.38, -1.1, -0.41], [-1.42, -1.23, -1.24, -1.17]], doors: [0.84, -0.34, -1.2],
+    grille: [[0, 0.675], [0.34, 0.67], [0.4, 0.64], [0.35, 0.5], [0, 0.49]], bars: 4, intake: [[0, 0.36], [0.46, 0.36], [0.52, 0.255], [0, 0.245]], fog: [0.72, 0.36],
+    hl: [['f', 0.48, 0.69], ['f', 0.64, 0.745], ['s', 1.92, 0.825], ['s', 1.76, 0.83], ['s', 1.82, 0.74], ['s', 2.0, 0.635], ['f', 0.64, 0.61], ['f', 0.47, 0.6]],
+    tl: [['f', 0.42, 0.9], ['f', 0.6, 0.95], ['s', -2.05, 0.97], ['s', -1.86, 0.95], ['s', -1.93, 0.85], ['s', -2.1, 0.79], ['f', 0.6, 0.775], ['f', 0.44, 0.79]], plateF: 0.425, plateR: 0.83, chromeLine: true, exhaust: [0.6, -0.6] },
+  coupe: { zf: 2.32, zr: -2.32, w: 0.94, sill: 0.18, wx: 0.81, wr: 0.35, zA: 1.38, zB: -1.38, rims: 'five', tumble: 0.26,
+    top: [[-2.32, 0.93], [-2.2, 1.02], [-2.0, 1.055], [-1.75, 1.07], [-1.4, 1.155], [-1.0, 1.265], [-0.7, 1.32], [-0.35, 1.345], [-0.1, 1.33], [0.12, 1.28], [0.9, 0.965], [1.05, 0.93], [1.5, 0.885], [1.95, 0.8], [2.2, 0.71], [2.32, 0.64]],
+    belt: [[-2.32, 0.87], [-1.9, 0.965], [-1.2, 0.935], [-0.4, 0.89], [0.7, 0.85], [1.35, 0.825], [1.9, 0.72], [2.32, 0.58]],
+    glass: [0.1, 0.9], back: { z: [-1.7, -0.92], f: 0.75 }, panes: [[-0.58, 0.68, -0.6, 0.46], [-1.25, -0.66, -1.02, -0.68]], doors: [0.72, -0.64],
+    grille: [[0, 0.53], [0.34, 0.525], [0.46, 0.44], [0.42, 0.33], [0, 0.31]], bars: 2, intake: null, vent: [[0.6, 0.42], [0.78, 0.44], [0.76, 0.3], [0.62, 0.26]],
+    hl: [['f', 0.54, 0.61], ['f', 0.66, 0.67], ['s', 1.78, 0.765], ['s', 1.62, 0.775], ['s', 1.7, 0.69], ['s', 1.88, 0.6], ['f', 0.68, 0.55], ['f', 0.55, 0.55]],
+    tl: [['f', 0.3, 0.86], ['f', 0.58, 0.875], ['s', -1.98, 0.88], ['s', -1.8, 0.87], ['s', -1.9, 0.79], ['s', -2.05, 0.745], ['f', 0.58, 0.75], ['f', 0.32, 0.765]], plateF: 0.24, plateR: 0.62, spoiler: 'lip', exhaust: [0.6, 0.46, -0.6, -0.46] },
+  suv: { zf: 2.44, zr: -2.44, w: 0.99, sill: 0.34, wx: 0.86, wr: 0.42, zA: 1.5, zB: -1.5, rims: 'multi', tw: 0.27, n: [3.4, 5.2], tumble: 0.17,
+    top: [[-2.44, 1.16], [-2.41, 1.3], [-2.33, 1.52], [-2.22, 1.71], [-2.05, 1.8], [-1.6, 1.86], [-0.8, 1.895], [-0.1, 1.88], [0.35, 1.83], [0.62, 1.74], [0.85, 1.6], [1.3, 1.29], [1.42, 1.24], [1.8, 1.2], [2.2, 1.11], [2.38, 1.01], [2.44, 0.95]],
+    belt: [[-2.44, 1.08], [-2.0, 1.17], [-1, 1.14], [0.4, 1.11], [1.1, 1.08], [1.7, 1.04], [2.2, 0.96], [2.44, 0.87]],
+    glass: [0.62, 1.28], back: { z: [-2.4, -2.18], f: 0.75 }, panes: [[-0.09, 1.02, -0.1, 0.92], [-1.16, -0.17, -1.14, -0.18], [-2.02, -1.24, -1.9, -1.22]], doors: [1.0, -0.13, -1.2],
+    grille: [[0, 0.9], [0.4, 0.89], [0.46, 0.85], [0.42, 0.62], [0, 0.6]], bars: 4, intake: [[0, 0.51], [0.52, 0.51], [0.58, 0.4], [0, 0.39]], fog: [0.76, 0.5],
+    hl: [['f', 0.52, 0.89], ['f', 0.68, 0.93], ['s', 2.02, 1.0], ['s', 1.9, 1.0], ['s', 1.95, 0.9], ['s', 2.1, 0.8], ['f', 0.68, 0.77], ['f', 0.51, 0.77]],
+    tl: [['f', 0.6, 1.06], ['f', 0.68, 1.12], ['s', -2.12, 1.14], ['s', -1.96, 1.12], ['s', -2.05, 1.0], ['s', -2.18, 0.84], ['f', 0.7, 0.8], ['f', 0.62, 0.84]], plateF: 0.56, plateR: 0.86, hatchback: true, spoiler: 'roof', clad: 0.1, rails: [0.2, -1.9], exhaust: [0.62, -0.62] },
+  van: { zf: 2.7, zr: -2.7, w: 1.0, sill: 0.28, wx: 0.87, wr: 0.38, zA: 1.76, zB: -1.74, rims: 'steel', tw: 0.23, n: [3.6, 7.5], tumble: 0.1, bowR: 0.07, flat: true,
+    top: [[-2.7, 2.1], [-2.66, 2.17], [-2.5, 2.22], [-1, 2.27], [0.3, 2.28], [0.85, 2.25], [1.12, 2.17], [1.35, 2.02], [2.05, 1.38], [2.2, 1.29], [2.5, 1.16], [2.64, 1.06], [2.7, 1.0]],
+    belt: [[-2.7, 1.2], [0.8, 1.2], [1.6, 1.17], [2.2, 1.07], [2.7, 0.92]],
+    glass: [1.14, 2.05], back: { xy: [[0.08, 1.98], [0.7, 1.96], [0.76, 1.3], [0.08, 1.28]], both: true }, panes: [[0.38, 1.29, 0.38, 1.29], [1.36, 1.74, 1.36, 1.42]], doors: [1.32, 0.3], slide: -1.2,
+    grille: [[0, 0.86], [0.42, 0.85], [0.48, 0.8], [0.42, 0.62], [0, 0.6]], bars: 3, intake: [[0, 0.48], [0.56, 0.48], [0.62, 0.34], [0, 0.33]], fog: [0.8, 0.44],
+    hl: [['f', 0.54, 0.86], ['f', 0.7, 0.94], ['s', 2.24, 1.05], ['s', 2.1, 1.06], ['s', 2.16, 0.92], ['s', 2.32, 0.76], ['f', 0.72, 0.7], ['f', 0.56, 0.68]],
+    tl: [['f', 0.84, 1.28], ['f', 0.9, 1.29], ['s', -2.6, 1.29], ['s', -2.55, 1.27], ['s', -2.55, 0.8], ['s', -2.6, 0.78], ['f', 0.9, 0.78], ['f', 0.84, 0.79]], plateF: 0.54, plateR: 0.62, clad: 0.05, rub: [0.62, 0.7] },
+  super: { zf: 2.34, zr: -2.34, w: 1.0, sill: 0.14, wx: 0.87, wr: 0.36, zA: 1.4, zB: -1.38, rims: 'five', tw: 0.25, tumble: 0.27, n: [3.2, 4.2], bowF: 0.33,
+    top: [[-2.34, 0.9], [-2.2, 0.965], [-1.9, 0.995], [-1.5, 1.045], [-1.0, 1.145], [-0.6, 1.21], [-0.25, 1.235], [0, 1.22], [0.2, 1.17], [1.1, 0.89], [1.3, 0.865], [1.7, 0.8], [2.1, 0.665], [2.34, 0.54]],
+    belt: [[-2.34, 0.85], [-1.8, 0.93], [-1.2, 0.9], [-0.4, 0.81], [0.6, 0.79], [1.35, 0.835], [1.9, 0.71], [2.34, 0.49]],
+    glass: [0.16, 1.07], back: { z: [-1.62, -0.86], f: 0.85 }, panes: [[-0.56, 0.82, -0.55, 0.6], [-1.02, -0.64, -0.86, -0.62]], doors: [0.8, -0.6],
+    grille: [[0, 0.36], [0.4, 0.37], [0.46, 0.33], [0.4, 0.23], [0, 0.21]], bars: 1, intake: null, vent: [[0.54, 0.42], [0.8, 0.45], [0.78, 0.27], [0.56, 0.24]],
+    hl: [['f', 0.56, 0.5], ['f', 0.7, 0.545], ['s', 1.82, 0.625], ['s', 1.68, 0.655], ['s', 1.74, 0.6], ['s', 1.88, 0.545], ['f', 0.72, 0.475], ['f', 0.57, 0.455]],
+    tl: [['f', 0, 0.8], ['f', 0.6, 0.815], ['s', -2.0, 0.83], ['s', -1.88, 0.82], ['s', -1.96, 0.755], ['s', -2.05, 0.735], ['f', 0.6, 0.735], ['f', 0, 0.735]], bar: true, plateF: 0, plateR: 0.6, side: [[-0.7, 0.72], [-0.98, 0.78], [-0.94, 0.5], [-0.78, 0.42]], spoiler: 'wing', louvre: true, exhaust: [0.12, -0.12] },
+  muscle: { zf: 2.55, zr: -2.6, w: 0.98, sill: 0.22, wx: 0.85, wr: 0.38, zA: 1.6, zB: -1.55, rims: 'five', tw: 0.26, n: [4.6, 4.4], tumble: 0.24, bowF: 0.13, bowR: 0.13, flat: true,
+    top: [[-2.6, 0.97], [-2.5, 1.045], [-2.2, 1.08], [-1.85, 1.09], [-1.6, 1.135], [-1.2, 1.3], [-0.9, 1.39], [-0.5, 1.435], [-0.2, 1.425], [0.05, 1.385], [0.25, 1.305], [0.8, 1.045], [0.95, 1.015], [1.5, 1.0], [2.1, 0.965], [2.45, 0.91], [2.55, 0.86]],
+    belt: [[-2.6, 0.91], [-2.1, 1.02], [-1.3, 0.99], [-0.4, 0.94], [0.8, 0.925], [1.8, 0.9], [2.35, 0.85], [2.55, 0.8]],
+    glass: [0.1, 0.8], back: { z: [-1.7, -1.05], f: 0.75 }, panes: [[-0.56, 0.6, -0.6, 0.42], [-1.1, -0.64, -0.98, -0.68]], doors: [0.66, -0.62],
+    grille: [[0, 0.77], [0.8, 0.765], [0.84, 0.73], [0.8, 0.585], [0, 0.575]], bars: 3, intake: [[0, 0.4], [0.6, 0.4], [0.66, 0.29], [0, 0.28]], round: [0.46, 0.66, 0.672, 0.072],
+    tl: [['f', 0.18, 0.83], ['f', 0.72, 0.83], ['s', -2.42, 0.84], ['s', -2.36, 0.83], ['s', -2.36, 0.72], ['s', -2.42, 0.71], ['f', 0.72, 0.71], ['f', 0.18, 0.71]], ribs: 5, plateF: 0.48, plateR: 0.52, bumper: true, spoiler: 'lip', scoop: true, stripes: true, exhaust: [0.6, 0.48, -0.6, -0.48] },
+  armored: { zf: 2.56, zr: -2.6, w: 1.06, sill: 0.42, wx: 0.93, wr: 0.46, zA: 1.62, zB: -1.6, rims: 'truck', tw: 0.32, n: [7, 9], tumble: 0.12, bowF: 0.06, bowR: 0.04, flat: true, crease: 0,
+    top: [[-2.6, 2.0], [-2.56, 2.09], [-2.4, 2.15], [0, 2.19], [0.62, 2.18], [0.8, 2.11], [1.22, 1.44], [1.32, 1.4], [2.3, 1.33], [2.5, 1.27], [2.56, 1.21]],
+    belt: [[-2.6, 1.33], [0.9, 1.33], [1.3, 1.31], [2.3, 1.24], [2.56, 1.14]],
+    glass: [0.82, 1.21], back: { xy: [[0.08, 1.86], [0.6, 1.86], [0.62, 1.48], [0.08, 1.48]], both: true }, panes: [[-0.04, 0.98, -0.04, 0.8], [-1.16, -0.16, -1.16, -0.16], [-2.2, -1.28, -2.2, -1.28]], doors: [0.98, -0.1, -1.22],
+    grille: [[0, 1.03], [0.44, 1.03], [0.44, 0.74], [0, 0.74]], bars: 0, slats: 5, intake: null, round: [0.68, 0, 0.9, 0.105],
+    tl: [['f', 0.8, 1.16], ['f', 0.92, 1.16], ['s', -2.58, 1.16], ['s', -2.56, 1.15], ['s', -2.56, 0.86], ['s', -2.58, 0.85], ['f', 0.92, 0.85], ['f', 0.8, 0.85]], plateF: 0, plateR: 0.62, clad: 0.09, plain: true, bull: true, rack: true, spare: true },
+  kombi: { zf: 2.4, zr: -2.4, w: 0.91, sill: 0.22, wx: 0.79, wr: 0.34, zA: 1.44, zB: -1.42, rims: 'multi',
+    top: [[-2.4, 1.0], [-2.36, 1.1], [-2.24, 1.28], [-2.1, 1.42], [-1.9, 1.475], [-1.4, 1.515], [-0.6, 1.54], [-0.1, 1.525], [0.2, 1.475], [0.45, 1.375], [1.07, 1.06], [1.2, 1.02], [1.6, 0.965], [2.0, 0.88], [2.25, 0.8], [2.4, 0.73]],
+    belt: [[-2.4, 0.93], [-2, 1.02], [-1.3, 1.0], [-0.3, 0.96], [0.8, 0.915], [1.4, 0.875], [2.0, 0.785], [2.4, 0.67]],
+    glass: [0.24, 1.07], back: { z: [-2.34, -2.1], f: 0.75 }, panes: [[-0.29, 0.86, -0.33, 0.68], [-1.16, -0.37, -1.12, -0.4], [-1.98, -1.24, -1.84, -1.2]], doors: [0.84, -0.33, -1.2],
+    grille: [[0, 0.68], [0.36, 0.675], [0.42, 0.64], [0.36, 0.53], [0, 0.52]], bars: 3, intake: [[0, 0.38], [0.48, 0.38], [0.54, 0.265], [0, 0.255]], fog: [0.72, 0.36],
+    hl: [['f', 0.5, 0.69], ['f', 0.64, 0.745], ['s', 1.9, 0.83], ['s', 1.74, 0.84], ['s', 1.8, 0.75], ['s', 1.98, 0.645], ['f', 0.64, 0.62], ['f', 0.49, 0.61]],
+    tl: [['f', 0.52, 0.94], ['f', 0.62, 0.99], ['s', -2.02, 1.01], ['s', -1.9, 0.97], ['s', -1.96, 0.87], ['s', -2.12, 0.79], ['f', 0.62, 0.775], ['f', 0.52, 0.79]], plateF: 0.45, plateR: 0.64, hatchback: true, spoiler: 'roof', rails: [0, -1.85], chromeLine: true, exhaust: [0.56] },
+  mikro: { zf: 1.76, zr: -1.74, w: 0.8, sill: 0.21, wx: 0.69, wr: 0.29, zA: 1.12, zB: -1.12, rims: 'steel', tw: 0.19, n: [2.4, 4.2], bowF: 0.17, bowR: 0.17, gbF: 0.05, gbR: 0.05,
+    top: [[-1.74, 0.98], [-1.71, 1.1], [-1.62, 1.31], [-1.5, 1.44], [-1.3, 1.51], [-0.8, 1.575], [-0.3, 1.59], [0.1, 1.57], [0.35, 1.515], [0.55, 1.415], [1.1, 1.07], [1.22, 1.02], [1.45, 0.94], [1.65, 0.83], [1.76, 0.74]],
+    belt: [[-1.74, 0.92], [-1.3, 1.01], [0, 0.96], [0.8, 0.915], [1.25, 0.86], [1.55, 0.77], [1.76, 0.67]],
+    glass: [0.36, 1.09], back: { z: [-1.7, -1.49], f: 0.75 }, panes: [[-0.38, 0.88, -0.4, 0.72], [-1.3, -0.46, -1.18, -0.47]], doors: [0.76, -0.42],
+    grille: [[0, 0.64], [0.3, 0.635], [0.34, 0.6], [0, 0.595]], bars: 0, intake: [[0, 0.42], [0.42, 0.42], [0.36, 0.27], [0, 0.26]], fog: [0.6, 0.36],
+    hl: [['f', 0.46, 0.7], ['f', 0.56, 0.76], ['s', 1.42, 0.82], ['s', 1.32, 0.81], ['s', 1.36, 0.7], ['s', 1.47, 0.6], ['f', 0.57, 0.575], ['f', 0.46, 0.6]],
+    tl: [['f', 0.5, 0.93], ['f', 0.58, 0.98], ['s', -1.42, 0.99], ['s', -1.34, 0.95], ['s', -1.39, 0.8], ['s', -1.5, 0.7], ['f', 0.58, 0.69], ['f', 0.5, 0.71]], plateF: 0.52, plateR: 0.58, hatchback: true, exhaust: [0.45] },
+  pickup: { zf: 2.7, zr: -2.7, w: 0.98, sill: 0.36, wx: 0.85, wr: 0.42, zA: 1.72, zB: -1.66, rims: 'truck', tw: 0.27, n: [4, 5.2], tumble: 0.17, bowR: 0.08, flat: true,
+    top: [[-2.7, 1.14], [-0.98, 1.15], [-0.92, 1.24], [-0.86, 1.6], [-0.78, 1.77], [-0.6, 1.84], [-0.1, 1.875], [0.3, 1.85], [0.6, 1.75], [0.85, 1.59], [1.28, 1.27], [1.4, 1.22], [1.9, 1.18], [2.4, 1.08], [2.62, 0.99], [2.7, 0.93]],
+    belt: [[-2.7, 1.1], [1.0, 1.1], [1.9, 1.05], [2.45, 0.97], [2.7, 0.88]], zs: [-0.95, -0.89, -0.82],
+    glass: [0.6, 1.26], back: { z: [-0.91, -0.79], f: 0.7 }, panes: [[0.02, 1.04, 0.02, 0.92], [-0.64, -0.05, -0.6, -0.05]], doors: [1.02, -0.02, -0.72],
+    grille: [[0, 0.92], [0.44, 0.91], [0.5, 0.86], [0.46, 0.63], [0, 0.61]], bars: 2, intake: [[0, 0.52], [0.54, 0.52], [0.6, 0.42], [0, 0.41]], fog: [0.78, 0.52],
+    hl: [['f', 0.56, 0.9], ['f', 0.7, 0.95], ['s', 2.28, 1.0], ['s', 2.18, 1.0], ['s', 2.22, 0.88], ['s', 2.34, 0.76], ['f', 0.72, 0.73], ['f', 0.55, 0.74]],
+    tl: [['f', 0.8, 1.04], ['f', 0.88, 1.05], ['s', -2.6, 1.05], ['s', -2.5, 1.04], ['s', -2.5, 0.74], ['s', -2.6, 0.73], ['f', 0.88, 0.73], ['f', 0.8, 0.74]], plateF: 0.56, plateR: 0.56, clad: 0.09, bed: true, bumper: true },
+  kontener: { zf: 3.3, zr: 0.82, w: 1.02, sill: 0.34, wx: 0.88, wr: 0.39, zA: 2.4, zB: -2.0, rims: 'steel', tw: 0.23, n: [3.4, 7], tumble: 0.11, bowR: 0.02, flat: true, chassis: true, gm: 1.4, rows: 16,
+    top: [[0.82, 2.04], [0.86, 2.12], [1.0, 2.18], [1.5, 2.21], [1.82, 2.18], [2.03, 2.07], [2.2, 1.93], [2.74, 1.35], [2.87, 1.26], [3.12, 1.13], [3.24, 1.05], [3.3, 0.99]],
+    belt: [[0.82, 1.2], [2.0, 1.2], [2.75, 1.1], [3.1, 1.0], [3.3, 0.9]],
+    glass: [2.02, 2.74], back: null, panes: [[1.06, 1.97, 1.06, 1.97], [2.04, 2.45, 2.04, 2.18]], doors: [2.0, 0.96],
+    grille: [[0, 0.88], [0.44, 0.87], [0.5, 0.82], [0.44, 0.64], [0, 0.62]], bars: 3, intake: [[0, 0.52], [0.56, 0.52], [0.62, 0.4], [0, 0.39]], fog: [0.8, 0.46],
+    hl: [['f', 0.56, 0.87], ['f', 0.72, 0.94], ['s', 2.86, 1.03], ['s', 2.76, 1.03], ['s', 2.8, 0.9], ['s', 2.94, 0.78], ['f', 0.74, 0.72], ['f', 0.57, 0.7]], plateF: 0.58, clad: 0.05, box: true },
 };
-function build(name, D) {
-  const CB = CABINS[name] || CIV_CABINS[name], m = new Model('car_' + name); name = D.kind || name; const belt = curve(D.belt), Ra = D.wr + (D.clad ? 0.1 : 0.065), H = (z) => belt(z);
-  const prof = D.sharp ? curve([[0, 0.965], [0.3, 1], [0.75, 1], [0.93, 0.985], [1, 0.95]]) : curve([[0, 0.93], [0.16, 0.975], [0.45, 1], [0.66, 0.992], [0.9, 0.965], [1, 0.9]]);
-  const nose = D.sharp ? curve([[0, 0.05], [0.3, 0], [0.8, 0], [1, 0.05]]) : curve([[0, 0.12], [0.18, 0.015], [0.42, 0], [0.75, 0.05], [0.93, 0.13], [1, 0.24]]);
-  const arch = (z) => { let y = 0; for (const c of [D.zA, D.zB]) { const d = Math.abs(z - c); if (d < Ra) y = Math.max(y, D.wr + Math.sqrt(Ra * Ra - d * d)); } return y; };
-  const zs = [D.zA, D.zB].flatMap((c) => [-1, -0.97, -0.88, -0.71, -0.45, -0.2, 0, 0.2, 0.45, 0.71, 0.88, 0.97, 1].map((k) => c + k * Ra)).concat([-0.9, -0.3, 0.3, 0.7]);
-  const low = new Shell({ plan: (t) => ({ zf: D.zf - nose(t), zr: D.zr + nose(t) * 0.55, w: D.w * prof(t), rf: D.rf, rr: D.rr, bow: D.bow }), y: (z, t, s) => { const y = lerp(D.sill + (s < 1.9 || s > 3.1 ? 0.03 : 0), H(z), t); return s > 1.4 && s < 3.6 ? Math.max(y, Math.min(arch(z), H(z) - 0.03)) : y; }, zs });
-  const S = low.stations(), T = [0, 0.07, 0.16, 0.3, 0.45, 0.58, 0.66, 0.78, 0.9, 0.96, 1];
-  m.grid('Paint', T.map((t) => S.map((s) => low.at(s, t))), { mirror: true, crease: 34 });
-  // maska / półka / klapa: wypełnienie między bokami, lekko wypukłe
-  // v50: pod szybami otwór do wnętrza (wanna kabiny niżej); brzeg otworu to półka przy drzwiach
-  const K = 8, crown = D.sharp ? 0.015 : 0.05, UU = [1, 0.88, 0.6, 0.3, 0, -0.3, -0.6, -0.88, -1], hz1 = D.gh.f0 - 0.36, hz0 = CB.back != null ? CB.back - 0.42 : CB.seat[2] - 0.5;
-  const DS = [...new Set([...S, low.sz(hz1, 1), low.sz(hz0, 1)])].sort((a, b) => a - b), deck = DS.map((s) => { const [x, y, z] = low.at(s, 1); return UU.map((u) => [x * u, y + crown * (1 - u ** 4) * Math.min(1, x / 0.4), z]); }), inHole = (i) => deck[i][0][2] <= hz1 + 1e-3 && deck[i + 1][0][2] >= hz0 - 1e-3;
-  { let a = deck.findIndex((_, i) => i < deck.length - 1 && inHole(i)), b = a; while (inHole(b)) b++; const o = { flip: true, crease: 34 }; m.grid('Paint', deck.slice(0, a + 1), o); m.grid('Paint', deck.slice(b), o); for (const [p, q] of [[0, 2], [7, 9]]) m.grid('Paint', deck.slice(a, b + 1).map((r) => r.slice(p, q)), o); }
-  // podwozie i nadkola
-  m.box('Dark', D.w * 1.5, 0.16, (D.zA - D.zB) - Ra * 2 - 0.02, 0, D.sill + 0.06, (D.zA + D.zB) / 2); m.box('Dark', D.w * 1.05, 0.2, D.zf - D.zr - 0.5, 0, D.sill + 0.12, (D.zf + D.zr) / 2);
-  for (const c of [D.zA, D.zB]) { const A = Array.from({ length: 13 }, (_, i) => { const a = lerp(-0.18, Math.PI + 0.18, i / 12); return [Math.cos(a) * Ra, Math.sin(a) * Ra]; }), xo = D.w * 0.985, xi = D.w - 0.42; m.grid('Dark', [xo, xi].map((x) => A.map(([z, y]) => [x, D.wr + y, c + z])), { out: (q) => [0, D.wr - q[1], c - q[2]], mirror: true }); m.grid('Dark', [A.map(([z, y]) => [xi, D.wr + y, c + z]), A.map(() => [xi, D.wr, c])], { out: [1, 0, 0], mirror: true });
-    const lipM = D.clad ? 'Dark' : 'Paint', lw = D.clad ? 0.085 : 0.035, rows = [Ra - 0.012, Ra + 0.004, Ra + lw].map((r, q) => Array.from({ length: 17 }, (_, i) => { const a = lerp(0.02, Math.PI - 0.02, i / 16), z = c + Math.cos(a) * r, y = D.wr + Math.sin(a) * r, t = clamp((y - D.sill) / (H(z) - D.sill), 0, 1); return [D.w * prof(t) + [0.0, 0.022, 0.002][q], y, z]; })); m.grid(lipM, rows, { flip: true, mirror: true, crease: 50 }); }
-  for (const [n, sx, z] of [['FL', -1, D.zA], ['FR', 1, D.zA], ['RL', -1, D.zB], ['RR', 1, D.zB]]) m.wheel('Wheel_' + n, sx * D.wx, D.wr, z, D.wr, D.clad ? 0.27 : 0.23, { style: D.rims, tire: D.clad ? 0.36 : 0.28 });
-  // kabina: cała powłoka ze szkła, na niej słupki i dach w kolorze nadwozia
-  const g = D.gh, roof = curve(g.y), rfC = D.sharp ? 0.05 : 0.16; const cab = new Shell({ na: 3, plan: (t) => ({ zf: lerp(g.f0, g.f1, t), zr: lerp(g.r0, g.r1, t), w: lerp(D.w * 0.885, g.wt, t ** 1.15), rf: rfC, rr: D.sharp || D.panel ? 0.05 : 0.14, bow: D.sharp ? 0.02 : 0.1 }), y: (z, t) => lerp(H(z) - 0.015, roof(z), t), zs: [-1.6, -1, -0.4, 0.2, 0.8] });
-  const CS = cab.stations(), CT = [0, 0.33, 0.66, 1]; m.grid('Glass', CT.map((t) => CS.map((s) => cab.at(s, t))), { mirror: true, crease: 40 });
-  m.grid('Paint', [[1.0, 0.012], [1.0, 0.03]].map(([t, o]) => CS.map((s) => { const p = cab.at(s, t, o); return [p[0], p[1] + (o > 0.02 ? 0.03 : -0.02), p[2]]; })), { mirror: true, crease: 50 });
-  m.grid('Paint', CS.map((s) => { const [x, y, z] = cab.at(s, 1, 0.03); return Array.from({ length: K + 1 }, (_, i) => { const u = 1 - 2 * i / K; return [x * u, y + 0.03 + 0.035 * (1 - u ** 4), z]; }); }), { flip: true, crease: 40 });
-  const cp = (mat, s0, s1, t0, t1, o = 0.012, op = {}) => cab.patch(m, mat, s0, s1, t0, t1, o, { nt: 4, ...op });
-  cp('Paint', 1.05, 2.0, 0, 1, 0.014); cp('Paint', 1.94, 3.06, 0.86, 1, 0.013); // słupek A i listwa nad szybami
-  cp('Paint', 0, 1.05, 0.93, 1, 0.013); cp('Paint', 3.95, 5, 0.88, 1, 0.013); cp('Dark', 1.98, 3.02, -0.02, 0.075, 0.014); // uszczelka dolna
-  cp('Paint', D.panel ? 3 : 2.96, 4.12, 0, 1, 0.014);
-  D.pil.forEach((z, i) => { const s = cab.sz(z), last = i === D.pil.length - 1, w = last && !D.panel ? (['hatch', 'coupe', 'super', 'muscle'].includes(name) ? 0.09 : 0.05) : 0.02; if (D.panel) cp('Paint', cab.sz(z), 3.02, 0, 1, 0.014, { ns: 5 }); else cp(last ? 'Paint' : 'Dark', s - w, last && ['sedan', 'hatch'].includes(name) ? s + w * 0.4 : last && ['coupe', 'super', 'muscle'].includes(name) ? 3.0 : s + w, 0, 1, 0.013); });
-  // linie drzwi, klamki, listwy
-  const lp = (mat, s0, s1, t0, t1, o, op) => low.patch(m, mat, s0, s1, t0, t1, o, op), sd = (z, t) => low.sz(z, t), line = (z, t0, t1) => lp('Dark', sd(z) - 0.0016, sd(z) + 0.0016, t0, t1, 0.003, { ns: 1, nt: 5, edge: false });
-  const doors = D.doors || { hatch: [0.86, -0.32], sedan: [0.88, -0.32, -1.08], coupe: [0.72, -0.72], suv: [0.92, -0.12, -1.02], van: [1.22, 0.28, -1.1], super: [0.8, -0.62], muscle: [0.72, -0.66], armored: [0.95, -0.1, -1.05] }[name];
-  for (const z of doors) line(z, 0.12, 1); lp('Dark', sd(doors[0]), sd(doors[doors.length - 1]), 0.1, 0.115, 0.003, { edge: false, nt: 1 });
-  for (let i = 1; i < doors.length; i++) { const z = doors[i] + 0.17; const p = low.at(sd(z), 0.8); m.box(D.sharp ? 'Dark' : 'Chrome', 0.03, 0.03, 0.16, p[0] + 0.012, p[1], z, { mirror: true, r: 0.008 }); }
-  if (D.clad) lp('Dark', 1.0, 4.0, 0, 0.13, 0.012, { ns: 40, nt: 1 }); else lp('Dark', sd(D.zA - Ra - 0.02), sd(D.zB + Ra + 0.02), 0, 0.07, 0.012, { ns: 6, nt: 1 });
-  if (D.panel) { lp('Dark', sd(-1.1), sd(-2.55), 0.93, 0.945, 0.006, { ns: 4, edge: false }); lp('Dark', sd(1.0), sd(-2.5), 0.42, 0.5, 0.012, { ns: 14 }); }
+
+class Sheet extends Car { // powłoka, z której wycina się części z innych materiałów
+  constructor(name, D) {
+    super(name, D); this.skin = new Map([['Paint', this.m.parts.get('Body|Paint')]]); this.m.parts.delete('Body|Paint');
+  }
+  // wycina z blachy obrys (punkty 3D widziane w kierunku dir) i robi z niego część z materiału mat
+  cut(mat, pts, dir, { sym = false, from = ['Paint', 'Dark', 'Chrome'], ok = () => true } = {}) {
+    for (const k of sym ? [1] : [1, -1]) {
+      const d = V3(dir).normalize(); d.x *= k; const B = this.basis(d.toArray()), half = pts.map(([x, y, z]) => [x * k, y, z]), full = sym ? [...pts, ...pts.filter((p) => p[0] > 1e-6).reverse().map(([x, y, z]) => [-x, y, z])] : half, pr = (v) => [v.dot(B.a), v.dot(B.b)], poly = full.map((p) => pr(V3(p)));
+      const got = []; for (const src of from) { if (src === mat || !this.skin.has(src)) continue; const rest = []; for (const g0 of this.skin.get(src)) { const g = g0.index ? g0.toNonIndexed() : g0, q = splitBy(g, poly, pr, (p, n) => n.dot(d) < -0.04 && (sym || p.x * k > 0) && ok(p)); if (q.outside) rest.push(q.outside); if (q.inside) got.push(q.inside); } this.skin.set(src, rest); }
+      if (!this.skin.has(mat)) this.skin.set(mat, []); this.skin.get(mat).push(...got);
+    }
+  }
+  on(p, dir, off = 0) { for (let i = 0; i < 60; i++) { const B = this.basis(dir), v = V3([p[0] || 0.0007, p[1] - i * 0.008, p[2]]), h = this.hit(new THREE.Vector3().addScaledVector(B.a, v.dot(B.a)).addScaledVector(B.b, v.dot(B.b)).addScaledVector(B.d, -8), B.d); if (h) return h[0].addScaledVector(h[1], off).toArray(); } throw new Error('poza blachą: ' + p); }
+  pt([k, a, b], back) { return k === 'f' ? this.on([a, b, back ? -9 : 9], back ? R : F) : this.on([9, b, a], SD); }
+  done() { const lip = this.m.parts.get('Body|Lip'); if (lip) { this.skin.get('Paint').push(...lip); this.m.parts.delete('Body|Lip'); } for (const [mat, l] of this.skin) if (l.length) { const k = 'Body|' + mat; this.m.parts.set(k, [...(this.m.parts.get(k) || []), ...l]); } }
+}
+
+const UT = 0.8; // górna krawędź szyb bocznych (część wysokości od linii okien do dachu)
+function build(name, d) {
+  const hf = d.top.at(-1)[1], hr = d.top[0][1], w = d.w, s = d.sill, sharp = d.flat, CB = CABINS[name] || CIV_CABINS[name], L = d.zf - d.zr;
+  const D = { Ra: d.wr + 0.05, tire: d.tw > 0.22 ? 0.34 : 0.28, tumble: 0.22, bowF: 0.3, bowR: 0.24, rows: 26, NS: 10, NU: 11, caps: 7, gbF: 0.09, gbR: sharp ? 0.03 : 0.07, zs: [], ...d,
+    plan: d.chassis ? [[d.zr, w * 0.99], [d.zA, w], [d.zf, w * 0.95]] : [[d.zr, w * (sharp ? 0.965 : 0.93)], [lerp(d.zr, d.zf, 0.1), w * 0.98], [d.zB, w], [d.zB + L * 0.2, w * 0.992], [d.zA, w], [lerp(d.zr, d.zf, 0.91), w * 0.975], [d.zf, w * (sharp ? 0.95 : 0.92)]],
+    barrel: name === 'armored' ? [[0, 0.98], [0.1, 1], [0.8, 1], [1, 0.985]] : [[0, 0.945], [0.12, 0.972], [0.34, 0.99], [0.55, 0.985], [0.76, 1], [0.9, 0.982], [1, 0.95]], crease: (z) => lerp(s, 1, 0.74) - z * 0.03, creaseH: d.crease ?? 0.01,
+    nf: name === 'armored' ? [[s, 0.03], [hf - 0.08, 0], [hf, 0.03]] : [[s, 0.1], [s + 0.08, 0.03], [s + 0.2, 0.002], [hf - 0.24, 0.0], [hf - 0.09, 0.025], [hf, 0.075]],
+    nr: d.chassis || name === 'armored' ? [[s, 0.02], [hr, 0.02]] : d.flat ? [[s, 0.05], [s + 0.12, 0], [hr - 0.3, 0.015], [hr, 0.03]] : [[s, 0.12], [s + 0.1, 0.035], [s + 0.28, 0], [hr - 0.3, 0.004], [hr - 0.1, 0.04], [hr, 0.075]] };
+  D.zs.push(...[...d.glass, ...(d.back?.z || [])].flatMap((z) => [z, z - 0.05, z + 0.05]));
+  const c = new Sheet(name, D), m = c.m, P = (z, f) => c.surf(z, f), side = (z, u) => c.surfU(z, u), z2 = (p) => c.on([9, p[1], p[0]], SD);
+  // przednia szyba: czarna uszczelka, w niej szkło
+  const pane3 = (z0, z1, f, dir, k = 0) => { const lo = range(HP, f + k * 0.5, 4).map((a) => P(z1, a)), up = range(z1, z0, 5).slice(1, -1).map((z) => P(z, f + k * 0.5)), hi = range(f + k * 0.5, HP, 4).map((a) => P(z0, a)); return [...lo, ...up, ...hi].map((p, i, l) => [i === 0 || i === l.length - 1 ? 0 : p[0], p[1], p[2]]); };
+  const slope = (z0, z1) => { const a = P(z0, HP), b = P(z1, HP), n = [0, b[2] - a[2], -(b[1] - a[1])]; return n[1] < 0 ? n : [0, -n[1], -n[2]]; }, [g0, g1] = d.glass, WD = slope(g0, g1);
+  c.cut('Dark', pane3(g0, g1, 0.86, WD), WD, { sym: true, ok: (p) => p.z > g0 - 0.3 }); c.cut('Glass', pane3(g0 + 0.04, g1 - 0.045, 0.86, WD, 0.09), WD, { sym: true, ok: (p) => p.z > g0 - 0.3 });
+  if (d.back?.z) { const [a, b] = d.back.z, dr = slope(b, a); c.cut('Dark', pane3(b, a, d.back.f, dr), dr, { sym: true, ok: (p) => p.z < b + 0.3 }); const e = (b - a) * 0.07 + 0.012; c.cut('Glass', pane3(b - e, a + e, d.back.f, dr, 0.09), dr, { sym: true, ok: (p) => p.z < b + 0.3 }); }
+  if (d.back?.xy) { const q = d.back.xy.map(([x, y]) => c.on([x, y, -9], R)), mx = q.reduce((t, p) => t + p[0] / q.length, 0), my = q.reduce((t, p) => t + p[1] / q.length, 0); c.cut('Dark', q, R); c.cut('Glass', q.map(([x, y, z]) => [x + Math.sign(mx - x) * 0.025, y + Math.sign(my - y) * 0.025, z]), R); }
+  // szyby boczne: czarna ramka na całej długości, w niej tafle rozdzielone słupkami
+  const h = (z) => c.top(z) - c.belt(z), lo = (z, k = 0) => { const p = side(z, 0.02); return [p[0], c.belt(z) + 0.028 - k, p[2]]; }, hi = (z, k = 0) => side(z, UT + k), quad = ([b0, b1, t0, t1], k = 0) => [...range(b1 + k, b0 - k, 5).map((z) => lo(z, k)), ...range(t0 - k, t1 + k, 6).map((z) => hi(z, k * 1.4))];
+  const A = d.panes[0], Z = d.panes.at(-1), all = [Math.min(A[0], Z[0]), Math.max(A[1], Z[1]), Math.min(A[2], Z[2]), Math.max(A[3], Z[3])]; c.cut('Dark', quad(all, 0.022), SD); for (const p of d.panes) c.cut('Glass', quad(p), SD);
+  if (d.chromeLine) c.line('Chrome', range(all[1] + 0.02, all[0] - 0.02, 8).map((z) => { const p = lo(z, 0.026); return [2, p[1], p[2]]; }), SD, 0.012, 0.004);
   // przód
-  const Lt = D.light || { hatch: [0.56, 0.86], sedan: [0.6, 0.86], coupe: [0.62, 0.86], suv: [0.66, 0.86], van: [0.58, 0.82], super: [0.62, 0.84], muscle: [0.58, 0.86], armored: [0.56, 0.78] }[name], fx = (x) => low.sfx(x, 0.6), w = D.w;
-  const wrap = D.sharp || D.grille === 'muscle' ? 0 : 1; const hs0 = fx(w * (D.grille === 'muscle' ? 0.6 : 0.58)), hs1 = wrap ? 1.78 : D.grille === 'muscle' ? fx(w * 0.86) : 1.02;
-  if (D.grille === 'muscle') { lp('Dark', 0, 1.35, 0.5, 0.9, 0.008); for (const x of [0.58, 0.78]) { const p = low.at(fx(w * x), 0.7); m.cyl('Chrome', 0.1, 0.1, 0.05, p[0], p[1], p[2] - 0.0, { rx: Math.PI / 2, seg: 16, mirror: true }); m.cyl('HeadLight', 0.082, 0.082, 0.06, p[0], p[1], p[2] + 0.004, { rx: Math.PI / 2, seg: 16, mirror: true }); } for (const t of [0.6, 0.7, 0.8]) lp('Chrome', 0, fx(w * 0.46), t, t + 0.018, 0.018, { nt: 1 }); lp('Chrome', 0, 1.9, 0.33, 0.45, 0.035); }
-  else { lp('Dark', hs0 - 0.03, hs1 + 0.025, Lt[0] - 0.02, Lt[1] + 0.016, 0.006, { slant: 0.04 }); lp('HeadLight', hs0, hs1, (u) => Lt[0] + 0.04 * (1 - u), Lt[1], 0.014, { slant: 0.04 }); lp('Dark', lerp(hs0, hs1, 0.42), lerp(hs0, hs1, 0.5), Lt[0] + 0.02, Lt[1], 0.018, { nt: 1 }); lp('Amber', hs1 - 0.1, hs1 + 0.02, Lt[0] + 0.02, Lt[1] - 0.05, 0.017, { nt: 1 }); }
-  const gr = { slim: [0.7, 0.8, 0.5], wide: [0.58, 0.84, 0.46], low: [0.66, 0.72, 0.4], big: [0.5, 0.86, 0.5], bars: [0.46, 0.84, 0.48] }[D.grille];
-  if (gr) { lp('Chrome', 0, fx(w * gr[2]) + 0.03, gr[0] - 0.02, gr[1] + 0.02, 0.006); lp('Dark', 0, fx(w * gr[2]), gr[0], gr[1], 0.013); const n = D.grille === 'bars' ? 0 : D.grille === 'slim' || D.grille === 'low' ? 0 : 4; for (let i = 1; i <= n; i++) { const t = lerp(gr[0], gr[1], i / (n + 1)); lp(D.grille === 'big' ? 'Chrome' : 'Steel', 0, fx(w * gr[2]) - 0.02, t - 0.008, t + 0.008, 0.02, { nt: 1 }); } if (D.grille === 'bars') for (let i = -4; i <= 4; i++) { const p = low.at(Math.abs(i) * 0.105, 0.65); m.box('Paint', 0.035, 0.27, 0.03, Math.sign(i) * p[0], p[1], p[2] + 0.02); } const p = low.at(0, (gr[0] + gr[1]) / 2, 0.02); m.cyl('Chrome', 0.055, 0.055, 0.02, 0, p[1], p[2] + 0.005, { rx: Math.PI / 2, seg: 14 }); }
-  lp('Dark', 0, fx(w * 0.62), 0.1, D.grille === 'low' ? 0.42 : 0.3, 0.01); lp('Dark', fx(w * 0.7), 1.45, 0.14, 0.32, 0.008); { const p = low.at(fx(w * 0.8), 0.23, 0.02); m.cyl('HeadLight', 0.05, 0.05, 0.02, p[0], p[1], p[2] + 0.004, { rx: Math.PI / 2, seg: 12, mirror: true }); }
-  lp('Plate', 0, fx(0.26), 0.36, 0.36 + 0.115 / (H(D.zf) - D.sill), 0.022, { nt: 1 });
-  if (!D.clad) lp('Dark', 0, 1.6, -0.03, 0.03, 0.03, { nt: 1 }); // splitter
+  const front = (l) => l.map(([x, y]) => { const p = c.on([x, y, 9], F); if (!x) p[0] = 0; return p; }), rear = (l) => l.map(([x, y]) => { const p = c.on([x, y, -9], R); if (!x) p[0] = 0; return p; });
+  if (d.grille) { const q = front(d.grille), ys = d.grille.map((p) => p[1]), y1 = Math.max(...ys), y0 = Math.min(...ys), X = Math.max(...d.grille.map((p) => p[0])); c.cut('Chrome', q, F, { sym: true }); c.cut('Dark', inset(q, 0.017), F, { sym: true });
+    for (let i = 1; i <= d.bars; i++) { const y = lerp(y0, y1, i / (d.bars + 1)); c.line(d.clad ? 'Chrome' : 'Steel', [[0, y, 9], [X * 0.88, y, 9]], F, 0.011, 0.007, { sym: true }); } for (let i = 0; i < (d.slats || 0); i++) { const x = (i + 0.0) * 0.085; c.line('Paint', [[x, y0 + 0.02, 9], [x, y1 - 0.02, 9]], F, 0.035, 0.012, { mirror: i > 0 }); }
+    if (!d.slats) { const y = lerp(y0, y1, 0.5) + (y1 - y0 < 0.1 ? 0.075 : 0), o = { mirror: false, max: 0.07 }; c.disc('Chrome', [0, y, 9], 0.045, F, 0.013, o); c.disc('Dark', [0, y, 9], 0.034, F, 0.016, o); c.disc('Chrome', [0, y, 9], 0.018, F, 0.019, { ...o, sx: 1.6 }); } }
+  if (d.intake) { c.cut('Dark', front(d.intake), F, { sym: true }); const ys = d.intake.map((p) => p[1]), a = Math.min(...ys), b = Math.max(...ys); for (const t of [0.33, 0.66]) c.line('Grille', [[0, lerp(a, b, t), 9], [d.intake[1][0] * 0.95, lerp(a, b, t), 9]], F, 0.008, 0.005, { sym: true }); }
+  if (d.vent) { c.cut('Dark', front(d.vent), F); }
+  if (d.fog) { const [x, y] = d.fog, q = c.on([x, y, 9], F); c.cut('Dark', [[x - 0.09, y + 0.045], [x + 0.06, y + 0.06], [x + 0.05, y - 0.055], [x - 0.07, y - 0.05]].map(([a, b]) => c.on([a, b, 9], F)), F); c.disc('Chrome', q, 0.036, F, 0.006, { max: 0.07 }); c.disc('HeadLight', q, 0.026, F, 0.01, { max: 0.07 }); }
+  if (d.hl) { const q = d.hl.map((p) => c.pt(p)); c.cut('Dark', q, FS); const g = inset(q, 0.013); c.cut('Lens', g, FS, { from: ['Dark'], ok: (p) => p.z > d.zA + 0.1 });
+    const mid = (i, j, t = 0.5) => q[i].map((v, k) => lerp(v, q[j][k], t)), a = mid(0, 7), b = mid(1, 6), e = mid(2, 5), ht = Math.hypot(...mid(1, 1).map((v, k) => v - q[6][k])), r = Math.min(0.055, ht * 0.31);
+    for (const [p, k] of [[mid(1, 6, 0.48).map((v, i) => lerp(v, a[i], 0.12)), 1], [b.map((v, i) => lerp(v, e[i], 0.5)), 0.85]]) { c.disc('Dark', p, r * k * 1.14, FS, 0.003, { max: 0.07 }); c.disc('Chrome', p, r * k, FS, 0.006, { max: 0.07 }); c.disc('HeadLight', p, r * k * 0.6, FS, 0.009, { max: 0.07 }); }
+    const u = inset(q, 0.03); c.line('HeadLight', [u[7], u[6], u[5].map((v, k) => lerp(v, u[6][k], 0.25))], FS, 0.012, 0.006); c.line('Amber', [u[4], u[3]].map((p, i) => p.map((v, k) => lerp(v, u[i ? 2 : 5][k], 0.2))), FS, 0.016, 0.006); }
+  if (d.round) { const [x1, x2, y, r] = d.round; for (const x of [x1, x2]) if (x) { const p = [x, y, 9], o = { max: 0.05 }; c.disc('Chrome', p, r, F, 0.012, o); c.disc('Dark', p, r * 0.86, F, 0.015, o); c.disc('Lens', p, r * 0.8, F, 0.018, o); c.disc('HeadLight', p, r * 0.45, F, 0.021, o); } if (d.bull) c.decal('Amber', [[0.85, 0.94, 9], [0.93, 0.94, 9], [0.93, 0.86, 9], [0.85, 0.86, 9]], F, 0.008, { max: 0.05 }); }
   // tył
-  const rx = (x) => low.srx(x, 0.7), rt = D.tail || { hatch: [0.62, 0.93], sedan: [0.64, 0.88], coupe: [0.68, 0.86], suv: [0.62, 0.95], van: [0.5, 0.95], super: [0.66, 0.78], muscle: [0.62, 0.84], armored: [0.6, 0.86] }[name];
-  const rs0 = D.sharp || D.panel ? rx(w * 0.93) : 3.45, rs1 = D.grille === 'muscle' ? rx(w * 0.2) : D.panel || D.sharp ? rx(w * 0.76) : name === 'super' ? 5 : rx(w * 0.52);
-  lp('Dark', rs0 - 0.03, Math.min(5, rs1 + 0.04), rt[0] - 0.03, rt[1] + 0.025, 0.006); lp('TailLight', rs0, rs1, rt[0], rt[1], 0.014);
-  if (D.grille === 'muscle') for (let i = 1; i < 6; i++) lp('Dark', lerp(rs0, rs1, i / 6) - 0.012, lerp(rs0, rs1, i / 6) + 0.012, rt[0], rt[1], 0.018, { nt: 1 });
-  else if (name !== 'super') { lp('HeadLight', lerp(rs0, rs1, 0.62), lerp(rs0, rs1, 0.8), rt[0] + 0.02, lerp(rt[0], rt[1], 0.4), 0.018, { nt: 1 }); lp('Amber', lerp(rs0, rs1, 0.4), lerp(rs0, rs1, 0.6), rt[0] + 0.02, lerp(rt[0], rt[1], 0.4), 0.018, { nt: 1 }); }
-  lp('Dark', rx(w * 0.8), 5, 0.02, 0.2, 0.012); lp('Plate', rx(0.26), 5, D.panel || D.clad ? 0.42 : 0.42, 0.42 + 0.115 / (H(D.zr) - D.sill), 0.02, { nt: 1 });
-  if (!D.panel) lp('Dark', rx(w * 0.86), 5, D.clad || name === 'hatch' ? 0.345 : 0.9, D.clad || name === 'hatch' ? 0.352 : 0.907, 0.004, { edge: false, nt: 1 }); else { lp('Dark', 4.992, 5, 0.25, 1, 0.006, { edge: false }); cab.patch(m, 'Dark', 4.992, 5, 0, 1, 0.018, { edge: false }); cp('Paint', 4.0, 5, 0, 0.3, 0.014); }
-  for (const x of { super: [0.18, 0.32], coupe: [0.58, 0.44], muscle: [0.6, 0.46], sedan: [0.58] }[name] || [0.55]) m.cyl('Chrome', 0.045, 0.045, 0.16, x, D.sill + 0.05, D.zr + 0.08, { rx: Math.PI / 2, seg: 12, mirror: x < 0.4 || name !== 'hatch' && name !== 'suv' && name !== 'van' });
-  // lusterka, wycieraczki, antena
-  const mz = lerp(g.f0, g.f1, 0.22), mp = cab.at(cab.sz(mz, 0.2), 0.2); m.sphere('Paint', 0.1, mp[0] + 0.14, mp[1] + 0.03, mz - 0.02, { sx: 1.05, sy: 0.72, sz: 0.6, seg: 10, mirror: true }); m.box('Dark', 0.12, 0.03, 0.05, mp[0] + 0.05, mp[1] - 0.03, mz - 0.02, { mirror: true }); m.box('Glass', 0.15, 0.1, 0.012, mp[0] + 0.14, mp[1] + 0.03, mz - 0.078, { mirror: true });
-  { const a = cab.at(0.1, 0.03, 0.02), b = cab.at(0.75, 0.32, 0.022); m.tube('Dark', [a, b], 0.009, { seg: 4, n: 2 }); m.tube('Dark', [cab.at(0.75, 0.03, 0.02), cab.at(0.12, 0.28, 0.022)].map((p, i) => [-p[0], p[1], p[2]]), 0.009, { seg: 4, n: 2 }); }
-  const ry = roof(lerp(g.f1, g.r1, 0.5)) + 0.065;
-  if (D.spoiler === 'roof') m.box('Paint', 1.1, 0.035, 0.24, 0, roof(g.r1) + 0.05, g.r1 - 0.06, { r: 0.012, rx: -0.12 });
-  if (D.spoiler === 'lip') m.box('Paint', D.w * 1.5, 0.05, 0.14, 0, H(D.zr) + 0.07, D.zr + 0.24, { r: 0.015, rx: 0.2 });
-  if (D.spoiler === 'wing') { m.box('Dark', D.w * 1.75, 0.035, 0.3, 0, H(D.zr) + 0.3, D.zr + 0.22, { r: 0.012, rx: 0.1 }); m.box('Dark', 0.03, 0.26, 0.16, 0.5, H(D.zr) + 0.16, D.zr + 0.26, { mirror: true }); m.box('Dark', 0.02, 0.13, 0.32, D.w * 0.87, H(D.zr) + 0.3, D.zr + 0.22, { mirror: true }); }
-  if (D.vents) { lp('Dark', sd(-0.62), sd(-0.98), 0.4, 0.82, 0.008, { slant: 0.03 }); for (let i = 0; i < 4; i++) m.box('Dark', 0.9, 0.012, 0.1, 0, 0.965 + 0.0 * i + (cab.at(5, 0.25 + i * 0.16)[1] - 0.95), cab.at(5, 0.25 + i * 0.16)[2] - 0.02, { rx: 0.2 }); }
-  if (D.scoop) { m.box('Dark', 0.5, 0.09, 0.62, 0, H(1.5) + 0.07, 1.5, { r: 0.03, rx: 0.02 }); m.box('Paint', 0.56, 0.05, 0.66, 0, H(1.5) + 0.1, 1.47, { r: 0.02, rx: 0.02 }); }
-  if (D.rails) m.tube('Chrome', [[g.wt - 0.02, roof(0.35) + 0.05, 0.35], [g.wt - 0.03, roof(0) + 0.11, 0.15], [g.wt - 0.03, roof(-0.8) + 0.12, -0.8], [g.wt - 0.03, roof(-1.7) + 0.11, -1.6], [g.wt - 0.02, roof(-1.85) + 0.05, -1.8]], 0.018, { mirror: true, n: 12 });
-  if (D.bull) { m.tube('Dark', [[0.55, 0.5, D.zf + 0.04], [0.55, 1.02, D.zf + 0.14], [0.45, 1.12, D.zf + 0.14], [0, 1.12, D.zf + 0.14]], 0.035, { mirror: true, n: 10 }); m.box('Dark', 1.9, 0.2, 0.2, 0, 0.56, D.zf + 0.03, { r: 0.03 }); for (const z of [0.4, -0.65, -1.75]) { const p = low.at(sd(z), 0.5); m.box('Paint', 0.05, 0.5, 0.8, p[0] - 0.005, p[1], z, { mirror: true, r: 0.02 }); for (const a of [-1, 1]) for (const b of [-1, 1]) m.cyl('Steel', 0.018, 0.018, 0.03, p[0] + 0.022, p[1] + a * 0.2, z + b * 0.34, { rz: 1.571, seg: 6, mirror: true }); } m.box('Dark', 1.3, 0.05, 1.6, 0, ry + 0.02, -0.9, { r: 0.015 }); }
-  if (D.bed) { m.box('Dark', D.w * 1.72, 0.05, 1.72, 0, H(-1.7) + 0.075, -1.76, { r: 0.015 }); for (const z of [-1.2, -1.75, -2.3]) m.box('Steel', D.w * 1.66, 0.012, 0.03, 0, H(-1.7) + 0.106, z); m.tube('Chrome', [[D.w * 0.76, 1.12, -0.95], [D.w * 0.74, 1.62, -1.0], [D.w * 0.6, 1.7, -1.02], [0, 1.7, -1.02]], 0.035, { mirror: true, n: 10 }); }
-  if (D.box) { m.box('Plate', 2.24, 2.02, 3.98, 0, 1.98, -1.33, { r: 0.03 }); m.box('Paint', 2.262, 0.34, 3.9, 0, 1.34, -1.33); m.box('Dark', 2.0, 0.12, 3.9, 0, 0.93, -1.33); m.box('Steel', 2.27, 0.05, 4.02, 0, 2.98, -1.33); for (const x of [0, 0.62]) m.box('Steel', 0.03, 1.84, 0.03, x, 1.98, -3.34, { mirror: x > 0 }); m.box('Paint', 1.6, 0.42, 0.5, 0, 2.34, 1.15, { r: 0.1, rx: 0.35 }); }
-  // policja: pas boczny (z napisem nakładanym w grze) i belka świetlna – ukrywane u złodziei i cywili
-  const zL = D.zA - Ra - 0.06, zR = D.zB + Ra + 0.06;
-  m.box('Dark', 1.12, 0.05, 0.3, 0, ry + 0.02, -0.25 + (g.f1 + g.r1) / 2 * 0.4, { node: 'LightbarBase', r: 0.015 }); const lz = -0.25 + (g.f1 + g.r1) / 2 * 0.4; m.box('LightRed', 0.44, 0.1, 0.25, -0.31, ry + 0.095, lz, { node: 'LightbarRed', r: 0.03 }); m.box('LightBlue', 0.44, 0.1, 0.25, 0.31, ry + 0.095, lz, { node: 'LightbarBlue', r: 0.03 }); m.box('Chrome', 0.17, 0.09, 0.24, 0, ry + 0.09, lz, { node: 'LightbarMid', r: 0.02 });
-  // v50: drzwi na zawiasach, wnętrze kabiny i pas (z kawałkiem na drzwiach)
-  const d1 = doors[0], d0 = doors[1], bl = H(d1), ytop = lerp(H((d0 + g.f1) / 2), roof(g.f1), 0.865), ft = Math.max(d0 + 0.12, g.f1 - 0.24);
-  cutDoors(m, [[d1, D.sill + 0.07], [d1, bl], [Math.min(d1, g.f0 - 0.24), bl + 0.01], [ft, ytop], [d0, ytop], [d0, D.sill + 0.07]], { belt: bl - 0.02, xLow: D.w * 0.77, xHigh: 0.5, hinge: D.w * 0.95 });
-  cockpit(m, CB, { w: D.w * 0.79, floor: D.sill + 0.235, belt: H(CB.seat[2]) + 0.005, zb: hz0, zf: hz1 });
-  livery(m, (z, j) => low.at(sd(z), j ? 0.8 : 0.52, 0.006), zL, zR);
-  return m;
+  if (d.tl) { const q = d.tl.map((p) => c.pt(p, true)), sm = d.bar; if (sm) { q[0][0] = q[7][0] = 0; } c.cut('Dark', q, sm ? R : RS, { sym: !!sm }); const g = inset(q, 0.012); c.cut('TailLight', g, sm ? R : RS, { sym: !!sm, from: ['Dark'], ok: (p) => p.z < d.zB - 0.1 });
+    if (d.ribs) for (let i = 1; i < d.ribs; i++) { const x = lerp(d.tl[0][1], d.tl[1][1] + 0.1, i / d.ribs); c.line('Dark', [[x, 0.71, -9], [x, 0.83, -9]], R, 0.018, 0.004); }
+    else if (!sm && !d.plain) { const u = inset(q, 0.03), v = (i, j, t) => u[i].map((e, k) => lerp(e, u[j][k], t)); c.decal('Lens', [v(0, 7, 0.55), v(1, 6, 0.55), v(1, 6, 0.75), v(0, 7, 0.75)], RS, 0.004, { max: 0.07 }); c.decal('Amber', [v(1, 6, 0.55), v(2, 5, 0.5), v(2, 5, 0.72), v(1, 6, 0.75)], RS, 0.004, { max: 0.07 }); } }
+  if (!d.chassis) { const y0 = s - 0.02, y1 = s + (d.clad ? 0.16 : 0.12), X = w * 0.62; c.cut('Dark', rear([[0, y1], [X, y1], [X + 0.07, y0 + 0.03], [0, y0 + 0.03]]), R, { sym: true }); c.line('TailLight', [[w * 0.66, y1 + 0.07, -9], [w * 0.8, y1 + 0.075, -9]], R, 0.022, 0.004); }
+  // plastikowe osłony progów i nadkoli (SUV-y i dostawczaki), listwa boczna
+  if (d.clad) for (const q of d.chassis ? [d.zA] : [d.zA, d.zB]) { const r = D.Ra + d.clad; c.cut('Dark', range(0, Math.PI, 18).map((a) => [w, d.wr + Math.sin(a) * r, q + Math.cos(a) * r]).concat([[w, s - 0.05, q - r], [w, s - 0.05, q + r]]), SD, { from: ['Paint'] }); }
+  const y9 = s + (d.clad ? 0.13 : 0.055); c.cut('Dark', [[w, y9, d.zA - D.Ra + 0.02], [w, y9, (d.chassis ? d.zr : d.zB + D.Ra) - 0.02], [w, s - 0.05, (d.chassis ? d.zr : d.zB + D.Ra) - 0.02], [w, s - 0.05, d.zA - D.Ra + 0.02]], SD, { from: ['Paint'] });
+  if (d.rub) c.cut('Dark', [[w, d.rub[1], d.zA - D.Ra - 0.06], [w, d.rub[1], d.zB + D.Ra + 0.06], [w, d.rub[0], d.zB + D.Ra + 0.06], [w, d.rub[0], d.zA - D.Ra - 0.06]], SD, { from: ['Paint'] });
+  if (d.side) c.cut('Dark', d.side.map(([z, y]) => [w, y, z]), SD);
+  if (d.stripes) for (const x of [0.1]) for (const [a, b] of [[d.zf - 0.06, g1 + 0.02], [g0 - 0.02, (d.back.z[1]) + 0.02], [d.back.z[0] - 0.02, d.zr + 0.12]]) c.cut('Dark', [[x, 2, a], [x + 0.24, 2, a], [x + 0.24, 2, b], [x, 2, b]], [0, -1, 0], { from: ['Paint'] });
+  if (d.bed) { c.cut('Dark', [[0, 2, -0.99], [w * 0.8, 2, -0.99], [w * 0.8, 2, d.zr + 0.14], [0, 2, d.zr + 0.14]], [0, -1, 0], { sym: true, from: ['Paint'], ok: (p) => p.z < -0.9 }); for (const z of [-1.4, -1.85, -2.3]) c.line('Grille', [[0, 2, z], [w * 0.76, 2, z]], [0, -1, 0], 0.03, 0.008, { sym: true }); }
+  // szczeliny: drzwi, maska, klapa
+  const line = (l, o) => c.line('Dark', l.map(([z, y]) => [2, y, z]), SD, 0.008, 0.003, o), yb = s + (d.clad ? 0.15 : 0.085), dz = d.doors, wh = (z) => c.belt(z) + 0.01;
+  line([[dz[0], wh(dz[0])], [dz[0] + 0.01, lerp(wh(dz[0]), yb, 0.5)], [dz[0] - 0.02, yb]]); line([[dz[0] - 0.02, yb], [dz.at(-1) + (dz.length > 2 ? 0.16 : 0), yb]]);
+  const arc = d.zB + D.Ra; dz.slice(1).forEach((z, i) => { const last = i === dz.length - 2 && dz.length > 2; line(last && z < arc + 0.1 ? [[z, wh(z)], [z + 0.02, 0.78], [Math.max(z + 0.12, arc + 0.03), 0.55], [z + 0.24, yb]] : [[z, wh(z)], [z, yb]]); });
+  if (d.slide) { line([[d.slide, c.belt(d.slide) + 0.8], [d.slide, yb]]); line([[dz[1], 1.98], [d.slide, 1.98]]); line([[dz[1], 1.98], [dz[1], 1.2]]); c.line('Dark', [[2, 1.12, d.slide], [2, 1.12, d.zr + 0.25]], SD, 0.03, 0.004); }
+  for (let i = 1; i < dz.length; i++) { const z = dz[i] + 0.16, y = Math.min(c.belt(z) - 0.1, 1.05), p = c.on([9, y, z], SD); c.cut('Dark', [[0.09, -0.028], [-0.09, -0.028], [-0.09, 0.026], [0.09, 0.026]].map(([a, b]) => [p[0], y + b, z + a]), SD); m.box(d.clad ? 'Dark' : i && d.chromeLine ? 'Chrome' : 'Paint', 0.026, 0.026, 0.2, p[0] + 0.01, y + 0.004, z, { mirror: true, r: 0.009 }); }
+  { const hx = w * 0.72, hz = d.zf - (sharp ? 0.1 : 0.22); c.line('Dark', [[hx * 0.96, 2, hz - 0.12], [hx, 2, lerp(hz, g1, 0.5)], [w * 0.74, 2, g1 + 0.04]], [0, -1, 0], 0.008, 0.003); if (!sharp) c.line('Dark', [[0, 2, hz + 0.03], [hx * 0.6, 2, hz], [hx * 0.96, 2, hz - 0.12]], [0, -1, 0], 0.008, 0.003, { sym: true }); }
+  if (d.hatchback) c.line('Dark', [[w * 0.6, hr - 0.08, -9], [w * 0.56, s + 0.33, -9], [0, s + 0.31, -9]], R, 0.008, 0.003, { sym: true });
+  else if (d.back?.xy) { c.line('Dark', [[0, hr - 0.12, -9], [0, s + 0.16, -9]], R, 0.012, 0.003, { mirror: false }); m.box('Dark', 0.03, 0.16, 0.04, 0.07, 1.05, d.zr - 0.01, { r: 0.008 }); }
+  else if (d.back?.z && !d.bed) { const y = lerp(s, hr, 0.62); c.line('Dark', [[w * 0.55, hr - 0.02, -9], [w * 0.53, y - 0.12, -9], [0, y - 0.13, -9]], R, 0.008, 0.003, { sym: true }); }
+  // tablice (zmyślone), wycieraczki, lusterka, wydech
+  const no = 'PVZ ' + { hatch: '10', sedan: '17', coupe: '70', suv: '11', van: '71', super: '1', muscle: '77', armored: '0', kombi: '107', mikro: '7', pickup: '170', kontener: '711' }[name];
+  if (d.plateF) { const p = c.on([0, d.plateF, 9], F); c.plate(no, d.plateF, p[2] + 0.014, 1); } if (d.plateR && !d.chassis) { const p = c.on([0, d.plateR, -9], R), q = c.on([0, d.plateR + 0.05, -9], R); c.plate(no, d.plateR, p[2] - 0.014, -1, Math.min(0.3, Math.max(0, (q[2] - p[2]) / 0.05))); }
+  for (const k of [1, -1]) { const n = V3(WD).normalize().multiplyScalar(-0.02), at = (z, f) => { const p = P(z, f); return [p[0] * k + (k < 0 ? -0.04 : 0), p[1] + n.y, p[2] + n.z]; }; m.tube('Dark', [at(g1 - 0.015, k > 0 ? 1.5 : 1.42), at(lerp(g1, g0, 0.1), k > 0 ? 1.28 : 1.2), at(lerp(g1, g0, 0.17), k > 0 ? 1.08 : 1.02)], 0.008, { seg: 4, n: 3 }); }
+  const mz = A[1] - 0.05, mp = side(mz, 0.12), big = d.clad && !d.chromeLine; if (big) { m.box('Paint', 0.17, 0.2, 0.11, mp[0] + 0.15, mp[1] + 0.09, mz, { mirror: true, r: 0.035 }); m.box('Chrome', 0.13, 0.16, 0.012, mp[0] + 0.15, mp[1] + 0.09, mz - 0.056, { mirror: true }); m.box('Dark', 0.1, 0.04, 0.06, mp[0] + 0.04, mp[1] + 0.02, mz, { mirror: true, r: 0.01 }); } else c.mirror('Paint', mz, mp[1] + 0.05, mp[0]);
+  for (const x of d.exhaust || []) { m.cyl('Chrome', 0.042, 0.042, 0.13, x, s + 0.05, d.zr + 0.07 + D.bowR * (Math.abs(x) / w) ** 2.7, { rx: HP, seg: 12, open: true }); m.cyl('Dark', 0.036, 0.036, 0.02, x, s + 0.05, d.zr + 0.06 + D.bowR * (Math.abs(x) / w) ** 2.7, { rx: HP, seg: 12 }); }
+  // dodatki
+  if (d.spoiler === 'roof') { const zq = d.back.z[1] + 0.012, rows = range(-1, 1, 12).map((u) => { const k = Math.abs(u), f = lerp(HP, d.back.f + 0.12, k), g = u < 0 ? -1 : 1, on = (z, dy) => { const p = P(z, f); return [p[0] * g, p[1] + dy, p[2]]; }, a = on(zq + 0.1, 0.002), b = on(zq, 0.01), t = 0.15 * (1 - 0.55 * k ** 3); return [a, b, [b[0], b[1] - 0.012, b[2] - t], [b[0], b[1] - 0.034, b[2] - t + 0.012], on(zq - 0.02, -0.008)]; });
+    rows.slice(0, -1).forEach((r, i) => { const q = rows[i + 1]; m.grid('Paint', [r.slice(0, 4), q.slice(0, 4)], { out: (p) => [0, 1, -1], crease: 60 }); m.grid('Paint', [r.slice(3), q.slice(3)], { out: [0, -1, 0] }); }); for (const r of [rows[0], rows[12]]) m.grid('Paint', [[r[1], r[2], r[3]], [r[4], r[4], r[3]]], { out: [Math.sign(r[0][0]), 0, 0] }); m.box('TailLight', 0.26, 0.012, 0.012, 0, rows[6][2][1] - 0.011, rows[6][2][2] - 0.001); }
+  if (d.spoiler === 'lip') { const X = range(-1, 1, 12).map((u) => u * w * 0.8), rows = X.map((x) => { const k = Math.abs(x) / (w * 0.8), e = d.zr + 0.09 + D.bowR * (Math.abs(x) / w) ** 2.7, a = c.on([x, 3, e + 0.2], [0, -1, 0]), b = c.on([x, 3, e + 0.03], [0, -1, 0]); return [a, [x, b[1] + 0.05 * (1 - k ** 6) + 0.004, e + 0.01], [x, b[1] + 0.035 * (1 - k ** 6), e - 0.01], b]; }); m.grid('Paint', rows, { out: (q) => [0, 1, q[2] < d.zr + 0.1 ? -1 : 0], crease: 40 }); }
+  if (d.spoiler === 'wing') { const y = c.top(d.zr + 0.3) + 0.24, z = d.zr + 0.24; const prof = [[-0.16, 0.012], [-0.05, 0.03], [0.1, 0.02], [0.16, 0], [0.05, -0.006], [-0.1, -0.004], [-0.16, 0.012]]; m.grid('Dark', range(-w * 0.86, w * 0.86, 8).map((x) => prof.map(([a, b]) => [x, y + b - 0.03 * (x / w) ** 2, z + a])), { out: (q) => [0, q[1] - y - 0.008 + 0.03 * (q[0] / w) ** 2, 0], crease: 50 }); m.box('Dark', 0.022, 0.24, 0.12, 0.46, y - 0.12, z + 0.02, { mirror: true, rx: -0.15 }); m.box('Dark', 0.016, 0.12, 0.34, w * 0.86, y - 0.01, z, { mirror: true, r: 0.004 }); }
+  if (d.louvre) for (let i = 1; i < 6; i++) { const z = lerp(d.back.z[0], d.back.z[1], i / 6.4); c.line('Dark', [[0, 3, z], [0.4 + i * 0.015, 3, z]], [0, -1, 0], 0.045, 0.016, { sym: true }); }
+  if (d.scoop) { const y = c.top(1.55); m.hull('Paint', [[1.95, y - 0.03, 0.2, 0.02, 3], [1.85, y, 0.24, 0.07, 4], [1.5, y, 0.25, 0.075, 4], [1.2, y - 0.02, 0.2, 0.05, 3], [1.08, y - 0.03, 0.12, 0.02, 3]], { a0: 0, a1: 180, seg: 14, caps: false }); m.box('Dark', 0.36, 0.045, 0.02, 0, y + 0.035, 1.878, { r: 0.006 }); }
+  if (d.rails) { const [a, b] = d.rails, f = 0.82, at = (z, o) => { const p = P(z, f); return [p[0] - 0.02, p[1] + o, z]; }; m.tube(d.clad ? 'Dark' : 'Chrome', [at(a + 0.12, -0.005), at(a, 0.045), at(lerp(a, b, 0.33), 0.055), at(lerp(a, b, 0.66), 0.055), at(b, 0.045), at(b - 0.1, -0.005)], 0.016, { mirror: true, n: 14 }); for (const t of [0.05, 0.5, 0.95]) { const p = at(lerp(a, b, t), 0.02); m.box('Dark', 0.03, 0.06, 0.09, ...p, { mirror: true, r: 0.008 }); } }
+  if (d.bumper) for (const e of d.bed ? [-1] : [1, -1]) { const z = e > 0 ? d.zf : d.zr, bow = e > 0 ? D.bowF : D.bowR, y = e > 0 ? 0.485 : d.bed ? s + 0.08 : 0.44, H = d.bed ? 0.08 : 0.055, X = range(-0.96, 0.96, 12), prof = [[-0.02, H], [0.045, H * 0.8], [0.065, 0], [0.045, -H * 0.8], [-0.02, -H]]; if (e > 0 || d.bed || d.bumper) m.grid('Chrome', X.map((u) => prof.map(([o, dy]) => [u * w, y + dy - (e > 0 ? 0.0 : 0), z + e * (o - bow * Math.abs(u) ** 2.6)])), { out: [0, 0, e], crease: 50 }); }
+  if (d.bull) { m.tube('Dark', [[0.5, 0.56, d.zf + 0.02], [0.5, 1.05, d.zf + 0.13], [0.42, 1.15, d.zf + 0.13], [0, 1.15, d.zf + 0.13]], 0.032, { mirror: true, n: 10 }); m.tube('Dark', [[0.5, 0.88, d.zf + 0.1], [0, 0.88, d.zf + 0.1]], 0.024, { mirror: true, n: 2 }); m.box('Dark', 2.0, 0.2, 0.2, 0, 0.56, d.zf + 0.03, { r: 0.045 }); m.box('Dark', 2.0, 0.2, 0.16, 0, 0.54, d.zr - 0.02, { r: 0.045 }); m.cyl('Steel', 0.05, 0.05, 0.24, 0, 0.57, d.zf + 0.14, { rz: HP, seg: 12 });
+    for (const [a, b] of [[0.9, 0], [-0.2, -1.12]]) for (const z of [a - 0.05, b + 0.05]) for (const y of [0.72, 0.95, 1.2]) { const p = c.on([9, y, z], SD); m.cyl('Steel', 0.014, 0.014, 0.014, p[0] + 0.004, y, z, { rz: HP, seg: 6, mirror: true }); } }
+  if (d.rack) { const y = c.top(-1) + 0.07; m.tube('Dark', [[0.62, y, 0.1], [0.62, y, -2.2]], 0.018, { mirror: true, n: 2 }); for (const z of [0.1, -0.36, -0.82, -1.28, -1.74, -2.2]) m.tube('Dark', [[0.62, y, z], [0, y, z]], 0.014, { mirror: true, n: 1, seg: 5 }); for (const z of [-0.1, -1.05, -2]) m.box('Dark', 0.04, 0.09, 0.05, 0.6, y - 0.045, z, { mirror: true }); }
+  if (d.spare) { m.cyl('Tire', 0.38, 0.38, 0.2, 0.0, 1.0, d.zr - 0.1, { rx: HP, seg: 20 }); m.cyl('DarkRim', 0.23, 0.23, 0.02, 0, 1.0, d.zr - 0.205, { rx: HP, seg: 16 }); }
+  if (d.bed) m.tube('Dark', [[w * 0.72, 1.13, -1.06], [w * 0.7, 1.66, -1.02], [w * 0.58, 1.78, -1.0], [0, 1.79, -1.0]], 0.03, { mirror: true, n: 10 });
+  if (d.box) { // zabudowa: rama, błotniki, kontener z zaokrąglonymi krawędziami i owiewka na dachu kabiny
+    m.box('Dark', 0.12, 0.16, 4.3, 0.42, 0.72, -1.1, { mirror: true }); m.box('Plate', 2.24, 2.06, 3.98, 0, 1.98, -1.33, { r: 0.05 }); m.box('Paint', 2.262, 0.3, 3.86, 0, 1.3, -1.33, { r: 0.01 }); m.box('Dark', 2.14, 0.12, 3.96, 0, 0.9, -1.33, { r: 0.02 }); for (const x of [0, 0.62]) m.box('Steel', 0.03, 1.84, 0.03, x, 1.98, -3.335, { mirror: x > 0 });
+    m.box('Dark', 2.0, 0.12, 0.1, 0, 0.5, -3.25, { r: 0.02 }); m.box('TailLight', 0.26, 0.1, 0.03, 0.8, 0.72, -3.32, { mirror: true, r: 0.01 }); m.box('Dark', 1.7, 0.16, 0.06, 0, 0.72, -3.28); c.plate(no, 0.72, -3.33, -1); m.grid('Dark', [0.7, 1.02].map((x) => range(0.1, Math.PI - 0.1, 12).map((a) => [x, 0.4 + Math.sin(a) * 0.47, d.zB + Math.cos(a) * 0.5])), { out: (p) => [0, p[1] - 0.4, p[2] - d.zB], mirror: true }); m.box('Dark', 0.04, 0.3, 1.9, 0.98, 0.6, -0.15, { mirror: true, r: 0.01 });
+    m.hull('Paint', [[1.95, 2.17, 0.5, 0.03, 4], [1.7, 2.19, 0.7, 0.2, 4], [1.3, 2.19, 0.82, 0.5, 5], [0.95, 2.19, 0.86, 0.72, 6], [0.86, 2.19, 0.86, 0.74, 6]], { a0: 0, a1: 180, seg: 16 }); }
+  // policja: belka i pas – ukrywane u złodziei i cywili
+  const lz = d.chassis ? 1.4 : lerp(d.panes[0][2], d.glass[0], 0.4) - (d.flat && d.clad ? 0.1 : 0.05); c.police(lz, 0, 0, 0, 0);
+  c.done();
+  // drzwi na zawiasach, wnętrze, pas z napisem
+  const z1 = dz[0], z0 = dz[1], bl = c.belt(z0), zt = Math.min(A[3] + 0.03, z1 - 0.02), top = range(zt, z0, 6).map((z) => { const p = hi(z, 0.07); return [p[2], p[1]]; }), low = s + (d.clad ? 0.15 : 0.085);
+  cutDoors(m, [[z1 - 0.02, low], [z1, lerp(low, c.belt(z1), 0.5)], [z1, c.belt(z1) + 0.02], ...top.filter((p) => p[0] < z1 - 0.01), [z0, low]], { belt: Math.min(bl, c.belt(z1)) - 0.03, xLow: w * 0.72, xHigh: Math.min(0.5, w * 0.5), hinge: w * 0.95, frame: { x: w * 0.79 + 0.015, belt: (z) => c.belt(z), at: (z, y) => { const q = c.hit(V3([8, y, z]), V3(SD)); return q && q[0].x; } } });
+  const hz1 = d.glass[1] - 0.24, hz0 = CB.back != null ? CB.back - 0.42 : CB.seat[2] - 0.5; cockpit(m, CB, { w: w * 0.79, floor: s + 0.2, belt: c.belt(CB.seat[2]) - 0.005, zb: hz0, zf: hz1 });
+  const a = d.zA - D.Ra - 0.08 - (d.clad ? 0.08 : 0), b = (d.chassis ? 1.0 : d.zB + D.Ra + 0.08 + (d.clad ? 0.08 : 0)), ly = c.belt(0.8) - (d.clad ? 0.36 : 0.3); livery(m, (z, j) => c.on([9, ly + j * 0.2, z], SD, 0.006), a, b, 3);
+  m.slim = true; if (process.env.STAT) console.log([...m.parts].map(([k, l]) => k + ' ' + l.reduce((s, g) => s + (g.index ? g.index.count : g.attributes.position.count) / 3, 0)).join(', '));
+  if (c.miss) console.log(name, 'punkty poza blachą:', c.miss); return m;
 }
 const only = process.argv.slice(2);
-for (const [n, D] of Object.entries(CARS)) if (!only.length || only.includes(n)) await build(n, D).save('car_' + n);
+for (const [n, d] of Object.entries(CARS)) if (!only.length || only.includes(n)) await build(n, d).save('car_' + n);

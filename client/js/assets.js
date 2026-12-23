@@ -39,7 +39,7 @@ export function loadAssets(onProgress = () => {}) {
 // siatce, z kolorem i właściwościami (chropowatość, metal, świecenie) zapisanymi w wierzchołkach. Dzięki temu nowe,
 // dokładniejsze modele mają mniej wywołań rysowania niż stare.
 const LOOK = { LightBar: [0x1f3f8f, 0.35, 0.2, 0], // nazwa materiału -> [kolor (null = z modelu), chropowatość, metal, świecenie]
-  Glass: [0x141b21, 0.06, 0.55, 0], Chrome: [0xd4d9de, 0.16, 1, 0], Rim: [0xaab0b7, 0.3, 0.85, 0], DarkRim: [0x2b2e32, 0.5, 0.5, 0], Lens: [0x8f9aa3, 0.05, 0.4, 0], Steel: [0x777d84, 0.42, 0.8, 0], Tire: [0x1a1b1d, 0.95, 0, 0], Dark: [0x191b1e, 0.62, 0.1, 0],
+  Glass: [0x141b21, 0.06, 0.55, 0], Chrome: [0xe2e6ea, 0.08, 1, 0], Rim: [0xb6bcc3, 0.22, 0.95, 0], DarkRim: [0x2b2e32, 0.5, 0.5, 0], Lens: [0x8f9aa3, 0.05, 0.4, 0], Steel: [0x777d84, 0.42, 0.8, 0], Tire: [0x1a1b1d, 0.95, 0, 0], Dark: [0x191b1e, 0.62, 0.1, 0],
   Interior: [0x26282d, 0.85, 0, 0], Seat: [0x1d1e21, 0.7, 0, 0], HeadLight: [0xdfe6ee, 0.08, 0.35, 0.25], TailLight: [0xb5121a, 0.2, 0.1, 0.4], Amber: [0xe58617, 0.25, 0.1, 0.25], Plate: [0xf0f0ec, 0.6, 0, 0], Grille: [0x15171a, 0.5, 0.3, 0],
 };
 const baseName = (m) => (m.name || '').replace(/\.\d+$/, '');
@@ -49,12 +49,40 @@ const restFlat = pbrVertexMaterial(true);
 const twoSided = (m) => { m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide; return m; };
 const restCabin = twoSided(pbrVertexMaterial()), restCabinFlat = twoSided(pbrVertexMaterial(true));
 // Szkło aut: czarne, odbija niebo i nie widać przez nie środka (v52). Wnętrze i ludzie pokazują się dopiero przy wybitej szybie albo otwartych drzwiach.
-export const glassMaterial = new THREE.MeshStandardMaterial({ name: 'CarGlass', color: 0x141b21, roughness: 0.06, metalness: 0.55, envMapIntensity: 1.5 });
+export const glassMaterial = new THREE.MeshStandardMaterial({ name: 'CarGlass', color: 0x141b21, roughness: 0.06, metalness: 0.55, envMapIntensity: 1.5, side: THREE.DoubleSide }); // v56: widoczne też od środka (otwarte drzwi)
+// v56: struktura materiałów liczona w shaderze (bez tekstur): drobinki metaliku i kurz na dole lakieru, ziarno plastiku, guma, tkanina.
+// aa gasi wzór, gdy jest drobniejszy niż piksel – z daleka nic nie migocze.
+const GRAIN = `varying vec3 vCp;
+float cHash(vec3 p) { p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float cNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(cHash(i), cHash(i + vec3(1, 0, 0)), f.x), mix(cHash(i + vec3(0, 1, 0)), cHash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(cHash(i + vec3(0, 0, 1)), cHash(i + vec3(1, 0, 1)), f.x), mix(cHash(i + vec3(0, 1, 1)), cHash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float cFade(float k) { return clamp(1.4 - k * length(fwidth(vCp)), 0.0, 1.0); }`;
+const cPos = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCp = position;'); };
+// Lakier: rust = zardzewiały grat (Rusty Hatch w fabrycznym kolorze)
+export function carPaint(m, rust = false) {
+  m.onBeforeCompile = (sh) => {
+    cPos(sh);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GRAIN).replace('#include <color_fragment>', `#include <color_fragment>
+      float cFl = cHash(floor(vCp * 260.0)) * cFade(260.0), cDust = smoothstep(0.62, 0.2, vCp.y) * (0.25 + 0.75 * cNoise(vCp * 7.0)), cRust = 0.0;
+      diffuseColor.rgb *= 0.95 + 0.22 * cFl * cFl;
+      ${rust ? `float rn = cNoise(vCp * 3.1) * 0.55 + cNoise(vCp * 9.0) * 0.3 + cNoise(vCp * 31.0) * 0.15; cRust = smoothstep(0.60, 0.68, rn + smoothstep(0.55, 0.2, vCp.y) * 0.13);
+      diffuseColor.rgb = mix(diffuseColor.rgb * (0.86 + 0.2 * cNoise(vCp * 5.0)), mix(vec3(0.10, 0.035, 0.015), vec3(0.30, 0.11, 0.035), cNoise(vCp * 45.0)), cRust);` : ''}
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.135, 0.105), cDust * 0.3);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor - 0.1 * cFl, 0.9, max(cDust * 0.45, cRust));')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - max(cDust * 0.5, cRust);')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= 1.0 - max(cDust * 0.6, cRust);');
+  };
+  m.customProgramCacheKey = () => 'carPaint' + rust; return m;
+}
 export function pbrVertexMaterial(flat = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, flatShading: flat, envMapIntensity: 1.5 });
   m.onBeforeCompile = (sh) => {
+    cPos(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 rme; varying vec3 vRme;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRme = rme;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRme;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRme.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRme.y;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRme;\n' + GRAIN).replace('#include <color_fragment>', `#include <color_fragment>
+      if (vRme.x > 0.58 && vRme.z < 0.01) { // matowe: guma, plastik, tapicerka
+        float k = vRme.x > 0.9 ? 70.0 : vRme.x > 0.8 ? 190.0 : 240.0, a = cFade(k), g = cHash(floor(vCp * k));
+        diffuseColor.rgb *= 1.0 + a * (g - 0.5) * 0.5; if (vRme.x > 0.9) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.045, 0.038), 0.45 * cNoise(vCp * 11.0));
+      }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRme.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRme.y;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vRme.z;');
   };
   m.customProgramCacheKey = () => 'rme' + flat;
@@ -117,7 +145,7 @@ function optimizeVehicle(scene, movingParts = true, flat = false, bodyId = '') {
     if (!groups.has(a)) groups.set(a, { paint: [], rest: [], glass: [], cabin: [] });
     if (cabin && /^(Interior|Seat)$/.test(k)) { if (movingParts) groups.get(a).cabin.push(paintGeometry(g, L[0], L[1], L[2])); }
     else if (clear(o)) groups.get(a).glass.push(glassPanes(g, C, a.matrixWorld));
-    else if (k === 'Paint') { paintMat ||= new THREE.MeshPhysicalMaterial({ name: 'Paint', color: o.material.color, roughness: 0.34, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08, flatShading: flat, envMapIntensity: 1.35 }); if (cabin && movingParts) twoSided(paintMat); groups.get(a).paint.push(g); }
+    else if (k === 'Paint') { paintMat ||= carPaint(new THREE.MeshPhysicalMaterial({ name: 'Paint', color: o.material.color, roughness: 0.36, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.04, flatShading: flat, envMapIntensity: 1.6 })); if (cabin && movingParts) twoSided(paintMat); groups.get(a).paint.push(g); }
     else groups.get(a).rest.push(paintGeometry(g, L ? L[0] : o.material.color, L ? L[1] : Math.max(0.35, o.material.roughness ?? 0.7), L ? L[2] : Math.min(0.6, o.material.metalness ?? 0), L ? L[3] : 0));
     remove.push(o);
   });
