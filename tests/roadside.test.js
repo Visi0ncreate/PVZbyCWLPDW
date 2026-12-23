@@ -18,7 +18,7 @@ test('Szerzyny od strony Tatr: wjazd trafia prosto w ulicę, a auto jedzie bez p
   assert.ok(map.roadLines.some((l) => l.pts.length > 5 && l.pts.some((p) => p[0] === a[0] && p[1] === a[1])), 'skrzyżowanie z obwodnicą');
   for (const v of [12, 25, 38]) {
     const s = { x: a[0] + 8, z: a[1] + 2.5, yaw: Math.PI / 2, speed: v }; let hit = 0, air = 0;
-    for (let i = 0; i < 1200 && s.x < b[0] + 60; i++) { hit = Math.max(hit, stepVehicle(s, VEHICLE_BY_ID.t_shadow, { throttle: s.speed < v ? 1 : 0, steer: 0 }, 1 / 60, map)); if (s.air) air = Math.max(air, s.y - heightAt(map, s.x, s.z)); }
+    for (let i = 0; i < 1200 && s.x < b[0] + 60; i++) { hit = Math.max(hit, stepVehicle(s, VEHICLE_BY_ID.t_wicher, { throttle: s.speed < v ? 1 : 0, steer: 0 }, 1 / 60, map)); if (s.air) air = Math.max(air, s.y - heightAt(map, s.x, s.z)); }
     assert.ok(s.x >= b[0] + 60 && hit === 0, `${v} m/s: przejazd`); assert.ok(air < 0.12, `${v} m/s: bez podskoku`);
   }
 });

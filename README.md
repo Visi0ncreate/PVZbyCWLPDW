@@ -129,7 +129,7 @@ tests/                    testy node:test
   znaki), `nature.js` (drzewa z liśćmi, trawa). Rekwizyty uliczne nie mają kolizji, więc jazda i zasady gry się nie zmieniły.
 - **Pojazdy:** `node tools/cars/cars.mjs` (auta) i `node tools/cars/others.mjs` (motocykle, helikopter, łódź, samolot) zapisują modele do
   `client/models/`. Wspólna karoseria i części: `tools/cars/body.mjs` i `lib.mjs` (v56). Autobusy: `node tools/cars/buses.mjs`.
-  Szerszeń (w kodzie `lancer`) i Iskra (`fiesta`) mają proporcje ze zdjęć Patryka, ale bez znaczków i nazw marek. Tablice rejestracyjne są zmyślone.
+  Getaway Sedan i Patrol Sedan (w kodzie `lancer`), Iskra (`fiesta`), Rusty Hatch (`astra`), Wicher (`wicher`) i Taran mają proporcje ze zdjęć Patryka, ale bez znaczków i nazw marek. Tablice rejestracyjne są zmyślone.
 - **Broń:** `weapons.js`. **Cywile i NPC:** `people.js` (płeć, 6 strojów, fryzury, zarost, okulary, plecaki – losowane z numeru NPC),
   na dotychczasowym szkielecie i animacjach. **Policjant, złodziej i Artur** – od v41 nowe, realistyczne modele,
   zob. „Nowości v41”. Bez zmian została wywrotka.
@@ -609,6 +609,32 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Wydajność:** 12 aut ma ok. 10–14 tys. trójkątów (wcześniej 10–12 tys.), Lancer i Fiesta ok. 12–13 tys. zamiast 20–23 tys. Lekkie wersje aut z daleka powstają same z nowych modeli.
 - Po zmianie nadwozia trzeba od nowa zmierzyć wysokość dachu (`CABINS.roof` w `shared/vehicles.js`). Podgląd aut: `/dev/auta.html`. Testy: `tests/v56.test.js`.
 
+### Nowości v59 – porządek w autach, Wicher, nowe ceny
+
+- **Usunięte:** Heist Van i osobny Lancer (Szerszeń) w obu drużynach (`t_heist`, `t_shadow`, `p_lancer`).
+- **Zamiana modeli:** Getaway Sedan i Patrol Sedan mają model Lancera, Iskra (Fiesta) jest autem ze średniej półki, a Muscle Bandit wszedł na miejsce Lancera. Rusty Hatch ma nowy model starego hatchbacka (`astra`).
+- **Wicher** (`p_wicher`, `t_wicher`): fioletowe coupe ze zdjęć Patryka, bez znaczków, najszybsze i najdroższe auto. Stoi na podeście w salonie.
+- **Ceny i osiągi** wszystkich aut ustawione od nowa. Zasada: droższe auto zawsze jest w czymś lepsze od każdego tańszego (pilnuje tego `tests/v59.test.js`).
+
+| Auto | Cena | km/h | Przysp. | Skręt | HP | Miejsca |
+|---|---|---|---|---|---|---|
+| Patrol Compact (P) | darmowy | 120 | 5.8 | 0.78 | 160 | 2 |
+| Patrol Sedan (P) | 14000 | 150 | 7.2 | 0.73 | 210 | 4 |
+| Van Tactical (P) | 20000 | 125 | 5 | 0.48 | 340 | 8 |
+| Iskra (P) | 28000 | 172 | 9 | 0.84 | 165 | 4 |
+| SUV Enforcer (P) | 32000 | 145 | 6.5 | 0.56 | 380 | 4 |
+| Pursuit Coupe (P) | 38000 | 188 | 9.8 | 0.74 | 180 | 2 |
+| Taran 4x4 (P) | 42000 | 165 | 8 | 0.6 | 300 | 4 |
+| Interceptor GT (P) | 58000 | 208 | 11 | 0.68 | 220 | 2 |
+| Wicher (P) | 80000 | 225 | 12 | 0.74 | 200 | 2 |
+| Rusty Hatch (Z) | darmowy | 115 | 5.4 | 0.76 | 150 | 4 |
+| Getaway Sedan (Z) | 14000 | 152 | 7.4 | 0.74 | 190 | 4 |
+| Iskra (Z) | 28000 | 172 | 9 | 0.84 | 165 | 4 |
+| Armored Crook (Z) | 36000 | 132 | 5.8 | 0.53 | 450 | 4 |
+| Taran 4x4 (Z) | 42000 | 165 | 8 | 0.6 | 300 | 4 |
+| Muscle Bandit (Z) | 55000 | 206 | 11.2 | 0.6 | 230 | 2 |
+| Wicher (Z) | 80000 | 225 | 12 | 0.74 | 200 | 2 |
+
 ### Nowości v58 – auta z krawędziami, bez marek, terenówka Taran
 
 - **Krawędzie:** 14 aut dostało ostre załamania blachy: przetłoczenie na drzwiach, próg, półkę pod szybami, garb maski, stopień zderzaka, wyraźny początek szyby i dachu. Przód jest wyższy i bardziej pionowy. Linie ustawia trzecia liczba `1` w `top`, `belt` i `cols` (`tools/cars/cars.mjs`).
@@ -637,8 +663,8 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 
 ## 5. Balans (punkt wyjścia do strojenia w `shared/`)
 
-* **Pojazdy:** najdroższe nie są najlepsze we wszystkim. Przykłady: Interceptor GT (najszybszy radiowóz) ma tylko 2 miejsca i 220 HP, a SUV Enforcer (wolniejszy) ma 360 HP i masę 2.0 do taranowania. Muscle Bandit jest bardzo szybki, ale ma najsłabsze prowadzenie. Enduro Guard i Dirt Ghost prawie nie zwalniają poza drogą (auta tracą ~45% prędkości). Highway Hawk jest szybki na prostych, ale słabo skręca w mieście.
-* **Ceny v2:** pojazdy są droższe (motocykle $3 500–45 000, auta $15 000–65 000, helikoptery $85 000–90 000; najtańsze auto drużyny dalej darmowe), sklepy dają mniej ($1 500–2 500), lombardy $6 000–9 000. Glock i taser są darmowe, pałka $600, strzelba $7 500, karabinek $16 000, snajperka $28 000; u złodziei rewolwer $1 200, obrzyn $6 500, PM $9 000, karabin $22 000.
+* **Pojazdy:** najdroższe nie są najlepsze we wszystkim. Przykłady: Interceptor GT ma tylko 2 miejsca i 220 HP, a SUV Enforcer (wolniejszy) ma 380 HP i masę 2.0 do taranowania. Wicher jest najszybszy, ale zabiera tylko 2 osoby. Enduro Guard i Dirt Ghost prawie nie zwalniają poza drogą (auta tracą ~45% prędkości). Highway Hawk jest szybki na prostych, ale słabo skręca w mieście.
+* **Ceny v2:** pojazdy są droższe (motocykle $3 500–45 000, auta $14 000–80 000, helikoptery $85 000–90 000; najtańsze auto drużyny dalej darmowe), sklepy dają mniej ($1 500–2 500), lombardy $6 000–9 000. Glock i taser są darmowe, pałka $600, strzelba $7 500, karabinek $16 000, snajperka $28 000; u złodziei rewolwer $1 200, obrzyn $6 500, PM $9 000, karabin $22 000.
 * **Bronie:** Glock (darmowy) potrzebuje 6 trafień do powalenia. Strzelba/obrzyn powalają 1–2 strzałami z bliska. Snajperka: 2 trafienia, 250 m, ale 1,6 s między strzałami. Łom zadaje 8 obrażeń (13 ciosów), żeby nie zastępował broni.
 * **Ekonomia:** 6 miasteczek ≈ 6 lombardów + ~12 sklepów. Jeden „obieg” wszystkich obiektów to ok. $100 000, ale cooldown 3 min, dystanse i alarmy sprawiają, że próg $100 000 w 30 min wymaga zgranej ekipy. Policja: $2 000 co 2 min (≈ $30 000 przez rundę) + nagrody za zatrzymania.
 

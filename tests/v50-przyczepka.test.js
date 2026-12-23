@@ -100,7 +100,7 @@ test('jedno koło: przytrzymany Shift = wywrotka, puszczony = przód opada, hamu
   const gas = down({ throttle: 1 }), brake = down({ throttle: -1 }); assert.ok(gas < 1.5 && brake < gas, `${gas} / ${brake}`);
 });
 test('auta, postój i sam gaz nie podnoszą przodu', () => {
-  assert.equal(ride('t_shadow', () => ({ throttle: 1, sprint: true }), 2).max, 0);
+  assert.equal(ride('t_wicher', () => ({ throttle: 1, sprint: true }), 2).max, 0);
   assert.equal(ride('t_phantom', () => ({ throttle: 0, sprint: true }), 1, 0).max, 0);
   assert.equal(ride('t_phantom', () => ({ throttle: 1 }), 2).max, 0);
 });

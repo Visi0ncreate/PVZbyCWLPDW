@@ -8,15 +8,15 @@ export const SALON_AT = { town: 'Jasło', x: 130, z: -78, face: [1, 0] };
 export const SHOW = { x: -6, z: -9.6, w: 23, d: 14, h: 6.4, ceil: 4.7 };       // hala salonu
 export const SERV = { x: 11.4, z: -11.1, w: 11.8, d: 11, h: 5, ceil: 4.6 };    // serwis obok
 export const PODIUM_R = 2.75, PODIUM_H = 0.34;
-export const TURNTABLES = [[-12.1, -6.5], [0.1, -6.5]];                          // Szerszeń i Iskra na obrotowych podestach
+export const TURNTABLES = [[-12.1, -6.5], [0.1, -6.5]];                          // Wicher i Iskra na obrotowych podestach
 export const LIFT = { x: 8.6, z: -11.4, up: 1.95 };
 export const BAYS = { open: 8.6, closed: 14.1, w: 4.4, h: 3.7 };
 
 // Auta na placu: miejsce, model drużyny i kolor lakieru. Ceny na tablicach są prawdziwe (shared/vehicles.js).
 const car = (x, z, police, thieves, paint, o = {}) => ({ x, z, yaw: 0, vid: { police, thieves }, paint, ...o });
 export const LOT_CARS = [
-  car(-15.7, 10.4, 'p_sedan', 't_getaway', 0x1f5fbf), car(-12.55, 10.4, 'p_coupe', 't_muscle', 0xf0b818), car(-9.4, 10.4, 'p_compact', 't_rusty', 0xeef1f3),
-  car(-1.6, 10.4, 'p_gt', 't_fiesta', 0xe8691c), car(1.6, 10.4, 'p_suv', 't_armored', 0x1b1e22), car(4.8, 10.4, 'p_taran', 't_taran', 0x4d626b), car(8.0, 10.4, 'p_van', 't_heist', 0x2a6fd0),
+  car(-15.7, 10.4, 'p_sedan', 't_getaway', 0x1f5fbf), car(-12.55, 10.4, 'p_coupe', 't_wicher', 0xf0b818), car(-9.4, 10.4, 'p_compact', 't_rusty', 0xeef1f3),
+  car(-1.6, 10.4, 'p_gt', 't_muscle', 0xe8691c), car(1.6, 10.4, 'p_suv', 't_armored', 0x1b1e22), car(4.8, 10.4, 'p_taran', 't_taran', 0x4d626b), car(8.0, 10.4, 'p_fiesta', 't_fiesta', 0x2a6fd0),
 ];
 export const INSIDE_CAR = car(-14.1, -14.1, 'p_coupe', 't_muscle', 0x15181c, { yaw: Math.PI / 2 });
 export const LIFT_CAR = car(LIFT.x, LIFT.z, 'p_compact', 't_rusty', 0x2e9e4f);
@@ -73,7 +73,7 @@ export function buildSalon(map, block, { addBuilding, makeEnterable }) {
   const col = (x, z, w, d, h, o = {}) => { const r = rect(x, z, w, d); map.colliders.push({ minX: r.x - r.w / 2, maxX: r.x + r.w / 2, minZ: r.z - r.d / 2, maxZ: r.z + r.d / 2, y0: y, h: h + 0.18, id: -31, ...o }); }; // plac leży 0,18 m nad terenem
   for (const [x, z, w, d, h, kind] of YARD) col(x, z, w, d, h, { kind });
   // auta na placu: niższa bryła maski i bagażnika, wyższa kabina – da się na nie wskoczyć
-  const tall = { p_van: 1.95, t_heist: 1.95, p_suv: 1.75, p_taran: 1.9, t_armored: 1.75 };
+  const tall = { p_suv: 1.75, p_taran: 1.9, t_armored: 1.75 };
   for (const c of LOT_CARS) { const H = tall[c.vid.police] || 1.38; col(c.x, c.z, 1.9, 4.6, H > 1.5 ? 1.15 : 0.92, { kind: 'autoLot' }); col(c.x, c.z - 0.35, 1.6, H > 1.5 ? 3.7 : 2, H, { kind: 'autoLot' }); }
   { const r = rect(LIFT.x, LIFT.z, 1.8, 4.1); map.colliders.push({ minX: r.x - r.w / 2, maxX: r.x + r.w / 2, minZ: r.z - r.d / 2, maxZ: r.z + r.d / 2, y0: y + 0.2 + LIFT.up, h: 1.35, id: -31, kind: 'autoLift', floating: true, noStand: true }); }
 
@@ -85,6 +85,6 @@ export function buildSalon(map, block, { addBuilding, makeEnterable }) {
   return map.cityShops.vehicles = {
     key: 'vehicles', kind: 'carDealer', name: 'Salon samochodowy', short: 'SALON SAMOCHODOWY', town: t.name, townId: t.id, buildingId: show.id, y,
     x: show.x, z: show.z, face: [fx, fz], npc: { ...at(...V.npc), yaw }, zone: at(V.counter[0], V.counter[1] + 1.35), door,
-    displays: [['p_lancer', 't_shadow'], ['p_fiesta', 't_fiesta']].map(([police, thieves], i) => ({ ...at(...TURNTABLES[i]), vid: { police, thieves }, yaw: yaw + (i ? -0.6 : 0.6), turn: true })),
+    displays: [['p_wicher', 't_wicher'], ['p_fiesta', 't_fiesta']].map(([police, thieves], i) => ({ ...at(...TURNTABLES[i]), vid: { police, thieves }, yaw: yaw + (i ? -0.6 : 0.6), turn: true })),
   };
 }

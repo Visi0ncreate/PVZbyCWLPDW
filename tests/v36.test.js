@@ -12,18 +12,18 @@ const atGarage = (ctx, id, i = 0) => { const c = ctx.game.map.cityGarages[i]; re
 
 test('garaż miejski: wydaje kupione auto, a nie wydaje niekupionego, cudzego ani helikoptera', () => {
   const ctx = makeGame(), { game, P, evs, advance } = ctx, p = atGarage(ctx, 't0');
-  game.handle('t0', { t: 'cityCar', id: 't_lancer' }); game.handle('t0', { t: 'cityCar', id: 't_shadow' });
+  game.handle('t0', { t: 'cityCar', id: 't_lancer' }); game.handle('t0', { t: 'cityCar', id: 't_wicher' });
   assert.equal(p.activeVehicle, null, 'niekupione – nic');
   assert.ok(evs('t0', 'error').length);
-  p.garage.add('t_shadow'); p.garage.add('p_lancer');
-  game.handle('t0', { t: 'cityCar', id: 'p_lancer' });
+  p.garage.add('t_wicher'); p.garage.add('p_wicher');
+  game.handle('t0', { t: 'cityCar', id: 'p_wicher' });
   assert.equal(p.activeVehicle, null, 'model drugiej drużyny – nic');
   const heli = VEHICLES.find((v) => v.team === 'thieves' && v.kind === 'heli'); p.garage.add(heli.id);
   game.handle('t0', { t: 'cityCar', id: heli.id });
   assert.equal(p.activeVehicle, null, 'helikopter tylko w bazie');
-  game.handle('t0', { t: 'cityCar', id: 't_shadow' });
+  game.handle('t0', { t: 'cityCar', id: 't_wicher' });
   const v = game.vehicles.get(P('t0').activeVehicle);
-  assert.equal(v.def, 't_shadow'); assert.equal(v.owner, 't0');
+  assert.equal(v.def, 't_wicher'); assert.equal(v.owner, 't0');
   // zamiana na inne auto w innym mieście: poprzednie wraca do garażu
   advance(4); atGarage(ctx, 't0', 2);
   game.handle('t0', { t: 'cityCar', id: freeVehicleFor('thieves').id });
@@ -33,19 +33,19 @@ test('garaż miejski: wydaje kupione auto, a nie wydaje niekupionego, cudzego an
 
 test('garaż miejski: tuning z bazy zostaje, ale na miejscu nie da się tuningować', () => {
   const ctx = makeGame(), { game } = ctx, p = atGarage(ctx, 'c0', 1);
-  p.garage.add('p_lancer'); p.tuning.p_lancer = { e: 2, a: 3, c: 4 }; p.money = 1e6;
-  game.handle('c0', { t: 'tune', id: 'p_lancer', part: 'e' }); game.handle('c0', { t: 'tune', id: 'p_lancer', part: 'c', v: 2 });
-  assert.deepEqual(p.tuning.p_lancer, { e: 2, a: 3, c: 4 }); assert.equal(p.money, 1e6);
-  game.handle('c0', { t: 'cityCar', id: 'p_lancer' });
+  p.garage.add('p_wicher'); p.tuning.p_wicher = { e: 2, a: 3, c: 4 }; p.money = 1e6;
+  game.handle('c0', { t: 'tune', id: 'p_wicher', part: 'e' }); game.handle('c0', { t: 'tune', id: 'p_wicher', part: 'c', v: 2 });
+  assert.deepEqual(p.tuning.p_wicher, { e: 2, a: 3, c: 4 }); assert.equal(p.money, 1e6);
+  game.handle('c0', { t: 'cityCar', id: 'p_wicher' });
   const v = game.vehicles.get(p.activeVehicle);
   assert.deepEqual({ ...v.tune }, { e: 2, a: 3, c: 4 });
-  assert.ok(v.hp > VEHICLE_BY_ID.p_lancer.hp, 'pancerz działa');
+  assert.ok(v.hp > VEHICLE_BY_ID.p_wicher.hp, 'pancerz działa');
 });
 
 test('garaż miejski: po wybuchu kupione auto trzeba odczekać, darmowe jest od razu', () => {
   const ctx = makeGame(), { game } = ctx, p = atGarage(ctx, 't0');
-  p.garage.add('t_shadow'); p.vehicleReadyAt = game.now + 15;
-  game.handle('t0', { t: 'cityCar', id: 't_shadow' }); assert.equal(p.activeVehicle, null);
+  p.garage.add('t_wicher'); p.vehicleReadyAt = game.now + 15;
+  game.handle('t0', { t: 'cityCar', id: 't_wicher' }); assert.equal(p.activeVehicle, null);
   game.handle('t0', { t: 'cityCar' }); assert.ok(p.activeVehicle);
 });
 
@@ -67,7 +67,7 @@ test('deszcz: 10:00–12:00 i 20:00–22:00 rundy, wszyscy dostają komunikat', 
 
 test('mokra droga: dłuższe hamowanie, auto wynosi z zakrętu, a na wprost jedzie prosto', () => {
   const flat = { x: M.bases.police.x, z: M.bases.police.z }; // środek placu – auto wraca tam co klatkę, liczy się sama jazda
-  for (const id of ['t_shadow', 'p_lancer', 't_phantom', freeVehicleFor('police').id]) {
+  for (const id of ['t_wicher', 'p_wicher', 't_phantom', freeVehicleFor('police').id]) {
     const def = VEHICLE_BY_ID[id];
     const run = (wet, fn) => { const s = { x: flat.x, z: flat.z, yaw: 0, speed: 20 }; let t = 0, d = 0, drift = 0; for (; t < 6; t += 1 / 60) { const inp = fn(s, t); if (!inp) break; const x = s.x, z = s.z; stepVehicle(s, def, { ...inp, wet }, 1 / 60, M); d += Math.hypot(s.x - x, s.z - z); drift = Math.max(drift, Math.abs(s.vRight || 0)); s.x = flat.x; s.z = flat.z; } return { t, d, drift, s }; };
     const stop = (s) => (Math.abs(s.speed) > 0.5 ? { throttle: -1, steer: 0 } : null);

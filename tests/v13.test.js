@@ -1,6 +1,7 @@
 // v13: sklep z bronią w Skołyszynie, salon pojazdów w Jaśle; w bazach tylko garaż i NPC wydający broń.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { VEHICLE_BY_ID } from '../shared/vehicles.js';
 import { generateMap, resolveCircle, townAt } from '../shared/map.js';
 import { WEAPON_BY_ID, maxReserve } from '../shared/weapons.js';
 import { makeGame } from './helpers.js';
@@ -97,7 +98,7 @@ test('salon pojazdów: wspólny dla drużyn, każda kupuje tylko swoje modele; a
   game.handle('t0', { t: 'buyVehicle', id: 't_getaway' });
   game.handle('c0', { t: 'buyVehicle', id: 'p_sedan' });
   assert.ok(th.garage.has('t_getaway') && cop.garage.has('p_sedan'));
-  assert.equal(th.money, 35000);
+  assert.equal(th.money, 50000 - VEHICLE_BY_ID.t_getaway.price);
   const b = game.map.thiefBases[0];
   place('t0', b.garage.zone.x, b.garage.zone.z);
   game.handle('t0', { t: 'spawnVehicle', id: 't_getaway' });

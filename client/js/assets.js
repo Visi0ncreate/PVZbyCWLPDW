@@ -12,7 +12,7 @@ const PROP_FILES = { artur: 'artur' };
 // Postacie graczy (szkielet i animacje od Patryka, wygląd z tools/characters/real → client/models/police.glb, thief.glb).
 const CHAR_FILES = { police: 'police', thieves: 'thief', skory: 'thief_skory', dresy: 'thief_dresy' }; // v48: skory, dresy – ekipy złodziei
 const VEHICLE_FILES = {
-  hatch: 'car_hatch', sedan: 'car_sedan', coupe: 'car_coupe', suv: 'car_suv', van: 'car_van', super: 'car_super', lancer: 'car_lancer', fiesta: 'car_fiesta', taran: 'car_taran', muscle: 'car_muscle', armored: 'car_armored',
+  hatch: 'car_hatch', sedan: 'car_sedan', coupe: 'car_coupe', suv: 'car_suv', van: 'car_van', super: 'car_super', lancer: 'car_lancer', fiesta: 'car_fiesta', taran: 'car_taran', wicher: 'car_wicher', astra: 'car_astra', muscle: 'car_muscle', armored: 'car_armored',
   kombi: 'car_kombi', mikro: 'car_mikro', pickup: 'car_pickup', kontener: 'car_kontener', mks: 'car_mks', pgzk: 'car_pgzk', // auta cywilne (NPC)
   moto_small: 'moto_small', moto_road: 'moto_road', moto_sport: 'moto_sport', moto_tour: 'moto_tour', moto_dirt: 'moto_dirt', moto_chopper: 'moto_chopper',
   heli: 'heli', speedboat: 'speedboat', plane: 'plane', wywrotka: 'wywrotka',
