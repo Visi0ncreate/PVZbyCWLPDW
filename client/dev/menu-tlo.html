@@ -90,15 +90,17 @@ function world() {
 }
 const sprite = (color, size, k = 1) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: C(color).multiplyScalar(k), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); s.scale.setScalar(size); return s; };
 
+// Gdzie auto ma reflektory [x, y, z] i belkę kogutów [z] – z modeli car_*.glb (materiały HeadLight, LightRed).
+const LAMPS = { wicher: [0.7, 0.69, 2.28, -0.35], taran: [0.52, 0.86, 2.3, 0.11], lancer: [0.7, 0.69, 2.14, -0.16], fiesta: [0.7, 0.66, 1.84, -0.16] };
 // ---------------------------------------------------------------- ujęcia (x – w prawo, z – w głąb od kamery)
 window.SHOTS = {
   // Skołyszyn, śródmieście: złodziej ucieka w stronę kamery, za nim policja i śmigłowiec
   poscig: { at: [-156, -606], cam: [0.1, 0.72, 0], look: [0.35, 2.25, -14], fov: 45, moon: [-0.035, 0.40, -1],
     chars: [
-      { m: 'thieves', x: 1.85, z: -3.7, yaw: 0.5, t: 0.42, lean: 0.14, gun: 'crowbar', key: 1 },
+      { m: 'thieves', x: 1.85, z: -3.7, yaw: 0.5, t: 0.42, lean: 0.14, gun: 'crowbar', look: -1.6, key: 1 },
       { m: 'police', x: -0.45, z: -6.0, yaw: 0.5, t: 0.4, lean: 0.14, key: 1 },
       { m: 'police', x: -1.75, z: -11.5, yaw: 0.2, t: 0.24, key: 1 }, { m: 'police', x: 4.4, z: -17, yaw: 0, t: 0.4 } ],
-    cars: [{ v: 'p_sedan', x: 1.7, z: -11.6, yaw: -0.42, siren: 1 }, { v: 'p_suv', x: -3.3, z: -21, yaw: 0.1, siren: 2 }, { v: 't_getaway', x: 4.2, z: -29, yaw: Math.PI }],
+    cars: [{ v: 'p_wicher', x: 1.7, z: -11.6, yaw: -0.42, siren: 1 }, { v: 'p_taran', x: -3.3, z: -21, yaw: 0.1, siren: 2 }, { v: 't_getaway', x: 4.2, z: -29, yaw: Math.PI }],
     heli: { x: 3.4, y: 11.2, z: -27, yaw: -0.95, to: [8.5, 0, -12] } },
   // druga ulica: środek zostaje spokojny, bo stoi na nim okno lobby
   lobby: { at: [-104, -658], cam: [0, 0.9, 0], look: [0, 2.7, -14], fov: 52, moon: [-0.09, 0.47, -1],
@@ -127,15 +129,15 @@ window.shot = (name = 'poscig', siren = 'blue', w = innerWidth, h = innerHeight,
   const BLUE = 0x1f5bff, RED = 0xff2036, flip = siren !== 'blue'; // drugi radiowóz błyska na przemian z pierwszym
   for (const c of S.cars) {
     const def = VEHICLE_BY_ID[c.v], o = buildVehicle(def); o.position.copy(P(c.x, 0, c.z)); o.rotation.y = c.yaw; for (const f of o.userData.frontWheels) f.rotation.y = c.steer || 0; extra.add(o); o.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(o.userData.body), top = box.max.y - oy, L = def.size?.l || 4.4, loc = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(o.matrixWorld);
+    const box = new THREE.Box3().setFromObject(o.userData.body), top = box.max.y - oy, L = def.size?.l || 4.4, [hx, hy, hz, bz] = LAMPS[def.body] || [0.68, 0.72, L / 2 - 0.02, 0], loc = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(o.matrixWorld);
     if (c.yaw < 2) for (const s of [-1, 1]) { // reflektory
-      const hp = loc(s * 0.68, 0.72, L / 2 - 0.02); for (const [z, k] of [[1.15, 0.55], [0.34, 3]]) { const g = sprite(0xdfeaff, z, k); g.position.copy(hp); extra.add(g); }
+      const hp = loc(s * hx, hy, hz + 0.05); for (const [z, k] of [[0.95, 0.5], [0.26, 3]]) { const g = sprite(0xdfeaff, z, k); g.position.copy(hp); extra.add(g); }
       const sl = new THREE.SpotLight(0xdbe7ff, 22, 30, 0.42, 0.75, 1.6); sl.position.copy(hp); sl.target.position.copy(loc(s * 0.9, 0.0, L / 2 + 9)); extra.add(sl, sl.target);
     }
     if (c.siren) {
       const isRed = flip !== (c.siren === 2), on = isRed ? RED : BLUE;
       for (const q of o.userData.lights) q.m.emissiveIntensity = q.red === isRed ? 6 : 0.2;
-      const s = isRed ? -1 : 1, lp = loc(s * 0.36, top - 0.02, 0); for (const [z, k] of [[4.2, 0.3], [1.3, 1.1], [0.42, 3.5]]) { const g = sprite(on, z, k); g.position.copy(lp); extra.add(g); }
+      const s = isRed ? -1 : 1, lp = loc(s * 0.28, top - 0.05, bz); for (const [z, k] of [[4.2, 0.3], [1.3, 1.1], [0.42, 3.5]]) { const g = sprite(on, z, k); g.position.copy(lp); extra.add(g); }
       const pl = new THREE.PointLight(on, isRed ? 30 : 58, 34, 1.7); pl.position.copy(lp).add(new THREE.Vector3(0, 0.75, 0)); extra.add(pl);
     }
   }
@@ -143,6 +145,7 @@ window.shot = (name = 'poscig', siren = 'blue', w = innerWidth, h = innerHeight,
   for (const c of S.chars) {
     const o = buildCharacter(c.m, { seed: c.seed ?? 0 }); if (c.gun) setCharacterWeapon(o, c.gun);
     for (let i = 0; i < 40; i++) animateCharacter(o, 0.05, { speed: 6.6, reload: -1 }); animateCharacter(o, c.t, { speed: 6.6, reload: -1 });
+    if (c.look) for (const [n, k] of [['Chest', 0.2], ['Neck', 0.35], ['Head', 0.45]]) o.getObjectByName(n)?.rotateY(c.look * k); // spojrzenie przez ramię (ujemne – przez prawe)
     o.position.copy(P(c.x, 0.06, c.z)); o.rotation.y = c.yaw; o.rotation.x = c.lean ?? 0.1; o.rotation.order = 'YXZ'; extra.add(o);
     if (c.key) { const k = new THREE.SpotLight(0xbfd2ff, 34, 9, 0.5, 1, 1.6); k.position.copy(P(c.x - 2.6, 3.4, c.z + 3.6)); k.target.position.copy(P(c.x, 1.1, c.z)); extra.add(k, k.target); }
   }

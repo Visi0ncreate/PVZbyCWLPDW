@@ -582,7 +582,7 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Pasek boczny** z pseudonimem i pozycjami: Utwórz lobby, Dołącz do gry, Ustawienia, Sterowanie. W lobby pokazuje kod.
 - **Lobby:** te same trzy tryby i zasady, nowe karty trybów, strzałki przy czasie i progu łupu, portrety drużyn i ekip z modeli gry.
 - **Ustawienia, menu gry, sklepy, ekwipunek, przerwa i podsumowanie** mają tę samą neonową ramkę. Jakość grafiki jest teraz tylko w Ustawienia → Obraz.
-- Style: `client/menu.css`. Obrazy powstają ze sceny `client/dev/menu-tlo.html` poleceniem `node tools/menu/render.cjs`.
+- Style: `client/menu.css`. Obrazy powstają ze sceny `client/dev/menu-tlo.html` poleceniem `node tools/menu/render.cjs`. Pozycje reflektorów i kogutów aut na obrazach są w tabeli `LAMPS` w tej scenie.
 
 ### Nowości v48 – złodzieje kontra złodzieje
 
