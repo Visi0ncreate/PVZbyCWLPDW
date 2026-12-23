@@ -1,6 +1,6 @@
 // v50: ludzie w fotelach aut i łodzi oraz animacja wsiadania (tylko obraz – kto siedzi w środku, decyduje serwer).
 import * as THREE from 'three';
-import { seatPos, showsSeats, vehicleRadius } from '/shared/vehicles.js';
+import { seatPos, sitScale, showsSeats, vehicleRadius } from '/shared/vehicles.js';
 import { HUMAN_SIT_PELVIS, setDoor } from './models.js';
 
 const _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1), _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _s = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -15,9 +15,9 @@ function bodyFrame(v, q, p) {
 // Sadza postać na miejscu seat; w niskim aucie jest odrobinę mniejsza, żeby głowa nie wychodziła przez dach.
 export function seatCharacter(obj, v, seat) {
   const S = seatPos(v.def, seat); if (!S) return false;
-  const k = Math.min(1, Math.max(0.74, (S.top - 0.06 - S.y) / (obj.userData.cap ? 1.04 : 0.94))), drop = Math.max(0, 0.94 * k - (S.top - 0.04 - S.y)); obj.scale.setScalar(k);
+  const k = sitScale(S); obj.scale.setScalar(k);
   bodyFrame(v, _q, _v); obj.quaternion.copy(_q);
-  obj.position.set(S.l, S.y - drop - HUMAN_SIT_PELVIS * k, S.f).applyQuaternion(_q).add(_v);
+  obj.position.set(S.l, S.y - HUMAN_SIT_PELVIS * k, S.f).applyQuaternion(_q).add(_v);
   return true;
 }
 

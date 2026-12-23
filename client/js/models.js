@@ -125,7 +125,7 @@ export function bake(group) {
 
 export function buildCharacter(team, opts = {}) {
   // gracze i NPC drużyn: nowe modele policjanta i złodzieja (gdy wczytane)
-  if (ASSETS.chars[team]) { const c = buildRigCharacter(team, opts); c.userData.cap = team === 'police'; return c; } // cap: wyższa o czapkę (miejsce pod dachem auta)
+  if (ASSETS.chars[team]) return buildRigCharacter(team, opts);
   const H = ASSETS.human;
   if (!H) return buildCharacterBox(team === 'police' ? 'police' : 'thieves');
   const root = new THREE.Group();

@@ -6,7 +6,7 @@ import { makeGame } from './helpers.js';
 import { heightAt, terrainAt, DEEP_WATER } from '../shared/map.js';
 import { stepBoat } from '../shared/physics.js';
 import { waveAmp, waveHeight, hullOnWave, MAX_WAVE } from '../shared/waves.js';
-import { VEHICLES, VEHICLE_BY_ID, MISSION_BOAT, CABINS, PANE, cabinOf, seatPos, showsSeats, paneHit } from '../shared/vehicles.js';
+import { VEHICLES, VEHICLE_BY_ID, MISSION_BOAT, CABINS, PANE, cabinOf, seatPos, showsSeats, paneHit, sitScale, SIT_H } from '../shared/vehicles.js';
 
 const M = makeGame().game.map, sea = { x: 810, z: -950 };
 const rv = M.rivers[0].pts, ri = Math.floor(rv.length / 3), river = { x: (rv[ri][0] + rv[ri + 1][0]) / 2, z: (rv[ri][1] + rv[ri + 1][1]) / 2, yaw: Math.atan2(rv[ri + 1][0] - rv[ri][0], rv[ri + 1][1] - rv[ri][1]) };
@@ -88,4 +88,21 @@ test('człowieka na pokładzie łodzi da się trafić, także na fali', () => {
   const S = seatPos(d, 0), h = hullOnWave(game.map, v.x, v.z, 0, game.cfg.roundDurationSec - game.timeLeft).y, o = { x: v.x + 8, y: 1.6, z: v.z }; Object.assign(c, { x: o.x, y: 0.4, z: o.z }); // strzela z drugiej łodzi / pomostu
   game.handle('c0', { t: 'shoot', ox: o.x, oy: o.y, oz: o.z, dx: v.x + S.l - o.x, dy: S.y + 0.6 + h - o.y, dz: S.f });
   assert.ok(t.hp < 100, `hp ${t.hp}`); assert.ok(terrainAt(game.map, v.x, v.z) < DEEP_WATER);
+});
+
+test('głowa siedzącego mieści się pod dachem każdego auta (dach mierzony na modelu)', async () => {
+  const THREE = await import('three'), { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+  for (const body of Object.keys(CABINS)) {
+    const b = fs.readFileSync(new URL(`../client/models/${body === 'wywrotka' ? body : `car_${body}`}.glb`, import.meta.url));
+    const { scene } = await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), ''); scene.updateMatrixWorld(true);
+    const skin = []; scene.traverse((o) => { if (o.isMesh && !/Light/.test(o.name + o.material.name)) { o.material.side = THREE.DoubleSide; skin.push(o); } });
+    const C = CABINS[body];
+    for (const seat of C.back == null ? [0] : [0, 2]) {
+      const S = seatPos({ kind: 'car', body }, seat), k = sitScale(S), head = S.y + SIT_H * k; assert.ok(k > 0.74 && k <= 1, `${body}: skala ${k}`);
+      for (const [dx, dz] of [[0, 0], [0.1, 0], [-0.1, 0], [0, -0.12], [0, 0.08]]) {
+        const hit = new THREE.Raycaster(new THREE.Vector3(S.l + dx, S.y + 0.6, S.f - 0.08 + dz), new THREE.Vector3(0, 1, 0)).intersectObjects(skin, false).filter((h) => h.point.y > S.y + 0.7)[0];
+        assert.ok(hit && hit.point.y > head, `${body}, miejsce ${seat}: głowa ${head.toFixed(2)}, dach ${hit?.point.y.toFixed(2)}`);
+      }
+    }
+  }
 });
