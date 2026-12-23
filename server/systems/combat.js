@@ -1,9 +1,9 @@
 // Walka: strzały hitscan liczone na serwerze, obrażenia, przeładowanie, powalenie.
 import { isSwimming } from '../../shared/physics.js';
 import { WEAPON_BY_ID, maxReserve } from '../../shared/weapons.js';
-import { VEHICLE_BY_ID, vehicleRadius, canWindowShoot, windowSeat, windowPos, windowAimOk, paneHit, seatHit } from '../../shared/vehicles.js';
+import { VEHICLE_BY_ID, vehicleRadius, canWindowShoot, windowSeat, windowPos, windowAimOk, paneHit, panePos, seatHit } from '../../shared/vehicles.js';
 import { bulletFactor } from '../../shared/tuning.js';
-import { hullOnWave } from '../../shared/waves.js';
+import { hullOnWave, waveHeight } from '../../shared/waves.js';
 import { raySphere, rayAabb, rayCapsuleY, dist } from '../../shared/geom.js';
 import { collidersInBox, terrainBlocks } from '../../shared/map.js';
 import { TEAMS } from '../../shared/config.js';
@@ -155,7 +155,8 @@ export const paneOpen = (v, pane) => !!((v.gb || 0) & (1 << pane));
 export function breakPane(g, v, pane) {
   if (paneOpen(v, pane)) return;
   v.gb = (v.gb || 0) | (1 << pane);
-  g.fx({ k: 'pane', vid: v.id, pane, x: v.x, y: v.y, z: v.z });
+  const q = panePos(VEHICLE_BY_ID[v.def], v, pane), r = (n) => Math.round(n * 100) / 100;
+  g.fx({ k: 'pane', vid: v.id, pane, x: r(q.x), y: r(q.y), z: r(q.z) });
 }
 
 // Najbliższe trafienie: wrogi gracz, wrogi pojazd albo budynek (blokuje).
@@ -183,7 +184,7 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range, gun = false) {
       }
     }
     const cr = q.crouch && !q.vehicleId;
-    const y0 = q.y + (q.vehicleId ? 0.4 : 0);
+    const y0 = q.y + (q.vehicleId ? 0.4 : isSwimming(g.map, q) ? waveHeight(g.map, q.x, q.z, g.cfg.roundDurationSec - g.timeLeft) : 0); // v50: pływak unosi się na fali
     const t = rayCapsuleY(ox, oy, oz, dx, dy, dz, q.x, y0 + (cr ? CROUCH_A : BODY_A), y0 + (cr ? CROUCH_B : BODY_B), q.z, cr ? g.cfg.hitBoxCrouchR : g.cfg.hitBoxR);
     if (t >= 0 && t <= range && (!best || t < best.t)) best = { t, player: q };
   }

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { loadAssets } from '/js/assets.js';
 import { buildVehicle, buildCharacter, animateCharacter, setGlass, setDoor } from '/js/models.js';
-import { seatCharacter } from '/js/boarding.js';
+import { seatCharacter, seatLow } from '/js/boarding.js';
 import { VEHICLE_BY_ID } from '/shared/vehicles.js';
 const r = new THREE.WebGLRenderer({ antialias: true }); r.setPixelRatio(devicePixelRatio); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
 r.toneMapping = THREE.NeutralToneMapping; r.shadowMap.enabled = true;
@@ -18,7 +18,7 @@ window.shot = ({ id = 't_getaway', ry = 0.6, d = 8, y = 1.7, n = 2, gb = 0, door
   for (const c of [...s.children]) if (c.userData.dev) s.remove(c);
   const civ = id.startsWith('civ:'), def = civ ? { id: 'civ1', team: 'civ', kind: 'car', body: id.slice(4), type: {}, paint: 0x1d4ed8 } : VEHICLE_BY_ID[id];
   const g = new THREE.Group(), v = { x: 0, y: 0, z: 0, yaw: 0, def, obj: buildVehicle(def) }; g.userData.dev = true; g.add(v.obj); g.rotation.y = +ry; s.add(g); setGlass(v.obj, +gb); setDoor(v.obj, 0, +door);
-  if (!civ) for (let i = 0; i < Math.min(+n, def.seats); i++) { const c = buildCharacter(def.team, { seed: 3 + i }); if (!seatCharacter(c, v, i)) continue; for (let q = 0; q < 6; q++) animateCharacter(c, 0.1, { speed: 0, reload: -1, melee: 0, seated: true, driver: !i, noAim: true, car: i ? 'ride' : 'drive', recline: 0.12 }); g.add(c); }
+  if (!civ) for (let i = 0; i < Math.min(+n, def.seats); i++) { const c = buildCharacter(def.team, { seed: 3 + i }); if (!seatCharacter(c, v, i)) continue; for (let q = 0; q < 6; q++) animateCharacter(c, 0.1, { speed: 0, reload: -1, melee: 0, seated: true, driver: !i, noAim: true, car: i ? 'ride' : 'drive', recline: 0.12, low: seatLow(def, i) }); g.add(c); }
   const cam = new THREE.PerspectiveCamera(+fov, innerWidth / innerHeight, 0.05, 100); cam.position.set(0, +y, +d); cam.lookAt(0, +ty, 0); r.render(s, cam);
 };
 window.shot(Object.fromEntries(new URLSearchParams(location.search))); window.done = true;

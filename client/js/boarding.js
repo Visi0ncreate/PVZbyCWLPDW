@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { seatPos, showsSeats, vehicleRadius } from '/shared/vehicles.js';
 import { HUMAN_SIT_PELVIS, setDoor } from './models.js';
 
-const _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1), _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _s = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
+const _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1), _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _s = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const ease = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
 // Obrót i środek nadwozia (z przechyłem w zakręcie, na wzniesieniu i na fali) – fotel jedzie razem z nim.
@@ -15,9 +15,9 @@ function bodyFrame(v, q, p) {
 // Sadza postać na miejscu seat; w niskim aucie jest odrobinę mniejsza, żeby głowa nie wychodziła przez dach.
 export function seatCharacter(obj, v, seat) {
   const S = seatPos(v.def, seat); if (!S) return false;
-  const k = Math.min(1, Math.max(0.8, (S.top - 0.06 - S.y) / 0.94)); obj.scale.setScalar(k);
+  const k = Math.min(1, Math.max(0.74, (S.top - 0.06 - S.y) / (obj.userData.cap ? 1.04 : 0.94))), drop = Math.max(0, 0.94 * k - (S.top - 0.04 - S.y)); obj.scale.setScalar(k);
   bodyFrame(v, _q, _v); obj.quaternion.copy(_q);
-  obj.position.set(S.l, S.y - HUMAN_SIT_PELVIS * k, S.f).applyQuaternion(_q).add(_v);
+  obj.position.set(S.l, S.y - drop - HUMAN_SIT_PELVIS * k, S.f).applyQuaternion(_q).add(_v);
   return true;
 }
 
@@ -46,7 +46,7 @@ export function boardingPose(p, v, B, now, onDoor) {
     return k > 0.78 ? { sit: true } : { air: true };
   }
   if (t < B.walk) { // obejście auta po łuku
-    const k = t / B.walk, a = B.a0 + B.da * k, r = Math.max(Math.min(B.r0, B.r1), 0) * 0 + B.r0 + (B.r1 - B.r0) * k + Math.sin(Math.PI * k) * Math.min(1.2, Math.abs(B.da) * 0.6), l = Math.sin(a) * r, f = Math.cos(a) * r, s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+    const k = t / B.walk, a = B.a0 + B.da * k, r = B.r0 + (B.r1 - B.r0) * k + Math.sin(Math.PI * k) * Math.min(1.2, Math.abs(B.da) * 0.6), l = Math.sin(a) * r, f = Math.cos(a) * r, s = Math.sin(v.yaw), c = Math.cos(v.yaw);
     const x = v.x + c * l + s * f, z = v.z - s * l + c * f, yaw = Math.hypot(x - o.position.x, z - o.position.z) > 1e-3 ? Math.atan2(x - o.position.x, z - o.position.z) : v.yaw;
     o.position.set(x, v.y + (v.lift || 0), z); o.quaternion.setFromAxisAngle(_Y, yaw); setDoor(v.obj, B.k, ease((k - 0.4) / 0.6));
     if (!B.opened) { B.opened = true; onDoor?.(true); }
@@ -56,11 +56,12 @@ export function boardingPose(p, v, B, now, onDoor) {
   const k = ease((t - B.walk) / SLIDE), shut = ease((t - B.walk - SLIDE * 0.75) / SHUT);
   setDoor(v.obj, B.k, B.walk < 0.15 ? Math.min(ease((t - B.walk) / 0.15), 1 - shut) : 1 - shut); if (shut >= 0.95 && !B.closed) { B.closed = true; onDoor?.(false); }
   seatCharacter(o, v, B.seat); const sc = o.scale.x; _w.copy(o.position); _s.copy(o.quaternion);
-  bodyFrame(v, _q, _v); const out = _r.set(0, 0, 0, 1).setFromAxisAngle(_Z, B.side * -0.35 * Math.sin(Math.PI * k)); // głowa pod dach
+  bodyFrame(v, _q, _v); const out = _r.setFromAxisAngle(_Z, B.side * -0.35 * Math.sin(Math.PI * k)); // głowa pod dach
   const st = new THREE.Vector3(B.side * (Math.abs(B.S.l) + 0.62), 0, B.S.f + 0.2).applyQuaternion(_q).add(_v);
   o.position.lerpVectors(st, _w, k); o.scale.setScalar(1 + (sc - 1) * k);
   o.quaternion.slerpQuaternions(_q.multiply(new THREE.Quaternion().setFromAxisAngle(_Y, -B.side * 0.9 * (1 - k))), _s, k).multiply(out);
   return k > 0.3 ? { sit: true } : { crouch: true };
 }
+// 0..1: jak nisko jest fotel (nogi w niskim aucie idą do przodu, a nie przez podłogę)
+export const seatLow = (def, seat) => { const S = seatPos(def, seat); return S ? Math.max(0, Math.min(1, (0.85 - S.y) / 0.25)) : 0; };
 export function resetScale(obj) { if (obj.scale.x !== 1) obj.scale.setScalar(1); }
-void _X;

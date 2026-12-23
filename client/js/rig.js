@@ -95,10 +95,10 @@ function swimPose(u, dt, sp) {
   u.model.rotation.x = mix(0.12, 1.42); u.model.position.set(0, mix(-0.28, 1.0) + Math.sin(t * 0.8) * 0.04, mix(0, -0.9));
 }
 // v50: pozycja w fotelu auta / łodzi: 'drive' – ręce na kierownicy (steer skręca), 'ride' – dłonie na udach
-function carPose(u, kind, steer = 0, lean = 0) {
+function carPose(u, kind, steer = 0, lean = 0, low = 0) { // low 0..1 – niski fotel: nogi wyciągnięte do przodu
   const bone = (n) => (u.bones ||= {})[n] ||= u.model.getObjectByName(n), set = (n, x, y = 0, z = 0) => bone(n)?.quaternion.setFromEuler(_e.set(x, y, z)), drive = kind === 'drive';
   for (const [s, k] of [['L', 1], ['R', -1]]) {
-    set('UpperLeg_' + s, -1.42, 0, k * 0.1); set('LowerLeg_' + s, drive ? 0.95 : 1.15); set('Foot_' + s, 0.15);
+    set('UpperLeg_' + s, -1.42 - low * 0.12, 0, k * 0.1); set('LowerLeg_' + s, (drive ? 0.95 : 1.15) * (1 - low * 0.7)); set('Foot_' + s, 0.15 - low * 0.5);
     if (drive) { set('UpperArm_' + s, -0.88 - k * steer * 0.35, 0, k * 0.1); set('LowerArm_' + s, -0.62 + k * steer * 0.3, 0, -k * 0.18); } else { set('UpperArm_' + s, -0.42, 0, k * 0.12); set('LowerArm_' + s, -0.75, 0, -k * 0.25); }
     set('Hand_' + s, 0);
   }
@@ -201,5 +201,5 @@ export function animateRig(ch, dt, a) {
   }
   u.model.rotation.x = 0; u.model.position.set(0, 0, 0);
   if (a.fly === 'swim') swimPose(u, dt, a.swimSpeed || 0); else if (a.fly) flyPose(u, a.fly);
-  else if (a.car) carPose(u, a.car, a.steer, a.recline);
+  else if (a.car) carPose(u, a.car, a.steer, a.recline, a.low);
 }

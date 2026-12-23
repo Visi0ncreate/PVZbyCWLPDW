@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CABINS, PANE } from '/shared/vehicles.js';
+import { CABINS, PANE } from '../../shared/vehicles.js';
 
 export const ASSETS = { human: null, chars: {}, vehicles: {}, vehiclesFlat: {}, props: {}, ready: false };
 // v15: modele pojedynczych postaci/obiektów (bez szkieletu) – Artur (tools/characters/real).

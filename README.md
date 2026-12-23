@@ -510,6 +510,14 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Tryb 2 – Złodzieje kontra złodzieje**: patrz v48 niżej.
 - **Tryb 3 – Klasyczny** (domyślny): dotychczasowa rozgrywka z progiem łupu.
 
+### Nowości v51 – fale, wsiadanie i wybijane szyby
+
+- **Fale** na morzu i mniejsze na rzekach. Fala kołysze łódką, hamuje ją lub popycha, a przy dużej prędkości łódź podskakuje i uderza o wodę. Na fali unoszą się też pływacy, zalane auta i zacumowane łodzie. Wszyscy gracze widzą te same fale (`shared/waves.js`, czas rundy), taflę rysuje `client/js/water.js`.
+- **Ludzie w środku:** auta i wywrotka mają wnętrze, przezroczyste szyby i otwierane przednie drzwi. Kierowcę i pasażerów widać, także za sterami łodzi. Śmigłowiec, samolot i autobusy zostają z ciemnymi szybami.
+- **Wsiadanie:** postać podchodzi do drzwi, otwiera je i siada, a na łódź wskakuje. Trwa to około sekundy i dopiero potem da się ruszyć (`client/js/boarding.js`).
+- **Szyby:** przeciwnika w aucie można trafić przez szybę. Pierwsza kula ją wybija i zadaje połowę obrażeń (`glassDamage`), kolejne przez wybite okno zadają pełne. Blacha nadal chroni, taser i broń biała przez szybę nie działają. Ludzi na łodzi da się trafić wprost.
+- Miejsca i szyby: `CABINS` w `shared/vehicles.js`. Modele: `tools/cars`, `tools/wywrotka`. Podgląd: `/dev/auta.html`. Testy: `tests/v50-szyby.test.js`.
+
 ### Nowości v50 – zakupy liczą się do zarobionych pieniędzy
 
 - We wszystkich trybach wynik złodziei to **zarobione = sejf + zakupy** w salonie i sklepie z bronią (pojazdy, broń, przedmioty, magazynki). Od niego zależy próg w trybie klasycznym, wynik połowy i wygrana ekipy.

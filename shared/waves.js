@@ -3,7 +3,7 @@
 import { terrainAt } from './map.js';
 
 // [kierunek (rad), długość fali (m), amplituda (m)]; długie – rozkołys na otwartym morzu, krótkie – także na rzekach
-const L = [[0.62, 48, 0.3], [1.35, 29, 0.17]], S = [[0.2, 16.5, 0.115], [2.05, 10.5, 0.065]];
+const L = [[0.62, 48, 0.46], [1.35, 29, 0.24]], S = [[0.2, 16.5, 0.115], [2.05, 10.5, 0.065]];
 const comp = ([a, len, amp], long) => { const k = 2 * Math.PI / len; return { kx: Math.sin(a) * k, kz: Math.cos(a) * k, w: Math.sqrt(9.81 * k), amp, len, long }; };
 export const WAVES = [...L.map((q) => comp(q, true)), ...S.map((q) => comp(q, false))];
 export const MAX_WAVE = WAVES.reduce((s, q) => s + q.amp, 0);

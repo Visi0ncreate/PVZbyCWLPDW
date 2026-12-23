@@ -158,6 +158,12 @@ export function seatPos(def, seat) {
 }
 // Szyby: numer bitu w v.gb (zbite). Bok: przednia / tylna, lewa / prawa.
 export const PANE = { FRONT: 0, REAR: 1, FL: 2, FR: 3, RL: 4, RR: 5 };
+// Środek szyby w świecie (gdzie sypie się szkło).
+export function panePos(def, v, pane) {
+  const C = cabinOf(def); if (!C) return { x: v.x, y: v.y + 1, z: v.z };
+  const y = (C.y0 + C.y1) / 2, l = pane < 2 ? 0 : (pane % 2 ? -1 : 1) * C.w, f = pane === PANE.FRONT ? C.zf - 0.2 : pane === PANE.REAR ? C.zr : pane < 4 ? (C.split + C.zf) / 2 - 0.2 : (C.split + C.zr) / 2, s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+  return { x: v.x + c * l + s * f, y: v.y + y, z: v.z - s * l + c * f };
+}
 const toLocal = (v, ox, oy, oz, dx, dy, dz) => {
   const s = Math.sin(v.yaw), c = Math.cos(v.yaw), rx = ox - v.x, rz = oz - v.z;
   return { l: c * rx - s * rz, y: oy - v.y, f: s * rx + c * rz, dl: c * dx - s * dz, dy, df: s * dx + c * dz };
