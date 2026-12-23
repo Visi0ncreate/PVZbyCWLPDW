@@ -4,7 +4,7 @@
 //  • przechodnie chodzą po chodnikach wokół kwartałów, uciekają po strzałach, przewracają się potrąceni,
 //  • cywilne auta jeżdżą szosami i ulicami miast prawym pasem, stają na czerwonym, ustępują pierwszeństwa,
 //    hamują przed przeszkodami, autobusy zatrzymują się na przystankach. Po zderzeniu stają
-//    (światła awaryjne), a mocno rozbite wybuchają i po chwili pojawiają się gdzie indziej.
+//    (światła awaryjne), a mocno rozbite wybuchają i po chwili pojawiają się gdzie indziej. Autobusy się nie psują (v57).
 //    Graf dróg, światła i tory jazdy: shared/traffic.js.
 import { wrapAngle } from './geom.js';
 import { trafficOf, laneOf, laneExits, turnOf, turnPose, roundBlocks, civType, signalState } from './traffic.js';
@@ -139,7 +139,9 @@ export class NpcSim {
     const sp = Math.hypot(vx, vz) || 1, push = Math.min(impact, 25) * 0.6;
     c.kvx += (vx / sp) * push; c.kvz += (vz / sp) * push;
     c.spin += (this.rand() - 0.5) * Math.min(impact, 25) * 0.12;
-    c.speed = 0; c.waitUntil = now + 3.5; c.hitUntil = now + 8;
+    c.speed = 0; c.waitUntil = now + 3.5;
+    if (c.type.bus) return { wrecked: false }; // v57: autobus się nie psuje – staje na chwilę i jedzie dalej
+    c.hitUntil = now + 8;
     c.hp -= Math.max(0, impact - 3) * 4.5;
     if (c.hp <= 0) { c.wreckUntil = now + 25; c.hp = 0; return { wrecked: true, x: c.x, z: c.z }; }
     return { wrecked: false };

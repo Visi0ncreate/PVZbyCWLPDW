@@ -36,7 +36,7 @@ test('mapa: willa w gąszczu Kopanin, błotna droga, billboardy na placach 5 mia
   }
 });
 
-test('traktor: limitowany, 120 km/h na drodze, 160 w terenie, nie do kupienia w salonie', () => {
+test('traktor: limitowany, 120 km/h na drodze, 145 w terenie, nie do kupienia w salonie', () => {
   const t = VEHICLE_BY_ID.l_ursus;
   const flat = (road) => { // równe, puste miejsce na drodze albo w polu
     for (let x = -1500; x < 1500; x += 25) for (let z = -1500; z < 1500; z += 25) {
@@ -47,7 +47,7 @@ test('traktor: limitowany, 120 km/h na drodze, 160 w terenie, nie do kupienia w 
   };
   for (const id of ['l_ursus', 'l_ursus_p']) { // pełny gaz na płaskim: tyle naprawdę jedzie i tyle przepuszcza serwer
     const d = VEHICLE_BY_ID[id];
-    for (const [road, kmh] of [[true, 120], [false, 160]]) {
+    for (const [road, kmh] of [[true, 120], [false, 145]]) {
       const o = flat(road), s = { ...o, yaw: 0, speed: 0 };
       for (let i = 0; i < 60 * 50; i++) { stepGround(s, d, { throttle: 1 }, 1 / 60, map); Object.assign(s, o); }
       assert.ok(Math.abs(s.speed * 3.6 - kmh) < 3, `${id} ${road ? 'droga' : 'ziemia'}: ${s.speed * 3.6}`);

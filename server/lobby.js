@@ -182,7 +182,7 @@ export class LobbyManager {
     if (MODES.some((m) => m.id === s.mode && m.ready)) st.mode = s.mode; // v47
     if (s.crews === 2 || s.crews === 3) { st.crews = s.crews; for (const p of lobby.players.values()) if (p.crew >= s.crews) p.crew = null; } // v48
     if (s.lootThreshold != null) st.lootThreshold = Math.min(1e7, Math.max(1000, Math.round(+s.lootThreshold) || CONFIG.lootThreshold));
-    if (s.roundMinutes != null) st.roundMinutes = Math.min(30, Math.max(1, Math.round(+s.roundMinutes) || 30));
+    if (s.roundMinutes != null) st.roundMinutes = Math.min(CONFIG.maxRoundMinutes, Math.max(1, Math.round(+s.roundMinutes) || CONFIG.roundDurationSec / 60));
     if (s.allowMoneyTransfer != null) st.allowMoneyTransfer = !!s.allowMoneyTransfer;
     this.broadcastLobby(lobby);
   }
