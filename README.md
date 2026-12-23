@@ -616,6 +616,12 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Wydajność:** 12 aut ma ok. 10–14 tys. trójkątów (wcześniej 10–12 tys.), Lancer i Fiesta ok. 12–13 tys. zamiast 20–23 tys. Lekkie wersje aut z daleka powstają same z nowych modeli.
 - Po zmianie nadwozia trzeba od nowa zmierzyć wysokość dachu (`CABINS.roof` w `shared/vehicles.js`). Podgląd aut: `/dev/auta.html`. Testy: `tests/v56.test.js`.
 
+### Nowości v62 – stopy na ziemi, a nie w ziemi
+
+- **Postacie nie toną już w chodnikach, asfalcie i placach.** Fizyka liczy wysokość gruntu, a nawierzchnie są rysowane 2–25 cm wyżej. Gra odczytuje teraz tę wysokość z narysowanych siatek i stawia na niej graczy, policję NPC, przechodniów, postacie od misji i Artura. Krawężnik pokonują płynnie.
+- To tylko obraz: ruch, trafienia i serwer działają bez zmian.
+- Kod: `client/js/drawnGround.js`, `floorLift()` w `client/js/game.js`, test `tests/v62.test.js`.
+
 ### Nowości v61 – bez menu na starcie rundy
 
 - **Menu gry nie wyskakuje po wczytaniu rundy.** Od razu widać świat i można się rozglądać myszą; pierwszy klawisz ruchu albo kliknięcie przechwytuje kursor. Esc otwiera menu tak jak dotąd.

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { heightAt } from '/shared/map.js';
 import { roadLift } from '/shared/surface.js';
+import { easeLift } from './drawnGround.js';
 import { PED } from '/shared/npcsim.js';
 import { civType } from '/shared/traffic.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, animateVehicle, blobShadow, vehicleDetail, personDetail } from './models.js';
@@ -113,7 +114,8 @@ export class Npcs {
       personDetail(p.obj, d);
       // krótki "lot" po potrąceniu
       const fl = now - p.downAt, hop = down && fl < 0.55 ? Math.sin((fl / 0.55) * Math.PI) * 0.9 : 0;
-      p.obj.position.set(p.x, p.y + hop, p.z);
+      const G = this.ground, gy = G && d < 80 ? heightAt(this.map, p.x, p.z) : 0, want = G && d < 80 ? gy + G.lift(p.x, gy, p.z) - p.y : 0; // v62: wysokość z serwera jest zaokrąglona i nie zna asfaltu ani placów
+      p.obj.position.set(p.x, p.y + easeLift(p, Math.abs(want) < 0.3 ? want : 0, dt) + hop, p.z);
       p.obj.rotation.y = p.yaw;
       const speed = down ? 0 : p.st === PED.RUN ? 4.6 : p.st === PED.WALK ? 1.4 : 0;
       p.acc = (p.acc || 0) + dt;
