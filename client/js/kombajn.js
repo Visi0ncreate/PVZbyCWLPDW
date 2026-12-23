@@ -1,9 +1,13 @@
 // v44: klient misji „Skok na domek”: Kombajn i stragany na rynku w Szerzynach, pick-up z przyczepką i rzeczami na pace,
 // okradany domek (wnętrze, śpiący domownik, 30 rzeczy, schowki), pasek hałasu, podpowiedzi [E], okno zlecenia, mapa.
 import * as THREE from 'three';
-import { heightAt } from '/shared/map.js';
-import { dist, wrapAngle } from '/shared/geom.js';
+import { heightAt, resolveCircle, isOnRoad } from '/shared/map.js';
+import { dist, wrapAngle, boxHit, clamp } from '/shared/geom.js';
 import * as K from '/shared/kombajn.js';
+import { driveTrailer, pushTrailer, placeTrailer, clampBend, bendOf, trailerBox, TRAILER_CIRCLES, REV_STEER, REV_MAX } from '/shared/trailer.js';
+import { roadLift } from '/shared/surface.js';
+import { vehicleSize, isAir } from '/shared/vehicles.js';
+import { CAR_GRAVITY, CAR_WATER_Y } from '/shared/physics.js';
 import { textSprite } from './world.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, blobShadow, box } from './models.js';
 import { buildHomeRoom, buildDuvet, buildItem, buildCarton, buildTrailer, buildStall, buildZzz } from './kombajnHome.js';
@@ -14,6 +18,7 @@ const $ = (id) => document.getElementById(id);
 const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
 const { ITEMS, SEARCH } = K;
 const SELL_R = 40;
+const HITCH_Y = 0.52; // wysokość haka i zaczepu nad drogą
 
 // obraca kość tak, żeby jej dziecko leżało w stronę punktu to (układ postaci o)
 const _a = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Vector3(), _t = new THREE.Vector3(), _dq = new THREE.Quaternion(), _wq = new THREE.Quaternion(), _pq = new THREE.Quaternion();
@@ -30,6 +35,7 @@ export class KombajnClient {
     this.buildNpc();
     // przyczepka i ładunek
     this.trailer = buildTrailer(); this.trailer.visible = false; g.scene.add(this.trailer); this.tr = null; this.cargo = new THREE.Group(); this.cargoT = new THREE.Group(); g.scene.add(this.cargo); this.trailer.add(this.cargoT);
+    const ball = box(0.09, 0.07, 0.34, 0x111315, 0, HITCH_Y - 0.07, -K.HITCH + 0.1); this.cargo.add(ball); // hak pick-upa
     // znacznik domku: słup i strzałka nad drzwiami
     const beam = (c) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 90, 10, 1, true), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.visible = false; g.scene.add(m); return m; };
     this.homeBeam = beam(0x22c55e); this.truckBeam = beam(0xf59e0b);
@@ -137,21 +143,73 @@ export class KombajnClient {
     this.zzz.visible = nz < 60; this.zzz.position.set(H.bed.u + 0.15 * Math.sin(now), 1.15 + ((now * 0.3) % 1) * 0.6, H.bed.v - 0.6);
   }
 
-  // pick-up: przyczepka jedzie za rysowanym autem, serwer tylko koryguje kąt
-  updateTruck(dt, now, kc) {
-    const v = this.truck(), T = this.trailer; T.visible = this.cargo.visible = !!v && v.obj?.visible !== false;
-    if (!v) { this.tr = null; T.visible = this.cargo.visible = false; return; }
-    const pos = v.obj ? { x: v.obj.position.x, z: v.obj.position.z, yaw: v.yaw } : v, sy = this.g.snap.kt;
-    if (!this.tr) { this.tr = K.stepTrailer({ x: 1e6, z: 1e6, yaw: 0 }, pos); if (sy != null) this.tr.yaw = sy; }
-    const t = this.tr, ox = t.x, oz = t.z;
-    if (sy != null) { t.yaw = wrapAngle(t.yaw + wrapAngle(sy - t.yaw) * Math.min(1, dt * (Math.abs(v.s || 0) < 1 ? 3 : 0.6))); t.x = pos.x - Math.sin(pos.yaw) * K.HITCH - Math.sin(t.yaw) * K.TOW; t.z = pos.z - Math.cos(pos.yaw) * K.HITCH - Math.cos(t.yaw) * K.TOW; }
-    K.stepTrailer(t, pos, this.g.map);
-    const fx = Math.sin(t.yaw), fz = Math.cos(t.yaw), y = heightAt(this.g.map, t.x, t.z, v.y), yh = heightAt(this.g.map, t.x + fx * K.TOW, t.z + fz * K.TOW, v.y);
-    T.position.set(t.x, y, t.z); T.rotation.set(-Math.atan2(yh - y, K.TOW), t.yaw, 0, 'YXZ');
-    const roll = ((t.x - ox) * fx + (t.z - oz) * fz) / 0.34; if (Math.abs(roll) < 3) for (const w of T.userData.wheels) w.rotation.x += roll;
-    // ładunek na pace jedzie z nadwoziem
-    if (v.obj) { this.cargo.position.copy(v.obj.position); this.cargo.quaternion.copy(v.obj.quaternion); }
+  // --- v50: przyczepka. Kierowca liczy jej ruch (shared/trailer.js), reszta graczy rysuje kąt z serwera.
+  towing() { const g = this.g, v = this.truck(); return !!v && !!this.tr && g.driving && g.local.vid === v.id; }
+  reportYaw() { return this.towing() ? +this.tr.yaw.toFixed(3) : undefined; }
+  // cofanie z przyczepką jest wolniejsze i z mniejszym skrętem
+  towInput(inp) {
+    if (!this.towing()) return;
+    const s = this.g.local.speed || 0;
+    if (s < 0 || (s < 0.5 && inp.throttle < 0)) inp.steer *= REV_STEER;
+    if (s < -REV_MAX && inp.throttle < 0) inp.throttle = 0;
   }
+  // co krok fizyki kierowcy, po ruchu auta; dla innych aut – przyczepka jest przeszkodą
+  tow(dt, now, def) {
+    const g = this.g, L = g.local, t = this.tr, truck = this.truck(); if (!t || !truck) return;
+    if (!this.towing()) {
+      if (isAir(def) || def.kind === 'boat' || Math.abs(L.y - truck.y) > 1.7) return;
+      const h = boxHit({ x: L.x, z: L.z, yaw: L.yaw, ...vehicleSize(def) }, trailerBox(t)); if (!h) return;
+      L.x += h.nx * h.depth; L.z += h.nz * h.depth;
+      const vn = (L.vx || 0) * h.nx + (L.vz || 0) * h.nz;
+      if (vn < 0) { L.vx -= 1.2 * vn * h.nx; L.vz -= 1.2 * vn * h.nz; L.speed = L.vx * Math.sin(L.yaw) + L.vz * Math.cos(L.yaw); g.onCrash(-vn, now, L.x, L.z); }
+      return;
+    }
+    driveTrailer(t, L, dt, { wet: g.rainNow.k, load: this.onTruck().n / K.N_OBJ });
+    if (t.jack) { // złożyła się: dalej się nie cofnie, trzeba podjechać do przodu
+      const k = Math.exp(-9 * dt); L.vx *= k; L.vz *= k; L.speed *= k; L.yawRate *= k;
+      if (!this.jacked) sfx.playThud(0.5);
+    }
+    this.jacked = t.jack;
+    // ściany i ogrodzenia (na moście i w powietrzu przyczepka jest na wysokości auta)
+    let imp = 0;
+    for (const [a, o, r] of TRAILER_CIRCLES) {
+      const x = t.x + Math.sin(t.yaw) * o + Math.cos(t.yaw) * a, z = t.z + Math.cos(t.yaw) * o - Math.sin(t.yaw) * a, q = resolveCircle(g.map, x, z, r, L.y + 0.5), d = Math.hypot(q.x - x, q.z - z);
+      if (q.hit && d > 1e-3) imp = Math.max(imp, pushTrailer(t, L, (q.x - x) / d, (q.z - z) / d, d, K.TOW - o));
+    }
+    // inne auta
+    const box = trailerBox(t), hit = (b) => { const h = boxHit(box, b); if (h) imp = Math.max(imp, pushTrailer(t, L, h.nx, h.nz, Math.min(h.depth, 0.6))); };
+    for (const v of g.vehicles.values()) if (v !== truck && v.def.kind !== 'boat' && g.alt(v) < 2 && Math.abs(v.y - L.y) < 1.7) hit({ x: v.x, z: v.z, yaw: v.yaw, ...vehicleSize(v.def) });
+    for (const c of g.npcs.liveCars(now)) if (Math.abs(c.y - L.y) < 1.7) hit({ x: c.x, z: c.z, yaw: c.yaw, hw: c.def.type.wid / 2, hl: c.def.type.len / 2 });
+    if (imp > 2.5) g.onCrash(imp, now, t.x, t.z);
+    g.knockSigns({ x: t.x, y: L.y, z: t.z, yaw: t.yaw, vx: L.vx, vz: L.vz }, trailerBox(t), now);
+    // poślizg: dym i pisk
+    if (Math.abs(t.slip) > 3 && !L.air && Math.random() < dt * 30) for (const s of [-1, 1]) { const x = t.x + Math.cos(t.yaw) * s, z = t.z - Math.sin(t.yaw) * s; if (isOnRoad(g.map, x, z)) g.effects.tireSmoke(x, L.y, z); else g.effects.dust(x, L.y, z, { size: 1.6 }); }
+  }
+
+  updateTruck(dt, now, kc) {
+    const g = this.g, v = this.truck(), T = this.trailer; T.visible = this.cargo.visible = !!v && v.obj?.visible !== false;
+    if (!v || !v.obj) { this.tr = null; T.visible = this.cargo.visible = false; g.scene.add(this.cargo); return; }
+    const pos = { x: v.obj.position.x, z: v.obj.position.z, yaw: v.yaw }, kt = g.snap.kt, old = this.tr;
+    const t = this.tr ||= { yaw: kt ?? v.yaw, w: 0 }, ox = old ? t.x : null, oz = t.z;
+    if (!this.towing()) { // kąt względem auta – wygładzony, bo serwer podaje go kilkanaście razy na sekundę
+      if (kt != null) { const b = bendOf(t, pos), want = wrapAngle(kt - (v.tyaw ?? v.yaw)); t.yaw = wrapAngle(pos.yaw + b + wrapAngle(want - b) * (old ? Math.min(1, dt * 10) : 1)); }
+      t.w = 0; t.hvx = null;
+    }
+    placeTrailer(clampBend(t, pos), pos);
+    // ładunek i hak jadą z nadwoziem: razem z nim się pochylają i podskakują
+    const body = v.obj.userData.body || v.obj; if (this.cargo.parent !== body) body.add(this.cargo);
+    this.cargo.updateWorldMatrix(true, false); _t.set(0, HITCH_Y, -K.HITCH).applyMatrix4(this.cargo.matrixWorld);
+    // koła na nawierzchni (każde z osobna), dyszel na haku; po skoku auta przyczepka też leci
+    const rx = Math.cos(t.yaw), rz = -Math.sin(t.yaw), at = (s) => Math.max(CAR_WATER_Y, this.surface(t.x + rx * s, t.z + rz * s, v.y)), yr = at(1.08), yl = at(-1.08), gy = (yl + yr) / 2;
+    if (t.y == null || Math.abs(gy - t.y) > 6) { t.y = gy; t.vy = 0; }
+    t.vy -= CAR_GRAVITY * dt; const fy = t.y + t.vy * dt;
+    if (fy <= gy) { t.vy = Math.max(-1, Math.min(8, (gy - t.y) / Math.max(dt, 1e-3))); t.y = gy; } else t.y = Math.min(fy, v.y + 3);
+    const ground = t.y - gy < 0.05, roll = ground ? Math.atan2(yr - yl, 2.16) : 0, sway = clamp((t.slip || 0) * 0.02, -0.07, 0.07);
+    t.roll = (t.roll || 0) + (roll + (this.towing() ? sway : 0) - (t.roll || 0)) * Math.min(1, dt * 10);
+    T.position.set(t.x, t.y, t.z); T.rotation.set(-Math.atan2(_t.y - t.y - HITCH_Y, K.TOW), t.yaw, t.roll, 'YXZ');
+    if (ox != null) { const d = ((t.x - ox) * Math.sin(t.yaw) + (t.z - oz) * Math.cos(t.yaw)) / 0.34; if (Math.abs(d) < 6) for (const w of T.userData.wheels) w.rotation.x += d; }
+  }
+  surface(x, z, y) { return heightAt(this.g.map, x, z, y) + (Math.abs(heightAt(this.g.map, x, z) - heightAt(this.g.map, x, z, y)) < 0.5 ? roadLift(this.g.map, x, z) : 0); }
 
   updateItems(kc, inside, cam) {
     const g = this.g, H = this.home, it = this.active ? kc.it || [] : [];
@@ -170,7 +228,7 @@ export class KombajnClient {
         const p = e[1] === g.myId ? g.me : g.players.get(e[1]); if (!p) { o.visible = false; return; }
         const yaw = p.yaw ?? 0, up = def.h > 1.2 ? 0.35 : def.h > 0.6 ? 0.62 : 0.85, cr = (e[1] === g.myId ? g.me.crouch : p.cr) ? 0.3 : 0, d = 0.42 + Math.min(0.3, def.d / 2);
         o.position.set(p.x + Math.sin(yaw) * d, p.y + g.floorLift(p.x, p.y, p.z) + up - cr, p.z + Math.cos(yaw) * d); o.rotation.y = yaw + (def.d < 0.2 ? Math.PI : 0);
-      } else if (st === 3) { const [t, x, z, y, ry] = K.SLOTS[def.id]; parent = t ? this.cargoT : this.cargo; o.position.set(x, (t ? K.TRAILER.floor : K.BED.y) + y, z); o.rotation.y = ry; } else { o.position.set(e[1], e[2] + g.floorLift(e[1], e[2], e[3]), e[3]); o.rotation.y = e[4]; }
+      } else if (st === 3) { const [t, x, z, y, ry, rx] = K.SLOTS[def.id]; parent = t ? this.cargoT : this.cargo; o.position.set(x, (t ? K.TRAILER.floor : K.BED.y) + y, z); o.rotation.set(rx, ry, 0); } else { o.position.set(e[1], e[2] + g.floorLift(e[1], e[2], e[3]), e[3]); o.rotation.y = e[4]; }
       if (o.parent !== parent) parent.add(o);
     });
     // drobiazgi: karton na każde cztery

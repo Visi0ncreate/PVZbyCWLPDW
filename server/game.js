@@ -10,7 +10,7 @@ import { packTune } from '../shared/tuning.js';
 import { randomUUID } from 'node:crypto';
 import { dist } from '../shared/geom.js';
 import { NpcSim } from '../shared/npcsim.js';
-import { MAX_JUMP_H, PLANE_MAX_ALT, GLIDERS, SWIM_Y, CAR_WATER_Y } from '../shared/physics.js';
+import { WHEELIE_MAX, MAX_JUMP_H, PLANE_MAX_ALT, GLIDERS, SWIM_Y, CAR_WATER_Y } from '../shared/physics.js';
 import * as vehicles from './systems/vehicles.js';
 import * as combat from './systems/combat.js';
 import * as economy from './systems/economy.js';
@@ -51,6 +51,7 @@ export class Game {
     this.cfg = { ...CONFIG, ...(config.crews ? { thiefDownedSec: CONFIG.crewDownedSec } : null), ...config };
     this.side = null;                 // v48: ekipa, w której imieniu coś się teraz dzieje (sejf, zniżka, wiadomości)
     this.banks = new Array(this.cfg.crews || 1).fill(0); this.discounts = this.banks.slice();
+    this.spent = this.banks.slice(); // v50: ile złodzieje (ekipa) wydali w salonie i sklepie z bronią
     this.gid = randomUUID().slice(0, 8); // v34: numer rundy – po zerwaniu łącza klient wie, że to ta sama gra
     this.send = send;
     this.clock = clock || (() => performance.now() / 1000);
@@ -98,6 +99,10 @@ export class Game {
   // wspólny, bezpieczny sejf złodziei (3 kryjówki = jedno konto); v48: w trybie z ekipami – sejf ekipy z this.side
   get teamBank() { return this.cfg.crews && this.side == null ? this.banks.reduce((a, b) => a + b, 0) : this.banks[this.side ?? 0]; }
   set teamBank(v) { this.banks[this.side ?? 0] = v; }
+  // v50: zarobione = sejf + zakupy z salonu i sklepu z bronią. Od tej kwoty zależy wygrana; wydać można tylko to, co w sejfie.
+  get earnedBy() { return this.banks.map((b, i) => b + this.spent[i]); }
+  get teamEarned() { return this.teamBank + this.teamSpent; }
+  get teamSpent() { return this.cfg.crews && this.side == null ? this.spent.reduce((a, b) => a + b, 0) : this.spent[this.side ?? 0]; }
   get thiefDiscount() { return this.discounts[this.side ?? 0]; }
   set thiefDiscount(v) { this.discounts[this.side ?? 0] = v; }
   withSide(side, fn) { const prev = this.side; this.side = side; try { return fn(); } finally { this.side = prev; } }
@@ -243,7 +248,9 @@ export class Game {
         : def.kind === 'plane' ? Math.max(ground, Math.min(PLANE_MAX_ALT, m.y))
         : def.kind === 'boat' ? WATER_LEVEL : vehicles.groundVehicleY(this, veh, ground, m.y); // v38: auta i motocykle skaczą
       Object.assign(veh, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, speed: p.speed,
-        lean: +m.lean || 0, pitch: +m.pitch || 0, roll: +m.roll || 0 });
+        lean: +m.lean || 0, pitch: +m.pitch || 0, roll: +m.roll || 0,
+        wheelie: def.kind === 'moto' && m.wl > 0 ? Math.min(WHEELIE_MAX, +m.wl) : 0 }); // v50: jazda na tylnym kole
+      if (m.tw !== undefined) kombajn.reportTrailer(this, veh, m.tw);
       vehicles.drown(this, veh, ground); // v46: auto w głębokiej wodzie – zalany silnik
       this.enforceBases(p, prev);
       vehicles.syncOccupants(this, veh);
@@ -357,8 +364,8 @@ export class Game {
     const back = [...this.players.values()].some((p) => p.team === TEAMS.THIEVES && !p.connected && !p.left && p.state !== 'jailed' && this.now - (p.disconnectedAt || 0) < grace);
     if (thieves.length && !back && thieves.every((p) => p.state === 'jailed')) return this.end(TEAMS.POLICE, 'all_jailed');
     if (this.elapsed >= this.cfg.roundDurationSec) {
-      if (this.cfg.half) return this.end(null, 'time'); // v47: połowę rozstrzyga dopiero porównanie sejfów
-      return this.end(this.teamBank >= this.cfg.lootThreshold ? TEAMS.THIEVES : TEAMS.POLICE, 'time');
+      if (this.cfg.half) return this.end(null, 'time'); // v47: połowę rozstrzyga dopiero porównanie zarobionych pieniędzy
+      return this.end(this.teamEarned >= this.cfg.lootThreshold ? TEAMS.THIEVES : TEAMS.POLICE, 'time');
     }
   }
 
@@ -387,9 +394,9 @@ export class Game {
     })).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
     players.forEach((q, i) => { q.place = i > 0 && players[i - 1].score === q.score ? players[i - 1].place : i + 1; });
     this.result = {
-      mode: n ? 'crews' : undefined, crews: n || undefined, banks: n ? [...this.banks] : undefined, // v48: winner = numer ekipy albo null (remis)
+      mode: n ? 'crews' : undefined, crews: n || undefined, banks: n ? [...this.banks] : undefined, earnedBy: n ? this.earnedBy : undefined, spentBy: n ? [...this.spent] : undefined, // v48: winner = numer ekipy albo null (remis)
       winner, reason,
-      totalLoot: this.stats.totalLoot, teamBank: this.teamBank, threshold: this.cfg.lootThreshold,
+      totalLoot: this.stats.totalLoot, teamBank: this.teamBank, spent: this.teamSpent, earned: this.teamEarned, threshold: this.cfg.lootThreshold,
       deposited: this.stats.deposited, lostLoot: this.stats.lostLoot, breakouts: this.stats.breakouts, eliminations: this.stats.eliminations,
       heists: this.stats.heists, heistsFailed: this.stats.heistsFailed, missions: this.stats.missions, missionsFailed: this.stats.missionsFailed,
       arrests: this.stats.arrests, bails: this.stats.bails, cameraFlashes: this.stats.cameraFlashes,
@@ -518,7 +525,8 @@ export class Game {
     return {
       ts: Math.round(now * 1000), // czas serwera (ms) – klient interpoluje ruch po tej osi czasu
       tl: Math.round(this.timeLeft * 10) / 10,
-      loot: this.teamBank, bk: this.cfg.crews ? [...this.banks] : undefined, stolen: this.stats.totalLoot,
+      loot: this.teamBank, ern: this.teamEarned, bk: this.cfg.crews ? this.earnedBy : undefined, // loot = sejf (do wydania), ern / bk = zarobione razem z zakupami (v50)
+      stolen: this.stats.totalLoot,
       bo: this.breakout ? { by: this.breakout.by, pr: r2(arrests.breakoutProgress(this)) } : null,
       gi: [...this.groundItems.values()].map((gi) => ({ id: gi.id, it: gi.item, q: gi.qty, x: r2(gi.x), y: r2(gi.y), z: r2(gi.z) })),
       p: [...this.players.values()].filter((p) => p.connected).map((p) => ({
@@ -532,7 +540,7 @@ export class Game {
       })),
       v: [...this.vehicles.values()].map((v) => ({
         id: v.id, d: v.def, x: r2(v.x), y: r2(v.y), z: r2(v.z), yaw: r2(v.yaw), s: r2(v.speed),
-        ln: r2(v.lean || 0), pt: r2(v.pitch || 0), rl: r2(v.roll || 0),
+        ln: r2(v.lean || 0), pt: r2(v.pitch || 0), rl: r2(v.roll || 0), wl: v.driver && v.wheelie > 0.02 ? r2(v.wheelie) : undefined,
         hp: Math.round(v.hp), tn: packTune(v.tune), drv: v.driver, occ: v.occupants.filter(Boolean), sir: v.siren ? 1 : 0, own: v.owner, lk: v.locked ? 1 : 0, fl: v.flooded ? 1 : undefined,
         tp: v.tip ? r2(v.tip) : undefined,
         kh: v.locked && v.mission && v.lockHits != null ? v.lockHits : undefined, // v19: uderzenia łomem w zamek łodzi / samolotu
@@ -559,7 +567,7 @@ export class Game {
       (p.crew != null ? this.players.get(q.own)?.crew === p.crew : VEHICLE_BY_ID[q.d]?.team === p.team) || q.id === ms?.vanId || q.id === ms?.boatId || q.id === ms?.planeId || q.id === tid || q.id === rvid || q.id === kvid);
     const near = this.cfg.crews ? common.p.filter((q) => !q.np || (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < R2) : common.p; // v48: policjanci NPC tylko w pobliżu
     return {
-      t: 's', ...common, v, p: near, loot: p.crew != null ? this.banks[p.crew] : common.loot,
+      t: 's', ...common, v, p: near, loot: p.crew != null ? this.banks[p.crew] : common.loot, ern: p.crew != null ? common.bk[p.crew] : common.ern,
       n: this.npcs.snapshot(p.x, p.z, ((p._snapN = (p._snapN || 0) + 1) & 1) === 0),
       me: {
         money: p.money, stolen: p.stolen, hp: p.hp, st: p.state, cur: p.cur, w,

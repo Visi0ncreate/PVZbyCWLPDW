@@ -40,6 +40,9 @@ export const HARD_LANDING = 9;    // m/s – mocniejsze lądowanie uszkadza poja
 const AIR_MIN_SPEED = 9;          // m/s – wolniej auto zawsze trzyma się podłoża
 const AIR_FOLLOW = 12;            // 1/s – jak szybko zawieszenie nadąża za podłożem
 const AIR_HOLD = 4;               // m/s² – zapas zawieszenia, żeby auto nie odrywało się na każdej nierówności
+// v50: jazda na tylnym kole (motocykl): Shift + gaz unosi przód (rad), puszczenie Shift go opuszcza, hamulec – szybko.
+// Powyżej WHEELIE_BAL motocykl sam leci do tyłu, a przy WHEELIE_MAX się przewraca.
+export const WHEELIE_BAL = 0.75, WHEELIE_MAX = 1.2;
 const SIDE_ACC = 17;              // m/s² – granica przyspieszenia bocznego w zakręcie (+12 · handling)
 
 // Pieszy. input: { f, r, yaw (kamera), sprint, jump (wybicie), crouch }
@@ -261,6 +264,7 @@ function groundStep(s, def, input, dt, map) {
   let rate = def.handling * (moto ? 2.5 : 2.0) * steerGrip;
   // przy dużej prędkości ogranicza go przyczepność (przyspieszenie boczne) – auto nie jest nerwowe na prostej
   if (absV > 1) rate = Math.min(rate, (SIDE_ACC + 12 * def.handling + (moto ? 4 : 0)) / absV);
+  if (s.wh > 0) rate *= 1 - 0.55 * Math.min(1, s.wh / 0.5); // przednie koło w górze słabo skręca
   const targetRate = -s.st * rate * Math.sign(vF || 1) * (1 + (moto ? 0.35 : 0.8) * s.slip);
   s.yawRate = (s.yawRate || 0) + (targetRate - (s.yawRate || 0)) * Math.min(1, dt * ((moto ? 9 : 7) + 4 * s.slip)) * c;
   if (c < 1) s.yawRate *= Math.exp(-0.35 * (1 - c) * dt); // w locie auto dalej się obraca, tylko powoli wytraca obrót
@@ -326,6 +330,7 @@ function groundStep(s, def, input, dt, map) {
   if (!s.air) s.y = hNew;
   s.vx = vx; s.vz = vz;
   s.speed = vx * nfx + vz * nfz;
+  if (moto) impact = Math.max(impact, wheelie(s, def, input, thr, vref, dt));
   // --- nadwozie: nachylenie terenu + „zawieszenie” (kiwnięcie przy przyspieszaniu, przechył w zakręcie)
   const terrPitch = Math.atan(sl2.dx * nfx + sl2.dz * nfz);
   const terrRoll = Math.atan(sl2.dx * nrx + sl2.dz * nrz);
@@ -362,6 +367,27 @@ function groundStep(s, def, input, dt, map) {
   s.drift = c > 0.5 && Math.abs(side) > 2.5 ? Math.abs(side) : 0;
   s.vRight = side;
   return impact;
+}
+
+// s.wh – uniesienie przodu (rad), s.whV – jego prędkość, s.whLand – z jaką siłą opadło przednie koło (dźwięk).
+function wheelie(s, def, input, thr, vref, dt) {
+  s.wh ||= 0; s.whV ||= 0;
+  if (s.air) { s.wh *= Math.exp(-1.2 * dt); s.whV = 0; return 0; }
+  const up = !!input.sprint && thr > 0 && !input.brake && s.speed > 3 && !s.splash && !s.whFall;
+  if (!up && s.wh <= 0) { s.whFall = false; return 0; }
+  const lean = s.wh / WHEELIE_BAL - 1; // < 0: ciężar ciągnie przód w dół, > 0: przechodzi za tylne koło
+  let a;
+  if (up) a = 8.5 * clamp(def.accel / 9, 0.87, 1.05) * (1 - 0.35 * clamp(s.speed / vref, 0, 1)) + 4.5 * lean;
+  else a = s.whFall ? -22 : input.brake || thr < 0 ? -16 : thr > 0 ? -4.5 : -8; // bez Shift kierowca kładzie się do przodu
+  s.whV += (a - 2.6 * s.whV) * dt;
+  s.wh += s.whV * dt;
+  if (s.wh >= WHEELIE_MAX) { // przesadził: motocykl zrzuca przód, traci pęd i trochę wytrzymałości
+    s.wh = WHEELIE_MAX; s.whV = -3; s.whFall = true;
+    s.vx *= 0.45; s.vz *= 0.45; s.speed *= 0.45;
+    return 8;
+  }
+  if (s.wh <= 0) { s.whLand = Math.max(s.whLand || 0, -s.whV); s.wh = 0; s.whV = 0; s.whFall = false; }
+  return 0;
 }
 
 // Helikopter. input: { throttle, steer (obrót), strafe, up -1..1 }
