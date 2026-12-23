@@ -22,27 +22,8 @@ input, select { width: 100%; padding: 10px 12px; margin-top: 4px; background: #0
 .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 .row.end { justify-content: flex-end; } .row.end .btn.big { width: auto; }
 .error { color: #fca5a5; min-height: 20px; }
-.menu-panel { width: 420px; }
-.code-input { text-transform: uppercase; letter-spacing: 6px; font-weight: 700; text-align: center; margin: 0; }
-.controls { margin-top: 12px; color: var(--muted); font-size: 13px; }
-.controls td { padding: 2px 10px 2px 0; } .controls td:first-child { color: var(--text); font-weight: 600; white-space: nowrap; }
 
-/* Lobby */
-.lobby-panel { width: min(920px, 96vw); }
-.lobby-head { display: flex; justify-content: space-between; gap: 20px; }
-.lobby-code { font-size: 46px; font-weight: 800; letter-spacing: 10px; color: #facc15; }
-.lobby-info { color: var(--muted); font-size: 13px; text-align: right; }
-.teams { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin: 16px 0; }
-.team-col { background: #0b1020; border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-height: 160px; }
-.team-col h3 { margin: 0 0 8px; font-size: 15px; }
-.team-col ul { list-style: none; margin: 0; padding: 0; }
-.team-col li { display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 6px; background: #111827; margin-bottom: 6px; }
-.team-col li .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.team-col li.me .nm { font-weight: 700; color: #facc15; }
-.team-col li.off { opacity: .5; }
 .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: #374151; color: #fff; }
-.settings { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; align-items: end; }
-.settings .chk { display: flex; gap: 6px; align-items: center; } .settings .chk input { width: auto; margin: 0; }
 .error-list { color: #fca5a5; font-size: 13px; padding-left: 18px; min-height: 10px; }
 
 /* HUD v2: szklane panele, okrągła minimapa z kompasem, analogowy prędkościomierz */
@@ -234,24 +215,8 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin: 0 2px; b
   linear-gradient(#000, #000) center/100% 1px no-repeat, linear-gradient(#000, #000) center/1px 100% no-repeat; }
 body.ads #crosshair i { background: #fde68a; }
 
-/* ---------- v9: menu główne z ujęciem mapy w tle i postaciami ---------- */
-#menuBg { position: fixed; inset: 0; overflow: hidden; z-index: 0; pointer-events: none; }
-#menuBg .bg-img { position: absolute; inset: -3%; background: url(img/menu-bg.jpg) center/cover no-repeat; animation: bgPan 40s ease-in-out infinite alternate; filter: saturate(1.1); }
-#menuBg::after { content: ''; position: absolute; inset: 0; background:
-  radial-gradient(ellipse at 50% 45%, rgba(8,12,24,.05) 0%, rgba(8,12,24,.4) 60%, rgba(8,12,24,.8) 100%),
-  linear-gradient(180deg, rgba(8,12,24,.25) 0%, rgba(8,12,24,0) 30%, rgba(8,12,24,.65) 100%); }
-#menuBg .hero { position: absolute; bottom: -2vh; height: 74vh; z-index: 1; filter: drop-shadow(0 18px 30px rgba(0,0,0,.55)); transition: opacity .4s; }
-#menuBg .hero-pol { left: max(2vw, calc(50% - 560px - 18vh)); animation: heroIn .9s ease-out both; }
-#menuBg .hero-thf { right: max(1vw, calc(50% - 560px - 26vh)); height: 62vh; animation: heroIn .9s .15s ease-out both; }
 @keyframes bgPan { from { transform: scale(1.0) translate(0, 0); } to { transform: scale(1.08) translate(-1.5%, -1%); } }
 @keyframes heroIn { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: none; } }
-body.in-game #menuBg { display: none; }
-#menu.screen, #lobby.screen, #summary.screen { z-index: 2; background: transparent; }
-#menu .panel, #lobby .panel, #summary .panel { background: rgba(13, 19, 33, 0.78); backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2); border-color: rgba(148, 163, 184, .25); }
-#menu h1 { font-size: 40px; font-weight: 900; text-transform: uppercase; letter-spacing: 2px; text-shadow: 0 3px 0 rgba(0,0,0,.35); }
-#menu h1 .pol { color: #60a5fa; } #menu h1 .thf { color: #f87171; }
-#menu .sub { letter-spacing: 3px; text-transform: uppercase; font-size: 12px; }
-@media (max-width: 1100px) { #menuBg .hero { opacity: .35; } }
 
 /* v11: misja „Przewóz tajnego towaru” */
 .mission-panel { width: min(560px, 92vw); }
@@ -299,25 +264,10 @@ h2 { letter-spacing: 1px; text-transform: uppercase; }
 .btn.ghost:hover:not(:disabled) { background: linear-gradient(180deg, rgba(148,163,184,.3), rgba(148,163,184,.12)); }
 .btn.red { background: linear-gradient(180deg, #ef4444, #b91c1c); }
 .btn.green { background: linear-gradient(180deg, #22c55e, #15803d); }
-#createBtn, #startBtn, #backLobbyBtn, #missionAccept { background: linear-gradient(100deg, #2563eb 0%, #4f46e5 45%, #dc2626 100%); background-size: 160% 100%; animation: btnFlow 6s ease-in-out infinite alternate; }
-@keyframes btnFlow { to { background-position: 100% 0; } }
 input, select { border-radius: 6px; border-color: rgba(148,163,184,.3); background: rgba(2,6,23,.6); transition: border-color .15s, box-shadow .15s; }
 input:focus, select:focus { outline: none; border-color: #60a5fa; box-shadow: 0 0 0 3px rgba(96,165,250,.25); }
 
-/* ---------- menu główne ---------- */
-.menu-panel { position: relative; overflow: hidden; clip-path: polygon(22px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%, 0 22px); border-radius: 0; }
-.menu-sirens { position: absolute; left: 0; right: 0; top: 0; height: 4px; display: flex; }
-.menu-sirens i { flex: 1; background: #3b82f6; animation: sirenL 1s infinite steps(1); }
-.menu-sirens i + i { background: #ef4444; animation-name: sirenR; }
-@keyframes sirenL { 50% { background: #1e3a8a; box-shadow: none; } 0% { box-shadow: 0 0 18px #3b82f6; } }
-@keyframes sirenR { 0% { background: #7f1d1d; } 50% { background: #ef4444; box-shadow: 0 0 18px #ef4444; } }
-#menu h1 { font-size: 50px; line-height: 1; margin-top: 6px; }
-.menu-extra { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .panel { border-radius: 0; clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px); }
-.lobby-code { font-size: 58px; letter-spacing: 12px; text-shadow: 0 0 22px rgba(250,204,21,.45); }
-.team-col { border-radius: 0; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
-.team-col[data-team="police"] { box-shadow: inset 0 3px 0 #3b82f6; } .team-col[data-team="thieves"] { box-shadow: inset 0 3px 0 #ef4444; }
-.team-col h3 { font-size: 20px; letter-spacing: 1px; }
 
 /* ---------- HUD: wspólne panele ---------- */
 #hud .glass { border-radius: 0; border: 0; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
@@ -463,7 +413,7 @@ kbd { font-family: var(--disp); font-size: 15px; border-radius: 4px; }
 
 /* ---------- ekran wczytywania ---------- */
 #loading { background: #05070d; overflow: hidden; z-index: 50; }
-#loading .ld-bg { position: absolute; inset: -4%; background: url(img/menu-bg.jpg) center/cover no-repeat; filter: blur(6px) brightness(.4) saturate(1.2); animation: bgPan 30s ease-in-out infinite alternate; }
+#loading .ld-bg { position: absolute; inset: -4%; background: url(img/menu/lobby-blue.webp) center/cover no-repeat; filter: blur(3px) brightness(.55); animation: bgPan 30s ease-in-out infinite alternate; }
 #loading::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 30%, rgba(2,4,10,.85) 100%), repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px); pointer-events: none; }
 .ld-lights { position: absolute; left: 0; right: 0; top: 0; height: 100%; display: flex; pointer-events: none; z-index: 1; }
 .ld-lights i { flex: 1; opacity: 0; animation: ldFlashL 1.1s infinite; background: radial-gradient(ellipse at 0% 0%, rgba(59,130,246,.55), transparent 55%); will-change: opacity; }
@@ -491,7 +441,6 @@ kbd { font-family: var(--disp); font-size: 15px; border-radius: 4px; }
 @keyframes tipIn { from { opacity: 0; transform: translateY(6px); } }
 @media (max-width: 700px) { .ld-logo { font-size: 38px; } }
 @keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
-#joinBtn { white-space: nowrap; flex: none; }
 #ldStage.done::after { display: none; }
 .shop-tabs:empty { display: none; }
 
@@ -547,12 +496,9 @@ kbd { font-family: var(--disp); font-size: 15px; border-radius: 4px; }
 #chatInput { width: 100%; box-sizing: border-box; pointer-events: auto; border-left: 4px solid #e2e8f0; }
 #chatBox.to-team #chatInput { border-left-color: var(--team, #facc15); }
 #chatBox.closed #chatInput { display: none; }
-.lobby-chat { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
-#lobbyChatLog { max-height: 110px; overflow-y: auto; font-size: 14px; overflow-wrap: anywhere; }
-.lobby-chat .row { margin: 0; } .lobby-chat input { flex: 1; min-width: 0; }
 @media (max-height: 800px) { #chatLog div:nth-last-child(n+5) { display: none; } } /* na niskim ekranie nie zasłania panelu misji */
 /* v34: na niskich ekranach (laptop) okna się przewijają – wcześniej ucinało górę i przycisk „Przyjmij zlecenie” */
-.lobby-panel, .menu-panel, .mission-panel, .bail-panel { max-height: 100vh; overflow-y: auto; box-sizing: border-box; }
+.mission-panel, .bail-panel { max-height: 100vh; overflow-y: auto; box-sizing: border-box; }
 .mission-panel .row.end { position: sticky; bottom: -22px; margin-bottom: -22px; padding: 10px 0 22px; background: #0b0f18; }
 
 /* v35: ściemnienie przy przechodzeniu przez drzwi bazy */
@@ -583,16 +529,6 @@ kbd { font-family: var(--disp); font-size: 15px; border-radius: 4px; }
 body.cctv #crosshair, body.cctv #hint, body.cctv #weaponBox, body.cctv #hudBottomLeft, body.cctv #teamCard, body.cctv #hudTop, body.cctv #minimapWrap, body.cctv #heistBox, body.cctv #missionBox, body.cctv #scope { display: none !important; }
 
 /* v47: tryby gry w lobby, przerwa między połowami i wynik meczu */
-.modes-title { margin: 0 0 6px; font-size: 15px; }
-.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
-.mode-card { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--line); background: #0b1020; color: var(--text); font: inherit; cursor: pointer; }
-.mode-card b { font-family: var(--disp); font-size: 20px; line-height: 1.1; }
-.mode-no { color: var(--muted); font-size: 12px; } .mode-desc { color: var(--muted); font-size: 13px; line-height: 1.35; }
-.mode-card:hover:not(:disabled):not(.on) { border-color: #64748b; }
-.mode-card.on { border-color: var(--gold); background: #1c1a10; }
-.mode-card:disabled { cursor: default; } .mode-card:disabled:not(.on) { opacity: .6; }
-.mode-card.empty { border-style: dashed; }
-#halfInfo { align-self: center; }
 #half.screen { z-index: 2; background: transparent; }
 .half-panel { width: min(560px, 94vw); text-align: center; background: rgba(13, 19, 33, .86); }
 .half-panel h1 { margin: 4px 0 14px; }
@@ -603,19 +539,12 @@ body.cctv #crosshair, body.cctv #hint, body.cctv #weaponBox, body.cctv #hudBotto
 .match-side.win { border-color: var(--gold); }
 .ms-t { font-weight: 700; } .ms-b { font-family: var(--disp); font-weight: 700; font-size: 34px; line-height: 1.15; } .ms-p { margin-top: 4px; overflow-wrap: anywhere; }
 .match-me { display: block; font-size: 18px; color: var(--muted); letter-spacing: 0; }
-@media (max-width: 700px) { .modes, .match { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .match { grid-template-columns: 1fr; } }
 
 /* v48: tryb „Złodzieje kontra złodzieje” */
-.teams { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); }
-.team-col[data-crew] { box-shadow: inset 0 3px 0 var(--crew); } .team-col[data-crew] h3 { color: var(--crew); margin-bottom: 0; }
-.col-where { font-size: 12px; margin-bottom: 8px; }
-.teams .btn[style*="--crew"] { background: var(--crew); color: #0b1020; font-weight: 800; }
-.teams.n4 .team-col li { flex-wrap: wrap; } .teams.n4 .team-col li .nm { flex: 1 0 60%; }
-.crew-pick { display: flex; gap: 6px; flex-wrap: wrap; } .crew-pick .btn { border: 2px solid var(--line); background: #0b1020; color: var(--text, #e5e7eb); }
-.crew-pick .btn.on { border-color: var(--gold); background: #1c1a10; opacity: 1; }
 #lootBar.crews { width: auto; max-width: min(92vw, 760px); } #lootBar.crews #lootFill { display: none; }
 #lootBar.crews #lootText { position: static; display: flex; gap: 16px; padding: 0 14px; justify-content: center; white-space: nowrap; }
 .cb { opacity: .85; font-weight: 600; } .cb i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-right: 6px; }
 .cb.me { opacity: 1; color: var(--c); } .cb.top b { text-decoration: underline; text-underline-offset: 3px; }
 .match.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-@media (max-width: 700px) { .teams { grid-template-columns: 1fr 1fr; } .match.n3 { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .match.n3 { grid-template-columns: 1fr; } }

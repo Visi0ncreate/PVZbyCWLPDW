@@ -510,6 +510,14 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Tryb 2 – Złodzieje kontra złodzieje**: patrz v48 niżej.
 - **Tryb 3 – Klasyczny** (domyślny): dotychczasowa rozgrywka z progiem łupu.
 
+## Nowości v49 – nowy wygląd menu i lobby
+
+- **Tło menu to scena z gry:** nocny pościg na ulicy w Skołyszynie z modelami policjantów, złodzieja, radiowozów i śmigłowca. Syreny błyskają, pada deszcz, scena lekko rusza się za myszą. Osobna scena jest za oknem lobby.
+- **Pasek boczny** z pseudonimem i pozycjami: Utwórz lobby, Dołącz do gry, Ustawienia, Sterowanie. W lobby pokazuje kod.
+- **Lobby:** te same trzy tryby i zasady, nowe karty trybów, strzałki przy czasie i progu łupu, portrety drużyn i ekip z modeli gry.
+- **Ustawienia, menu gry, sklepy, ekwipunek, przerwa i podsumowanie** mają tę samą neonową ramkę. Jakość grafiki jest teraz tylko w Ustawienia → Obraz.
+- Style: `client/menu.css`. Obrazy powstają ze sceny `client/dev/menu-tlo.html` poleceniem `node tools/menu/render.cjs`.
+
 ### Nowości v48 – złodzieje kontra złodzieje
 
 - **Ekipy** (`CREWS` w `shared/config.js`): host wybiera 2 albo 3. *Kaptury* mają bazę po lewej (Baza #2), *Skóry* po prawej u góry (Baza #1), *Dresy* po prawej na dole (Baza #3, tylko przy 3 ekipach; przy 2 jest zamknięta). Każda ekipa ma własny model postaci, kolor na mapie i osobny sejf. Do cudzej bazy ani do komendy nie da się wejść.
