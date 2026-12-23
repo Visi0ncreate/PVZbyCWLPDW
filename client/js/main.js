@@ -36,7 +36,7 @@ const TIPS = [
 ];
 // v48: podpowiedzi do trybu z ekipami
 const CREW_TIPS = [
-  'Liczy się tylko to, co jest w sejfie. Gotówka przy sobie na koniec rundy przepada.',
+  'Liczy się sejf i zakupy w sklepach. Gotówka przy sobie na koniec rundy przepada.',
   'Każda ekipa ma jedną bazę. Do cudzej nie wejdziesz.',
   'Powal rywala i dobij go, a dostaniesz część gotówki, którą miał przy sobie.',
   'Zlecenie należy do ekipy, która wzięła je pierwsza. Reszta może jej tylko przeszkodzić.',
@@ -235,20 +235,20 @@ const sideNames = (r, s) => r.players.filter((p) => p.side === s).map((p) => esc
 function renderMatchHead(r) {
   const mine = r.players.find((p) => p.id === app.pid)?.side;
   $('winner').innerHTML = r.winner ? `WYGRYWA DRUŻYNA ${r.winner}${mine ? `<small class="match-me">${mine === r.winner ? 'Twoja drużyna wygrała!' : 'Twoja drużyna przegrała.'}</small>` : ''}` : 'REMIS';
-  $('reason').textContent = r.reason === 'forfeit' ? REASONS.forfeit : r.winner ? 'Wygrywa drużyna, która jako złodzieje zebrała więcej w sejfie.' : 'Obie drużyny zebrały w sejfie tyle samo.';
+  $('reason').textContent = r.reason === 'forfeit' ? REASONS.forfeit : r.winner ? 'Wygrywa drużyna, która jako złodzieje zarobiła więcej.' : 'Obie drużyny zarobiły tyle samo.';
   const side = (s) => {
     const h = r.halves.findIndex((q) => q.thieves === s), H = r.halves[h];
     const how = !H ? 'nie zagrała jako złodzieje' : `${h + 1}. połowa${H.reason === 'all_jailed' ? ' · policja zamknęła wszystkich' : ''} · ${minSec(H.durationSec)} min`;
-    return `<div class="match-side ${r.winner === s ? 'win' : ''}"><div class="ms-t">Drużyna ${s}${mine === s ? ' (twoja)' : ''}</div><div class="ms-b">${r.bank[s] == null ? '–' : money(r.bank[s])}</div><div class="muted">${how}</div><div class="ms-p">${sideNames(r, s)}</div></div>`;
+    return `<div class="match-side ${r.winner === s ? 'win' : ''}"><div class="ms-t">Drużyna ${s}${mine === s ? ' (twoja)' : ''}</div><div class="ms-b">${r.bank[s] == null ? '–' : money(r.bank[s])}</div><div class="muted">${how}${H?.spent ? ` · w tym zakupy ${money(H.spent)}` : ''}</div><div class="ms-p">${sideNames(r, s)}</div></div>`;
   };
   $('sumMatch').innerHTML = side('A') + side('B');
 }
-// v48: ekipy – wygrywa najpełniejszy sejf
+// v48: ekipy – wygrywa ekipa, która zarobiła najwięcej (sejf + zakupy)
 function renderCrewsHead(r) {
   const mine = r.players.find((p) => p.id === app.pid)?.crew, w = r.winner;
   $('winner').innerHTML = w != null ? `<span style="color:${CREWS[w].color}">WYGRYWA EKIPA ${CREWS[w].name.toUpperCase()}</span>${mine != null ? `<small class="match-me">${mine === w ? 'Twoja ekipa wygrała!' : 'Twoja ekipa przegrała.'}</small>` : ''}` : 'REMIS';
-  $('reason').textContent = r.reason === 'forfeit' ? 'Pozostałe ekipy opuściły grę (walkower).' : w != null ? 'Upłynął czas rundy. Ta ekipa ma najwięcej pieniędzy w sejfie.' : 'Najpełniejsze sejfy są równe.';
-  $('sumMatch').innerHTML = r.banks.map((b, i) => `<div class="match-side ${w === i ? 'win' : ''}" style="--crew:${CREWS[i].color}"><div class="ms-t" style="color:${CREWS[i].color}">${CREWS[i].name}${mine === i ? ' (twoja)' : ''}</div><div class="ms-b">${money(b)}</div><div class="muted">w sejfie</div><div class="ms-p">${r.players.filter((p) => p.crew === i).map((p) => esc(p.name)).join(', ') || '–'}</div></div>`).join('');
+  $('reason').textContent = r.reason === 'forfeit' ? 'Pozostałe ekipy opuściły grę (walkower).' : w != null ? 'Upłynął czas rundy. Ta ekipa zarobiła najwięcej.' : 'Najlepsze ekipy zarobiły tyle samo.';
+  $('sumMatch').innerHTML = r.earnedBy.map((b, i) => `<div class="match-side ${w === i ? 'win' : ''}" style="--crew:${CREWS[i].color}"><div class="ms-t" style="color:${CREWS[i].color}">${CREWS[i].name}${mine === i ? ' (twoja)' : ''}</div><div class="ms-b">${money(b)}</div><div class="muted">zarobione${r.spentBy[i] ? ` · w tym zakupy ${money(r.spentBy[i])}` : ''}</div><div class="ms-p">${r.players.filter((p) => p.crew === i).map((p) => esc(p.name)).join(', ') || '–'}</div></div>`).join('');
 }
 function renderSummary(r) {
   const match = r.mode === 'halves', crews = r.mode === 'crews';
@@ -256,17 +256,17 @@ function renderSummary(r) {
   if (match) renderMatchHead(r);
   else if (crews) renderCrewsHead(r);
   else renderWinner(r);
-  const bank = r.teamBank ?? r.totalLoot;
+  const bank = r.earned ?? r.totalLoot;
   const mm = Math.floor(r.durationSec / 60), ss = String(r.durationSec % 60).padStart(2, '0');
-  $('sumStats').innerHTML = `<div><b>${money(match || crews ? r.totalLoot : bank)}</b>${crews ? `ukradziono łącznie (przepadło ${money(r.lostLoot || 0)})` : match ? `ukradziono łącznie (przejęła policja ${money(r.lostLoot || 0)})` : `w sejfie złodziei (ukradziono ${money(r.totalLoot)}, przejęła policja ${money(r.lostLoot || 0)})`}</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)${r.missions ? ` · ${r.missions} ${plural(r.missions, 'zlecenie', 'zlecenia', 'zleceń')}` : ''}</div>${crews ? `<div><b>${r.players.reduce((a, p) => a + p.downs, 0)}</b>powaleń policjantów i rywali</div>` : `<div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji, ${r.breakouts || 0} odbić, ${r.eliminations || 0} eliminacji)</div>`}<div><b>${mm}:${ss}</b>czas ${match ? 'obu połów' : 'rundy'} · ${r.cameraFlashes} fotoradarów</div>`;
+  $('sumStats').innerHTML = `<div><b>${money(match || crews ? r.totalLoot : bank)}</b>${crews ? `ukradziono łącznie (przepadło ${money(r.lostLoot || 0)})` : match ? `ukradziono łącznie (przejęła policja ${money(r.lostLoot || 0)})` : `zarobili złodzieje (${r.spent ? `w tym zakupy ${money(r.spent)}, ` : ''}ukradziono ${money(r.totalLoot)}, przejęła policja ${money(r.lostLoot || 0)})`}</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)${r.missions ? ` · ${r.missions} ${plural(r.missions, 'zlecenie', 'zlecenia', 'zleceń')}` : ''}</div>${crews ? `<div><b>${r.players.reduce((a, p) => a + p.downs, 0)}</b>powaleń policjantów i rywali</div>` : `<div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji, ${r.breakouts || 0} odbić, ${r.eliminations || 0} eliminacji)</div>`}<div><b>${mm}:${ss}</b>czas ${match ? 'obu połów' : 'rundy'} · ${r.cameraFlashes} fotoradarów</div>`;
   renderRanking(r);
   show('summary');
 }
 function renderWinner(r) {
   const thievesWin = r.winner === 'thieves';
   $('winner').innerHTML = thievesWin ? '<span class="thf">WYGRYWAJĄ ZŁODZIEJE</span>' : '<span class="pol">WYGRYWA POLICJA</span>';
-  const bank = r.teamBank ?? r.totalLoot;
-  $('reason').textContent = REASONS[r.reason] + (r.reason === 'time' ? ` Sejf złodziei ${money(bank)} ${bank >= r.threshold ? '≥' : '<'} próg ${money(r.threshold)}.` : '');
+  const bank = r.earned ?? r.totalLoot;
+  $('reason').textContent = REASONS[r.reason] + (r.reason === 'time' ? ` Złodzieje zarobili ${money(bank)} ${bank >= r.threshold ? '≥' : '<'} próg ${money(r.threshold)}.` : '');
 }
 
 // v25: ranking po rundzie – MVP, MVP drużyn, wyróżnienia i tabela z miejscami.
@@ -367,8 +367,8 @@ net.on('end', (m) => {
 net.on('half', (m) => {
   endGame();
   const h = m.half, mine = h.thieves === m.side;
-  $('halfScore').innerHTML = `<div class="hs-b">${money(h.bank)}</div><div>${mine ? 'tyle twoja drużyna ma w sejfie' : 'tyle w sejfie mają rywale'}${h.reason === 'all_jailed' ? ' (policja zamknęła wszystkich złodziei)' : ''}</div>`;
-  $('halfRole').innerHTML = m.team === 'thieves' ? `Teraz gracie jako <b class="thf">ZŁODZIEJE</b>. Zbierzcie w sejfie więcej niż ${money(h.bank)}.` : `Teraz gracie jako <b class="pol">POLICJA</b>. Nie pozwólcie rywalom zebrać więcej niż ${money(h.bank)}.`;
+  $('halfScore').innerHTML = `<div class="hs-b">${money(h.bank)}</div><div>${mine ? 'tyle zarobiła twoja drużyna' : 'tyle zarobili rywale'}${h.reason === 'all_jailed' ? ' (policja zamknęła wszystkich złodziei)' : ''}</div>`;
+  $('halfRole').innerHTML = m.team === 'thieves' ? `Teraz gracie jako <b class="thf">ZŁODZIEJE</b>. Zaróbcie więcej niż ${money(h.bank)}.` : `Teraz gracie jako <b class="pol">POLICJA</b>. Nie pozwólcie rywalom zarobić więcej niż ${money(h.bank)}.`;
   const end = performance.now() + m.sec * 1000, tick = () => { $('halfLeft').textContent = Math.max(0, Math.ceil((end - performance.now()) / 1000)); };
   tick(); halfTimer = setInterval(tick, 250);
   show('half');

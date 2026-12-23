@@ -163,9 +163,9 @@ export const CONFIG = {
 
 // v47: tryby gry do wyboru w lobby. ready: false = miejsce na przyszły tryb – widać go, ale nie da się go wybrać.
 export const MODES = [
-  { id: 'halves', no: 1, name: 'Zamiana stron', ready: true, desc: 'Dwie połowy, w przerwie drużyny zamieniają się rolami. Wygrywa ta, która jako złodzieje zebrała więcej w sejfie.' },
+  { id: 'halves', no: 1, name: 'Zamiana stron', ready: true, desc: 'Dwie połowy, w przerwie drużyny zamieniają się rolami. Wygrywa ta, która jako złodzieje zarobiła więcej (sejf + zakupy).' },
   { id: 'crews', no: 2, name: 'Złodzieje kontra złodzieje', ready: true, desc: 'Dwie albo trzy ekipy złodziei, każda z własną bazą i sejfem. Policją steruje komputer. Wygrywa ekipa, która zbierze najwięcej.' },
-  { id: 'classic', no: 3, name: 'Klasyczny', ready: true, desc: 'Jedna runda. Złodzieje mają uzbierać próg łupu w sejfie, zanim skończy się czas.' },
+  { id: 'classic', no: 3, name: 'Klasyczny', ready: true, desc: 'Jedna runda. Złodzieje mają zarobić próg łupu (sejf + zakupy), zanim skończy się czas.' },
 ];
 export const DEFAULT_MODE = 'classic';
 
