@@ -238,7 +238,7 @@ function groundStep(s, def, input, dt, map) {
   const c = s.air ? 1 - clamp((s.y - groundY - 0.12) / 0.35, 0, 1) : 1;
   const road = isOnRoad(map, s.x, s.z) ? 1 : 0;
   s.rd = s.rd == null ? road : s.rd + clamp(road - s.rd, -3 * dt, 3 * dt); // zjazd na pobocze hamuje płynnie, bez szarpnięcia
-  const vref = def.maxSpeed * KMH, vmax = vref * (def.offroad + (1 - def.offroad) * s.rd);
+  const vref = def.maxSpeed * KMH, vmax = vref * (def.offroad + ((def.onroad ?? 1) - def.offroad) * s.rd); // onroad < 1: traktor Łysego, na drodze wolniejszy niż po ziemi
   const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -fz, rz = fx;
   let vx = s.vx ?? fx * (s.speed || 0), vz = s.vz ?? fz * (s.speed || 0);
   let vF = vx * fx + vz * fz, vR = vx * rx + vz * rz;

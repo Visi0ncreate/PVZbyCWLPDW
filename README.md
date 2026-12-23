@@ -498,9 +498,9 @@ tests/                    testy node:test
 
 - **Kombajn**: wysoki, chudy, czarnowłosy, w czarnych dresach i białej bluzie. Stoi na rynku w Szerzynach między straganami i daje złodziejom zlecenie [E]. Obok czeka jego pick-up z przyczepką.
 - **Domek**: losowy z ok. 270 domków we wszystkich miastach, oznaczony na mapie [M]. Da się wejść do środka [E]: salon, kuchnia, sypialnia i gabinet, a w łóżku śpi domownik. Układ, przedmioty i stałe: `shared/kombajn.js`, zasady na serwerze: `server/systems/kombajn.js`, wygląd: `client/js/kombajnHome.js`.
-- **Łup**: 30 rzeczy wartych razem dokładnie $20 000. 14 dużych (telewizor, lodówka…) nosi się pojedynczo w rękach, 10 drobnych mieści się w kieszeniach (do 6 naraz), a gotówka leży w 6 z 10 schowków do przeszukania. Duże rzeczy ładuje się na pakę i przyczepkę.
-- **Poziom hałasu**: chodzenie bez kucania, zahaczenie niesioną rzeczą, cios i strzał budzą domownika, bliżej łóżka szybciej. Cisza i kucanie obniżają pasek.
-- **Pobudka**: policja od razu dostaje zgłoszenie, drzwi są zablokowane na 25 s (`kombajnLockSec`), a z domu nic więcej się nie weźmie. Bez pobudki policja dostaje cynk po 23 z 30 rzeczy, a dom zostaje otwarty.
+- **Łup**: 20 rzeczy po $1000, razem dokładnie $20 000. 10 dużych (telewizor, lodówka…) nosi się pojedynczo w rękach, 6 drobnych mieści się w kieszeniach, a gotówka (też po $1000) leży w 4 z 10 schowków do przeszukania. Duże rzeczy ładuje się na pakę i przyczepkę.
+- **Poziom hałasu**: chodzenie bez kucania, zahaczenie niesioną rzeczą, cios i strzał budzą domownika, bliżej łóżka szybciej. Od v54 domownik śpi czujniej: każdy hałas w domu liczy się 1,5 raza mocniej (`SENS`). Cisza i kucanie obniżają pasek.
+- **Pobudka**: policja od razu dostaje zgłoszenie, drzwi są zablokowane na 25 s (`kombajnLockSec`), a z domu nic więcej się nie weźmie. Bez pobudki policja dostaje cynk po 15 z 20 rzeczy, a dom zostaje otwarty.
 - **Lombard**: pick-up musi stać do 40 m od dowolnego lombardu. Sprzedaż [E] kończy zlecenie i dzieli pieniądze po równo na ekipę. Policjant może zabezpieczyć pick-up z łupem [E], gdy w pobliżu nie ma złodziei.
 
 ### Nowości v47 – tryby gry

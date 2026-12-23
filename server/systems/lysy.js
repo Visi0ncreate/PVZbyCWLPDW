@@ -51,7 +51,7 @@ function finish(g, p) {
   g.stats.lysy = (g.stats.lysy || 0) + 1;
   p.missions = (p.missions || 0) + 1;
   giveTractor(g, p, LIMITED_TRACTOR);
-  g.notifyPlayer(p, { kind: 'missionDone', text: `Łysy: „Obiecałem furę marzeń? No to proszę – Ursus C-330! Legenda polskich pól, podrasowana do 140 na godzinę. Lepszej fury w tym powiecie nie ma!” ${fmt(reward)} trafia do sejfu, traktor stoi przed willą i czeka w twoim garażu.`, ttl: 18 });
+  g.notifyPlayer(p, { kind: 'missionDone', text: `Łysy: „Obiecałem furę marzeń? No to proszę – Ursus C-330! Legenda polskich pól, podrasowana: 120 po ulicy, a po polu 160 na godzinę. Lepszej fury w tym powiecie nie ma!” ${fmt(reward)} trafia do sejfu, traktor stoi przed willą i czeka w twoim garażu.`, ttl: 18 });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Misja „Na kopaninach” zaliczona! ${fmt(reward)} do sejfu, a ${p.name} dostał od Łysego… traktor.`, ttl: 12 });
   g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: 'Plakaty Łysego wiszą w całym powiecie – złodzieje zgarnęli nagrodę.' });
   return true;
@@ -86,7 +86,7 @@ function copReward(g, p) {
   M.copGift.add(p.id);
   p.lysyStops = (p.lysyStops || 0) + 1;
   giveTractor(g, p, LIMITED_TRACTOR_POLICE);
-  g.notifyPlayer(p, { kind: 'missionDone', text: 'Łysy: „Panie władzo, to ja się z tymi chuliganami nie znam! A w ramach dobrej współpracy… proszę, Ursus C-330. Legenda polskich pól, 140 na godzinę.” Traktor stoi przed willą i czeka w twoim garażu (możesz go też tuningować w komendzie).', ttl: 18 });
+  g.notifyPlayer(p, { kind: 'missionDone', text: 'Łysy: „Panie władzo, to ja się z tymi chuliganami nie znam! A w ramach dobrej współpracy… proszę, Ursus C-330. Legenda polskich pól, 120 po ulicy, a po polu 160 na godzinę.” Traktor stoi przed willą i czeka w twoim garażu (możesz go też tuningować w komendzie).', ttl: 18 });
   g.notifyTeam(TEAMS.POLICE, { kind: 'info', text: `${p.name} powstrzymał ludzi Łysego i odebrał od niego policyjny traktor.` });
   return true;
 }

@@ -1,5 +1,5 @@
 // v44: klient misji „Skok na domek”: Kombajn i stragany na rynku w Szerzynach, pick-up z przyczepką i rzeczami na pace,
-// okradany domek (wnętrze, śpiący domownik, 30 rzeczy, schowki), pasek hałasu, podpowiedzi [E], okno zlecenia, mapa.
+// okradany domek (wnętrze, śpiący domownik, 20 rzeczy, schowki), pasek hałasu, podpowiedzi [E], okno zlecenia, mapa.
 import * as THREE from 'three';
 import { heightAt, resolveCircle, isOnRoad } from '/shared/map.js';
 import { dist, wrapAngle, boxHit, clamp } from '/shared/geom.js';

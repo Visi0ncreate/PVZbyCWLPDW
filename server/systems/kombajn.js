@@ -1,7 +1,7 @@
 // v44: misja „Skok na domek” (dla złodziei, wielokrotna):
 //   1. Kombajn stoi na rynku w Szerzynach. [E] – zlecenie: losowy domek gdzieś na mapie i pick-up z przyczepką.
-//   2. [E] przy drzwiach domku – wejście. W sypialni śpi domownik. Kucając [C] zbiera się 30 rzeczy (razem 20 000 $):
-//      duże niesie się w rękach po jednej, drobiazgi do kieszeni, gotówkę trzeba znaleźć (10 miejsc, w 6 coś jest).
+//   2. [E] przy drzwiach domku – wejście. W sypialni śpi domownik. Kucając [C] zbiera się 20 rzeczy po 1000 $ (razem 20 000 $):
+//      duże niesie się w rękach po jednej, drobiazgi do kieszeni, gotówkę trzeba znaleźć (10 miejsc, w 4 coś jest).
 //   3. Hałas 0–100: chodzenie bez kucania, bieg, skok, zahaczenie niesioną rzeczą o ścianę lub mebel, cios, strzał.
 //      100 = domownik się budzi: policja od razu dostaje zgłoszenie, drzwi blokują się na kombajnLockSec, nic więcej nie da się wziąć.
 //   4. Bez pobudki: gdy 3/4 rzeczy jest już poza domem, sąsiad dzwoni na policję, ale dom zostaje otwarty.
@@ -73,7 +73,7 @@ export function accept(g, p, houseId = null) {
   Object.assign(M, fresh(), { state: 'active', no: M.no + 1, by: p.id });
   M.crew = new Set([p.id]);
   for (const q of g.players.values()) { q.haul = null; q.kbGrace = 0; }
-  // gotówka w losowych sześciu z dziesięciu schowków
+  // gotówka w losowych czterech z dziesięciu schowków
   const spots = SEARCH.map((_, i) => i);
   for (let i = spots.length - 1; i > 0; i--) { const j = Math.min(i, Math.floor(g.random() * (i + 1))); [spots[i], spots[j]] = [spots[j], spots[i]]; }
   ITEMS.forEach((it, i) => { if (it.cash) M.cash[spots.pop()] = i; });
