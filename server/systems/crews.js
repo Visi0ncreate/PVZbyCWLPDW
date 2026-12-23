@@ -74,6 +74,6 @@ export function checkEnd(g) {
     if (here.length <= 1) return g.end(here.length ? here[0] : null, 'forfeit');
   }
   if (g.elapsed < g.cfg.roundDurationSec) return;
-  const top = Math.max(...g.banks), best = list.filter((c) => g.banks[c] === top);
+  const sum = g.earnedBy, top = Math.max(...sum), best = list.filter((c) => sum[c] === top); // v50: sejf + zakupy
   g.end(best.length === 1 ? best[0] : null, 'time');
 }
