@@ -239,7 +239,7 @@ test('fotoradar: zgłasza szybkiego złodzieja, ignoruje policję, ma cooldown',
   assert.equal(evs('c1', 'camera').length, 0);
   game.vehicles.delete(pv.id); cop.vehicleId = null;
   // złodziej poniżej limitu
-  const tv = { id: 901, def: 't_shadow', team: 'thieves', owner: 't0', x: cam.rx, y: 0, z: cam.rz, yaw: 0, speed: 70 * KMH, hp: 180, driver: 't0', occupants: ['t0', null], siren: false };
+  const tv = { id: 901, def: 't_wicher', team: 'thieves', owner: 't0', x: cam.rx, y: 0, z: cam.rz, yaw: 0, speed: 70 * KMH, hp: 180, driver: 't0', occupants: ['t0', null], siren: false };
   game.vehicles.set(tv.id, tv); P('t0').vehicleId = tv.id;
   advance(0.1);
   assert.equal(evs('c1', 'camera').length, 0);

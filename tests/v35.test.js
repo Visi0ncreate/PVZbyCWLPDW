@@ -35,11 +35,11 @@ test('drzwi bazy: przeciwnik wchodzi tylko, gdy wolno mu wejść na teren bazy; 
   assert.equal(P('c0').x, x, 'daleko od drzwi nic się nie dzieje');
 });
 
-test('salon: Lancer i Fiesta stoją na dwóch obrotowych podestach, dla obu drużyn', () => {
+test('salon: Wicher i Iskra stoją na dwóch obrotowych podestach, dla obu drużyn', () => {
   const D = Object.values(M.cityShops).find((s) => s.displays?.length).displays;
   assert.equal(D.length, 2);
   for (const d of D) for (const team of ['police', 'thieves']) assert.equal(VEHICLE_BY_ID[d.vid[team]]?.team, team);
-  assert.deepEqual(D.map((d) => VEHICLE_BY_ID[d.vid.thieves].name), ['Lancer', 'Fiesta']);
+  assert.deepEqual(D.map((d) => VEHICLE_BY_ID[d.vid.thieves].name), ['Wicher', 'Iskra']);
   const gap = Math.hypot(D[0].x - D[1].x, D[0].z - D[1].z);
   assert.ok(gap > 6 && gap < 14, `odstęp aut ${gap}`);
 });

@@ -50,7 +50,7 @@ test('port: nabrzeże, kładka nad wodą, hangar i trasa do latarni są na mapie
   const L = m.pois.lighthouse, d = m.mission.drop;
   assert.ok(Math.hypot(d.x - L.x, d.z - L.z) < 40);
   // bus z misji nie jest w sklepie
-  assert.equal(VEHICLES.length, 29); // v28: + Lancer i Fiesta w policji, Fiesta u złodziei
+  assert.equal(VEHICLES.length, 30); // v59: bez Heist Vana i Lancera, + Wicher; v58: + Taran 4x4 w obu drużynach; v28: + Lancer i Fiesta w policji, Fiesta u złodziei
   assert.ok(!vehiclesForTeam('thieves').some((v) => v.mission));
   assert.equal(VEHICLE_BY_ID.m_van.maxSpeed, 90);
 });

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const load = async (n) => { const b = fs.readFileSync(new URL(`../client/models/car_${n}.glb`, import.meta.url)), { scene } = await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), ''); scene.updateMatrixWorld(true); return scene; };
-const CARS = ['hatch', 'sedan', 'coupe', 'suv', 'van', 'super', 'muscle', 'armored', 'kombi', 'mikro', 'pickup', 'kontener', 'lancer', 'fiesta'];
+const CARS = ['hatch', 'sedan', 'coupe', 'suv', 'van', 'super', 'muscle', 'armored', 'kombi', 'mikro', 'pickup', 'kontener', 'lancer', 'fiesta', 'taran'];
 
 test('auta: nie cięższe niż przed v56, skończone współrzędne, obie połówki takie same', async () => {
   for (const n of CARS) {

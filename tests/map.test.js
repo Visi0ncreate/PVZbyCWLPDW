@@ -80,12 +80,12 @@ test('mapa: komenda policji i 3 kryjówki złodziei z kompletnym wyposażeniem',
   }
 });
 
-test('pojazdy: 6 motocykli, 8/7 aut, 1 helikopter na drużynę, darmowe najtańsze auto', () => {
-  assert.equal(VEHICLES.length, 29); // v28: + Lancer i Fiesta w policji, Fiesta u złodziei
+test('pojazdy: 6 motocykli, 9/7 aut, 1 helikopter na drużynę, darmowe najtańsze auto', () => {
+  assert.equal(VEHICLES.length, 30); // v59: bez Heist Vana i Lancera, + Wicher; v58: + Taran 4x4 w obu drużynach; v28: + Lancer i Fiesta w policji, Fiesta u złodziei
   for (const team of ['police', 'thieves']) {
     const v = vehiclesForTeam(team);
     assert.equal(v.filter((x) => x.kind === 'moto').length, 6);
-    assert.equal(v.filter((x) => x.kind === 'car').length, team === 'police' ? 8 : 7);
+    assert.equal(v.filter((x) => x.kind === 'car').length, team === 'police' ? 9 : 7);
     assert.equal(v.filter((x) => x.kind === 'heli').length, 1);
     const free = freeVehicleFor(team);
     assert.equal(free.kind, 'car');

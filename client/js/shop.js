@@ -155,6 +155,7 @@ export class Shop {
     const plus = (a, b) => (a !== b ? ` <b class="tn-up">+${Math.round((a / b - 1) * 100)}%</b>` : '');
     $('shopInfo').innerHTML = `<h3>${esc(v.name)}</h3><p class="muted">${esc(v.desc)}</p>
       ${stat('Prędkość max', v.maxSpeed, 260, `${v.maxSpeed} km/h${plus(v.maxSpeed, v0.maxSpeed)}`)}
+      ${v.onroad ? stat('Na ulicy', v.maxSpeed * v.onroad, 260, `${Math.round(v.maxSpeed * v.onroad)} km/h`) : ''}
       ${stat('Przyspieszenie', v.accel, 16, v.accel.toFixed(1) + plus(v.accel, v0.accel))}
       ${stat('Prowadzenie', v.handling, 1, Math.round(v.handling * 100) + '%')}
       ${stat('Wytrzymałość', v.hp, 700, v.hp + plus(v.hp, v0.hp))}

@@ -8,7 +8,7 @@ import { stepGround } from '../shared/physics.js';
 import { VEHICLE_BY_ID } from '../shared/vehicles.js';
 import { AWARDS } from '../server/game.js';
 
-const M = makeGame().game.map, LANCER = VEHICLE_BY_ID.t_shadow;
+const M = makeGame().game.map, LANCER = VEHICLE_BY_ID.t_wicher;
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
 test('droga dochodzi do placu przed Rotexem', () => {

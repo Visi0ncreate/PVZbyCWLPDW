@@ -9,7 +9,7 @@ import { tunePrice, PAINT_PRICE } from '../shared/tuning.js';
 
 const M = makeGame().game.map;
 const HILL = { x: -695.3, z: -138.2, yaw: 1.587 }; // droga pod Jasłem ze wzniesieniem ok. 80 m dalej
-const LANCER = VEHICLE_BY_ID.t_shadow;
+const LANCER = VEHICLE_BY_ID.t_wicher;
 
 function drive(def, start, input, sec, dt = 1 / 60) {
   const s = { ...start }, log = { air: 0, maxH: 0, land: 0, vF0: null, yaw0: null, dv: 0, airEnd: null };

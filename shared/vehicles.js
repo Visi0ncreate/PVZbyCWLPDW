@@ -7,11 +7,13 @@
 
 const V = (o) => Object.freeze({ offroad: 0.55, mass: 1, ...o });
 
-// v28 (Patryk): Lancer (dawny Shadow Supercar złodziei) jest teraz w obu drużynach, a obok niego Fiesta –
-// identyczne statystyki, inny model. Cena obniżona o 5 000 $ (65 000 → 60 000).
-const LANCER_STATS = { kind: 'car', price: 60000, maxSpeed: 215, accel: 11.5, handling: 0.68, hp: 180, seats: 2, mass: 1.1 };
-const LANCER_DESC = 'Mitsubishi Lancer X. Jedno z najszybszych aut na wyspie. Bardzo drogie.';
-const FIESTA_DESC = 'Ford Fiesta. Osiągi identyczne jak Lancer – różni się tylko wyglądem.';
+// v59 (Patryk): Heist Van i osobny Lancer zniknęły z gry. Model Lancera (body lancer) mają Getaway Sedan i Patrol Sedan,
+// Fiesta (body fiesta, nazwa Iskra) jest autem ze średniej półki, Muscle Bandit wszedł na miejsce Lancera, a najdroższy jest Wicher.
+// Te trzy auta są w obu drużynach z identycznymi osiągami.
+const ISKRA_STATS = { kind: 'car', name: 'Iskra', price: 28000, maxSpeed: 172, accel: 9.0, handling: 0.84, hp: 165, seats: 4, mass: 1.0, body: 'fiesta', desc: 'Mały, szybki hatchback. Najlepiej skręca ze wszystkich aut, ale jest delikatny.' };
+const WICHER_STATS = { kind: 'car', name: 'Wicher', price: 80000, maxSpeed: 225, accel: 12.0, handling: 0.74, hp: 200, seats: 2, mass: 1.25, body: 'wicher', desc: 'Sportowe coupe. Najszybsze i najdroższe auto na wyspie, ale tylko dla 2 osób.' };
+// v58: terenówka według zdjęcia Patryka (bez marki) – szybsza po ziemi niż na ulicy: 165 km/h w terenie, 130 na drodze
+const TARAN_STATS = { kind: 'car', name: 'Taran 4x4', price: 42000, maxSpeed: 165, accel: 8.0, handling: 0.6, hp: 300, seats: 4, mass: 1.9, onroad: 130 / 165, offroad: 1, body: 'taran', desc: 'Terenówka na wielkich kołach: 165 km/h po ziemi, 130 na ulicy. Wytrzymała, zabiera 4 osoby.' };
 
 export const VEHICLES = [
   // ===== POLICJA – motocykle =====
@@ -21,16 +23,16 @@ export const VEHICLES = [
   V({ id: 'p_hawk',    team: 'police', kind: 'moto', name: 'Highway Hawk 650',   price: 26000, maxSpeed: 180, accel: 9.0, handling: 0.60, hp: 95,  seats: 2, mass: 0.45, body: 'moto_tour', desc: 'Na długie proste. Wysoka prędkość, słabo skręca w mieście.' }),
   V({ id: 'p_enduro',  team: 'police', kind: 'moto', name: 'Enduro Guard',       price: 20000,  maxSpeed: 120, accel: 8.5, handling: 0.85, hp: 85,  seats: 1, mass: 0.35, offroad: 0.97, body: 'moto_dirt', desc: 'Terenowy: poza drogą prawie nie traci prędkości.' }),
   V({ id: 'p_thunder', team: 'police', kind: 'moto', name: 'Thunder Cop 1000',   price: 42000, maxSpeed: 205, accel: 12.0,handling: 0.62, hp: 90,  seats: 1, mass: 0.45, body: 'moto_sport', desc: 'Najszybszy motor policji. Drogi i nerwowy.' }),
-  // ===== POLICJA – auta =====
-  V({ id: 'p_compact', team: 'police', kind: 'car',  name: 'Patrol Compact',     price: 0,     maxSpeed: 115, accel: 5.5, handling: 0.78, hp: 160, seats: 2, mass: 1.0, body: 'hatch', desc: 'Darmowy miejski radiowóz na start.' }),
-  V({ id: 'p_sedan',   team: 'police', kind: 'car',  name: 'Patrol Sedan',       price: 15000,  maxSpeed: 140, accel: 6.5, handling: 0.72, hp: 210, seats: 4, mass: 1.2, body: 'sedan', desc: 'Standardowy radiowóz, 4 miejsca.' }),
-  V({ id: 'p_coupe',   team: 'police', kind: 'car',  name: 'Pursuit Coupe',      price: 34000, maxSpeed: 175, accel: 9.0, handling: 0.72, hp: 170, seats: 2, mass: 1.1, body: 'coupe', desc: 'Sportowy radiowóz do szybkich pościgów.' }),
-  V({ id: 'p_suv',     team: 'police', kind: 'car',  name: 'SUV Enforcer',       price: 30000, maxSpeed: 135, accel: 6.0, handling: 0.55, hp: 360, seats: 4, mass: 2.0, offroad: 0.85, body: 'suv', desc: 'Wytrzymały, ciężki. Idealny do blokad i taranowania.' }),
-  V({ id: 'p_van',     team: 'police', kind: 'car',  name: 'Van Tactical',       price: 24000, maxSpeed: 115, accel: 4.5, handling: 0.45, hp: 320, seats: 8, mass: 2.2, body: 'van', desc: 'Duży, 8 miejsc. Przerzut całego oddziału.' }),
-  V({ id: 'p_gt',      team: 'police', kind: 'car',  name: 'Interceptor GT',     price: 60000, maxSpeed: 200, accel: 10.5,handling: 0.66, hp: 220, seats: 2, mass: 1.2, body: 'super', desc: 'Najszybszy radiowóz. Bardzo drogi.' }),
-  // v28: Lancer i Fiesta – w obu drużynach, te same osiągi (różni je tylko wygląd)
-  V({ id: 'p_lancer',  ...LANCER_STATS, team: 'police', name: 'Lancer', body: 'lancer', desc: LANCER_DESC }),
-  V({ id: 'p_fiesta',  ...LANCER_STATS, team: 'police', name: 'Fiesta', body: 'fiesta', desc: FIESTA_DESC }),
+  // ===== POLICJA – auta (od najtańszego) =====
+  V({ id: 'p_compact', team: 'police', kind: 'car',  name: 'Patrol Compact',     price: 0,     maxSpeed: 120, accel: 5.8, handling: 0.78, hp: 160, seats: 2, mass: 1.0, body: 'hatch', desc: 'Darmowy miejski radiowóz na start.' }),
+  V({ id: 'p_sedan',   team: 'police', kind: 'car',  name: 'Patrol Sedan',       price: 14000, maxSpeed: 150, accel: 7.2, handling: 0.73, hp: 210, seats: 4, mass: 1.2, body: 'lancer', desc: 'Standardowy radiowóz, 4 miejsca.' }),
+  V({ id: 'p_van',     team: 'police', kind: 'car',  name: 'Van Tactical',       price: 20000, maxSpeed: 125, accel: 5.0, handling: 0.48, hp: 340, seats: 8, mass: 2.2, body: 'van', desc: 'Duży, 8 miejsc. Przerzut całego oddziału.' }),
+  V({ id: 'p_fiesta',  ...ISKRA_STATS, team: 'police' }),
+  V({ id: 'p_suv',     team: 'police', kind: 'car',  name: 'SUV Enforcer',       price: 32000, maxSpeed: 145, accel: 6.5, handling: 0.56, hp: 380, seats: 4, mass: 2.0, offroad: 0.85, body: 'suv', desc: 'Wytrzymały, ciężki. Idealny do blokad i taranowania.' }),
+  V({ id: 'p_coupe',   team: 'police', kind: 'car',  name: 'Pursuit Coupe',      price: 38000, maxSpeed: 188, accel: 9.8, handling: 0.74, hp: 180, seats: 2, mass: 1.1, body: 'coupe', desc: 'Sportowy radiowóz do szybkich pościgów.' }),
+  V({ id: 'p_taran',   ...TARAN_STATS, team: 'police' }),
+  V({ id: 'p_gt',      team: 'police', kind: 'car',  name: 'Interceptor GT',     price: 58000, maxSpeed: 208, accel: 11.0,handling: 0.68, hp: 220, seats: 2, mass: 1.2, body: 'super', desc: 'Bardzo szybki radiowóz na długie pościgi.' }),
+  V({ id: 'p_wicher',  ...WICHER_STATS, team: 'police' }),
   // ===== POLICJA – helikopter =====
   V({ id: 'p_heli',    team: 'police', kind: 'heli', name: 'Sky Sentinel',       price: 85000, maxSpeed: 165, accel: 6.0, handling: 0.60, hp: 220, seats: 2, mass: 1.5, offroad: 1, body: 'heli', spotlight: true, desc: 'Lekki helikopter obserwacyjny z reflektorem: podświetla złodziei na mapie całej policji. Brak uzbrojenia z miejsca.' }),
 
@@ -41,14 +43,14 @@ export const VEHICLES = [
   V({ id: 't_ghost',   team: 'thieves', kind: 'moto', name: 'Dirt Ghost',        price: 20000,  maxSpeed: 118, accel: 9.0, handling: 0.88, hp: 80,  seats: 1, mass: 0.35, offroad: 0.98, body: 'moto_dirt', desc: 'Terenowy: ucieczka przez pola, gdzie radiowozy grzęzną.' }),
   V({ id: 't_chopper', team: 'thieves', kind: 'moto', name: 'Outlaw Chopper',    price: 23000,  maxSpeed: 130, accel: 6.5, handling: 0.55, hp: 140, seats: 2, mass: 0.6, body: 'moto_chopper', desc: 'Wytrzymały, wolniejszy. Kufry: pasażer i duża odporność na ostrzał.' }),
   V({ id: 't_phantom', team: 'thieves', kind: 'moto', name: 'Phantom 1000',      price: 45000, maxSpeed: 210, accel: 12.0,handling: 0.62, hp: 85,  seats: 1, mass: 0.45, body: 'moto_sport', desc: 'Najszybszy motor złodziei. Najdroższy.' }),
-  // ===== ZŁODZIEJE – auta =====
-  V({ id: 't_rusty',   team: 'thieves', kind: 'car',  name: 'Rusty Hatch',       price: 0,     maxSpeed: 110, accel: 5.0, handling: 0.75, hp: 150, seats: 2, mass: 1.0, body: 'hatch', desc: 'Darmowy grat na start.' }),
-  V({ id: 't_getaway', team: 'thieves', kind: 'car',  name: 'Getaway Sedan',     price: 15000,  maxSpeed: 145, accel: 7.0, handling: 0.72, hp: 190, seats: 4, mass: 1.2, body: 'sedan', desc: 'Standardowe auto ucieczkowe na 4 osoby.' }),
-  V({ id: 't_muscle',  team: 'thieves', kind: 'car',  name: 'Muscle Bandit',     price: 32000, maxSpeed: 185, accel: 10.0,handling: 0.48, hp: 200, seats: 2, mass: 1.4, body: 'muscle', desc: 'Mocne i szybkie na prostej, słabo skręca.' }),
-  V({ id: 't_heist',   team: 'thieves', kind: 'car',  name: 'Heist Van',         price: 25000, maxSpeed: 112, accel: 4.5, handling: 0.45, hp: 300, seats: 8, mass: 2.2, body: 'van', desc: 'Duża pojemność, wolny. Dla całej ekipy.' }),
-  V({ id: 't_armored', team: 'thieves', kind: 'car',  name: 'Armored Crook',     price: 40000, maxSpeed: 125, accel: 5.5, handling: 0.52, hp: 450, seats: 4, mass: 2.4, offroad: 0.75, body: 'armored', desc: 'Opancerzone i bardzo wytrzymałe, ale wolniejsze.' }),
-  V({ id: 't_shadow',  ...LANCER_STATS, team: 'thieves', name: 'Lancer', body: 'lancer', desc: LANCER_DESC }),
-  V({ id: 't_fiesta',  ...LANCER_STATS, team: 'thieves', name: 'Fiesta', body: 'fiesta', desc: FIESTA_DESC }),
+  // ===== ZŁODZIEJE – auta (od najtańszego) =====
+  V({ id: 't_rusty',   team: 'thieves', kind: 'car',  name: 'Rusty Hatch',       price: 0,     maxSpeed: 115, accel: 5.4, handling: 0.76, hp: 150, seats: 4, mass: 1.0, body: 'astra', desc: 'Darmowy grat na start, 4 miejsca.' }),
+  V({ id: 't_getaway', team: 'thieves', kind: 'car',  name: 'Getaway Sedan',     price: 14000, maxSpeed: 152, accel: 7.4, handling: 0.74, hp: 190, seats: 4, mass: 1.2, body: 'lancer', desc: 'Standardowe auto ucieczkowe na 4 osoby.' }),
+  V({ id: 't_fiesta',  ...ISKRA_STATS, team: 'thieves' }),
+  V({ id: 't_armored', team: 'thieves', kind: 'car',  name: 'Armored Crook',     price: 36000, maxSpeed: 132, accel: 5.8, handling: 0.53, hp: 450, seats: 4, mass: 2.4, offroad: 0.75, body: 'armored', desc: 'Opancerzone i bardzo wytrzymałe, ale wolniejsze.' }),
+  V({ id: 't_taran',   ...TARAN_STATS, team: 'thieves' }),
+  V({ id: 't_muscle',  team: 'thieves', kind: 'car',  name: 'Muscle Bandit',     price: 55000, maxSpeed: 206, accel: 11.2,handling: 0.60, hp: 230, seats: 2, mass: 1.4, body: 'muscle', desc: 'Mocne i bardzo szybkie na prostej, gorzej skręca.' }),
+  V({ id: 't_wicher',  ...WICHER_STATS, team: 'thieves' }),
   // ===== ZŁODZIEJE – helikopter =====
   V({ id: 't_heli',    team: 'thieves', kind: 'heli', name: 'Black Raven',       price: 90000, maxSpeed: 185, accel: 7.0, handling: 0.65, hp: 200, seats: 4, mass: 1.5, offroad: 1, body: 'heli', desc: 'Szybka ucieczka i przerzut 4-osobowej ekipy między miasteczkami.' }),
 ];
@@ -113,6 +115,7 @@ export function windowSeat(def, seat) {
   const side = seat % 2 === 1 ? 1 : -1, row = Math.floor(seat / 2);
   if (def.kind === 'heli') return { side, r: 1.15, f: 0.4 - row * 1.0, y: 1.55 };
   if (def.kind === 'boat') return { side, r: 1.0, f: 0.2 - row * 1.1, y: 1.45 };
+  if (def.body === 'taran') return { side, r: 0.95, f: 0.05 - row * 0.95, y: 1.6 };
   return { side, r: big ? 1.12 : 0.92, f: 0.12 - row * (big ? 1.15 : 0.85), y: big ? 1.75 : 1.25 };
 }
 // Pozycja ramion pasażera wychylonego przez okno (świat). Prawa strona pojazdu = (−cos yaw, sin yaw).
@@ -135,17 +138,20 @@ export function windowAimOk(v, side, dx, dz, arc = WINDOW_ARC) {
 // roof – spód dachu nad głową na przednich i tylnych siedzeniach (zmierzony na modelach),
 // solid – za kabiną ściana bez okien (dostawczak, pick-up, wywrotka).
 export const CABINS = {
-  hatch: { w: 0.73, y0: 0.92, y1: 1.5, zf: 0.62, zr: -1.65, split: -0.32, seat: [0.35, 0.5, -0.08], roof: [1.48] },
-  sedan: { w: 0.74, y0: 0.92, y1: 1.46, zf: 0.68, zr: -1.35, split: -0.32, seat: [0.36, 0.48, -0.08], back: -0.98, roof: [1.45, 1.35] },
-  coupe: { w: 0.74, y0: 0.86, y1: 1.3, zf: 0.48, zr: -1.28, split: -0.62, seat: [0.37, 0.4, -0.16], roof: [1.31] },
-  suv: { w: 0.84, y0: 1.12, y1: 1.84, zf: 0.88, zr: -2.2, split: -0.12, seat: [0.4, 0.8, 0.08], back: -0.92, roof: [1.85, 1.87] },
-  van: { w: 0.9, y0: 1.2, y1: 2.2, zf: 1.62, zr: -2.6, split: 0.28, seat: [0.45, 1.02, 0.66], solid: true, roof: [2.26] },
-  super: { w: 0.74, y0: 0.78, y1: 1.15, zf: 0.6, zr: -1.18, split: -0.6, seat: [0.38, 0.33, -0.1], roof: [1.2] },
-  muscle: { w: 0.78, y0: 0.93, y1: 1.4, zf: 0.45, zr: -1.2, split: -0.6, seat: [0.38, 0.45, -0.2], roof: [1.4] },
+  hatch: { w: 0.73, y0: 0.92, y1: 1.5, zf: 0.62, zr: -1.65, split: -0.32, seat: [0.35, 0.5, -0.08], roof: [1.5] },
+  sedan: { w: 0.74, y0: 0.92, y1: 1.46, zf: 0.68, zr: -1.35, split: -0.32, seat: [0.36, 0.48, -0.08], back: -0.98, roof: [1.46, 1.36] },
+  coupe: { w: 0.74, y0: 0.86, y1: 1.3, zf: 0.48, zr: -1.28, split: -0.62, seat: [0.37, 0.4, -0.16], roof: [1.33] },
+  suv: { w: 0.84, y0: 1.12, y1: 1.84, zf: 0.88, zr: -2.2, split: -0.12, seat: [0.4, 0.8, 0.08], back: -0.92, roof: [1.87, 1.88] },
+  van: { w: 0.9, y0: 1.2, y1: 2.2, zf: 1.62, zr: -2.6, split: 0.28, seat: [0.45, 1.02, 0.66], solid: true, roof: [2.25] },
+  super: { w: 0.74, y0: 0.78, y1: 1.15, zf: 0.6, zr: -1.18, split: -0.6, seat: [0.38, 0.33, -0.1], roof: [1.22] },
+  muscle: { w: 0.78, y0: 0.93, y1: 1.4, zf: 0.45, zr: -1.2, split: -0.6, seat: [0.38, 0.45, -0.2], roof: [1.42] },
   armored: { w: 0.94, y0: 1.32, y1: 2.12, zf: 1.06, zr: -2.5, split: -0.1, seat: [0.45, 1.02, 0.34], back: -0.7, roof: [2.18, 2.18] },
-  pickup: { w: 0.82, y0: 1.1, y1: 1.83, zf: 0.95, zr: -0.76, split: -0.6, seat: [0.4, 0.8, 0.1], solid: true, roof: [1.85] },
-  lancer: { w: 0.77, y0: 0.95, y1: 1.49, zf: 0.6, zr: -1.4, split: -0.28, seat: [0.36, 0.48, -0.06], back: -0.95, roof: [1.45, 1.39] },
-  fiesta: { w: 0.74, y0: 0.96, y1: 1.48, zf: 0.56, zr: -1.8, split: -0.21, seat: [0.35, 0.48, -0.02], back: -0.88, roof: [1.41, 1.44] },
+  pickup: { w: 0.82, y0: 1.1, y1: 1.83, zf: 0.95, zr: -0.76, split: -0.6, seat: [0.4, 0.8, 0.1], solid: true, roof: [1.86] },
+  lancer: { w: 0.77, y0: 0.95, y1: 1.49, zf: 0.6, zr: -1.4, split: -0.28, seat: [0.36, 0.48, -0.06], back: -0.95, roof: [1.47, 1.37] },
+  fiesta: { w: 0.74, y0: 0.96, y1: 1.48, zf: 0.56, zr: -1.8, split: -0.21, seat: [0.35, 0.48, -0.02], back: -0.88, roof: [1.43, 1.46] },
+  wicher: { w: 0.77, y0: 0.9, y1: 1.35, zf: 0.6, zr: -1.4, split: -0.64, seat: [0.37, 0.42, -0.12], roof: [1.33] },
+  astra: { w: 0.73, y0: 0.93, y1: 1.42, zf: 0.54, zr: -1.5, split: -0.28, seat: [0.35, 0.46, -0.04], back: -0.9, roof: [1.42, 1.34] },
+  taran: { w: 0.78, y0: 1.27, y1: 1.88, zf: 0.85, zr: -2.15, split: -0.14, seat: [0.36, 0.95, -0.02], back: -0.95, roof: [1.95, 1.95] },
   wywrotka: { w: 1.2, y0: 2.1, y1: 2.95, zf: 3.45, zr: 1.75, split: 1.95, seat: [0.55, 1.72, 2.4], solid: true, roof: [2.88] },
 };
 export const cabinOf = (def) => (def && def.kind === 'car' && !def.open && CABINS[def.body]) || null;
@@ -202,7 +208,7 @@ export function seatHit(def, v, seat, ox, oy, oz, dx, dy, dz) {
 }
 
 // v42: rzeczywiste wymiary nadwozi bez lusterek (połowa szerokości i długości, m; zmierzone na modelach) – zderzenia z autami NPC i znakami.
-const BODY_SIZE = { hatch: [0.92, 2.0], sedan: [0.94, 2.42], coupe: [0.95, 2.32], muscle: [0.98, 2.58], suv: [1.0, 2.44], van: [1.03, 2.7], pickup: [1.0, 2.7], armored: [1.1, 2.65], super: [0.98, 2.34], lancer: [0.94, 2.32], fiesta: [0.92, 2.0], wywrotka: [1.4, 3.7] };
+const BODY_SIZE = { hatch: [0.92, 2.0], sedan: [0.94, 2.42], coupe: [0.95, 2.32], muscle: [0.98, 2.58], suv: [1.0, 2.44], van: [1.03, 2.7], pickup: [1.0, 2.7], armored: [1.1, 2.65], super: [0.98, 2.34], lancer: [0.94, 2.32], fiesta: [0.92, 2.0], wicher: [0.98, 2.4], astra: [0.9, 2.06], taran: [0.98, 2.4], wywrotka: [1.4, 3.7] };
 export function vehicleSize(def) { const [hw, hl] = BODY_SIZE[def.body] || (def.kind === 'moto' ? [0.4, 1.1] : [1.0, 2.2]); return { hw, hl }; }
 
 export function vehicleRadius(def) {
