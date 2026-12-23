@@ -510,7 +510,7 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Tryb 2 – Złodzieje kontra złodzieje**: patrz v48 niżej.
 - **Tryb 3 – Klasyczny** (domyślny): dotychczasowa rozgrywka z progiem łupu.
 
-## Nowości v49 – nowy wygląd menu i lobby
+### Nowości v49 – nowy wygląd menu i lobby
 
 - **Tło menu to scena z gry:** nocny pościg na ulicy w Skołyszynie z modelami policjantów, złodzieja, radiowozów i śmigłowca. Syreny błyskają, pada deszcz, scena lekko rusza się za myszą. Osobna scena jest za oknem lobby.
 - **Pasek boczny** z pseudonimem i pozycjami: Utwórz lobby, Dołącz do gry, Ustawienia, Sterowanie. W lobby pokazuje kod.
