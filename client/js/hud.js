@@ -100,7 +100,8 @@ export class Hud {
     // v21: ikony-pinezki (czubek = miejsce na mapie); PIN = wysokość ikony
     const zoom = full ? Math.min(1, Math.log2(V.zoom) / 3) : 0; // 0 = cała wyspa, 1 = blisko
     const PIN = (full ? 40 + 13 * zoom : 35) * k; // wysokość pinezki
-    const townY = (t) => P(0, t.minZ - 4)[1] - PIN * 0.85; // wysokość napisu z nazwą miasta na dużej mapie
+    // wysokość napisu z nazwą miasta na dużej mapie: tuż nad miastem, a wyżej tylko tam, gdzie przy górnej krawędzi stoi pinezka garażu
+    const townY = (t) => P(0, t.minZ - 6)[1] - ((m.cityGarages || []).some((c) => c.townId === t.id && c.z - t.minZ < 70) ? PIN * 0.85 : 9 * k);
     // napady: małe (sklepy) – zielona pinezka, średnie (lombard, Orlen, Rotex) – bank; trwający = czerwony pierścień, odnowienie = szara
     for (const t of m.targets) {
       const [x, y] = P(t.x, t.z); if (!inView(x, y)) continue;
@@ -210,7 +211,7 @@ export class Hud {
       // wywrotka w Święcanach – zleceniodawca (ikona misji)
       if (team === 'thieves' && vc && vc.st !== 2) at(VM.owner.x, VM.owner.z, () => {
         // na dużej mapie pinezka weszłaby na nazwę miasta – wtedy stoi nad napisem, a kreska prowadzi do właściwego miejsca
-        const y0 = P(0, VM.owner.z)[1], T = m.towns.find((t) => VM.owner.x > t.minX && VM.owner.x < t.maxX && VM.owner.z > t.minZ - 5 && VM.owner.z < t.maxZ), ly = T ? townY(T) : 0, half = 12 * k;
+        const y0 = P(0, VM.owner.z)[1], T = m.towns.find((t) => VM.owner.x > t.minX && VM.owner.x < t.maxX && VM.owner.z > t.minZ - 5 && VM.owner.z < t.maxZ), ly = T ? townY(T) : 0, half = 10 * k;
         const up = full && T && y0 - PIN * MISSION_PIN < ly + half && y0 > ly - half ? y0 - ly + half : 0;
         if (up) { ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -up); ctx.stroke(); dot(ctx, 0, 0, 3.5 * k, '#f59e0b', '#10151f'); }
         ctx.translate(0, -up); pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: vc.st === 0 && !vm?.cd ? 1 : 0.55 });
@@ -263,7 +264,7 @@ export class Hud {
     };
     const mid = (a, i) => a.reduce((q, p) => q + p[i], 0) / a.length;
     if (full) { for (const a of [m.mountains, m.forest]) label(a.name, mid(a.area, 0), mid(a.area, 1), 'area', a === m.mountains ? '#f1f5f9' : null); label(m.swamp.name, m.swamp.x, m.swamp.z, 'area'); }
-    for (const t of m.towns) { if (full) label(t.name, t.x, t.minZ - 4, 'town', null, townY(t) - P(0, t.minZ - 4)[1]); else label(t.name, t.x, t.z, 'town'); }
+    for (const t of m.towns) { if (full) label(t.name, t.x, t.minZ, 'town', null, townY(t) - P(0, t.minZ)[1]); else label(t.name, t.x, t.z, 'town'); }
     if (full) {
       const above = (b) => [b.x, b.z, 'poi'], up = -PIN * 1.2 - 8 * k;
       label('Policja', ...above(m.bases.police), '#a9cbff', up);
