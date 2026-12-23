@@ -507,8 +507,17 @@ tests/                    testy node:test
 Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 
 - **Tryb 1 – Zamiana stron**: czas rundy z lobby dzieli się na dwie równe połowy. Po pierwszej jest 12 s przerwy (`halfBreakSec`) i drużyny zamieniają się rolami. Druga połowa startuje od zera: mapa, misje, pieniądze i ekwipunek. Wygrywa drużyna, która na koniec swojej połowy jako złodzieje miała więcej w sejfie (wypłaty i kaucje z sejfu obniżają wynik), a przy równych kwotach jest remis. Gdy policja zamknie wszystkich, połowa kończy się wcześniej. Progu łupu nie ma; nagrody za misje i kaucja liczą się od domyślnych $100 000. Wynik meczu: `server/match.js`.
-- **Tryb 2**: puste miejsce na później, nie da się go wybrać.
+- **Tryb 2 – Złodzieje kontra złodzieje**: patrz v48 niżej.
 - **Tryb 3 – Klasyczny** (domyślny): dotychczasowa rozgrywka z progiem łupu.
+
+### Nowości v48 – złodzieje kontra złodzieje
+
+- **Ekipy** (`CREWS` w `shared/config.js`): host wybiera 2 albo 3. *Kaptury* mają bazę po lewej (Baza #2), *Skóry* po prawej u góry (Baza #1), *Dresy* po prawej na dole (Baza #3, tylko przy 3 ekipach; przy 2 jest zamknięta). Każda ekipa ma własny model postaci, kolor na mapie i osobny sejf. Do cudzej bazy ani do komendy nie da się wejść.
+- **Wygrana**: po czasie wygrywa ekipa z największą kwotą w sejfie, równe sejfy to remis. Gdy zostanie jedna ekipa, wygrywa walkowerem.
+- **Rywale**: można do nich strzelać. Dobicie powalonego daje 30% gotówki, którą miał przy sobie. Powalony wraca do swojej bazy po 10 s (`crewDownedSec`); aresztu i kaucji nie ma.
+- **Misje i napady** są wspólne. Zlecenie należy do ekipy, która je wzięła, reszta czeka albo przeszkadza. Artur, Łysy i Rotex to zlecenia raz na rundę **dla każdej ekipy** (`server/systems/crews.js`).
+- **Policja NPC** (`server/systems/npcPolice.js`): 4 radiowozy przy 2 ekipach i 6 przy 3, po dwóch policjantów. Dostaje te same zgłoszenia co gracze-policjanci: alarmy napadów, misje i fotoradary. Jedzie ulicami na sygnale, ściga, wysiada i strzela. Policjantów i radiowozy można zniszczyć; nowy patrol wyjeżdża z komendy po 45 s (`npcPoliceRespawnSec`). Trop gubi po 15 s bez kontaktu albo gdy złodziej wjedzie do swojej bazy.
+- Modele: `client/models/thief_skory.glb` i `thief_dresy.glb` z `tools/characters/real/crews.py`. Testy: `tests/v48.test.js`.
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 

@@ -64,7 +64,7 @@ export class Shop {
   render() {
     if (!this.mode) return;
     const g = this.g, me = g.snap?.me; if (!me) return;
-    $('shopMoney').textContent = 'Gotówka: ' + money(me.money) + (g.team === 'thieves' ? ` · sejf drużyny: ${money(g.snap.loot)}` : '') + (me.disc ? ` · zniżka −${Math.round(me.disc * 100)}% 🌋` : '');
+    $('shopMoney').textContent = 'Gotówka: ' + money(me.money) + (g.team === 'thieves' ? ` · sejf ${g.crew != null ? 'ekipy' : 'drużyny'}: ${money(g.snap.loot)}` : '') + (me.disc ? ` · zniżka −${Math.round(me.disc * 100)}% 🌋` : '');
     const tabs = $('shopTabs');
     if (this.mode === 'safe') { tabs.innerHTML = ''; this.renderSafe(me); return; }
     if (this.mode === 'npc' || this.mode === 'guns') {
@@ -200,7 +200,7 @@ export class Shop {
     this.preview?.stop();
     const bank = g.snap.loot;
     $('shopList').innerHTML = `<div class="safe-box">
-      <div class="safe-big">${money(bank)}</div><div class="muted">w sejfie drużyny (wspólny dla 3 kryjówek)${g.setup.half ? (g.setup.half.n === 2 ? ` · do pobicia: ${money(g.setup.half.target)}` : ' · liczy się stan sejfu na koniec połowy') : ` · cel: ${money(g.setup.lootThreshold)}`}</div>
+      <div class="safe-big">${money(bank)}</div><div class="muted">${g.crew != null ? 'w sejfie ekipy · wygrywa ekipa z najpełniejszym sejfem' : 'w sejfie drużyny (wspólny dla 3 kryjówek)'}${g.crew != null ? '' : g.setup.half ? (g.setup.half.n === 2 ? ` · do pobicia: ${money(g.setup.half.target)}` : ' · liczy się stan sejfu na koniec połowy') : ` · cel: ${money(g.setup.lootThreshold)}`}</div>
       <div class="safe-cash">Przy sobie: <b>${money(me.money)}</b> <span class="warn">– przepada przy zatrzymaniu lub eliminacji</span></div>
       <div class="row"><button class="btn green" id="depAll" ${me.money > 0 ? '' : 'disabled'}>Wpłać wszystko</button>
         <input id="safeAmt" type="number" min="1" step="500" value="1000"><button class="btn" id="depAmt">Wpłać</button><button class="btn ghost" id="wdAmt">Wypłać</button></div>
@@ -227,14 +227,14 @@ export class Shop {
     const g = this.g, me = g.snap?.me; if (!me) return;
     const list = me.bail || [];
     const bank = g.snap.loot;
-    $('bailList').innerHTML = `<p class="muted">Gotówka przy sobie: ${money(me.money)} · sejf drużyny: ${money(bank)}. ${g.setup.half && g.setup.bailOfThreshold > 0 ? 'Kaucja ma stałą kwotę.' : g.setup.bailOfThreshold > 0 ? `Kaucja = ${Math.round(g.setup.bailOfThreshold * 100)}% progu łupu (${money(g.setup.lootThreshold)}).` : `Kaucja = ${Math.round(g.setup.bailShare * 100)}% łupu ukradzionego w tej rundzie (min. ${money(g.setup.bailMin)}).`} Kaucję można wpłacić z dowolnego miejsca.</p>` +
+    $('bailList').innerHTML = (g.crew != null ? `<p class="muted">Gotówka przy sobie: ${money(me.money)} · sejf ekipy: ${money(bank)}.</p>` : `<p class="muted">Gotówka przy sobie: ${money(me.money)} · sejf drużyny: ${money(bank)}. ${g.setup.half && g.setup.bailOfThreshold > 0 ? 'Kaucja ma stałą kwotę.' : g.setup.bailOfThreshold > 0 ? `Kaucja = ${Math.round(g.setup.bailOfThreshold * 100)}% progu łupu (${money(g.setup.lootThreshold)}).` : `Kaucja = ${Math.round(g.setup.bailShare * 100)}% łupu ukradzionego w tej rundzie (min. ${money(g.setup.bailMin)}).`} Kaucję można wpłacić z dowolnego miejsca.</p>`) +
       (list.length ? list.map((b) => `<div class="bail-row"><span>⛓ ${esc(g.names.get(b.id) || b.name)}${b.id === g.myId ? ' (ty)' : ''} · ${b.left < 0 ? 'bez limitu' : b.left + ' s'}</span>
         <span><button class="btn small" data-bail="${b.id}" data-src="cash" ${me.money < b.amount ? 'disabled' : ''}>Gotówką ${money(b.amount)}</button>
         <button class="btn small" data-bail="${b.id}" data-src="bank" ${bank < b.amount ? 'disabled' : ''}>Z sejfu ${money(b.amount)}</button></span></div>`).join('')
-        : '<p>Nikt z drużyny nie siedzi w areszcie.</p>');
+        : `<p>${g.crew != null ? 'W tym trybie nie ma aresztu ani kaucji.' : 'Nikt z drużyny nie siedzi w areszcie.'}</p>`);
     $('bailList').querySelectorAll('[data-bail]').forEach((b) => b.onclick = () => g.net.send({ t: 'bail', target: b.dataset.bail, source: b.dataset.src }));
     if (g.setup.allowMoneyTransfer) {
-      const mates = g.setup.players.filter((p) => p.team === g.team && p.id !== g.myId);
+      const mates = g.setup.players.filter((p) => g.same(p) && p.id !== g.myId);
       $('transferBox').innerHTML = `<h3>Przelew w drużynie</h3><div class="row"><select id="trTo">${mates.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><input id="trAmt" type="number" min="1" value="1000"><button class="btn" id="trBtn">Wyślij</button></div>`;
       $('trBtn').onclick = () => g.net.send({ t: 'transfer', to: $('trTo').value, amount: +$('trAmt').value });
     } else $('transferBox').innerHTML = '<p class="muted">Przelewy w drużynie są wyłączone w tej rundzie.</p>';

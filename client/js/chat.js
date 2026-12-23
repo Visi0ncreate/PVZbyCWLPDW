@@ -1,4 +1,5 @@
 // v34: czat – w lobby (pole pod drużynami) i w grze: [Enter] do wszystkich, [T] tylko do swojej drużyny.
+import { CREWS } from '/shared/config.js';
 const $ = (id) => document.getElementById(id);
 const MAX_LINES = 6, SHOW_MS = 14000;
 
@@ -33,7 +34,8 @@ export class Chat {
     const row = () => {
       const el = document.createElement('div'), who = document.createElement('b');
       who.className = m.team === 'police' ? 'pol' : m.team === 'thieves' ? 'thf' : '';
-      who.textContent = m.from + ': '; el.append(m.only ? '[drużyna] ' : '', who, m.text);
+      if (m.crew != null) who.style.color = CREWS[m.crew].color; // v48
+      who.textContent = m.from + ': '; el.append(m.only ? (m.crew != null ? '[ekipa] ' : '[drużyna] ') : '', who, m.text);
       return el;
     };
     const a = row(); this.log.append(a);

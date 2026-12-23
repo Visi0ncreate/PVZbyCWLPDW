@@ -4,12 +4,19 @@ import { VEHICLE_BY_ID, vehicleRadius, freeVehicleFor, isAir } from '../../share
 import { maxPlausibleSpeed, CAR_AIR_MAX, CAR_GRAVITY, CAR_WATER_Y } from '../../shared/physics.js';
 import { tunedDef, normTune, tunePrice, tunable, PAINTS, ENGINE_LEVELS, ARMOR_LEVELS } from '../../shared/tuning.js';
 import { dist, sameFloor } from '../../shared/geom.js';
-import { heightAt, baseAt, nearestBase, deckAt, resolveCircle, isSea, WATER_LEVEL, DEEP_WATER } from '../../shared/map.js';
+import { heightAt, deckAt, resolveCircle, isSea, WATER_LEVEL, DEEP_WATER } from '../../shared/map.js';
 
 const alt = (g, v) => (VEHICLE_BY_ID[v.def]?.kind === 'boat' || v.flooded ? 0 : v.y - heightAt(g.map, v.x, v.z));
 export const LOCK_RANGE = 40; // zasięg pilota w kluczykach (m)
 
 // v12: drużyna, po której stronie jest pojazd: kierowcy (np. złodziej w radiowozie), a bez kierowcy – właściciela.
+// v48: swój pojazd (prowadzony przez swojego, a bez kierowcy: własny, kolegi z ekipy albo z misji ekipy)
+export function friendly(g, v, p) {
+  const d = g.players.get(v.driver) || g.players.get(v.owner);
+  if (d) return g.same(d, p);
+  return v.team === p.team && !(v.mission && missionRival(g, v, p));
+}
+function missionRival(g, v, p) { const M = g[g._mission?.missionKeyOfVehicle(v)]; return p.crew != null && M?.side != null && M.side !== p.crew; }
 export function vehTeam(g, v) {
   const d = v.driver && g.players.get(v.driver);
   return d ? d.team : v.team;
@@ -29,7 +36,8 @@ export function canBoard(g, p, v) {
   if (v.flooded) return { ok: false, why: 'Silnik zalany – to auto już nie pojedzie.' };
   if (v.locked) return { ok: false, why: 'Pojazd jest zamknięty.' };
   if (v.team !== p.team && (v.mission || !v.owner)) return { ok: false, why: 'Tego pojazdu nie możesz użyć.' };
-  for (const id of v.occupants) { const q = id && g.players.get(id); if (q && q.team !== p.team) return { ok: false, why: 'W środku siedzi ktoś z drugiej drużyny.' }; }
+  if (v.mission && missionRival(g, v, p)) return { ok: false, why: 'Tym pojazdem jeździ teraz inna ekipa.' };
+  for (const id of v.occupants) { const q = id && g.players.get(id); if (q && !g.same(q, p)) return { ok: false, why: 'W środku siedzi ktoś z drugiej drużyny.' }; }
   return { ok: true };
 }
 
@@ -55,7 +63,7 @@ export function tuneOf(p, defId) { return normTune(p?.tuning?.[defId]); }
 export function defOf(v) { return tunedDef(VEHICLE_BY_ID[v.def], v.tune); }
 
 function garageBaseNear(g, p) {
-  const base = baseAt(g.map, p.team, p.x, p.z, 8) || nearestBase(g.map, p.team, p.x, p.z);
+  const base = g.ownBaseAt(p, 8) || g.homeOf(p);
   return dist(p.x, p.z, base.garage.zone.x, base.garage.zone.z) < GARAGE_R + 1.5 && sameFloor(p, base) ? base : null;
 }
 
@@ -327,7 +335,7 @@ export function destroy(g, v, by) {
   if (def.kind === 'plane') { // v19: samolot – załoga ginie (odrodzenie w losowej kryjówce), misja przepada
     for (const q of occ) g._mission?.planeDeath(g, q);
     g._mission?.planeDestroyed(g, v);
-  } else for (const q of occ) if (q && q.state === 'alive') q.hp = 1;
+  } else for (const q of occ) if (q && q.state === 'alive') { if (q.npc) g._npcPolice.kill(g, q); else q.hp = 1; }
   explosion(g, x, z, by, new Set(occ.filter(Boolean).map((q) => q.id)), y);
 }
 
@@ -426,10 +434,10 @@ export function ram(g, p, m) {
     const ratio = def.mass / od.mass;
     const dmgOther = Math.min(g.cfg.maxRamDamage * 1.5, (imp - 3) * 2.2 * ratio);
     // własne uszkodzenia kierowca zgłasza osobno (crash), tu tylko taranowany wróg
-    if (vehTeam(g, o) !== vehTeam(g, v)) damageVehicle(g, o, dmgOther, p.id);
+    if (!friendly(g, o, p)) damageVehicle(g, o, dmgOther, p.id);
   } else if (m.kind === 'p') {
     const q = g.players.get(m.id);
-    if (!q || q.team === p.team || q.vehicleId || q.state !== 'alive') return;
+    if (!q || g.same(q, p) || q.vehicleId || q.state !== 'alive') return;
     if (dist(v.x, v.z, q.x, q.z) > vehicleRadius(def) + 3 || !sameFloor(v, q)) return;
     g._combat.applyDamage(g, q, Math.min(80, imp * 3.5 * Math.min(2, def.mass + 0.5)), p.id, { ram: true });
   }

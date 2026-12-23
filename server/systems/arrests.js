@@ -32,7 +32,7 @@ export function settle(g, thief, cop, share, heist = null, heistShare = 0) {
   const seized = Math.max(0, Math.floor(thief.money)) + jewels;
   thief.money = 0; thief.jwLoot = 0; thief.heistBroken = null;
   let reward = 0, bonus = 0;
-  if (cop && cop.team === TEAMS.POLICE) {
+  if (cop && !g.same(cop, thief)) { // v48: w trybie z ekipami łup zabiera też wroga ekipa
     const hv = heist && heist.value > 0 ? heist : null;
     bonus = hv ? Math.floor(hv.value * heistShare) : 0;
     reward = Math.floor((seized - (hv ? Math.min(seized, hv.cash) : 0)) * share) + bonus;
@@ -97,16 +97,16 @@ export function arrest(g, thief, cop) {
 // policjant, który go powalił/dobił, dostaje 30%. Złodziej odradza się w najbliższej kryjówce.
 export function eliminate(g, thief, killer, why) {
   if (thief.team !== TEAMS.THIEVES || thief.state === 'jailed') return;
-  const cop = killer && killer.team === TEAMS.POLICE ? killer : (thief.downedBy ? g.players.get(thief.downedBy) : null);
+  const cop = killer && !g.same(killer, thief) ? killer : (thief.downedBy ? g.players.get(thief.downedBy) : null);
   const hv = g._heists.activeHeistValue(g, thief);
   g._heists.cancelFor(g, thief, 'downed');
   const s = settle(g, thief, cop, g.cfg.killCashShare, hv, g.cfg.heistKillShare) || { seized: 0, reward: 0 };
   g.stats.eliminations++;
-  if (cop && cop.team === TEAMS.POLICE) cop.elims = (cop.elims || 0) + 1; // v25: ranking
-  if (cop && cop.team === TEAMS.POLICE) {
+  if (cop) cop.elims = (cop.elims || 0) + 1; // v25: ranking
+  if (cop) {
     g.notifyPlayer(cop, { kind: 'arrest', text: `Wyeliminowano: ${thief.name}. Przejęto ${seizedText(s)}, ${rewardText(g, s, g.cfg.killCashShare, g.cfg.heistKillShare)}.` });
   }
-  g._combat.respawnAtBase(g, thief, `${why === 'bleed' ? 'Wykrwawiłeś się' : 'Zostałeś wyeliminowany'}. Straciłeś ${s.jewels ? seizedText(s) : `${fmt(s.seized)} gotówki przy sobie`}. Wracasz do najbliższej bazy.`);
+  g._combat.respawnAtBase(g, thief, `${why === 'bleed' ? 'Wykrwawiłeś się' : 'Zostałeś wyeliminowany'}. Straciłeś ${s.jewels ? seizedText(s) : `${fmt(s.seized)} gotówki przy sobie`}. Wracasz do ${thief.crew != null ? 'bazy swojej ekipy' : 'najbliższej bazy'}.`);
 }
 
 export function payBail(g, payer, targetId, source = 'cash') {

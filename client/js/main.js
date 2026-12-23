@@ -7,7 +7,7 @@ import { loadAssets } from './assets.js';
 import { initAudio } from './audio.js';
 import { startMusic, setMusicMood } from './music.js';
 import { Chat } from './chat.js';
-import { MODES } from '../shared/config.js';
+import { MODES, CREWS } from '../shared/config.js';
 import { initSettingsUI, openSettings } from './settingsUI.js';
 
 // ---------------- ekran wczytywania (v14): pierścień z procentami, etap i porady
@@ -34,14 +34,25 @@ const TIPS = [
   'Fotoradarów nie ma na mapie – uprzedza o nich niebieski znak „Kontrola prędkości” z obu stron drogi.',
   'Złodzieje: za szybka jazda obok fotoradaru zdradza policji twoją pozycję.',
 ];
+// v48: podpowiedzi do trybu z ekipami
+const CREW_TIPS = [
+  'Liczy się tylko to, co jest w sejfie. Gotówka przy sobie na koniec rundy przepada.',
+  'Każda ekipa ma jedną bazę. Do cudzej nie wejdziesz.',
+  'Powal rywala i dobij go, a dostaniesz część gotówki, którą miał przy sobie.',
+  'Zlecenie należy do ekipy, która wzięła je pierwsza. Reszta może jej tylko przeszkodzić.',
+  'Policją steruje komputer. Dostaje te same zgłoszenia o napadach i strzela, ale da się ją zgubić i zastrzelić.',
+  'Fotoradary i strzały ściągają patrol. Policja odpuszcza, gdy przez 15 s cię nie widzi.',
+  ...TIPS.filter((t) => !/Policj|aresztu/.test(t) && !t.startsWith('Złodzieje')),
+];
 let tipTimer = null;
 function showLoading(on) {
   const el = document.getElementById('loading');
   el.classList.toggle('hidden', !on);
   clearInterval(tipTimer);
   if (!on) return;
-  let i = Math.floor(Math.random() * TIPS.length);
-  const tip = () => { const t = document.getElementById('ldTip'); t.classList.remove('in'); void t.offsetWidth; t.textContent = TIPS[i++ % TIPS.length]; t.classList.add('in'); };
+  const tips = app.lobby?.settings.mode === 'crews' ? CREW_TIPS : TIPS;
+  let i = Math.floor(Math.random() * tips.length);
+  const tip = () => { const t = document.getElementById('ldTip'); t.classList.remove('in'); void t.offsetWidth; t.textContent = tips[i++ % tips.length]; t.classList.add('in'); };
   tip(); tipTimer = setInterval(tip, 4200);
 }
 
@@ -124,6 +135,7 @@ for (const id of ['setLoot', 'setMin', 'setTransfer']) $(id).addEventListener('c
 // v47: tryb gry – karty, wybiera host
 $('modes').innerHTML = MODES.map((m) => `<button type="button" class="mode-card" role="radio" data-mode="${m.id}"><span class="mode-no">Tryb ${m.no}</span><b>${m.name}</b><span class="mode-desc">${m.desc}</span></button>`).join('');
 for (const b of $('modes').children) b.onclick = () => net.send({ t: 'settings', settings: { mode: b.dataset.mode } });
+for (const b of $('crewPick').children) b.onclick = () => net.send({ t: 'settings', settings: { crews: +b.dataset.crews } });
 const minSec = (sec) => (sec % 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : `${sec / 60}`);
 function renderModes(s, isHost) {
   for (const b of $('modes').children) {
@@ -131,33 +143,34 @@ function renderModes(s, isHost) {
     b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.disabled = !m.ready || !isHost;
     b.classList.toggle('empty', !m.ready);
   }
-  const halves = s.mode === 'halves';
-  $('lootLabel').classList.toggle('hidden', halves); // w tym trybie nie ma stałego progu
+  const halves = s.mode === 'halves', crews = s.mode === 'crews';
+  $('crewPick').classList.toggle('hidden', !crews); // v48
+  for (const b of $('crewPick').children) { const on = +b.dataset.crews === s.crews; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.disabled = !isHost; }
+  $('lootLabel').classList.toggle('hidden', halves || crews); // w tym trybie nie ma stałego progu
   $('halfInfo').classList.toggle('hidden', !halves);
   $('halfInfo').textContent = `⇄ 2 połowy po ${minSec(s.roundMinutes * 30)} min`;
 }
 
 function renderLobby(l) {
   app.lobby = l;
-  const isHost = l.hostId === app.pid;
+  const isHost = l.hostId === app.pid, crews = l.settings.mode === 'crews'; // v48: ekipy zamiast drużyn
+  const cols = crews ? [...CREWS.slice(0, l.settings.crews).map((c, i) => ({ key: i, name: c.name, icon: c.name[0], title: `Do ekipy ${c.name}`, color: c.color, where: c.where })), { key: null, name: 'Nieprzypisani' }]
+    : [{ key: 'police', name: '🚓 POLICJA', icon: '🚓', title: 'Do policji', cls: 'pol' }, { key: null, name: 'Nieprzypisani' }, { key: 'thieves', name: '💰 ZŁODZIEJE', icon: '💰', title: 'Do złodziei', cls: 'thf', btn: 'red' }];
   $('lobbyCode').textContent = l.code;
-  $('lobbyInfo').innerHTML = `${isHost ? '<b>Jesteś hostem.</b> Przypisz graczy do drużyn i kliknij Start.' : 'Czekaj, aż host przypisze drużyny i rozpocznie grę.'}<br>Graczy: ${l.players.length}${l.test ? `<br><b class="test-mode">🧪 Tryb testowy ${l.test === 2 ? '(1 000 000 $ na start)' : ''} – możesz grać sam w dowolnej drużynie.</b>` : ''}`;
-  for (const col of document.querySelectorAll('.team-col')) {
-    const team = col.dataset.team || null;
-    const ul = col.querySelector('ul');
-    ul.innerHTML = l.players.filter((p) => (p.team || null) === team).map((p) => `
+  $('lobbyInfo').innerHTML = `${isHost ? `<b>Jesteś hostem.</b> Przypisz graczy do ${crews ? 'ekip' : 'drużyn'} i kliknij Start.` : `Czekaj, aż host przypisze ${crews ? 'ekipy' : 'drużyny'} i rozpocznie grę.`}<br>Graczy: ${l.players.length}${l.test ? `<br><b class="test-mode">🧪 Tryb testowy ${l.test === 2 ? '(1 000 000 $ na start)' : ''} – możesz grać sam w dowolnej ${crews ? 'ekipie' : 'drużynie'}.</b>` : ''}`;
+  const sideOf = (p) => (crews ? p.crew ?? null : p.team || null);
+  $('teams').style.setProperty('--n', cols.length); $('teams').classList.toggle('n4', cols.length === 4);
+  $('teams').innerHTML = cols.map((c) => `<div class="team-col" data-team="${crews ? '' : c.key || ''}"${c.color ? ` style="--crew:${c.color}" data-crew="${c.key}"` : ''}><h3 class="${c.cls || ''}">${c.name}</h3>${c.where ? `<div class="muted col-where">${c.where}</div>` : ''}<ul>${l.players.filter((p) => sideOf(p) === c.key).map((p) => `
       <li class="${p.id === app.pid ? 'me' : ''} ${p.connected ? '' : 'off'}">
         <span class="nm">${esc(p.name)}</span>
         ${p.id === l.hostId ? '<span class="tag">host</span>' : ''}
         ${!p.connected ? '<span class="tag">rozłączony</span>' : ''}
         ${isHost && l.state === 'lobby' ? `
-          ${team !== 'police' ? `<button class="btn small" data-as="police" data-pid="${p.id}" title="Do policji">🚓</button>` : ''}
-          ${team !== null ? `<button class="btn small ghost" data-as="" data-pid="${p.id}" title="Wypisz">↺</button>` : ''}
-          ${team !== 'thieves' ? `<button class="btn small red" data-as="thieves" data-pid="${p.id}" title="Do złodziei">💰</button>` : ''}
+          ${cols.filter((o) => o.key !== c.key).map((o) => (o.key === null ? `<button class="btn small ghost" data-as="" data-pid="${p.id}" title="Wypisz">↺</button>`
+            : `<button class="btn small ${o.btn || ''}" data-as="${o.key}" data-pid="${p.id}" title="${o.title}"${o.color ? ` style="--crew:${o.color}"` : ''}>${o.icon}</button>`)).join('')}
           ${p.id !== app.pid ? `<button class="btn small ghost" data-kick="${p.id}" title="Wyrzuć">✕</button>` : ''}` : ''}
-      </li>`).join('');
-  }
-  document.querySelectorAll('[data-as]').forEach((b) => b.onclick = () => net.send({ t: 'assign', pid: b.dataset.pid, team: b.dataset.as || null }));
+      </li>`).join('')}</ul></div>`).join('');
+  document.querySelectorAll('[data-as]').forEach((b) => b.onclick = () => net.send({ t: 'assign', pid: b.dataset.pid, ...(crews ? { crew: b.dataset.as === '' ? null : +b.dataset.as } : { team: b.dataset.as || null }) }));
   document.querySelectorAll('[data-kick]').forEach((b) => b.onclick = () => net.send({ t: 'kick', pid: b.dataset.kick }));
   const s = l.settings;
   for (const [id, val] of [['setLoot', s.lootThreshold], ['setMin', s.roundMinutes]]) if (document.activeElement !== $(id)) $(id).value = val;
@@ -199,14 +212,22 @@ function renderMatchHead(r) {
   };
   $('sumMatch').innerHTML = side('A') + side('B');
 }
+// v48: ekipy – wygrywa najpełniejszy sejf
+function renderCrewsHead(r) {
+  const mine = r.players.find((p) => p.id === app.pid)?.crew, w = r.winner;
+  $('winner').innerHTML = w != null ? `<span style="color:${CREWS[w].color}">WYGRYWA EKIPA ${CREWS[w].name.toUpperCase()}</span>${mine != null ? `<small class="match-me">${mine === w ? 'Twoja ekipa wygrała!' : 'Twoja ekipa przegrała.'}</small>` : ''}` : 'REMIS';
+  $('reason').textContent = r.reason === 'forfeit' ? 'Pozostałe ekipy opuściły grę (walkower).' : w != null ? 'Upłynął czas rundy. Ta ekipa ma najwięcej pieniędzy w sejfie.' : 'Najpełniejsze sejfy są równe.';
+  $('sumMatch').innerHTML = r.banks.map((b, i) => `<div class="match-side ${w === i ? 'win' : ''}" style="--crew:${CREWS[i].color}"><div class="ms-t" style="color:${CREWS[i].color}">${CREWS[i].name}${mine === i ? ' (twoja)' : ''}</div><div class="ms-b">${money(b)}</div><div class="muted">w sejfie</div><div class="ms-p">${r.players.filter((p) => p.crew === i).map((p) => esc(p.name)).join(', ') || '–'}</div></div>`).join('');
+}
 function renderSummary(r) {
-  const match = r.mode === 'halves';
-  $('sumMatch').classList.toggle('hidden', !match);
+  const match = r.mode === 'halves', crews = r.mode === 'crews';
+  $('sumMatch').classList.toggle('hidden', !match && !crews); $('sumMatch').classList.toggle('n3', crews && r.crews === 3);
   if (match) renderMatchHead(r);
+  else if (crews) renderCrewsHead(r);
   else renderWinner(r);
   const bank = r.teamBank ?? r.totalLoot;
   const mm = Math.floor(r.durationSec / 60), ss = String(r.durationSec % 60).padStart(2, '0');
-  $('sumStats').innerHTML = `<div><b>${money(match ? r.totalLoot : bank)}</b>${match ? `ukradziono łącznie (przejęła policja ${money(r.lostLoot || 0)})` : `w sejfie złodziei (ukradziono ${money(r.totalLoot)}, przejęła policja ${money(r.lostLoot || 0)})`}</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)${r.missions ? ` · ${r.missions} ${plural(r.missions, 'zlecenie', 'zlecenia', 'zleceń')}` : ''}</div><div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji, ${r.breakouts || 0} odbić, ${r.eliminations || 0} eliminacji)</div><div><b>${mm}:${ss}</b>czas ${match ? 'obu połów' : 'rundy'} · ${r.cameraFlashes} fotoradarów</div>`;
+  $('sumStats').innerHTML = `<div><b>${money(match || crews ? r.totalLoot : bank)}</b>${crews ? `ukradziono łącznie (przepadło ${money(r.lostLoot || 0)})` : match ? `ukradziono łącznie (przejęła policja ${money(r.lostLoot || 0)})` : `w sejfie złodziei (ukradziono ${money(r.totalLoot)}, przejęła policja ${money(r.lostLoot || 0)})`}</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)${r.missions ? ` · ${r.missions} ${plural(r.missions, 'zlecenie', 'zlecenia', 'zleceń')}` : ''}</div>${crews ? `<div><b>${r.players.reduce((a, p) => a + p.downs, 0)}</b>powaleń policjantów i rywali</div>` : `<div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji, ${r.breakouts || 0} odbić, ${r.eliminations || 0} eliminacji)</div>`}<div><b>${mm}:${ss}</b>czas ${match ? 'obu połów' : 'rundy'} · ${r.cameraFlashes} fotoradarów</div>`;
   renderRanking(r);
   show('summary');
 }
@@ -226,13 +247,14 @@ function renderRanking(r) {
   const mvp = r.best && r.best.score > 0 ? r.best : null;
   const me = players.find((p) => p.id === app.pid);
   const match = r.mode === 'halves'; // v47: każdy grał w obu rolach – zamiast roli jest strona A/B
-  const tm = (t) => match ? `Drużyna ${t}` : `<span class="${t === 'police' ? 'pol' : 'thf'}">${TEAM_PL[t]}</span>`;
+  const crews = r.mode === 'crews'; // v48
+  const tm = (t) => crews ? `<span style="color:${CREWS[t].color}">${CREWS[t].name}</span>` : match ? `Drużyna ${t}` : `<span class="${t === 'police' ? 'pol' : 'thf'}">${TEAM_PL[t]}</span>`;
   // MVP rundy + najlepsi w drużynach
-  const tk = match ? 'side' : 'team';
-  const teamMvp = (match ? ['A', 'B'] : ['thieves', 'police']).map((t) => players.find((p) => p.id === r.mvp?.[t])).filter((p) => p && p.id !== mvp?.id);
+  const tk = crews ? 'crew' : match ? 'side' : 'team';
+  const teamMvp = (crews ? r.mvp.map((_, i) => i) : match ? ['A', 'B'] : ['thieves', 'police']).map((t) => players.find((p) => p.id === r.mvp?.[t])).filter((p) => p && p.id !== mvp?.id);
   $('bestPlayer').innerHTML = mvp ? `<div class="mvp-main"><span class="mvp-badge">MVP</span><div><div class="mvp-name">${esc(mvp.name)}${mvp.id === app.pid ? ' <small>(ty)</small>' : ''}</div>
       <div class="muted">${tm(mvp[tk])} · ${mvp.score} pkt · ${mvpLine(mvp)}</div></div></div>` +
-    (teamMvp.length ? `<div class="mvp-teams">${teamMvp.map((p) => `<div class="mvp-team ${p.team || ''}">⭐ MVP ${match ? `drużyny ${p.side}` : p.team === 'police' ? 'policji' : 'złodziei'}: <b>${esc(p.name)}</b> · ${p.score} pkt</div>`).join('')}</div>` : '')
+    (teamMvp.length ? `<div class="mvp-teams">${teamMvp.map((p) => `<div class="mvp-team ${p.team || ''}">⭐ MVP ${crews ? `ekipy ${CREWS[p.crew].name}` : match ? `drużyny ${p.side}` : p.team === 'police' ? 'policji' : 'złodziei'}: <b>${esc(p.name)}</b> · ${p.score} pkt</div>`).join('')}</div>` : '')
     : '<div class="muted">Nikt nie zdobył punktów w tej rundzie.</div>';
   // moje miejsce
   const mine = me ? `<div class="my-place">Twoje miejsce: <b>${(me.score > 0 && MEDAL[me.place - 1]) || ''} ${me.place}.</b> z ${players.length} · <b>${me.score}</b> pkt${me.place === 1 && me.score > 0 ? ' – brawo!' : ''}</div>` : '';
@@ -245,7 +267,7 @@ function renderRanking(r) {
   const actPol = (p) => `${p.arrests} ${plural(p.arrests, 'zatrzymanie', 'zatrzymania', 'zatrzymań')}${p.elims ? ` · ${p.elims} elim.` : ''}${p.stops ? ` · ${p.stops} udaremn.` : ''}`;
   const act = (p) => match ? `${actThf(p)}<br>${actPol(p)}` : p.team === 'thieves' ? actThf(p) : actPol(p);
   const cash = (p) => { const t = `${money(p.stolen)}<span class="muted"> / ${money(p.deposited || 0)}</span>`, c = money(p.seized || 0); return match ? `${t}<br><span class="muted">przejęte</span> ${c}` : p.team === 'thieves' ? t : c; };
-  $('sumTable').innerHTML = '<tr><th>#</th><th>Gracz</th><th>Drużyna</th><th>Kasa</th><th>Akcje</th><th>Powalenia</th><th>Padł</th><th>Punkty</th></tr>' +
+  $('sumTable').innerHTML = '<tr><th>#</th><th>Gracz</th><th>' + (crews ? 'Ekipa' : 'Drużyna') + '</th><th>Kasa</th><th>Akcje</th><th>Powalenia</th><th>Padł</th><th>Punkty</th></tr>' +
     players.map((p) => `<tr class="${p.id === app.pid ? 'me' : ''} ${p.place <= 3 && p.score > 0 ? 'top' : ''}"><td class="plc">${p.score > 0 && MEDAL[p.place - 1] ? MEDAL[p.place - 1] : p.place}</td>
       <td>${esc(p.name)}${p.id === mvp?.id ? ' <span class="mvp-tag">MVP</span>' : ''}${p.connected ? '' : ' <span class="muted">(rozł.)</span>'}</td><td>${tm(p[tk])}</td>
       <td title="${match ? 'ukradzione / wpłacone do sejfu, niżej przejęte od złodziei' : p.team === 'thieves' ? 'ukradzione / wpłacone do sejfu' : 'przejęte od złodziei'}">${cash(p)}</td>

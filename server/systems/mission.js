@@ -91,7 +91,7 @@ function spawn(g, def, pos, y, extra = {}) {
 
 export function start(g, p) {
   const M = g.mission, def = g.map.mission;
-  if (p.team !== TEAMS.THIEVES) return g.notifyPlayer(p, { kind: 'error', text: 'Ślusarz nie ma zleceń dla policji.' });
+  if (!g.mine(p)) return g.notifyPlayer(p, { kind: 'error', text: 'Ślusarz nie ma zleceń dla policji.' });
   if (p.state !== 'alive' || p.vehicleId) return;
   if (!npcNear(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do Ślusarza w porcie.' });
   if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: 'Robota dla Ślusarza już trwa.' });
@@ -117,7 +117,7 @@ function finish(g, ok, why, crew = []) {
   if (ok) {
     // v24: nagroda jako gotówka załogi (po równo), a nie do sejfu – nie liczy się do celu złodziei
     const reward = rewardFor(g);
-    const thieves = crew.filter((q) => q && q.team === TEAMS.THIEVES);
+    const thieves = crew.filter((q) => q && g.mine(q));
     const payees = thieves.length ? thieves : [g.players.get(M.by)].filter(Boolean);
     const each = payees.length ? Math.floor(reward / payees.length) : 0;
     for (const q of payees) { q.money += each; q.stolen += each; q.missions = (q.missions || 0) + 1; g.notifyPlayer(q, { kind: 'loot', text: `Ślusarz płaci: +${fmt(each)} gotówki dla ciebie.` }); }
@@ -138,7 +138,7 @@ function finish(g, ok, why, crew = []) {
 // v19: zamiast nagrody – przy pomoście latarni cumuje łódź, a na pasie na morzu staje samolot.
 export function deliver(g, p) {
   const M = g.mission, def = g.map.mission;
-  if (M.state !== 'active' || M.stage !== 'van' || p.team !== TEAMS.THIEVES || p.vehicleId !== M.vanId) return;
+  if (M.state !== 'active' || M.stage !== 'van' || !g.mine(p) || p.vehicleId !== M.vanId) return;
   const v = g.vehicles.get(M.vanId);
   if (!v || v.driver !== p.id) return;
   if (dist(v.x, v.z, def.drop.x, def.drop.z) > def.drop.r + 1) return g.notifyPlayer(p, { kind: 'error', text: 'Zaparkuj bus na znaczniku przy latarni.' });
@@ -156,7 +156,7 @@ export function deliver(g, p) {
 // v19: uderzenie łomem w zamkniętą łódź / samolot z misji (wywoływane z combat.shoot).
 export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
   const M = g.mission;
-  if (M.state !== 'active' || p.team !== TEAMS.THIEVES) return false;
+  if (M.state !== 'active' || !g.mine(p) || (M.side ?? p.crew) !== p.crew) return false;
   for (const id of [M.boatId, M.planeId]) {
     const v = id != null && g.vehicles.get(id);
     if (!v || !v.locked) continue;
@@ -183,10 +183,10 @@ export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
 function landed(g, v, tower) {
   let occ = v.occupants.filter(Boolean).map((id) => g.players.get(id)).filter(Boolean);
   // załoga mogła już wysiąść – wtedy nagradzamy złodziei stojących na tym dachu
-  if (!occ.length) occ = [...g.players.values()].filter((q) => q.team === TEAMS.THIEVES && q.state === 'alive' && !q.vehicleId && deckAt(g.map, q.x, q.z)?.tower === tower.i && q.y > tower.y - 1);
+  if (!occ.length) occ = [...g.players.values()].filter((q) => g.mine(q) && q.state === 'alive' && !q.vehicleId && deckAt(g.map, q.x, q.z)?.tower === tower.i && q.y > tower.y - 1);
   const { x, y, z } = v;
   for (const q of occ) {
-    if (q.team === TEAMS.THIEVES && !g._inventory.hasItem(q, 'paraglider') && !g._inventory.addItem(q, 'paraglider', 1)) {
+    if (g.mine(q) && !g._inventory.hasItem(q, 'paraglider') && !g._inventory.addItem(q, 'paraglider', 1)) {
       g._inventory.dropAt?.(g, 'paraglider', 1, x, y, z);
       g.notifyPlayer(q, { kind: 'info', text: 'Brak miejsca w ekwipunku – paralotnia leży na dachu obok samolotu.' });
     }
@@ -201,7 +201,7 @@ function landed(g, v, tower) {
 export function planeDeath(g, q) {
   if (!q || q.state === 'jailed') return;
   if (q.team !== TEAMS.THIEVES) return g._combat.respawnAtBase(g, q, 'Samolot się rozbił. Wracasz do komendy.');
-  const bases = g.map.thiefBases, b = bases[Math.min(bases.length - 1, Math.floor(g.random() * bases.length))];
+  const bases = g.map.thiefBases, b = q.crew != null ? g.homeOf(q) : bases[Math.min(bases.length - 1, Math.floor(g.random() * bases.length))];
   g._heists.cancelFor(g, q, 'downed');
   g.releaseCarried(q);
   q.state = 'alive'; q.hp = g.cfg.playerHp; q.stunnedUntil = 0; q.downedBy = null; q.life++; q.glide = false;
@@ -210,7 +210,8 @@ export function planeDeath(g, q) {
 }
 
 // v19: zniszczony samolot misji (rozbicie albo zestrzelenie) – wywoływane z vehicles.destroy.
-export function planeDestroyed(g, v) {
+export function planeDestroyed(g, v) { return g.withSide(g.mission.side ?? null, () => crashed(g, v)); }
+function crashed(g, v) {
   const M = g.mission;
   if (M.state !== 'active' || v.id !== M.planeId) return;
   const share = g.cfg.planeCrashShare || 0;
@@ -223,7 +224,7 @@ export function planeDestroyed(g, v) {
   }
 }
 
-const nearThief = (g, v, r = 250) => [...g.players.values()].some((q) => q.team === TEAMS.THIEVES && q.connected && q.state === 'alive' && dist(q.x, q.z, v.x, v.z) < r);
+const nearThief = (g, v, r = 250) => [...g.players.values()].some((q) => g.mine(q) && q.connected && q.state === 'alive' && dist(q.x, q.z, v.x, v.z) < r);
 
 export function update(g, now) {
   const M = g.mission, def = g.map.mission;
@@ -283,7 +284,7 @@ export function update(g, now) {
 
 export function snapshot(g, p) {
   const M = g.mission, def = g.map.mission;
-  const thief = p.team === TEAMS.THIEVES;
+  const thief = g.mine(p);
   const o = { st: M.state === 'active' ? 1 : 0, cd: Math.max(0, Math.ceil(M.readyAt - g.now)) };
   if (M.state === 'active') {
     o.sg = STAGE_NO[M.stage] || 1;

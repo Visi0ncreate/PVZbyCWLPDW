@@ -65,7 +65,7 @@ export function accept(g, p) {
   const M = g.rotex;
   if (p.state !== 'alive' || p.vehicleId) return;
   if (!nearFneg(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do T. Fnęga (rampa za Rotexem).' });
-  if (p.team !== TEAMS.THIEVES) return g.notifyPlayer(p, { kind: 'error', text: 'T. Fnęg: „Dzień dobry, panie władzo. U nas wszystko w porządku, inwentaryzacja”.' });
+  if (!g.mine(p)) return g.notifyPlayer(p, { kind: 'error', text: 'T. Fnęg: „Dzień dobry, panie władzo. U nas wszystko w porządku, inwentaryzacja”.' });
   if (M.state === 'done') return g.notifyPlayer(p, { kind: 'error', text: 'T. Fnęg: „Towar poszedł, Simon zadowolony. Na dziś koniec”.' });
   if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: `T. Fnęg: „Ruszaj się, w aucie dopiero ${M.loaded}/${PALLETS}!”` });
   if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `T. Fnęg: „Po ostatniej wpadce muszę odczekać. Wróć za ${Math.ceil(M.readyAt - g.now)} s”.` });
@@ -236,7 +236,7 @@ function updateUnload(g, v, dt, now) {
     return g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Dostawczak odjechał – rozpakowywanie przerwane. Zatrzymaj się znowu przed Simonem i zacznijcie od nowa.' });
   }
   const all = [...g.players.values()].filter((q) => inCircle(g, q, v) || (q.vehicleId === v.id && q.connected && q.state === 'alive'));
-  const cops = all.filter((q) => q.team === TEAMS.POLICE && !q.vehicleId), thieves = all.filter((q) => q.team === TEAMS.THIEVES);
+  const cops = all.filter((q) => q.team === TEAMS.POLICE && !q.vehicleId), thieves = all.filter((q) => g.mine(q));
   for (const q of thieves) M.crew.add(q.id);
   U.st = cops.length ? 2 : thieves.length ? 0 : 1; // 0 spokój, 1 brak złodzieja, 2 policja w kółku
   for (const id of U.work.keys()) if (!canUnpack(g, g.players.get(id), v)) U.work.delete(id); // odszedł od drzwi
@@ -257,7 +257,7 @@ function updateUnload(g, v, dt, now) {
 }
 
 const atRear = (p, v) => { const r = rearPoint(v); return dist(p.x, p.z, r.x, r.z) <= REAR_R && Math.abs((p.y ?? v.y) - v.y) < 2; };
-const canUnpack = (g, p, v) => !!p && p.connected && p.team === TEAMS.THIEVES && p.state === 'alive' && !p.vehicleId && !(p.stunnedUntil > g.now) && atRear(p, v);
+const canUnpack = (g, p, v) => !!p && p.connected && g.mine(p) && p.state === 'alive' && !p.vehicleId && !(p.stunnedUntil > g.now) && atRear(p, v);
 // [E] przy tylnych drzwiach w kółku: złodziej rozpakowuje jedną paletę (musi zostać przy drzwiach)
 export function unpack(g, p) {
   const M = g.rotex, U = M.un, v = vanOf(g);
@@ -310,7 +310,7 @@ function succeed(g, v) {
   g.stats.deposited += reward;
   g.stats.rotex = (g.stats.rotex || 0) + 1;
   g.stats.missions = (g.stats.missions || 0) + 1;
-  for (const id of M.crew) { const q = g.players.get(id); if (q && q.team === TEAMS.THIEVES) q.missions = (q.missions || 0) + 1; }
+  for (const id of M.crew) { const q = g.players.get(id); if (q && g.mine(q)) q.missions = (q.missions || 0) + 1; }
   const dmg = Math.round((1 - hpK) * 100);
   g.fx({ k: 'rxDone', x: v.x, z: v.z });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Simon kicked: „Wszystko jest, dobra robota”. ${fmt(reward)} trafia do sejfu${M.alarm ? '' : ' (z premią za cichą robotę +50%)'}${dmg > 0 ? ` – auto uszkodzone w ${dmg}%, więc mniej kasy` : ' – auto bez rysy'}.`, ttl: 16 });
@@ -336,7 +336,7 @@ export function update(g, now) {
   // ochroniarz: kto stoi w świetle latarki, ten po chwili włącza alarm
   const pose = guardPose(R, now - M.t0), dt = Math.min(0.25, now - (M.lastTick ?? now)); M.lastTick = now;
   for (const p of g.players.values()) {
-    if (p.team !== TEAMS.THIEVES || !p.connected || p.state !== 'alive' || p.vehicleId || dist(p.x, p.z, R.b.x, R.b.z) > 30) { M.susp.delete(p.id); continue; }
+    if (!g.mine(p) || !p.connected || p.state !== 'alive' || p.vehicleId || dist(p.x, p.z, R.b.x, R.b.z) > 30) { M.susp.delete(p.id); continue; }
     const cols = collidersInBox(g.map, Math.min(pose.x, p.x) - 1, Math.min(pose.z, p.z) - 1, Math.max(pose.x, p.x) + 1, Math.max(pose.z, p.z) + 1);
     const d = guardSees(pose, p.x, p.y, p.z, !!p.crouch && p.pallet == null, cols);
     let s = M.susp.get(p.id) || 0;
@@ -357,13 +357,13 @@ export function update(g, now) {
   }
   // dostawa: dostawczak z kompletem palet stoi na znaczniku przed Simonem, za kierownicą złodziej
   const drv = v.driver && g.players.get(v.driver);
-  if (M.loaded >= PALLETS && drv && drv.team === TEAMS.THIEVES && dist(v.x, v.z, R.drop.x, R.drop.z) <= R.drop.r) {
+  if (M.loaded >= PALLETS && drv && g.mine(drv) && dist(v.x, v.z, R.drop.x, R.drop.z) <= R.drop.r) {
     if (!M.via) {
       if (now - M.viaWarnAt > 8) { M.viaWarnAt = now; g.notifyPlayer(drv, { kind: 'error', text: 'Simon kicked: „Miałeś jechać przez Święcany! Wracaj i zrób to porządnie”.' }); }
     } else if (Math.abs(v.speed) < 1.5) return startUnload(g, v);
   }
   // porzucony dostawczak
-  const thiefNear = [...g.players.values()].some((q) => q.team === TEAMS.THIEVES && q.connected && q.state === 'alive' && dist(q.x, q.z, v.x, v.z) < 250);
+  const thiefNear = [...g.players.values()].some((q) => g.mine(q) && q.connected && q.state === 'alive' && dist(q.x, q.z, v.x, v.z) < 250);
   if (v.driver || thiefNear) M.emptySince = 0;
   else if (!M.emptySince) M.emptySince = now;
   else if (now - M.emptySince > g.cfg.rotexAbandonSec) fail(g, 'dostawczak porzucony');
@@ -391,7 +391,7 @@ export function snapshotCommon(g) {
 }
 export function snapshot(g, p) {
   const M = g.rotex; if (!M) return undefined;
-  const thief = p.team === TEAMS.THIEVES;
+  const thief = g.mine(p);
   const o = { cd: M.state === 'idle' ? Math.max(0, Math.ceil(M.readyAt - g.now)) : 0 };
   if (M.state === 'active') {
     if (thief) { o.by = M.by; o.via = M.via ? 1 : 0; o.al = M.alerted ? 1 : 0; }

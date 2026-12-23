@@ -10,7 +10,7 @@ export function use(g, p) {
   if ((p.doorAt || 0) > g.now - DOOR_COOLDOWN) return;
   const n = baseDoorNear(g.map, p.x, p.z, p.y);
   if (!n) return;
-  if (!n.inside && n.b.team !== p.team && !g.canEnterBase(p, n.b)) return g.notifyPlayer(p, { kind: 'error', text: g.baseDeniedText(p) });
+  if (!n.inside && !g.isOwnBase(p, n.b) && !g.canEnterBase(p, n.b)) return g.notifyPlayer(p, { kind: 'error', text: g.baseDeniedText(p) });
   p.doorAt = g.now;
   const to = n.inside ? n.b.door.out : n.b.door.in;
   g.teleport(p, to.x, null, to.z, to.yaw);

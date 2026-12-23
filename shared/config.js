@@ -148,16 +148,33 @@ export const CONFIG = {
   codeLength: 5,
   maxPlayers: 16,
   reconnectGraceSec: 60,
+  // v48: tryb „Złodzieje kontra złodzieje”
+  crewDownedSec: 10,        // powalony wraca do swojej bazy po tylu sekundach (nikt go nie skuwa)
+  crewMissionReopenSec: 30, // misja „raz na rundę” wraca dla pozostałych ekip po tylu sekundach
+  crewLysyMaxSec: 600,      // tyle najdłużej jedna ekipa trzyma zlecenie Łysego
+  npcPoliceUnits: { 2: 4, 3: 6 }, // radiowozy NPC (po 2 policjantów) zależnie od liczby ekip
+  npcPoliceRespawnSec: 45,  // nowy patrol wyjeżdża z komendy tyle sekund po stracie poprzedniego
+  npcPoliceSight: 110,      // z tylu metrów patrol zauważa ściganego złodzieja
+  npcPoliceChaseMax: 380,   // dalej patrol gubi trop
+  npcPoliceSpread: 0.05,    // rozrzut strzałów (rad), większy, gdy cel ucieka
   forfeitGraceSec: 30,  // s – tyle czeka runda na powrót rozłączonej drużyny (np. odświeżenie strony), zanim jest walkower
 };
 
 // v47: tryby gry do wyboru w lobby. ready: false = miejsce na przyszły tryb – widać go, ale nie da się go wybrać.
 export const MODES = [
   { id: 'halves', no: 1, name: 'Zamiana stron', ready: true, desc: 'Dwie połowy, w przerwie drużyny zamieniają się rolami. Wygrywa ta, która jako złodzieje zebrała więcej w sejfie.' },
-  { id: 'empty', no: 2, name: 'Wkrótce', ready: false, desc: 'Puste miejsce na kolejny tryb.' },
+  { id: 'crews', no: 2, name: 'Złodzieje kontra złodzieje', ready: true, desc: 'Dwie albo trzy ekipy złodziei, każda z własną bazą i sejfem. Policją steruje komputer. Wygrywa ekipa, która zbierze najwięcej.' },
   { id: 'classic', no: 3, name: 'Klasyczny', ready: true, desc: 'Jedna runda. Złodzieje mają uzbierać próg łupu w sejfie, zanim skończy się czas.' },
 ];
 export const DEFAULT_MODE = 'classic';
+
+// v48: ekipy z trybu „Złodzieje kontra złodzieje”. base – numer kryjówki w map.thiefBases, model – postać (client/js/assets.js).
+// W grze na 2 ekipy działają dwie pierwsze (baza po lewej i po prawej u góry), trzecia baza jest zamknięta.
+export const CREWS = [
+  { id: 'kaptury', name: 'Kaptury', color: '#4fc26b', base: 1, model: 'thieves', where: 'baza po lewej' },
+  { id: 'skory', name: 'Skóry', color: '#f0a236', base: 0, model: 'skory', where: 'baza po prawej u góry' },
+  { id: 'dresy', name: 'Dresy', color: '#b57bff', base: 2, model: 'dresy', where: 'baza po prawej na dole' },
+];
 
 export const TEAMS = { POLICE: 'police', THIEVES: 'thieves' };
 

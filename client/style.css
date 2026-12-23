@@ -604,3 +604,18 @@ body.cctv #crosshair, body.cctv #hint, body.cctv #weaponBox, body.cctv #hudBotto
 .ms-t { font-weight: 700; } .ms-b { font-family: var(--disp); font-weight: 700; font-size: 34px; line-height: 1.15; } .ms-p { margin-top: 4px; overflow-wrap: anywhere; }
 .match-me { display: block; font-size: 18px; color: var(--muted); letter-spacing: 0; }
 @media (max-width: 700px) { .modes, .match { grid-template-columns: 1fr; } }
+
+/* v48: tryb „Złodzieje kontra złodzieje” */
+.teams { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); }
+.team-col[data-crew] { box-shadow: inset 0 3px 0 var(--crew); } .team-col[data-crew] h3 { color: var(--crew); margin-bottom: 0; }
+.col-where { font-size: 12px; margin-bottom: 8px; }
+.teams .btn[style*="--crew"] { background: var(--crew); color: #0b1020; font-weight: 800; }
+.teams.n4 .team-col li { flex-wrap: wrap; } .teams.n4 .team-col li .nm { flex: 1 0 60%; }
+.crew-pick { display: flex; gap: 6px; flex-wrap: wrap; } .crew-pick .btn { border: 2px solid var(--line); background: #0b1020; color: var(--text, #e5e7eb); }
+.crew-pick .btn.on { border-color: var(--gold); background: #1c1a10; opacity: 1; }
+#lootBar.crews { width: auto; max-width: min(92vw, 760px); } #lootBar.crews #lootFill { display: none; }
+#lootBar.crews #lootText { position: static; display: flex; gap: 16px; padding: 0 14px; justify-content: center; white-space: nowrap; }
+.cb { opacity: .85; font-weight: 600; } .cb i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-right: 6px; }
+.cb.me { opacity: 1; color: var(--c); } .cb.top b { text-decoration: underline; text-underline-offset: 3px; }
+.match.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 700px) { .teams { grid-template-columns: 1fr 1fr; } .match.n3 { grid-template-columns: 1fr; } }

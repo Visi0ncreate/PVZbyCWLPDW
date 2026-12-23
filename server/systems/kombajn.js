@@ -23,7 +23,7 @@ const KM = (g) => g.map.kombajn;
 const truckOf = (g) => (g.kombajn.vid != null ? g.vehicles.get(g.kombajn.vid) : null);
 const free = (g, p) => p.state === 'alive' && !p.vehicleId && !(p.stunnedUntil > g.now);
 const err = (g, p, text) => { g.notifyPlayer(p, { kind: 'error', text }); };
-const thieves = (g) => [...g.players.values()].filter((q) => q.team === TEAMS.THIEVES && q.connected);
+const thieves = (g) => [...g.players.values()].filter((q) => g.mine(q) && q.connected);
 export const sameSide = (g, a, b) => !g.map.home || K.inHome(g.map.home, a.x, a.z) === K.inHome(g.map.home, b.x, b.z); // przez ściany domku nikogo się nie skuje
 
 export function initKombajn(g) {
@@ -61,7 +61,7 @@ export function accept(g, p, houseId = null) {
   const M = g.kombajn, n = KM(g).npc;
   if (!free(g, p)) return;
   if (dist(p.x, p.z, n.x, n.z) > K.NPC_R || Math.abs(p.y - n.y) > 2) return err(g, p, 'Podejdź do Kombajna (rynek w Szerzynach).');
-  if (p.team !== TEAMS.THIEVES) return err(g, p, 'Kombajn: „Ja? Ja tu tylko na autobus czekam, panie władzo”.');
+  if (!g.mine(p)) return err(g, p, 'Kombajn: „Ja? Ja tu tylko na autobus czekam, panie władzo”.');
   if (M.state === 'active') return err(g, p, 'Kombajn: „Robota już idzie. Domek masz na mapie”.');
   if (M.readyAt > g.now) return err(g, p, `Kombajn: „Teraz za gorąco. Wróć za ${Math.ceil(M.readyAt - g.now)} s”.`);
   if (g.missionStop) delete g.missionStop.kombajn;
@@ -91,7 +91,7 @@ const at = (p, s, r = K.DOOR_R) => dist(p.x, p.z, s.x, s.z) <= r && Math.abs(p.y
 export function door(g, p) {
   const M = g.kombajn, H = g.map.home;
   if (!H || M.state !== 'active' || !free(g, p)) return;
-  const inside = K.inHome(H, p.x, p.z), thief = p.team === TEAMS.THIEVES;
+  const inside = K.inHome(H, p.x, p.z), thief = g.mine(p);
   if (!at(p, inside ? H.inside : H.outside)) return;
   const left = Math.ceil(M.lockUntil - g.now);
   if (thief && left > 0) return err(g, p, inside ? `Domownik zablokował drzwi! Otworzą się za ${left} s.` : `Drzwi są zablokowane jeszcze ${left} s.`);
@@ -181,7 +181,7 @@ function finishWork(g, p, w) {
 // [E] z łupem: przy pick-upie – załadunek wszystkiego, co mam; gdzie indziej – odstawienie dużej rzeczy
 export function load(g, p) {
   const M = g.kombajn, v = truckOf(g);
-  if (M.state !== 'active' || !free(g, p) || p.team !== TEAMS.THIEVES) return;
+  if (M.state !== 'active' || !free(g, p) || !g.mine(p)) return;
   const H = g.map.home, inside = K.inHome(H, p.x, p.z);
   if (v && !inside && K.atTruck(p, v, M.tr)) {
     const mine = M.items.map((o, i) => i).filter((i) => M.items[i].pid === p.id && (M.items[i].at === 'hands' || M.items[i].at === 'pocket'));
@@ -242,7 +242,7 @@ function wake(g, p) {
 
 // ---------------------------------------------------------------- lombard
 export function sellInfo(g, p) {
-  const M = g.kombajn, v = truckOf(g), t = M.state === 'active' && p.team === TEAMS.THIEVES && free(g, p) && jeweler.pawnNear(g, p);
+  const M = g.kombajn, v = truckOf(g), t = M.state === 'active' && g.mine(p) && free(g, p) && jeweler.pawnNear(g, p);
   if (!t) return null;
   const truck = v && dist(v.x, v.z, p.x, p.z) <= SELL_R, list = [];
   M.items.forEach((o, i) => { if ((truck && o.at === 'truck') || (o.pid === p.id && (o.at === 'pocket' || o.at === 'hands') && !ITEMS[i].cash)) list.push(i); });
@@ -253,7 +253,7 @@ export function sell(g, p) {
   if (!S.list.length) return err(g, p, `Nie masz czego sprzedać. Pick-up z łupem musi stać najwyżej ${SELL_R} m od lombardu.`);
   if (g.heists.has(S.t.id)) return err(g, p, 'Trwa napad na ten lombard, teraz nic tu nie sprzedasz.');
   M.crew.add(p.id);
-  const crew = [...M.crew].map((id) => g.players.get(id)).filter((q) => q && q.connected && q.team === TEAMS.THIEVES && q.state !== 'jailed');
+  const crew = [...M.crew].map((id) => g.players.get(id)).filter((q) => q && q.connected && g.mine(q) && q.state !== 'jailed');
   const share = Math.floor(S.value / crew.length);
   for (const q of crew) {
     const got = share + (q === p ? S.value - share * crew.length : 0);
@@ -323,7 +323,7 @@ export function update(g, now, dt) {
 
   let loud = false;
   for (const p of g.players.values()) {
-    if (p.team !== TEAMS.THIEVES) continue;
+    if (!g.mine(p)) continue;
     if (p.haul != null && (!p.connected || p.state !== 'alive' || p.vehicleId)) drop(g, p);
     const w = M.work.get(p.id), here = p.connected && free(g, p) && K.inHome(H, p.x, p.z);
     if (w) {
@@ -366,7 +366,7 @@ export function snapshotCommon(g) {
 export const trailerYaw = (g) => (g.kombajn?.vid != null && g.kombajn.tr ? r2(g.kombajn.tr.yaw) : undefined);
 export function snapshot(g, p) {
   const M = g.kombajn; if (!M || !KM(g)) return undefined;
-  const o = {}, thief = p.team === TEAMS.THIEVES;
+  const o = {}, thief = g.mine(p);
   if (M.state !== 'active') { const cd = Math.ceil(M.readyAt - g.now); if (cd > 0) o.cd = cd; return o; }
   if (!thief && !M.alerted) return o;
   o.h = g.map.home.id; if (M.alerted) o.al = 1;

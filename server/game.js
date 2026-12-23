@@ -1,8 +1,8 @@
 // Autorytatywna logika rundy. Klasa nie zna WebSocketów: dostaje funkcję send()
 // i zegar, dzięki czemu cała rozgrywka jest testowalna w node:test.
 import { spawnSpot, nearStairs } from '../shared/bases.js';
-import { CONFIG, TEAMS } from '../shared/config.js';
-import { gameMap, inBase, heightAt, baseAt, basesOf, WATER_LEVEL, DEEP_WATER, deckAt } from '../shared/map.js';
+import { CONFIG, TEAMS, CREWS } from '../shared/config.js';
+import { gameMap, inBase, heightAt, baseAt, basesOf, nearestBase, WATER_LEVEL, DEEP_WATER, deckAt } from '../shared/map.js';
 import { STARTER_ITEMS, starterOwned } from '../shared/items.js';
 import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
@@ -28,8 +28,10 @@ import * as doors from './systems/doors.js';
 import * as rotex from './systems/rotex.js';
 import * as kombajn from './systems/kombajn.js';
 import * as roadside from './systems/roadside.js';
+import * as crews from './systems/crews.js'; // v48
+import * as npcPolice from './systems/npcPolice.js';
 import { PALLET_SPEED } from '../shared/rotex.js';
-import { HAUL_SPEED } from '../shared/kombajn.js';
+import { HAUL_SPEED, inHome } from '../shared/kombajn.js';
 import { rainAt } from '../shared/weather.js';
 
 // v34: czego nie robi się sparaliżowanym (taser). Ruch, jazdę i strzelanie blokują osobne sprawdzenia.
@@ -46,7 +48,9 @@ export class Game {
    * @param {()=>number} [o.random]
    */
   constructor({ players, send, config = {}, clock, random, onEnd }) {
-    this.cfg = { ...CONFIG, ...config };
+    this.cfg = { ...CONFIG, ...(config.crews ? { thiefDownedSec: CONFIG.crewDownedSec } : null), ...config };
+    this.side = null;                 // v48: ekipa, w której imieniu coś się teraz dzieje (sejf, zniżka, wiadomości)
+    this.banks = new Array(this.cfg.crews || 1).fill(0); this.discounts = this.banks.slice();
     this.gid = randomUUID().slice(0, 8); // v34: numer rundy – po zerwaniu łącza klient wie, że to ta sama gra
     this.send = send;
     this.clock = clock || (() => performance.now() / 1000);
@@ -66,7 +70,6 @@ export class Game {
     this.nextSalaryAt = this.startedAt + this.cfg.policeSalaryIntervalSec;
     this.stats = { totalLoot: 0, heists: 0, heistsFailed: 0, arrests: 0, bails: 0, cameraFlashes: 0,
       deposited: 0, withdrawn: 0, lostLoot: 0, breakouts: 0, eliminations: 0, missions: 0, missionsFailed: 0 };
-    this.teamBank = 0;                // wspólny, bezpieczny sejf złodziei (3 kryjówki = jedno konto)
     this.groundItems = new Map();     // id -> przedmiot leżący na ziemi
     this.nextGroundId = 1;
     this.breakout = null;             // trwające odbijanie z aresztu
@@ -75,7 +78,8 @@ export class Game {
     this.result = null;
     this.events = []; // log (przydaje się w testach)
     // referencje między systemami (unikamy cyklicznych importów)
-    this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory; this._mission = mission; this._jeweler = jeweler; this._economy = economy; this._rotex = rotex; this._kombajn = kombajn;
+    this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory; this._mission = mission; this._jeweler = jeweler; this._economy = economy; this._rotex = rotex; this._kombajn = kombajn; this._npcPolice = npcPolice;
+    if (this.cfg.crews) crews.init(this);
     roadside.init(this);
     mission.initMission(this);
     volcano.initVolcano(this);
@@ -84,21 +88,33 @@ export class Game {
     kombajn.initKombajn(this); // v44: misja „Skok na domek”
     rotex.initRotex(this); // v29: misja „Dostawa z Rotexu”
     for (const p of players) this.addPlayer(p);
+    if (this.cfg.crews) npcPolice.init(this); // v48: policją steruje komputer
   }
 
   get now() { return this.clock(); }
   get elapsed() { return this.now - this.startedAt; }
   get timeLeft() { return Math.max(0, this.cfg.roundDurationSec - this.elapsed); }
 
-  addPlayer({ id, name, team }) {
+  // wspólny, bezpieczny sejf złodziei (3 kryjówki = jedno konto); v48: w trybie z ekipami – sejf ekipy z this.side
+  get teamBank() { return this.cfg.crews && this.side == null ? this.banks.reduce((a, b) => a + b, 0) : this.banks[this.side ?? 0]; }
+  set teamBank(v) { this.banks[this.side ?? 0] = v; }
+  get thiefDiscount() { return this.discounts[this.side ?? 0]; }
+  set thiefDiscount(v) { this.discounts[this.side ?? 0] = v; }
+  withSide(side, fn) { const prev = this.side; this.side = side; try { return fn(); } finally { this.side = prev; } }
+  // Swój: ta sama drużyna, a w trybie z ekipami – ta sama ekipa.
+  same(a, b) { return a.team === b.team && a.crew === b.crew; }
+  // Złodziej z ekipy, która teraz działa (bez ekip: każdy złodziej).
+  mine(p) { return !!p && p.team === TEAMS.THIEVES && (this.side == null || p.crew === this.side); }
+
+  addPlayer({ id, name, team, crew = null }) {
     // v11: złodziej startuje w losowej z 3 kryjówek (wcześniej kolejno: #1, #2, #3…)
     const nb = this.map.thiefBases.length;
-    const homeBase = team === TEAMS.THIEVES ? (this.cfg.randomThiefBase ? Math.min(nb - 1, Math.floor(this.random() * nb)) : this.thiefCount++ % nb) : 0;
+    const homeBase = team === TEAMS.THIEVES ? (crew != null ? CREWS[crew].base : this.cfg.randomThiefBase ? Math.min(nb - 1, Math.floor(this.random() * nb)) : this.thiefCount++ % nb) : 0;
     const base = team === TEAMS.THIEVES ? this.map.thiefBases[homeBase] : this.map.bases.police;
-    const n = [...this.players.values()].filter((q) => q.team === team).length;
+    const n = [...this.players.values()].filter((q) => q.team === team && q.crew === crew).length;
     const free = freeVehicleFor(team);
     const p = {
-      id, name, team, connected: true,
+      id, name, team, crew, connected: true,
       x: spawnSpot(base, n).x, y: base.y, z: spawnSpot(base, n).z, yaw: base.facing, speed: 0,
       vehicleId: null, seat: -1,
       hp: this.cfg.playerHp, state: 'alive', downedAt: 0, jailedAt: 0, jailUntil: 0, downedBy: null,
@@ -123,7 +139,12 @@ export class Game {
   handle(pid, msg) {
     const p = this.players.get(pid);
     if (!p || this.ended || !msg || typeof msg.t !== 'string') return;
+    if (p.npc) return;
     if (p.state === 'alive' && p.stunnedUntil > this.now && STUN_BLOCKED.has(msg.t)) return;
+    return this.withSide(p.crew, () => this.dispatch(p, msg));
+  }
+  dispatch(p, msg) {
+    const job = (key, fn, accept) => crews.act(this, p, key, fn, accept); // v48: cudzego zlecenia się nie przejmuje
     switch (msg.t) {
       case 'st': return this.onState(p, msg);
       case 'resync': p._sent = null; return; // v24: klient nie ma poprzedniego snapshotu – następny pełny
@@ -158,16 +179,17 @@ export class Game {
       case 'cityCar': return vehicles.spawnFromCityGarage(this, p, msg.id); // v24/v36: garaż miejski – auta gracza (bez id: darmowe)
       case 'bail': return arrests.payBail(this, p, msg.target, msg.source === 'bank' ? 'bank' : 'cash');
       case 'transfer': return economy.transfer(this, p, msg.to, msg.amount);
-      case 'mission': return msg.a === 'deliver' ? mission.deliver(this, p) : msg.a === 'start' ? mission.start(this, p) : undefined;
-      case 'rotex': return msg.a === 'accept' ? rotex.accept(this, p) : msg.a === 'stairs' ? rotex.stairs(this, p) : msg.a === 'lift' ? rotex.lift(this, p) : msg.a === 'grab' ? rotex.grab(this, p, msg.i | 0) : msg.a === 'load' ? rotex.load(this, p) : msg.a === 'unpack' ? rotex.unpack(this, p) : undefined; // v29
-      case 'kombajn': return kombajn.handle(this, p, msg); // v44
+      case 'mission': return msg.a === 'deliver' ? job('mission', () => mission.deliver(this, p)) : msg.a === 'start' ? job('mission', () => mission.start(this, p), true) : undefined;
+      case 'rotex': return msg.a === 'accept' ? job('rotex', () => rotex.accept(this, p), true) : msg.a === 'stairs' ? rotex.stairs(this, p) : msg.a === 'lift' ? rotex.lift(this, p) : msg.a === 'grab' ? job('rotex', () => rotex.grab(this, p, msg.i | 0)) : msg.a === 'load' ? job('rotex', () => rotex.load(this, p)) : msg.a === 'unpack' ? job('rotex', () => rotex.unpack(this, p)) : undefined; // v29
+      case 'kombajn': if (msg.a === 'door' && this.map.home && inHome(this.map.home, p.x, p.z)) return kombajn.handle(this, p, msg); // v48: wyjść z domku można zawsze
+        return job('kombajn', () => kombajn.handle(this, p, msg), msg.a === 'accept'); // v44
       case 'jw': return msg.a === 'take' ? jeweler.collect(this, p) : jeweler.use(this, p); // v20: schody / winda, v42: zbieranie z rozbitej gabloty
       case 'pawn': return jeweler.sell(this, p); // v42: sprzedaż biżuterii w lombardzie
       case 'cctv': return cctv.watch(this, p, msg.i); // v45: monitoring miejski w komendzie
       case 'door': return doors.use(this, p); // v35: drzwi baz pod [E]
       case 'tip': return volcano.tip(this, p);
-      case 'lysy': return msg.a === 'accept' ? lysy.accept(this, p) : msg.a === 'hang' ? lysy.hang(this, p) : undefined;
-      case 'volcano': return msg.a === 'accept' ? volcano.accept(this, p) : msg.a === 'take' ? volcano.take(this, p) : msg.a === 'load' ? volcano.load(this, p) : undefined;
+      case 'lysy': return msg.a === 'accept' ? job('lysy', () => lysy.accept(this, p), true) : msg.a === 'hang' ? job('lysy', () => lysy.hang(this, p)) : undefined;
+      case 'volcano': return msg.a === 'accept' ? job('volcano', () => volcano.accept(this, p), true) : msg.a === 'take' ? job('volcano', () => volcano.take(this, p)) : msg.a === 'load' ? job('volcano', () => volcano.load(this, p)) : undefined;
       default: return;
     }
   }
@@ -274,13 +296,14 @@ export class Game {
     vehicles.update(this, now, dt);
     economy.update(this, now);
     inventory.update(this, now);
-    mission.update(this, now);
-    volcano.update(this, now, dt);
+    crews.step(this, 'mission', () => mission.update(this, now));
+    crews.step(this, 'volcano', () => volcano.update(this, now, dt));
     ladders.update(this);
-    lysy.update(this, now);
+    crews.step(this, 'lysy', () => lysy.update(this, now));
     jeweler.update(this, now);
-    kombajn.update(this, now, dt);
-    rotex.update(this, now);
+    crews.step(this, 'kombajn', () => kombajn.update(this, now, dt));
+    crews.step(this, 'rotex', () => rotex.update(this, now));
+    npcPolice.update(this, now, dt);
     roadside.update(this, now);
     this.updateWeather();
     this.stepNpcs(dt, now);
@@ -298,26 +321,27 @@ export class Game {
   }
 
   stepNpcs(dt, now) {
-    const obs = [], viewers = [...this.players.values()].filter((q) => q.connected).concat(cctv.viewers(this));
+    const obs = [], viewers = [...this.players.values()].filter((q) => q.connected && !q.npc).concat(cctv.viewers(this));
     for (const q of this.players.values()) if (q.connected && !q.vehicleId && q.state !== 'jailed') obs.push({ x: q.x, z: q.z, r: 0.5 });
     for (const v of this.vehicles.values()) obs.push({ x: v.x, z: v.z, r: VEHICLE_BY_ID[v.def].kind === 'moto' ? 1 : 2.2 });
     this.npcs.step(dt, now, obs, { time: this.elapsed, viewers });
   }
 
   // Efekt widoczny u wszystkich (wybuch itp.) – bez wpisu w dzienniku zdarzeń.
-  fx(m) { for (const q of this.players.values()) if (q.connected) this.send(q.id, { t: 'fx', ...m }); }
+  fx(m) { for (const q of this.players.values()) if (q.connected && !q.npc) this.send(q.id, { t: 'fx', ...m }); }
 
   updateChase(now) {
     const cops = [...this.players.values()].filter((q) => q.team === TEAMS.POLICE && q.connected && q.state === 'alive');
     for (const p of this.players.values()) {
       if (p.team !== TEAMS.THIEVES || p.state === 'jailed') continue;
-      const near = cops.some((c) => dist(c.x, c.z, p.x, p.z) < this.cfg.chaseRadius);
+      const near = cops.some((c) => (!c.npc || c.hunt === p.id) && dist(c.x, c.z, p.x, p.z) < this.cfg.chaseRadius);
       if (near || p.spottedUntil > now || p.flaggedUntil > now) p.chaseUntil = now + 3;
     }
   }
 
   checkEnd() {
     if (this.ended) return;
+    if (this.cfg.crews) return crews.checkEnd(this); // v48
     const conn = [...this.players.values()].filter((p) => p.connected);
     const thieves = conn.filter((p) => p.team === TEAMS.THIEVES);
     const police = conn.filter((p) => p.team === TEAMS.POLICE);
@@ -351,15 +375,17 @@ export class Game {
 
   end(winner, reason) {
     this.ended = true;
-    const players = [...this.players.values()].map((p) => ({
-      id: p.id, name: p.name, team: p.team, connected: p.connected,
+    const n = this.cfg.crews;
+    const players = [...this.players.values()].filter((p) => !p.npc).map((p) => ({
+      id: p.id, name: p.name, team: p.team, crew: p.crew ?? undefined, connected: p.connected,
       stolen: p.stolen, deposited: p.deposited, breakouts: p.breakouts, heists: p.heistsDone, arrests: p.arrests, seized: p.seized, downs: p.downs, bailsPaid: p.bailsPaid,
       // v25: ranking po rundzie
       missions: p.missions || 0, elims: p.elims || 0, stops: p.stops || 0, timesDowned: p.timesDowned || 0, jailed: p.jailedTimes || 0, tuneSpent: p.tuneSpent || 0,
-      score: score(p),
+      score: score(p) + (n ? p.downs * 10 : 0),
     })).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
     players.forEach((q, i) => { q.place = i > 0 && players[i - 1].score === q.score ? players[i - 1].place : i + 1; });
     this.result = {
+      mode: n ? 'crews' : undefined, crews: n || undefined, banks: n ? [...this.banks] : undefined, // v48: winner = numer ekipy albo null (remis)
       winner, reason,
       totalLoot: this.stats.totalLoot, teamBank: this.teamBank, threshold: this.cfg.lootThreshold,
       deposited: this.stats.deposited, lostLoot: this.stats.lostLoot, breakouts: this.stats.breakouts, eliminations: this.stats.eliminations,
@@ -367,7 +393,7 @@ export class Game {
       arrests: this.stats.arrests, bails: this.stats.bails, cameraFlashes: this.stats.cameraFlashes,
       durationSec: Math.round(Math.min(this.elapsed, this.cfg.roundDurationSec)),
       best: players[0] || null,
-      mvp: { police: players.find((q) => q.team === TEAMS.POLICE && q.score > 0)?.id || null, thieves: players.find((q) => q.team === TEAMS.THIEVES && q.score > 0)?.id || null },
+      mvp: n ? this.banks.map((_, c) => players.find((q) => q.crew === c && q.score > 0)?.id || null) : { police: players.find((q) => q.team === TEAMS.POLICE && q.score > 0)?.id || null, thieves: players.find((q) => q.team === TEAMS.THIEVES && q.score > 0)?.id || null },
       awards: awardsFor(players),
       players,
     };
@@ -387,14 +413,18 @@ export class Game {
   // v40: losowe wolne miejsce w holu bazy (odrodzenie, wyjście z aresztu)
   toSpawn(p, b) { const q = spawnSpot(b, Math.floor(this.random() * b.spots.length)); this.teleport(p, q.x, null, q.z, b.facing); }
 
-  releaseCarried(p) { volcano.releaseCarrier(this, p); rotex.releaseCarrier(this, p); kombajn.releaseCarrier(this, p); }
+  releaseCarried(p) { this.withSide(p.crew, () => this.dropAll(p)); }
+  dropAll(p) { volcano.releaseCarrier(this, p); rotex.releaseCarrier(this, p); kombajn.releaseCarrier(this, p); }
 
   notify(filter, ev) {
     const e = { ...ev, at: Math.round(this.elapsed) };
     this.events.push(e);
-    for (const p of this.players.values()) if (p.connected && filter(p)) this.send(p.id, { t: 'ev', ev: e });
+    for (const p of this.players.values()) if (p.connected && !p.npc && filter(p)) this.send(p.id, { t: 'ev', ev: e });
   }
-  notifyTeam(team, ev) { this.notify((p) => p.team === team, ev); }
+  notifyTeam(team, ev) {
+    if (this.cfg.crews && team === TEAMS.POLICE) npcPolice.onReport(this, ev); // v48: zgłoszenia odbiera policja NPC
+    this.notify((p) => p.team === team && (team !== TEAMS.THIEVES || this.side == null || p.crew === this.side), ev);
+  }
   notifyAll(ev) { this.notify(() => true, ev); }
   notifyPlayer(p, ev) { this.notify((q) => q === p, ev); }
 
@@ -406,13 +436,23 @@ export class Game {
     return true;
   }
 
-  isInBase(p) { return inBase(this.map, p.team, p.x, p.z); }
+  isInBase(p) { return !!this.ownBaseAt(p); }
+  // v48: baza gracza (w trybie z ekipami tylko jedna, własna) i cudze bazy
+  isOwnBase(p, b) { return p.crew != null ? b === this.map.thiefBases[p.homeBase] : b.team === p.team; }
+  homeOf(p) { return p.crew != null ? this.map.thiefBases[p.homeBase] : p.team === TEAMS.POLICE ? this.map.bases.police : nearestBase(this.map, p.team, p.x, p.z); }
+  ownBaseAt(p, m = 0) { const b = baseAt(this.map, p.team, p.x, p.z, m); return b && this.isOwnBase(p, b) ? b : null; }
+  foreignBases(p) { return p.crew != null ? this.map.allBases.filter((b) => !this.isOwnBase(p, b)) : basesOf(this.map, this.enemyTeam(p)); }
+  foreignBaseAt(p, x, z) {
+    if (p.crew == null) return baseAt(this.map, this.enemyTeam(p), x, z);
+    return this.map.allBases.find((b) => Math.abs(x - b.x) < b.halfW && Math.abs(z - b.z) < b.halfD && !this.isOwnBase(p, b)) || null;
+  }
 
   // ---------------------------------------------------------------- wstęp do baz przeciwnika (v9)
   // Policja: do kryjówki złodziei tylko w pościgu – ścigany złodziej jest w tej kryjówce albo blisko niej.
   // Złodziej: do komendy tylko, gdy sam jest w pościgu albo ktoś z jego drużyny siedzi w areszcie.
   enemyTeam(p) { return p.team === TEAMS.POLICE ? TEAMS.THIEVES : TEAMS.POLICE; }
   canEnterBase(p, b) {
+    if (p.crew != null || p.npc) return false; // v48: w trybie z ekipami cudze bazy i komenda są zamknięte
     const now = this.now;
     if (p.team === TEAMS.THIEVES) {
       return p.chaseUntil > now || [...this.players.values()].some((q) => q.team === TEAMS.THIEVES && q.state === 'jailed');
@@ -421,12 +461,12 @@ export class Game {
     return [...this.players.values()].some((q) => q.team === TEAMS.THIEVES && q.connected && q.state !== 'jailed' && q.chaseUntil > now &&
       Math.abs(q.x - b.x) < b.halfW + R && Math.abs(q.z - b.z) < b.halfD + R);
   }
-  enemyBaseAccess(p) { return basesOf(this.map, this.enemyTeam(p)).map((b) => (this.canEnterBase(p, b) ? 1 : 0)); }
+  enemyBaseAccess(p) { return this.foreignBases(p).map((b) => (this.canEnterBase(p, b) ? 1 : 0)); }
   // Ruch do obcej bazy bez pozwolenia jest cofany (jak ściana na granicy bazy).
   enforceBases(p, prev) {
-    const b = baseAt(this.map, this.enemyTeam(p), p.x, p.z);
+    const b = this.foreignBaseAt(p, p.x, p.z);
     if (!b || this.canEnterBase(p, b)) return;
-    if (prev && !baseAt(this.map, this.enemyTeam(p), prev.x, prev.z)) {
+    if (prev && !this.foreignBaseAt(p, prev.x, prev.z)) {
       const veh = p.vehicleId ? this.vehicles.get(p.vehicleId) : null;
       if (veh) Object.assign(veh, { x: prev.x, z: prev.z, speed: 0 });
       this.teleport(p, prev.x, null, prev.z, p.yaw);
@@ -434,16 +474,17 @@ export class Game {
     }
   }
   baseDeniedText(p) {
+    if (p.crew != null) return 'To nie jest baza twojej ekipy – wstęp wzbroniony.';
     return p.team === TEAMS.POLICE ? 'Do bazy złodziei możesz wejść tylko w pościgu za złodziejem.'
       : 'Do komendy możesz wejść tylko w pościgu albo gdy ktoś z twojej drużyny siedzi w areszcie.';
   }
   // Kto został w obcej bazie po końcu pościgu, po chwili ląduje za bramą.
   updateBaseIntruders(now) {
     for (const p of this.players.values()) {
-      if (!p.connected || p.state !== 'alive') { p.intruderSince = 0; continue; }
-      const b = baseAt(this.map, this.enemyTeam(p), p.x, p.z);
+      if (!p.connected || p.npc || p.state !== 'alive') { p.intruderSince = 0; continue; }
+      const b = this.foreignBaseAt(p, p.x, p.z);
       if (!b || this.canEnterBase(p, b)) { p.intruderSince = 0; continue; }
-      if (!p.intruderSince) { p.intruderSince = now; this.notifyPlayer(p, { kind: 'error', text: `Pościg się skończył – opuść tę bazę w ${this.cfg.baseEntryGraceSec} s.` }); continue; }
+      if (!p.intruderSince) { p.intruderSince = now; this.notifyPlayer(p, { kind: 'error', text: `${p.crew != null ? 'To nie jest baza twojej ekipy' : 'Pościg się skończył'} – opuść tę bazę w ${this.cfg.baseEntryGraceSec} s.` }); continue; }
       if (now - p.intruderSince >= this.cfg.baseEntryGraceSec) {
         p.intruderSince = 0;
         if (p.vehicleId) this._vehicles.exit(this, p, true);
@@ -475,11 +516,11 @@ export class Game {
     return {
       ts: Math.round(now * 1000), // czas serwera (ms) – klient interpoluje ruch po tej osi czasu
       tl: Math.round(this.timeLeft * 10) / 10,
-      loot: this.teamBank, stolen: this.stats.totalLoot,
+      loot: this.teamBank, bk: this.cfg.crews ? [...this.banks] : undefined, stolen: this.stats.totalLoot,
       bo: this.breakout ? { by: this.breakout.by, pr: r2(arrests.breakoutProgress(this)) } : null,
       gi: [...this.groundItems.values()].map((gi) => ({ id: gi.id, it: gi.item, q: gi.qty, x: r2(gi.x), y: r2(gi.y), z: r2(gi.z) })),
       p: [...this.players.values()].filter((p) => p.connected).map((p) => ({
-        id: p.id, tm: p.team === TEAMS.POLICE ? 1 : 2,
+        id: p.id, tm: p.team === TEAMS.POLICE ? 1 : 2, np: p.npc ? 1 : undefined,
         x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), s: r2(p.speed),
         v: p.vehicleId, hp: Math.round(p.hp), st: p.state, w: p.cur,
         rl: p.reloadUntil > now ? 1 : 0, stn: p.stunnedUntil > now ? 1 : 0, cr: p.crouch && !p.vehicleId ? 1 : 0, gl: p.glide && !p.vehicleId ? (inventory.hasItem(p, 'paraglider') ? 1 : 2) : 0, fl: p.fall && !p.vehicleId ? 1 : 0,
@@ -507,15 +548,16 @@ export class Game {
   }
 
   snapshotFor(p, common) {
-    const w = {};
+    const w = {}, rival = crews.snapshot(this, p) || {}; // v48: misje, które robi teraz inna ekipa
     for (const [id, a] of Object.entries(p.weapons)) w[id] = [a.mag, WEAPON_BY_ID[id].infiniteReserve ? -1 : a.reserve];
-    const team = [...this.players.values()].filter((q) => q.team === p.team);
+    const team = [...this.players.values()].filter((q) => this.same(q, p));
     // pojazdy: tylko w pobliżu gracza (oraz własnej drużyny / własne / z misji – potrzebne na minimapie i w HUD)
     const R2 = VEHICLE_SEND_RANGE * VEHICLE_SEND_RANGE, ms = this.mission, tid = this.volcano?.truckId, rvid = this.rotex?.vanId, kvid = this.kombajn?.vid;
     const v = common.v.filter((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < R2 || q.own === p.id || q.id === p.vehicleId ||
-      VEHICLE_BY_ID[q.d]?.team === p.team || q.id === ms?.vanId || q.id === ms?.boatId || q.id === ms?.planeId || q.id === tid || q.id === rvid || q.id === kvid);
+      (p.crew != null ? this.players.get(q.own)?.crew === p.crew : VEHICLE_BY_ID[q.d]?.team === p.team) || q.id === ms?.vanId || q.id === ms?.boatId || q.id === ms?.planeId || q.id === tid || q.id === rvid || q.id === kvid);
+    const near = this.cfg.crews ? common.p.filter((q) => !q.np || (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < R2) : common.p; // v48: policjanci NPC tylko w pobliżu
     return {
-      t: 's', ...common, v,
+      t: 's', ...common, v, p: near, loot: p.crew != null ? this.banks[p.crew] : common.loot,
       n: this.npcs.snapshot(p.x, p.z, ((p._snapN = (p._snapN || 0) + 1) & 1) === 0),
       me: {
         money: p.money, stolen: p.stolen, hp: p.hp, st: p.state, cur: p.cur, w,
@@ -524,8 +566,8 @@ export class Game {
         dl: p.state === 'downed' ? Math.max(0, Math.ceil(p.downedAt + (p.team === TEAMS.THIEVES ? this.cfg.thiefDownedSec : this.cfg.policeDownedSec) - this.now)) : 0,
         inv: inventory.snapshotInv(p), home: p.homeBase,
         jl: p.state === 'jailed' ? (p.jailUntil ? Math.max(0, Math.ceil(p.jailUntil - this.now)) : -1) : 0,
-        eb: this.enemyBaseAccess(p), ms: mission.snapshot(this, p), vm: volcano.snapshot(this, p), rx: rotex.snapshot(this, p), kb: kombajn.snapshot(this, p), lt: lysy.copCanClaim(this, p) ? 1 : undefined,
-        disc: p.team === TEAMS.THIEVES && this.thiefDiscount ? this.thiefDiscount : undefined,
+        eb: this.enemyBaseAccess(p), ms: rival.mission >= 0 ? { st: 0, cd: 0 } : mission.snapshot(this, p), vm: rival.volcano >= 0 ? { cd: 0 } : volcano.snapshot(this, p), rx: rival.rotex >= 0 ? { cd: 0 } : rotex.snapshot(this, p), kb: rival.kombajn >= 0 ? {} : kombajn.snapshot(this, p), mb: this.cfg.crews ? rival : undefined, lt: lysy.copCanClaim(this, p) ? 1 : undefined,
+        disc: p.team === TEAMS.THIEVES && this.discounts[p.crew ?? 0] ? this.discounts[p.crew ?? 0] : undefined,
         seq: p.tpSeq, salaryIn: p.team === TEAMS.POLICE ? Math.max(0, Math.ceil(this.nextSalaryAt - this.now)) : undefined,
         bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q), left: q.jailUntil ? Math.max(0, Math.ceil(q.jailUntil - this.now)) : -1 })) : undefined,
       },
@@ -537,7 +579,7 @@ export class Game {
   broadcastSnapshots() {
     const common = this.snapshotCommon();
     for (const p of this.players.values()) {
-      if (!p.connected) continue;
+      if (!p.connected || p.npc) continue;
       const s = this.snapshotFor(p, common);
       cctv.feed(this, p, common, s);
       const sent = p._sent || (p._sent = { top: {}, me: {} });
@@ -550,7 +592,7 @@ export class Game {
   publicSetup() {
     const c = this.cfg;
     return {
-      gid: this.gid, half: c.half || null, roundDurationSec: c.roundDurationSec, rainEverySec: c.rainEverySec, rainDurationSec: c.rainDurationSec, lootThreshold: c.lootThreshold, heistDurationSec: c.heistDurationSec,
+      gid: this.gid, half: c.half || null, crews: c.crews || 0, roundDurationSec: c.roundDurationSec, rainEverySec: c.rainEverySec, rainDurationSec: c.rainDurationSec, lootThreshold: c.lootThreshold, heistDurationSec: c.heistDurationSec,
       heistRadius: c.heistRadius, cameraSpeedLimitKmh: c.cameraSpeedLimitKmh, allowMoneyTransfer: c.allowMoneyTransfer,
       cuffRange: c.cuffRange, taserStunSec: c.taserStunSec, policeSalary: c.policeSalary, policeSalaryIntervalSec: c.policeSalaryIntervalSec, cuffHpThreshold: c.cuffHpThreshold, bailShare: c.bailShare, bailMin: c.bailMin, bailOfThreshold: c.bailOfThreshold, jailUnlimited: c.jailUnlimited,
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,
@@ -561,7 +603,7 @@ export class Game {
       jewelerCrateValue: c.jewelerCrateValue, jewelerCrateHits: c.jewelerCrateHits, jewelerLaserDamage: c.jewelerLaserDamage, jewelerRestockSec: c.jewelerRestockSec, fallDeathHeight: c.fallDeathHeight,
       kombajnLockSec: c.kombajnLockSec, // v44
       breakoutSec: c.breakoutSec, breakoutRadius: c.breakoutRadius, lockpickFactor: c.lockpickFactor,
-      players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team })),
+      players: [...this.players.values()].filter((p) => !p.npc).map((p) => ({ id: p.id, name: p.name, team: p.team, crew: p.crew ?? undefined })),
     };
   }
 }
@@ -570,8 +612,8 @@ function r2(v) { return Math.round(v * 100) / 100; }
 
 // Zasięg wysyłania pojazdów innym graczom (dalej i tak giną we mgle) i pola wysyłane tylko po zmianie.
 export const VEHICLE_SEND_RANGE = 700;
-const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb'];
-const DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc'];
+const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'];
+const DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb'];
 function omitSame(obj, k, last) {
   const j = JSON.stringify(obj[k]) ?? 'u';
   if (last[k] === j) { delete obj[k]; return; }

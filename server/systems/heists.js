@@ -82,7 +82,7 @@ export function update(g, now) {
       g.stats.totalLoot += loot; g.stats.heists++;
       g.targetReadyAt.set(t.id, now + g.cfg.heistCooldownSec);
       g.notifyPlayer(p, { kind: 'loot', text: `Udany napad! +$${loot.toLocaleString('pl-PL')}. Zanieś gotówkę do sejfu w kryjówce – dopiero tam jest bezpieczna!`, tg: t.id });
-      g.notifyTeam(TEAMS.THIEVES, { kind: 'teamLoot', text: `${p.name} obrobił: ${t.name} (+$${loot.toLocaleString('pl-PL')}).` });
+      g.withSide(p.crew, () => g.notifyTeam(TEAMS.THIEVES, { kind: 'teamLoot', text: `${p.name} obrobił: ${t.name} (+$${loot.toLocaleString('pl-PL')}).` }));
       g.notifyTeam(TEAMS.POLICE, { kind: 'heistEnd', text: `Złodziej uciekł z łupem z: ${t.name}!`, tg: t.id, x: t.x, z: t.z });
     }
   }

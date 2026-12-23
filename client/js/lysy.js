@@ -318,7 +318,7 @@ export class LysyClient {
       if (B.flash > 0) { B.flash = Math.max(0, B.flash - dt * 1.5); B.glue.material.opacity = B.flash * 0.8; }
       const hg = (lc.hg || []).find((h) => h.b === B.b.i);
       // promień: złodzieje – billboardy do oklejenia; policja – trwające wieszanie
-      B.beam.visible = thief ? lc.st === 1 && !on : !!hg && !hg.tr;
+      B.beam.visible = thief ? lc.st === 1 && !on && !g.rival('lysy') : !!hg && !hg.tr;
       if (B.beam.visible) { B.beam.material.color.setHex(thief ? 0x22c55e : 0xef4444); B.beam.material.opacity = 0.22 + 0.12 * Math.sin(now * 4); }
     }
   }
@@ -393,7 +393,7 @@ export class LysyClient {
   // ---------------------------------------------------------------- HUD
   // panel misji: { title, pct, html } albo null
   panel() {
-    const g = this.g, lc = this.lc; if (!this.LY || !lc || (lc.st !== 1 && lc.st !== 2)) return null;
+    const g = this.g, lc = this.lc; if (!this.LY || !lc || (lc.st !== 1 && lc.st !== 2) || g.rival('lysy')) return null;
     const n = [...(lc.b || '')].filter((c) => c === '1').length, pol = g.team === 'police';
     const list = this.LY.boards.map((b) => `${this.posted(b.i) ? '✅' : '⬜'} ${b.town}`).join(' · ');
     if (pol) return { title: '🚨 PLAKATY ŁYSEGO', pct: n / 5, html: `Ludzie Łysego oklejają billboardy (${n}/5 wisi). Cynki pokażą, gdzie są – wejdź na pomost i zerwij plakat [E].<br>${list}` };
@@ -414,7 +414,7 @@ export class LysyClient {
     ctx.strokeStyle = '#6b4f36'; ctx.lineWidth = 3 * k; ctx.lineCap = 'round'; ctx.beginPath();
     LY.mud.forEach(([x, z], i) => { const q = P(x, z); if (i) ctx.lineTo(...q); else ctx.moveTo(...q); }); ctx.stroke();
     // v21: billboardy = małe kwadraty (zielony – plakat wisi), Łysy = ikona misji
-    const active = lc.st === 1 || lc.st === 2;
+    const active = (lc.st === 1 || lc.st === 2) && !g.rival('lysy');
     for (const b of LY.boards) at(b.x, b.z, () => {
       const r = 3.2 * k; ctx.globalAlpha = active ? 1 : 0.55; ctx.fillStyle = this.posted(b.i) ? '#22c55e' : '#f59e0b'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2 * k;
       ctx.fillRect(-r, -r, r * 2, r * 2); ctx.strokeRect(-r, -r, r * 2, r * 2); ctx.globalAlpha = 1;

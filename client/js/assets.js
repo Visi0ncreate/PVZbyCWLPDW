@@ -8,7 +8,7 @@ export const ASSETS = { human: null, chars: {}, vehicles: {}, vehiclesFlat: {}, 
 // v15: modele pojedynczych postaci/obiektów (bez szkieletu) – Artur (tools/characters/real).
 const PROP_FILES = { artur: 'artur' };
 // Postacie graczy (szkielet i animacje od Patryka, wygląd z tools/characters/real → client/models/police.glb, thief.glb).
-const CHAR_FILES = { police: 'police', thieves: 'thief' };
+const CHAR_FILES = { police: 'police', thieves: 'thief', skory: 'thief_skory', dresy: 'thief_dresy' }; // v48: skory, dresy – ekipy złodziei
 const VEHICLE_FILES = {
   hatch: 'car_hatch', sedan: 'car_sedan', coupe: 'car_coupe', suv: 'car_suv', van: 'car_van', super: 'car_super', lancer: 'car_lancer', fiesta: 'car_fiesta', muscle: 'car_muscle', armored: 'car_armored',
   kombi: 'car_kombi', mikro: 'car_mikro', pickup: 'car_pickup', kontener: 'car_kontener', mks: 'car_mks', pgzk: 'car_pgzk', // auta cywilne (NPC)

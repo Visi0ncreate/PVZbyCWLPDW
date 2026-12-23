@@ -78,7 +78,7 @@ export function accept(g, p) {
   const M = g.volcano;
   if (p.state !== 'alive' || p.vehicleId) return;
   if (!nearOwner(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do właściciela wywrotki w Święcanach.' });
-  if (p.team !== TEAMS.THIEVES) return g.notifyPlayer(p, { kind: 'error', text: 'Właściciel wywrotki: „Panie władzo, ja tu tylko żwir wożę”.' });
+  if (!g.mine(p)) return g.notifyPlayer(p, { kind: 'error', text: 'Właściciel wywrotki: „Panie władzo, ja tu tylko żwir wożę”.' });
   if (M.state === 'done') return g.notifyPlayer(p, { kind: 'error', text: 'Właściciel wywrotki: „Artur już nam nie przeszkodzi. Dzięki!”' });
   if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: 'Wywrotka jest już wydana – zlecenie trwa.' });
   if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Właściciel szuka kluczyków. Wróć za ${Math.ceil(M.readyAt - g.now)} s.` });
@@ -97,7 +97,7 @@ export function accept(g, p) {
 export function take(g, p) {
   const M = g.volcano, m = M.mam;
   if (p.state !== 'alive' || p.vehicleId) return;
-  if (M.state !== 'active') return g.notifyPlayer(p, { kind: 'error', text: p.team === TEAMS.THIEVES ? 'Artur: „A ty co za jeden? Najpierw pogadaj z właścicielem wywrotki w Święcanach”.' : 'Artur: „Dzień dobry panie władzo!”' });
+  if (M.state !== 'active') return g.notifyPlayer(p, { kind: 'error', text: g.mine(p) ? 'Artur: „A ty co za jeden? Najpierw pogadaj z właścicielem wywrotki w Święcanach”.' : 'Artur: „Dzień dobry panie władzo!”' });
   if (m.at === 'carried' || m.at === 'lava') return;
   if (m.at === 'bed') {
     const v = truckOf(g);
@@ -252,7 +252,7 @@ export function snapshotCommon(g) {
 // Dla gracza: którą trasę pokazać (1 – do szopy, 2 – do wulkanu), przerwa, kto przyjął.
 export function snapshot(g, p) {
   const M = g.volcano; if (!M) return undefined;
-  const thief = p.team === TEAMS.THIEVES;
+  const thief = g.mine(p);
   const o = { cd: M.state === 'idle' ? Math.max(0, Math.ceil(M.readyAt - g.now)) : 0 };
   if (M.state === 'active') {
     if (thief) { o.ph = M.phase; o.by = M.by; } else if (M.alerted) o.ph = 2;

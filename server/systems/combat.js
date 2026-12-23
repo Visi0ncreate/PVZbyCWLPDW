@@ -4,7 +4,7 @@ import { WEAPON_BY_ID, maxReserve } from '../../shared/weapons.js';
 import { VEHICLE_BY_ID, vehicleRadius, canWindowShoot, windowSeat, windowPos, windowAimOk } from '../../shared/vehicles.js';
 import { bulletFactor } from '../../shared/tuning.js';
 import { raySphere, rayAabb, rayCapsuleY, dist } from '../../shared/geom.js';
-import { collidersInBox, terrainBlocks, nearestBase } from '../../shared/map.js';
+import { collidersInBox, terrainBlocks } from '../../shared/map.js';
 import { TEAMS } from '../../shared/config.js';
 import { ITEM_BY_ID } from '../../shared/items.js';
 import { hasItem, useOne } from './inventory.js';
@@ -39,7 +39,7 @@ function finishReload(p) {
 export function update(g, now) {
   for (const p of g.players.values()) {
     if (p.reloadUntil && p.reloadUntil <= now) finishReload(p);
-    if (p.state === 'downed') {
+    if (p.state === 'downed' && !p.npc) { // v48: ciała policjantów NPC sprząta npcPolice.js
       const limit = p.team === TEAMS.THIEVES ? g.cfg.thiefDownedSec : g.cfg.policeDownedSec;
       if (now - p.downedAt >= limit) {
         if (p.team === TEAMS.THIEVES) g._arrests.eliminate(g, p, null, 'bleed');
@@ -52,7 +52,7 @@ export function update(g, now) {
 // Policja wraca do komendy, złodziej do NAJBLIŻSZEJ kryjówki (od miejsca, gdzie padł).
 export function respawnAtBase(g, p, text) {
   g.releaseCarried(p);
-  const b = p.team === TEAMS.POLICE ? g.map.bases.police : nearestBase(g.map, p.team, p.x, p.z);
+  const b = g.homeOf(p);
   p.state = 'alive'; p.hp = g.cfg.playerHp;
   p.stunnedUntil = 0; p.downedBy = null; p.life++;
   g.toSpawn(p, b);
@@ -92,7 +92,7 @@ export function shoot(g, p, m) {
   // v27: pasażer zamkniętego pojazdu strzela przez okno swojej burty
   const vdef = veh ? VEHICLE_BY_ID[veh.def] : null, seat = veh ? veh.occupants.indexOf(p.id) : -1;
   const win = veh && canWindowShoot(vdef, seat);
-  if (win && !windowAimOk(veh, windowSeat(vdef, seat).side, +m.dx, +m.dz)) return;
+  if (win && !p.npc && !windowAimOk(veh, windowSeat(vdef, seat).side, +m.dx, +m.dz)) return;
   // v43: cios spóźniony w sieci dogania następny – broń biała ma zapas, ale średnie tempo zostaje to samo
   const slot = w.fireInterval * 0.85, slack = w.melee ? Math.min(0.25, slot * 0.4) : 0;
   if (now - p.lastShot < slot - slack) return;
@@ -143,7 +143,7 @@ export function shoot(g, p, m) {
       g.send(p.id, { t: 'hit', vid: hit.vehicle.id });
     }
   }
-  for (const q of g.players.values()) if (q.connected) g.send(q.id, { t: 'shot', by: p.id, w: w.id, o: [r1(ox), r1(oy), r1(oz)], e: tracers });
+  for (const q of g.players.values()) if (q.connected && !q.npc) g.send(q.id, { t: 'shot', by: p.id, w: w.id, o: [r1(ox), r1(oy), r1(oz)], e: tracers });
   if (!w.melee) g.npcs?.panic(ox, oz, 70, now);
 }
 
@@ -152,7 +152,7 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range) {
   let best = null;
   const winHits = []; // v27: pasażerowie wychyleni przez okno
   for (const q of g.players.values()) {
-    if (q.team === p.team || !q.connected || q.state === 'jailed') continue;
+    if (g.same(q, p) || !q.connected || q.state === 'jailed') continue;
     if (q.vehicleId) {
       const v = g.vehicles.get(q.vehicleId), def = v && VEHICLE_BY_ID[v.def];
       if (v && def.kind !== 'moto' && !def.open) {
@@ -171,7 +171,7 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range) {
     if (t >= 0 && t <= range && (!best || t < best.t)) best = { t, player: q };
   }
   for (const v of g.vehicles.values()) {
-    if (g._vehicles.vehTeam(g, v) === p.team) continue; // własne auto (albo prowadzone przez kolegę)
+    if (g._vehicles.friendly(g, v, p)) continue; // własne auto (albo prowadzone przez kolegę)
     const def = VEHICLE_BY_ID[v.def];
     const r = vehicleRadius(def) * (def.kind === 'moto' ? 0.6 : 0.85);
     const t = raySphere(ox, oy, oz, dx, dy, dz, v.x, v.y + (def.kind === 'heli' ? 2 : 0.9), v.z, r);
@@ -193,11 +193,12 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range) {
 export function applyDamage(g, q, amount, byId, info = {}) {
   if (q.state === 'jailed' || amount <= 0) return;
   const by = byId ? g.players.get(byId) : null;
+  if (q.npc) g._npcPolice.onHit(g, q, by); // v48
   // Policjant dobija POWALONEGO złodzieja bronią ostrą -> eliminacja (30% gotówki).
   // Taser i pałka nie zabijają – żeby dostać 60%, trzeba złodzieja skuć kajdankami.
   if (q.state === 'downed') {
     const lethal = info.weapon ? !info.weapon.stun && !info.weapon.melee : !info.explosion;
-    if (q.team === TEAMS.THIEVES && by && by.team === TEAMS.POLICE && lethal) g._arrests.eliminate(g, q, by, 'shot');
+    if (q.team === TEAMS.THIEVES && by && !g.same(by, q) && lethal) g._arrests.eliminate(g, q, by, 'shot');
     return;
   }
   q.hp -= amount;
@@ -206,14 +207,14 @@ export function applyDamage(g, q, amount, byId, info = {}) {
   q.hp = 0; q.state = 'downed'; q.downedAt = g.now; q.reloadUntil = 0;
   if (by) by.downs++;
   q.timesDowned = (q.timesDowned || 0) + 1; // v25: ranking
-  q.downedBy = by && by.team !== q.team ? by.id : null;
+  q.downedBy = by && !g.same(by, q) ? by.id : null;
   if (by) g._mission?.noteThiefDowned(g, q, by); // v24: powalony złodziej robił misję → nagroda za udaremnienie
   g._heists.cancelFor(g, q, 'downed');
   if (q.vehicleId) g._vehicles.exit(g, q, true);
   const who = by ? by.name : 'wypadek';
   if (q.team === TEAMS.THIEVES) {
     g.notifyTeam(TEAMS.POLICE, { kind: 'downed', text: `${q.name} powalony (${who}). Skuj go lub traf ponownie!`, x: q.x, z: q.z, pid: q.id });
-    g.notifyPlayer(q, { kind: 'downed', text: `Jesteś powalony! Policja może cię skuć. Za ${g.cfg.thiefDownedSec} s wrócisz do bazy.` });
+    g.notifyPlayer(q, { kind: 'downed', text: `Jesteś powalony! ${g.cfg.crews ? 'Wróg może cię dobić i zabrać część gotówki.' : 'Policja może cię skuć.'} Za ${g.cfg.thiefDownedSec} s wrócisz do bazy.` });
   } else {
     g.notifyPlayer(q, { kind: 'downed', text: `Jesteś powalony. Powrót do siedziby za ${g.cfg.policeDownedSec} s.` });
     g.notifyTeam(TEAMS.POLICE, { kind: 'info', text: `${q.name} ranny (${who}).`, x: q.x, z: q.z });

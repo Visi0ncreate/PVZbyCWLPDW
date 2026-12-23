@@ -3,12 +3,15 @@ import { heightAt } from '../shared/map.js';
 import { stepFoot } from '../shared/physics.js';
 import { boardWorld, platY } from '../shared/lysy.js';
 
-export function makeGame({ thieves = 2, police = 2, config = {} } = {}) {
+// v48: crews = [2, 1] – tryb z ekipami; gracze ekipy k to `a0, a1…`, `b0…`, `d0…`
+export function makeGame({ thieves = 2, police = 2, crews = null, config = {} } = {}) {
+  if (crews) { police = 0; thieves = 0; config = { crews: crews.length, ...config }; }
   const clock = { t: 1000 };
   const inbox = new Map();
   const players = [];
   for (let i = 0; i < police; i++) players.push({ id: `c${i}`, name: `Glina${i}`, team: 'police' });
   for (let i = 0; i < thieves; i++) players.push({ id: `t${i}`, name: `Zbir${i}`, team: 'thieves' });
+  (crews || []).forEach((n, k) => { for (let i = 0; i < n; i++) players.push({ id: `${'abd'[k]}${i}`, name: `${'ABD'[k]}${i}`, team: 'thieves', crew: k }); });
   let seed = 7;
   const game = new Game({
     players,
