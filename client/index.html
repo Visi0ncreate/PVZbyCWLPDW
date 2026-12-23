@@ -4,11 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PVZ – Policja vs Złodzieje</title>
-  <link rel="preload" href="fonts/rajdhani-700-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/barlow-condensed-latin-700-italic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="img/menu/poscig-blue.webp" as="image">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="menu.css">
   <script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three-addons/" } }</script>
   <!-- v34: wszystkie moduły gry pobierane od razu, a nie jeden po drugim (lista sprawdzana w tests/v34.test.js) -->
   <link rel="modulepreload" href="/js/main.js">
+  <link rel="modulepreload" href="/js/menuFx.js">
   <link rel="modulepreload" href="/js/net.js">
   <link rel="modulepreload" href="/js/perf.js">
   <link rel="modulepreload" href="/three/three.module.js">
@@ -103,60 +106,69 @@
   <link rel="modulepreload" href="/js/chat.js">
   <link rel="modulepreload" href="/three/three.core.js">
 </head>
-<body>
+<body data-screen="menu">
+  <svg id="icons" aria-hidden="true"><symbol id="i-play" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></g></symbol><symbol id="i-join" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h5v16h-5M4 12h10M10 8l4 4-4 4"/></g></symbol><symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/><circle cx="12" cy="12" r="6.4"/></g></symbol><symbol id="i-keys" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h18v11H3zM6.5 10h.01M10 10h.01M13.5 10h.01M17.5 10h.01M8 14h8"/></g></symbol><symbol id="i-exit" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5M9.5 12H20M16 8l4 4-4 4"/></g></symbol><symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v11H9zM15 9V4H4v11h5"/></g></symbol><symbol id="i-paste" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5H5v15h14V5h-3M8 3.5h8V7H8zM8.5 12h7M8.5 15.5h5"/></g></symbol><symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.3l3.4 2"/></g></symbol><symbol id="i-bag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7.5 7.3 3.6h9.4L15 7.5M9 7.5h6c3 2.4 5 5.6 5 8.7 0 3-2 4.3-8 4.3s-8-1.3-8-4.3c0-3.1 2-6.3 5-8.7z"/><path d="M14 11.8c-.4-.7-1.100-1-2-1-1.200 0-2 .600-2 1.500 0 2.200 4.100.9 4.100 3.200 0 1-.9 1.600-2.100 1.600-1 0-1.800-.4-2.200-1.100M12 9.800v8.300"/></g></symbol><symbol id="i-swap" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.500h14M14.500 5l3.500 3.500L14.500 12M20 15.500H6M9.500 12 6 15.500 9.500 19"/></g></symbol><symbol id="i-mask" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8c3-1.500 6-1.500 9 0 3-1.500 6-1.500 9 0 .4 5-1.400 8.500-4.600 8.500-2 0-3.200-1.200-4.400-2.600-1.200 1.400-2.400 2.600-4.400 2.600C4.400 16.500 2.600 13 3 8z"/><path d="M6.300 11.300c1.200-.9 2.400-.8 3.300.3M17.700 11.300c-1.200-.9-2.400-.8-3.300.3"/></g></symbol><symbol id="i-shield" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c2.400 1.600 4.900 2.300 7.700 2.300.3 7.300-1.700 12.200-7.700 15.700C6 17.500 4 12.600 4.300 5.300 7.100 5.300 9.600 4.600 12 3z"/><path d="m12 8 1.200 2.500 2.700.4-2 1.900.5 2.700-2.400-1.300-2.400 1.300.5-2.700-2-1.900 2.700-.4z" fill="currentColor" stroke="none"/></g></symbol><symbol id="i-x" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></g></symbol><symbol id="i-undo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5 4 9l4 4M4 9h9.500a5.500 5.500 0 0 1 0 11H8"/></g></symbol><symbol id="i-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.500 4.500 4.500L19 7.500"/></g></symbol><symbol id="i-sound" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></g></symbol><symbol id="i-mouse" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3.500"/></g></symbol><symbol id="i-screen" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v11.500H3zM9 20h6M12 16.500V20"/></g></symbol><symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.200" r="3.700"/><path d="M4.800 20c.5-4 3.300-6 7.200-6s6.700 2 7.200 6"/></g></symbol><symbol id="i-crown" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="m4 8 4 4 4-6 4 6 4-4-1.500 10h-13z" fill="currentColor"/></g></symbol><symbol id="i-send" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 20 4.500 15.500 20l-3.700-6.300z"/></g></symbol><symbol id="i-left" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="m14.500 5-7 7 7 7"/></g></symbol><symbol id="i-right" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="m9.500 5 7 7-7 7"/></g></symbol><linearGradient id="cB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6aa6ff"/><stop offset="1" stop-color="#1546c8"/></linearGradient><linearGradient id="cR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5a6c"/><stop offset="1" stop-color="#a30f26"/></linearGradient></svg>
+  <!-- ================= TŁO MENU (v49) – sceny z modeli i mapy gry: client/dev/menu-tlo.html ================= -->
+  <div id="menuBg" aria-hidden="true">
+    <div class="bg-shot" data-shot="poscig"><i></i><i class="red"></i></div>
+    <div class="bg-shot" data-shot="lobby"><i></i><i class="red"></i></div>
+    <canvas id="bgRain"></canvas>
+  </div>
+
+  <!-- ================= PASEK BOCZNY (menu i lobby) ================= -->
+  <aside id="rail">
+    <div class="logo"><svg class="crest" viewBox="0 0 120 132" aria-hidden="true"><path d="M60 3c14 10 31 15 53 15 2 56-13 91-53 111C20 109 5 74 7 18c22 0 39-5 53-15z" fill="#070b18"/><path d="M58 12v108C27 101 14 71 15 26c17-1 31-5 43-14z" fill="url(#cB)"/><path d="M62 12v108c31-19 44-49 43-94-17-1-31-5-43-14z" fill="url(#cR)"/><path d="M57 37v46l-19 11 4.500-21L27 58.500l21-2.300z" fill="#fff"/><path d="M63 50c7-4 18-6 32-5-1 17-7 27-18 27-6 0-10-3-14-8z" fill="#12060a"/><path d="M69 57c5-3 11-4 17-2-3 6-10 8-17 2z" fill="#fff"/></svg><h1><span class="pol">Policja</span><small>vs</small><span class="thf">Złodzieje</span></h1><p class="edition">Jasło Edition</p></div>
+    <div class="rail-menu">
+      <label class="nick"><span>Twój pseudonim</span><span class="nick-in"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><input id="nameInput" maxlength="16" placeholder="np. Kowal" autocomplete="off" spellcheck="false"></span></label>
+      <nav class="nav">
+        <button id="createBtn" class="nav-btn main"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span>Utwórz lobby</span></button>
+        <button id="joinOpen" class="nav-btn" data-nav="join" aria-expanded="false" aria-controls="joinBox"><svg class="ic" aria-hidden="true"><use href="#i-join"/></svg><span>Dołącz do gry</span></button>
+        <button id="menuSettings" class="nav-btn" data-nav="settings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Ustawienia</span></button>
+        <button id="menuKeys" class="nav-btn" data-nav="keys"><svg class="ic" aria-hidden="true"><use href="#i-keys"/></svg><span>Sterowanie</span></button>
+      </nav>
+    </div>
+    <div class="rail-lobby">
+      <div class="code-box"><span class="cap">Kod lobby</span><div id="lobbyCode" class="lobby-code">-----</div>
+        <button id="copyCode" class="btn small ghost"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>Kopiuj link</button></div>
+      <nav class="nav">
+        <button id="lobbySettings" class="nav-btn" data-nav="settings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Ustawienia</span></button>
+        <button id="lobbyKeys" class="nav-btn" data-nav="keys"><svg class="ic" aria-hidden="true"><use href="#i-keys"/></svg><span>Sterowanie</span></button>
+        <button id="leaveBtn" class="nav-btn danger"><svg class="ic" aria-hidden="true"><use href="#i-exit"/></svg><span>Wyjdź z lobby</span></button>
+      </nav>
+    </div>
+  </aside>
+
   <!-- ================= MENU ================= -->
-  <div id="menuBg" aria-hidden="true"><div class="bg-img"></div><img class="hero hero-pol" src="img/police.png" alt=""><img class="hero hero-thf" src="img/thief.png" alt=""></div>
   <section id="menu" class="screen active">
-    <div class="panel menu-panel">
-      <div class="menu-sirens" aria-hidden="true"><i></i><i></i></div>
-      <h1><span class="pol">POLICJA</span> <small>vs</small> <span class="thf">ZŁODZIEJE</span></h1>
-      <p class="sub">PVZ · multiplayer low-poly</p>
-      <label>Twój pseudonim <input id="nameInput" maxlength="16" placeholder="np. Kowal"></label>
-      <label>Jakość grafiki <select id="gfxSelect"><option value="auto">Automatyczna (wg FPS)</option><option value="high">Wysoka (cienie + cieniowanie otoczenia)</option><option value="medium">Średnia (cienie)</option><option value="low">Niska (słabszy komputer)</option></select></label>
-      <button id="createBtn" class="btn big">🎮 Utwórz lobby</button>
-      <div class="row">
-        <input id="codeInput" maxlength="6" placeholder="KOD" class="code-input">
-        <button id="joinBtn" class="btn">Dołącz ➜</button>
+    <div id="joinBox" class="panel join-panel hidden">
+      <div class="win-head"><h2>Dołącz do gry</h2><button id="joinClose" class="icon-btn" aria-label="Zamknij"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <label class="cap" for="codeInput">Kod od hosta</label>
+      <div class="join-row">
+        <input id="codeInput" maxlength="6" placeholder="KOD" class="code-input" autocomplete="off" spellcheck="false">
+        <button id="pasteCode" class="icon-btn big" aria-label="Wklej kod" title="Wklej kod"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg></button>
+        <button id="joinBtn" class="btn big">Dołącz<svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button>
       </div>
-      <p id="menuError" class="error"></p>
-      <div class="menu-extra">
-        <button id="menuSettings" class="btn ghost">⚙ Ustawienia</button>
-        <button id="menuKeys" class="btn ghost">⌨ Sterowanie</button>
-      </div>
+      <p class="muted">Kod widzi każdy w lobby po lewej stronie ekranu. Link od hosta wpisze go za ciebie.</p>
+      <p id="menuError" class="error" role="alert"></p>
     </div>
   </section>
 
   <!-- ================= LOBBY ================= -->
   <section id="lobby" class="screen">
     <div class="panel lobby-panel">
-      <div class="lobby-head">
-        <div>
-          <div class="muted">Kod lobby</div>
-          <div id="lobbyCode" class="lobby-code">-----</div>
-          <button id="copyCode" class="btn small ghost">Kopiuj kod</button>
-        </div>
-        <div class="lobby-info" id="lobbyInfo"></div>
-      </div>
-      <div id="teams" class="teams">
-        <div class="team-col" data-team="police"><h3 class="pol">🚓 POLICJA</h3><ul></ul></div>
-        <div class="team-col" data-team=""><h3>Nieprzypisani</h3><ul></ul></div>
-        <div class="team-col" data-team="thieves"><h3 class="thf">💰 ZŁODZIEJE</h3><ul></ul></div>
-      </div>
-      <h3 class="modes-title">Tryb gry</h3>
+      <div class="win-head"><h2>Lobby</h2><div class="lobby-info" id="lobbyInfo"></div></div>
       <div id="modes" class="modes" role="radiogroup" aria-label="Tryb gry"></div>
       <div id="settings" class="settings">
-        <label id="lootLabel">Próg łupu ($) <input id="setLoot" type="number" min="1000" step="5000" value="100000"></label>
-        <label>Czas rundy (min) <input id="setMin" type="number" min="1" max="30" value="30"></label>
-        <div id="halfInfo" class="muted hidden"></div>
-        <div id="crewPick" class="crew-pick hidden" role="radiogroup" aria-label="Liczba ekip"><button type="button" class="btn small" data-crews="2" role="radio">2 ekipy (1 vs 1)</button><button type="button" class="btn small" data-crews="3" role="radio">3 ekipy (1 vs 1 vs 1)</button></div>
-        <div class="muted map-note">🗺 Mapa: stała wyspa (Skołyszyn, Jasło, Gamrat, Szerzyny, Święcany)</div>
-        <label class="chk"><input id="setTransfer" type="checkbox"> Przelewy w drużynie</label>
+        <label class="opt"><span class="cap"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Czas rundy</span><span class="stepper"><button type="button" data-step="-1" data-for="setMin" aria-label="Krócej"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button><input id="setMin" type="number" min="1" max="30" value="30"><em>min</em><button type="button" data-step="1" data-for="setMin" aria-label="Dłużej"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></span></label>
+        <label class="opt" id="lootLabel"><span class="cap"><svg class="ic" aria-hidden="true"><use href="#i-bag"/></svg>Próg łupu</span><span class="stepper"><button type="button" data-step="-1" data-for="setLoot" aria-label="Mniej"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button><input id="setLoot" type="number" min="1000" step="any" value="100000"><em>$</em><button type="button" data-step="1" data-for="setLoot" aria-label="Więcej"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></span></label>
+        <div id="halfInfo" class="opt-note hidden"></div>
+        <div id="crewPick" class="opt hidden"><span class="cap"><svg class="ic" aria-hidden="true"><use href="#i-mask"/></svg>Liczba ekip</span><span class="seg" role="radiogroup" aria-label="Liczba ekip"><button type="button" data-crews="2" role="radio" title="1 vs 1">2 ekipy</button><button type="button" data-crews="3" role="radio" title="1 vs 1 vs 1">3 ekipy</button></span></div>
+        <label class="chk"><input id="setTransfer" type="checkbox"><span class="switch"></span>Przelewy w drużynie</label>
       </div>
-      <div class="lobby-chat"><div id="lobbyChatLog"></div><div class="row"><input id="lobbyChatInput" maxlength="140" placeholder="Napisz do graczy w lobby…"><button id="lobbyChatSend" class="btn small">Wyślij</button></div></div>
-      <ul id="lobbyErrors" class="error-list"></ul>
-      <div class="row end">
-        <button id="leaveBtn" class="btn ghost">Wyjdź</button>
-        <button id="startBtn" class="btn big">Start</button>
+      <div id="teams" class="teams"></div>
+      <div class="lobby-foot">
+        <div class="lobby-chat"><div id="lobbyChatLog"></div><div class="chat-row"><input id="lobbyChatInput" maxlength="140" placeholder="Napisz do graczy w lobby…" autocomplete="off"><button id="lobbyChatSend" class="icon-btn" aria-label="Wyślij"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg></button></div></div>
+        <div class="lobby-go"><ul id="lobbyErrors" class="error-list"></ul><button id="startBtn" class="btn big">Start</button></div>
       </div>
     </div>
   </section>
@@ -222,10 +234,10 @@
       <div id="clickToPlay" class="hidden">
         <div class="pm-title">MENU GRY</div>
         <div class="pm-sub">Gra toczy się dalej – inni gracze cię widzą!</div>
-        <button class="btn big" id="pmResume">▶ Wróć do gry</button>
-        <button class="btn ghost" id="pmSettings">⚙ Ustawienia</button>
-        <button class="btn ghost" id="pmKeys">⌨ Sterowanie</button>
-        <button class="btn ghost" id="pmLeave">🚪 Wyjdź z gry</button>
+        <button class="btn big" id="pmResume"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg>Wróć do gry</button>
+        <button class="btn ghost" id="pmSettings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg>Ustawienia</button>
+        <button class="btn ghost" id="pmKeys"><svg class="ic" aria-hidden="true"><use href="#i-keys"/></svg>Sterowanie</button>
+        <button class="btn ghost" id="pmLeave"><svg class="ic" aria-hidden="true"><use href="#i-exit"/></svg><span>Wyjdź z gry</span></button>
         <div class="pm-foot">albo kliknij w świat gry</div>
       </div>
     </div>
@@ -251,7 +263,7 @@
     <!-- Ekwipunek [TAB] -->
     <div id="invPanel" class="modal hidden">
       <div class="panel inv-panel">
-        <div class="shop-head"><h2>🎒 Ekwipunek</h2><div id="invMoney"></div><button class="btn small ghost" data-close>✕ Zamknij [Tab]</button></div>
+        <div class="shop-head"><h2>Ekwipunek</h2><div id="invMoney"></div><button class="btn small ghost" data-close>✕ Zamknij [Tab]</button></div>
         <div class="inv-body">
           <div>
             <div class="inv-label">Pasek szybkiego dostępu (1–5)</div>
@@ -281,7 +293,7 @@
     <!-- Zlecenie rybaka (v11) -->
     <div id="missionModal" class="modal hidden">
       <div class="panel mission-panel">
-        <div class="shop-head"><h2>🎣 Przewóz tajnego towaru</h2><button class="btn small ghost" id="missionClose">✕ Zamknij [Esc]</button></div>
+        <div class="shop-head"><h2>Przewóz tajnego towaru</h2><button class="btn small ghost" id="missionClose">✕ Zamknij [Esc]</button></div>
         <div id="missionBody"></div>
         <div class="row end"><button class="btn ghost" id="missionCancel">Nie teraz</button><button class="btn big" id="missionAccept">Przyjmij zlecenie</button></div>
       </div>
@@ -315,12 +327,12 @@
   <!-- ================= USTAWIENIA (v14) ================= -->
   <div id="settingsModal" class="modal hidden">
     <div class="panel set-panel">
-      <div class="shop-head"><h2>⚙ Ustawienia</h2><button class="btn small ghost" id="setClose">✕ Zamknij [Esc]</button></div>
+      <div class="shop-head"><h2>Ustawienia</h2><button class="icon-btn" id="setClose" aria-label="Zamknij" title="Zamknij [Esc]"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <div class="set-tabs" id="setTabs">
-        <button data-tab="audio">🔊 Dźwięk</button><button data-tab="controls">🖱 Sterowanie</button><button data-tab="video">🖥 Obraz</button><button data-tab="keys">⌨ Klawisze</button>
+        <button data-tab="audio"><svg class="ic" aria-hidden="true"><use href="#i-sound"/></svg>Dźwięk</button><button data-tab="controls"><svg class="ic" aria-hidden="true"><use href="#i-mouse"/></svg>Mysz</button><button data-tab="video"><svg class="ic" aria-hidden="true"><use href="#i-screen"/></svg>Obraz</button><button data-tab="keys"><svg class="ic" aria-hidden="true"><use href="#i-keys"/></svg>Klawisze</button>
       </div>
       <div id="setBody" class="set-body"></div>
-      <div class="row end"><button class="btn ghost" id="setReset">↺ Przywróć domyślne</button><button class="btn" id="setDone">✔ Gotowe</button></div>
+      <div class="row end"><button class="btn ghost" id="setReset"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg>Przywróć domyślne</button><button class="btn" id="setDone"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Gotowe</button></div>
     </div>
   </div>
   <template id="controlsTpl">

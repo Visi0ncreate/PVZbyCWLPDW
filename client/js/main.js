@@ -1,6 +1,5 @@
 // Aplikacja: przełączanie ekranów (menu → lobby → gra → podsumowanie) i obsługa lobby.
 import { Net } from './net.js';
-import { getQualityMode, setQualityMode } from './perf.js';
 import { GameClient } from './game.js';
 import { esc, money } from './hud.js';
 import { loadAssets } from './assets.js';
@@ -8,7 +7,8 @@ import { initAudio } from './audio.js';
 import { startMusic, setMusicMood } from './music.js';
 import { Chat } from './chat.js';
 import { MODES, CREWS } from '../shared/config.js';
-import { initSettingsUI, openSettings } from './settingsUI.js';
+import { initSettingsUI, openSettings, closeSettings, settingsOpen } from './settingsUI.js';
+import { startMenuFx } from './menuFx.js';
 
 // ---------------- ekran wczytywania (v14): pierścień z procentami, etap i porady
 let assetsFrac = 0;
@@ -77,6 +77,8 @@ window.__pvz = app; // pomocne przy debugowaniu w konsoli
 function show(screen) {
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === screen);
   document.body.classList.toggle('in-game', screen === 'game'); // tło menu (ujęcie mapy) tylko poza grą
+  document.body.dataset.screen = screen; // v49: pasek boczny i scena w tle
+  if (screen !== 'menu') openJoin(false);
   if (screen !== 'game') setMusicMood(0);
 }
 function toast(text, ms = 3500) {
@@ -86,12 +88,31 @@ function toast(text, ms = 3500) {
 
 // ---------------- menu
 $('nameInput').value = localStorage.getItem('pvz_name') || '';
-$('gfxSelect').value = getQualityMode();
-$('gfxSelect').onchange = () => setQualityMode($('gfxSelect').value);
-$('menuSettings').onclick = () => openSettings('audio');
-$('menuKeys').onclick = () => openSettings('keys');
+const icon = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+function openJoin(on) {
+  $('joinBox').classList.toggle('hidden', !on); document.body.classList.toggle('join-open', on); $('joinOpen').setAttribute('aria-expanded', on);
+  if (on) { closeSettings(); $('codeInput').focus(); } else $('menuError').textContent = '';
+}
+// drugie kliknięcie tej samej pozycji zamyka okno
+const toggleSettings = (tab) => { if (settingsOpen() && (tab === 'keys') === (document.body.dataset.set === 'keys')) closeSettings(); else { openJoin(false); openSettings(tab); } };
+$('joinOpen').onclick = () => openJoin($('joinBox').classList.contains('hidden'));
+$('joinClose').onclick = () => openJoin(false);
+for (const id of ['menuSettings', 'lobbySettings']) $(id).onclick = () => toggleSettings('audio');
+for (const id of ['menuKeys', 'lobbyKeys']) $(id).onclick = () => toggleSettings('keys');
+document.addEventListener('keydown', (e) => { if (e.code === 'Escape' && !settingsOpen()) openJoin(false); });
+$('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+// ze schowka: sam kod albo cały link od hosta
+$('pasteCode').onclick = async () => {
+  try {
+    const t = (await navigator.clipboard.readText()).trim(), code = (/[?&]code=([a-z0-9]+)/i.exec(t)?.[1] || t).toUpperCase();
+    if (!/^[A-Z0-9]{4,6}$/.test(code)) { $('menuError').textContent = 'W schowku nie ma kodu lobby.'; return; }
+    $('codeInput').value = code; $('menuError').textContent = '';
+  } catch { $('menuError').textContent = 'Przeglądarka nie dała dostępu do schowka. Wklej kod skrótem Ctrl+V.'; }
+  $('codeInput').focus();
+};
+startMenuFx();
 const name = () => { const n = $('nameInput').value.trim(); localStorage.setItem('pvz_name', n); return n; };
-$('createBtn').onclick = () => net.send({ t: 'create', name: name() });
+$('createBtn').onclick = () => { closeSettings(); openJoin(false); net.send({ t: 'create', name: name() }); };
 $('joinBtn').onclick = () => {
   const code = $('codeInput').value.trim().toUpperCase();
   if (code.length < 4) { $('menuError').textContent = 'Wpisz kod lobby.'; return; }
@@ -99,21 +120,21 @@ $('joinBtn').onclick = () => {
 };
 $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
 const urlCode = new URLSearchParams(location.search).get('code');
-if (urlCode) $('codeInput').value = urlCode.toUpperCase();
+if (urlCode) { $('codeInput').value = urlCode.toUpperCase(); openJoin(true); }
 
 // ---------------- lobby
 $('copyCode').onclick = () => {
   const link = `${location.origin}/?code=${app.code}`;
   navigator.clipboard?.writeText(link).then(() => toast('Skopiowano link z kodem: ' + link), () => toast('Kod: ' + app.code));
 };
-const leave = () => { net.send({ t: 'leave' }); net.forget(); toMenu(); };
+const leave = () => { closeSettings(); net.send({ t: 'leave' }); net.forget(); toMenu(); };
 $('leaveBtn').onclick = leave;
 // v34: wyjście z trwającej rundy (menu gry [Esc]) – drugie kliknięcie potwierdza
 let leaveArmed = null;
-const disarmLeave = () => { clearTimeout(leaveArmed); leaveArmed = null; $('pmLeave').textContent = '🚪 Wyjdź z gry'; };
+const disarmLeave = () => { clearTimeout(leaveArmed); leaveArmed = null; $('pmLeave').lastElementChild.textContent = 'Wyjdź z gry'; };
 $('pmLeave').onclick = () => {
   if (leaveArmed) { disarmLeave(); leave(); return; }
-  $('pmLeave').textContent = 'Na pewno? Kliknij jeszcze raz';
+  $('pmLeave').lastElementChild.textContent = 'Na pewno? Kliknij jeszcze raz';
   leaveArmed = setTimeout(disarmLeave, 4000);
 };
 // Ctrl+W w helikopterze (opadanie + do przodu) albo przypadkowe F5 zamykały grę bez pytania
@@ -131,11 +152,21 @@ function toMenu(text) { endGame(); chat.clear(); app.code = null; app.lobby = nu
 $('startBtn').onclick = () => net.send({ t: 'start' });
 const sendSettings = () => net.send({ t: 'settings', settings: { lootThreshold: +$('setLoot').value, roundMinutes: +$('setMin').value, allowMoneyTransfer: $('setTransfer').checked } });
 for (const id of ['setLoot', 'setMin', 'setTransfer']) $(id).addEventListener('change', sendSettings);
+// v49: strzałki przy czasie i progu; seria kliknięć idzie na serwer raz, a jego odpowiedź nie cofa wartości w trakcie
+let stepTimer = null;
+const STEPS = { setMin: (v, d) => (v + d < 5 || (v <= 5 && d < 0) ? v + d : snap(v, d, 5)), setLoot: (v, d) => snap(v, d, 5000) };
+const snap = (v, d, s) => (d > 0 ? Math.floor(v / s) + 1 : Math.ceil(v / s) - 1) * s;
+for (const b of document.querySelectorAll('[data-step]')) b.onclick = () => {
+  const el = $(b.dataset.for), v = STEPS[el.id](+el.value || 0, +b.dataset.step);
+  el.value = Math.min(el.id === 'setMin' ? 30 : 1e7, Math.max(+el.min, v));
+  clearTimeout(stepTimer); stepTimer = setTimeout(() => { stepTimer = null; sendSettings(); }, 250);
+};
 
 // v47: tryb gry – karty, wybiera host
-$('modes').innerHTML = MODES.map((m) => `<button type="button" class="mode-card" role="radio" data-mode="${m.id}"><span class="mode-no">Tryb ${m.no}</span><b>${m.name}</b><span class="mode-desc">${m.desc}</span></button>`).join('');
+const MODE_ICON = { halves: 'swap', crews: 'mask', classic: 'shield' };
+$('modes').innerHTML = MODES.map((m) => `<button type="button" class="mode-card" role="radio" data-mode="${m.id}"><span class="mode-no">Tryb ${m.no}</span>${icon(MODE_ICON[m.id])}<b>${m.name}</b><span class="mode-desc">${m.desc}</span></button>`).join('');
 for (const b of $('modes').children) b.onclick = () => net.send({ t: 'settings', settings: { mode: b.dataset.mode } });
-for (const b of $('crewPick').children) b.onclick = () => net.send({ t: 'settings', settings: { crews: +b.dataset.crews } });
+for (const b of $('crewPick').querySelectorAll('button')) b.onclick = () => net.send({ t: 'settings', settings: { crews: +b.dataset.crews } });
 const minSec = (sec) => (sec % 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : `${sec / 60}`);
 function renderModes(s, isHost) {
   for (const b of $('modes').children) {
@@ -145,41 +176,41 @@ function renderModes(s, isHost) {
   }
   const halves = s.mode === 'halves', crews = s.mode === 'crews';
   $('crewPick').classList.toggle('hidden', !crews); // v48
-  for (const b of $('crewPick').children) { const on = +b.dataset.crews === s.crews; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.disabled = !isHost; }
+  for (const b of $('crewPick').querySelectorAll('button')) { const on = +b.dataset.crews === s.crews; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.disabled = !isHost; }
   $('lootLabel').classList.toggle('hidden', halves || crews); // w tym trybie nie ma stałego progu
   $('halfInfo').classList.toggle('hidden', !halves);
-  $('halfInfo').textContent = `⇄ 2 połowy po ${minSec(s.roundMinutes * 30)} min`;
+  $('halfInfo').textContent = `2 połowy po ${minSec(s.roundMinutes * 30)} min`;
 }
 
 function renderLobby(l) {
   app.lobby = l;
   const isHost = l.hostId === app.pid, crews = l.settings.mode === 'crews'; // v48: ekipy zamiast drużyn
-  const cols = crews ? [...CREWS.slice(0, l.settings.crews).map((c, i) => ({ key: i, name: c.name, icon: c.name[0], title: `Do ekipy ${c.name}`, color: c.color, where: c.where })), { key: null, name: 'Nieprzypisani' }]
-    : [{ key: 'police', name: '🚓 POLICJA', icon: '🚓', title: 'Do policji', cls: 'pol' }, { key: null, name: 'Nieprzypisani' }, { key: 'thieves', name: '💰 ZŁODZIEJE', icon: '💰', title: 'Do złodziei', cls: 'thf', btn: 'red' }];
+  const cols = crews ? [...CREWS.slice(0, l.settings.crews).map((c, i) => ({ key: i, name: c.name, icon: c.name[0], art: c.model === 'thieves' ? 'kaptury' : c.model, title: `Do ekipy ${c.name}`, color: c.color, where: c.where })), { key: null, name: 'Nieprzypisani' }]
+    : [{ key: 'police', name: 'Policja', icon: icon('shield'), art: 'police', title: 'Do policji', cls: 'pol' }, { key: null, name: 'Nieprzypisani' }, { key: 'thieves', name: 'Złodzieje', icon: icon('mask'), art: 'thieves', title: 'Do złodziei', cls: 'thf', btn: 'red' }];
   $('lobbyCode').textContent = l.code;
-  $('lobbyInfo').innerHTML = `${isHost ? `<b>Jesteś hostem.</b> Przypisz graczy do ${crews ? 'ekip' : 'drużyn'} i kliknij Start.` : `Czekaj, aż host przypisze ${crews ? 'ekipy' : 'drużyny'} i rozpocznie grę.`}<br>Graczy: ${l.players.length}${l.test ? `<br><b class="test-mode">🧪 Tryb testowy ${l.test === 2 ? '(1 000 000 $ na start)' : ''} – możesz grać sam w dowolnej ${crews ? 'ekipie' : 'drużynie'}.</b>` : ''}`;
+  $('lobbyInfo').innerHTML = `${isHost ? `<b>Jesteś hostem.</b> Przypisz graczy do ${crews ? 'ekip' : 'drużyn'} i kliknij Rozpocznij grę.` : `Czekaj, aż host przypisze ${crews ? 'ekipy' : 'drużyny'} i rozpocznie grę.`} <span class="count">Graczy: ${l.players.length}</span>${l.test ? `<br><b class="test-mode">Tryb testowy ${l.test === 2 ? '(1 000 000 $ na start)' : ''} – możesz grać sam w dowolnej ${crews ? 'ekipie' : 'drużynie'}.</b>` : ''}`;
   const sideOf = (p) => (crews ? p.crew ?? null : p.team || null);
   $('teams').style.setProperty('--n', cols.length); $('teams').classList.toggle('n4', cols.length === 4);
-  $('teams').innerHTML = cols.map((c) => `<div class="team-col" data-team="${crews ? '' : c.key || ''}"${c.color ? ` style="--crew:${c.color}" data-crew="${c.key}"` : ''}><h3 class="${c.cls || ''}">${c.name}</h3>${c.where ? `<div class="muted col-where">${c.where}</div>` : ''}<ul>${l.players.filter((p) => sideOf(p) === c.key).map((p) => `
+  $('teams').innerHTML = cols.map((c) => `<div class="team-col" data-team="${crews ? '' : c.key || ''}"${c.color ? ` style="--crew:${c.color}" data-crew="${c.key}"` : ''}><div class="col-head"><h3 class="${c.cls || ''}">${c.name}</h3>${c.where ? `<div class="muted col-where">${c.where}</div>` : ''}${c.art ? `<img src="img/menu/p-${c.art}.webp" alt="">` : ''}</div><ul>${l.players.filter((p) => sideOf(p) === c.key).map((p) => `
       <li class="${p.id === app.pid ? 'me' : ''} ${p.connected ? '' : 'off'}">
         <span class="nm">${esc(p.name)}</span>
-        ${p.id === l.hostId ? '<span class="tag">host</span>' : ''}
+        ${p.id === l.hostId ? `<span class="host" title="Host">${icon('crown')}</span>` : ''}
         ${!p.connected ? '<span class="tag">rozłączony</span>' : ''}
-        ${isHost && l.state === 'lobby' ? `
-          ${cols.filter((o) => o.key !== c.key).map((o) => (o.key === null ? `<button class="btn small ghost" data-as="" data-pid="${p.id}" title="Wypisz">↺</button>`
-            : `<button class="btn small ${o.btn || ''}" data-as="${o.key}" data-pid="${p.id}" title="${o.title}"${o.color ? ` style="--crew:${o.color}"` : ''}>${o.icon}</button>`)).join('')}
-          ${p.id !== app.pid ? `<button class="btn small ghost" data-kick="${p.id}" title="Wyrzuć">✕</button>` : ''}` : ''}
-      </li>`).join('')}</ul></div>`).join('');
+        ${isHost && l.state === 'lobby' ? `<span class="acts">
+          ${cols.filter((o) => o.key !== c.key).map((o) => (o.key === null ? `<button class="btn small ghost" data-as="" data-pid="${p.id}" title="Wypisz" aria-label="Wypisz">${icon('undo')}</button>`
+            : `<button class="btn small ${o.btn || ''}" data-as="${o.key}" data-pid="${p.id}" title="${o.title}" aria-label="${o.title}"${o.color ? ` style="--crew:${o.color}"` : ''}>${o.icon}</button>`)).join('')}
+          ${p.id !== app.pid ? `<button class="btn small ghost" data-kick="${p.id}" title="Wyrzuć" aria-label="Wyrzuć">${icon('x')}</button>` : ''}</span>` : ''}
+      </li>`).join('') || '<li class="empty">Nikogo tu nie ma</li>'}</ul></div>`).join('');
   document.querySelectorAll('[data-as]').forEach((b) => b.onclick = () => net.send({ t: 'assign', pid: b.dataset.pid, ...(crews ? { crew: b.dataset.as === '' ? null : +b.dataset.as } : { team: b.dataset.as || null }) }));
   document.querySelectorAll('[data-kick]').forEach((b) => b.onclick = () => net.send({ t: 'kick', pid: b.dataset.kick }));
   const s = l.settings;
-  for (const [id, val] of [['setLoot', s.lootThreshold], ['setMin', s.roundMinutes]]) if (document.activeElement !== $(id)) $(id).value = val;
+  for (const [id, val] of [['setLoot', s.lootThreshold], ['setMin', s.roundMinutes]]) if (document.activeElement !== $(id) && !stepTimer) $(id).value = val;
   renderModes(s, isHost);
   $('setTransfer').checked = s.allowMoneyTransfer;
-  for (const el of $('settings').querySelectorAll('input,select')) el.disabled = !isHost;
+  for (const el of $('settings').querySelectorAll('input,[data-step]')) el.disabled = !isHost;
   $('lobbyErrors').innerHTML = l.errors.map((e) => `<li>${esc(e)}</li>`).join('');
   $('startBtn').disabled = !isHost || l.errors.length > 0;
-  $('startBtn').textContent = isHost ? 'Start' : 'Czekam na hosta…';
+  $('startBtn').innerHTML = isHost ? `${icon('play')}Rozpocznij grę` : 'Czekam na hosta…';
   // podsumowanie: przycisk tylko dla hosta
   $('backLobbyBtn').classList.toggle('hidden', !isHost);
   $('waitHost').textContent = isHost ? '' : 'Host może wrócić do lobby.';
@@ -287,7 +318,7 @@ net.on('_close', () => $('conn').classList.remove('hidden'));
 net.on('welcome', (m) => { app.pid = m.pid; app.code = m.code; $('menuError').textContent = ''; if (!m.resumed) show('lobby'); });
 net.on('resumeFailed', () => toMenu(app.code ? 'Tej gry już nie ma na serwerze. Utwórz nowe lobby albo dołącz do innego.' : ''));
 net.on('kicked', () => toMenu('Host usunął cię z lobby.'));
-net.on('error', (m) => { $('menuError').textContent = m.text; toast(m.text); });
+net.on('error', (m) => { $('menuError').textContent = m.text; if ($('joinBox').classList.contains('hidden')) toast(m.text); });
 net.on('info', (m) => toast(m.text));
 net.on('chat', (m) => chat.add(m));
 net.on('lobby', renderLobby);

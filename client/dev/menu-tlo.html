@@ -1,0 +1,183 @@
+<!doctype html><html><body style="margin:0;background:#000">
+<script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three-addons/" } }</script>
+<script type="module">
+// Tło menu (v49): nocny pościg na prawdziwej ulicy w Skołyszynie, z modelami z gry. Ta strona tylko renderuje obrazy,
+// zapisuje je tools/menu/render.cjs → client/img/menu-*.webp. W przeglądarce: /dev/menu-tlo.html?shot=poscig&siren=blue
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { loadAssets } from '/js/assets.js';
+import { generateMap } from '/shared/map.js';
+import { VEHICLE_BY_ID } from '/shared/vehicles.js';
+import { buildWorld } from '/js/world.js';
+import { RAIN } from '/js/rain.js';
+import { presetFor } from '/js/perf.js';
+import { makeEnvironment } from '/js/sky.js';
+import { noiseTexture } from '/js/textures.js';
+import { buildCharacter, animateCharacter, setCharacterWeapon, buildVehicle } from '/js/models.js';
+
+const Q = new URLSearchParams(location.search);
+await loadAssets();
+const R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping; document.body.appendChild(R.domElement);
+const C = (h) => new THREE.Color(h), glowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.18, 'rgba(255,255,255,.42)'); g.addColorStop(0.5, 'rgba(255,255,255,.09)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+})();
+
+// ---------------------------------------------------------------- noc
+const HAZE = C(0x0d1630);
+function nightSky() {
+  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uNoise: { value: noiseTexture() }, uMoon: { value: new THREE.Vector3() }, uHaze: { value: HAZE } },
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D uNoise; uniform vec3 uMoon, uHaze; varying vec3 vDir;
+    void main() {
+      vec3 d = normalize(vDir); float h = max(d.y, 0.0), s = max(dot(d, uMoon), 0.0);
+      vec3 col = mix(uHaze * 1.5, vec3(0.006, 0.011, 0.034), smoothstep(0.0, 0.55, h));
+      vec2 p = d.xz / (h + 0.22) * 0.13;
+      float a = texture2D(uNoise, p).r * 0.6 + texture2D(uNoise, p * 2.7 + 0.37).b * 0.28 + texture2D(uNoise, p * 7.0).r * 0.12, cl = smoothstep(0.42, 0.72, a);
+      col = mix(col, vec3(0.030, 0.042, 0.085) + vec3(0.30, 0.36, 0.50) * pow(s, 24.0), cl * 0.85);
+      col += vec3(0.40, 0.48, 0.66) * (pow(s, 90.0) * 0.30 + pow(s, 700.0) * 0.4);
+      float disc = smoothstep(0.99955, 0.99963, s);
+      col = mix(col, vec3(0.95, 1.0, 1.1) * (0.55 + 0.5 * texture2D(uNoise, d.xy * 9.0).r), disc * (1.0 - cl * 0.35));
+      gl_FragColor = vec4(col, 1.0);
+    }` });
+  const o = new THREE.Mesh(new THREE.SphereGeometry(1400, 48, 24), m); o.renderOrder = -10; o.frustumCulled = false; return o;
+}
+// Mokra jezdnia: odbicie lustrzane rozmyte w pionie i pofalowane, najmocniejsze w kałużach.
+const WET = { name: 'Wet', uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, uNoise: { value: null }, uK: { value: 1 } },
+  vertexShader: 'uniform mat4 textureMatrix; varying vec4 vUv4; varying vec3 vW; void main(){ vUv4 = textureMatrix * vec4(position, 1.0); vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse, uNoise; uniform float uK; varying vec4 vUv4; varying vec3 vW;
+  void main() {
+    vec2 uv = vUv4.xy / vUv4.w; float dist = length(cameraPosition - vW);
+    float n1 = texture2D(uNoise, vW.xz / 1.7).r, n2 = texture2D(uNoise, vW.xz / 0.43).b, pud = smoothstep(0.44, 0.62, texture2D(uNoise, vW.xz / 12.0).r * 0.75 + n1 * 0.25);
+    uv.x += (n1 - 0.5) * 0.014 * (1.3 - pud) + (n2 - 0.5) * 0.006;
+    float sp = mix(0.17, 0.05, pud); vec3 c = vec3(0.0); float w = 0.0;
+    float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+    for (int i = 0; i < 40; i++) { float t = (float(i) + j) / 40.0 * 2.0 - 1.0, k = exp(-t * t * 3.0); c += min(texture2D(tDiffuse, uv + vec2((n2 - 0.5) * 0.004 * t, t * sp)).rgb, vec3(9.0)) * k; w += k; }
+    c /= w; float f = pow(1.0 - clamp(normalize(cameraPosition - vW).y, 0.0, 1.0), 3.0);
+    gl_FragColor = vec4(c * uK * (0.16 + 0.95 * f) * (0.62 + 0.6 * pud) * (0.82 + 0.36 * n2), 1.0);
+  }` };
+// Okna nocą: część mieszkań świeci, witryny sklepów świecą ciepłym światłem.
+const NIGHT = { value: 1 };
+function nightFacade(m) {
+  const old = m.onBeforeCompile, key = m.customProgramCacheKey(); if (key.startsWith('wn') && key.endsWith('true')) { m.color.multiplyScalar(0.34); return; } // mokry asfalt i chodnik są ciemne
+  if (!key.startsWith('facade')) return;
+  m.onBeforeCompile = (sh, r) => { old.call(m, sh, r); const rooms = key.includes('true');
+    sh.fragmentShader = sh.fragmentShader.replace('step(0.80, fract(h1 * 31.7))', 'step(0.62, fract(h1 * 31.7))')
+      .replace('totalEmissiveRadiance += roomGlow;', rooms ? 'totalEmissiveRadiance += roomGlow * (dot(roomGlow, vec3(1.0)) > 0.16 ? vec3(3.6, 2.7, 1.7) : vec3(0.12, 0.14, 0.2));' : 'totalEmissiveRadiance += texture2D(roughnessMap, vRoughnessMapUv).b > 0.2 ? diffuseColor.rgb * vec3(2.2, 1.6, 1.0) : vec3(0.0);'); };
+  m.customProgramCacheKey = () => key + ':noc'; m.needsUpdate = true;
+}
+
+let W = null;
+function world() {
+  if (W) return W;
+  const scene = new THREE.Scene(), map = generateMap(), w = buildWorld(map, 'thieves'); scene.add(w.root); w.sky.visible = false;
+  w.root.traverse((o) => { if (o.isSprite) o.visible = false; for (const m of [].concat(o.material || [])) if (!m.userData.noc && m.customProgramCacheKey) { m.userData.noc = true; nightFacade(m); }; if (o.geometry?.type === 'RingGeometry') o.visible = false; });
+  w.root.traverse((o) => { if (o.isSprite) o.userData.off = true; });
+  scene.fog = new THREE.FogExp2(HAZE, 0.0062); const sky = nightSky(); scene.add(sky);
+  const env = makeEnvironment(R); scene.environment = env.texture;
+  // głowice latarni z siatek instancji (jarzą się i dają światło)
+  const lamps = [], m4 = new THREE.Matrix4(); w.root.updateMatrixWorld(true);
+  w.root.traverse((o) => { if (!o.isInstancedMesh) return; o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; if (Math.abs(b.max.y - 6.98) > 0.12 || b.max.z < 2 || b.max.z > 2.6) return;
+    for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); m4.premultiply(o.matrixWorld); lamps.push(new THREE.Vector3(0, 6.8, 1.95).applyMatrix4(m4)); } });
+  RAIN.value = 0;
+  return (W = { scene, map, w, sky, lamps });
+}
+const sprite = (color, size, k = 1) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: C(color).multiplyScalar(k), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); s.scale.setScalar(size); return s; };
+
+// ---------------------------------------------------------------- ujęcia (x – w prawo, z – w głąb od kamery)
+window.SHOTS = {
+  // Skołyszyn, śródmieście: złodziej ucieka w stronę kamery, za nim policja i śmigłowiec
+  poscig: { at: [-156, -606], cam: [0.1, 0.72, 0], look: [0.35, 2.25, -14], fov: 45, moon: [-0.035, 0.40, -1],
+    chars: [
+      { m: 'thieves', x: 1.85, z: -3.7, yaw: 0.5, t: 0.42, lean: 0.14, gun: 'crowbar', key: 1 },
+      { m: 'police', x: -0.45, z: -6.0, yaw: 0.5, t: 0.4, lean: 0.14, key: 1 },
+      { m: 'police', x: -1.75, z: -11.5, yaw: 0.2, t: 0.24, key: 1 }, { m: 'police', x: 4.4, z: -17, yaw: 0, t: 0.4 } ],
+    cars: [{ v: 'p_lancer', x: 1.7, z: -11.6, yaw: -0.42, siren: 1 }, { v: 'p_suv', x: -3.3, z: -21, yaw: 0.1, siren: 2 }, { v: 't_getaway', x: 4.2, z: -29, yaw: Math.PI }],
+    heli: { x: 3.4, y: 11.2, z: -27, yaw: -0.95, to: [8.5, 0, -12] } },
+  // druga ulica: środek zostaje spokojny, bo stoi na nim okno lobby
+  lobby: { at: [-104, -658], cam: [0, 0.9, 0], look: [0, 2.7, -14], fov: 52, moon: [-0.09, 0.47, -1],
+    chars: [{ m: 'thieves', x: 3.5, z: -5.2, yaw: 0.8, t: 0.56, key: 1 }, { m: 'skory', x: 1.4, z: -8.6, yaw: 0.5, t: 0.24, gun: 'crowbar', key: 1 }, { m: 'police', x: -1.9, z: -8.2, yaw: 0.35, t: 0.42, key: 1 }],
+    cars: [{ v: 'p_sedan', x: -2.5, z: -12.5, yaw: 0.42, siren: 1 }, { v: 'p_fiesta', x: 2.6, z: -18, yaw: -0.25, siren: 2 }],
+    heli: { x: 5, y: 12.2, z: -27, yaw: -0.8, to: [7, 0, -11] } },
+};
+let extra = null, comp = null, wet = null;
+window.shot = (name = 'poscig', siren = 'blue', w = innerWidth, h = innerHeight, dpr = devicePixelRatio) => {
+  const S = SHOTS[name], { scene, map, w: wd, sky, lamps } = world();
+  if (extra) scene.remove(extra); if (wet) { scene.remove(wet); wet.dispose(); }
+  extra = new THREE.Group(); scene.add(extra);
+  const [ox, oz] = S.at, oy = S.y ?? map.towns[0].plateau, P = (x, y, z) => new THREE.Vector3(ox + x, oy + y, oz + z);
+  const cam = new THREE.PerspectiveCamera(S.fov, w / h, 0.08, 1500); cam.position.copy(P(...S.cam)); cam.lookAt(P(...S.look)); cam.updateMatrixWorld(true);
+  wd.culler.setPreset({ ...presetFor('high'), detailDist: 260, propDist: 600 }); wd.culler.update(cam.position);
+  wd.root.traverse((o) => { if (o.userData.off) o.visible = false; });
+  sky.position.copy(cam.position); sky.material.uniforms.uMoon.value.set(...S.moon).normalize();
+  scene.environmentIntensity = 0.02;
+  extra.add(new THREE.HemisphereLight(0x5f7fc8, 0x1a1a24, 0.22));
+  const moon = new THREE.DirectionalLight(0x8fb0ff, 0.4); moon.position.copy(P(14, 26, -30)); moon.target.position.copy(P(0, 0, -12)); moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); Object.assign(moon.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 90 }); moon.shadow.normalBias = 0.04; extra.add(moon, moon.target);
+  // latarnie
+  const near = lamps.filter((l) => l.z < cam.position.z + 6).sort((a, b) => a.distanceTo(cam.position) - b.distanceTo(cam.position));
+  near.slice(0, 40).forEach((l, i) => { const g = sprite(0xffa64d, 2.6, 0.9); g.position.copy(l); extra.add(g); const g2 = sprite(0xffe2b0, 0.75, 2.2); g2.position.copy(l); extra.add(g2);
+    if (i < 12) { const p = new THREE.SpotLight(0xffab5c, 95, 26, 1.12, 0.8, 1.7); p.position.copy(l); p.target.position.copy(l).setY(0); extra.add(p, p.target); } });
+  // pojazdy
+  const BLUE = 0x1f5bff, RED = 0xff2036, flip = siren !== 'blue'; // drugi radiowóz błyska na przemian z pierwszym
+  for (const c of S.cars) {
+    const def = VEHICLE_BY_ID[c.v], o = buildVehicle(def); o.position.copy(P(c.x, 0, c.z)); o.rotation.y = c.yaw; for (const f of o.userData.frontWheels) f.rotation.y = c.steer || 0; extra.add(o); o.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(o.userData.body), top = box.max.y - oy, L = def.size?.l || 4.4, loc = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(o.matrixWorld);
+    if (c.yaw < 2) for (const s of [-1, 1]) { // reflektory
+      const hp = loc(s * 0.68, 0.72, L / 2 - 0.02); for (const [z, k] of [[1.15, 0.55], [0.34, 3]]) { const g = sprite(0xdfeaff, z, k); g.position.copy(hp); extra.add(g); }
+      const sl = new THREE.SpotLight(0xdbe7ff, 22, 30, 0.42, 0.75, 1.6); sl.position.copy(hp); sl.target.position.copy(loc(s * 0.9, 0.0, L / 2 + 9)); extra.add(sl, sl.target);
+    }
+    if (c.siren) {
+      const isRed = flip !== (c.siren === 2), on = isRed ? RED : BLUE;
+      for (const q of o.userData.lights) q.m.emissiveIntensity = q.red === isRed ? 6 : 0.2;
+      const s = isRed ? -1 : 1, lp = loc(s * 0.36, top - 0.02, 0); for (const [z, k] of [[4.2, 0.3], [1.3, 1.1], [0.42, 3.5]]) { const g = sprite(on, z, k); g.position.copy(lp); extra.add(g); }
+      const pl = new THREE.PointLight(on, isRed ? 30 : 58, 34, 1.7); pl.position.copy(lp).add(new THREE.Vector3(0, 0.75, 0)); extra.add(pl);
+    }
+  }
+  // postacie w biegu
+  for (const c of S.chars) {
+    const o = buildCharacter(c.m, { seed: c.seed ?? 0 }); if (c.gun) setCharacterWeapon(o, c.gun);
+    for (let i = 0; i < 40; i++) animateCharacter(o, 0.05, { speed: 6.6, reload: -1 }); animateCharacter(o, c.t, { speed: 6.6, reload: -1 });
+    o.position.copy(P(c.x, 0.06, c.z)); o.rotation.y = c.yaw; o.rotation.x = c.lean ?? 0.1; o.rotation.order = 'YXZ'; extra.add(o);
+    if (c.key) { const k = new THREE.SpotLight(0xbfd2ff, 34, 9, 0.5, 1, 1.6); k.position.copy(P(c.x - 2.6, 3.4, c.z + 3.6)); k.target.position.copy(P(c.x, 1.1, c.z)); extra.add(k, k.target); }
+  }
+  // śmigłowiec z reflektorem
+  if (S.heli) {
+    const o = buildVehicle(VEHICLE_BY_ID.p_heli); o.position.copy(P(S.heli.x, S.heli.y, S.heli.z)); o.rotation.set(0.12, S.heli.yaw, 0.1); o.userData.shadow.visible = false; if (o.userData.rotor) o.userData.rotor.rotation.y = 0.7; extra.add(o); o.updateMatrixWorld(true);
+    const a = new THREE.Vector3(0, 0.55, 2.0).applyMatrix4(o.matrixWorld), b = P(...S.heli.to), len = a.distanceTo(b), g = new THREE.CylinderGeometry(0.12, len * 0.16, len, 48, 1, true); g.translate(0, -len / 2, 0);
+    const beam = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uL: { value: len } },
+      vertexShader: 'varying float vT; varying vec3 vN, vV; uniform float uL; void main(){ vT = -position.y / uL; vec4 m = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -m.xyz; gl_Position = projectionMatrix * m; }',
+      fragmentShader: 'varying float vT; varying vec3 vN, vV; void main(){ float f = pow(abs(dot(normalize(vN), normalize(vV))), 2.2); gl_FragColor = vec4(vec3(0.62, 0.74, 1.0) * f * 0.34 * pow(1.0 - vT, 1.5), 1.0); }' }));
+    beam.position.copy(a); beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), b.clone().sub(a).normalize()); extra.add(beam);
+    for (const [z, k] of [[2.6, 0.6], [0.7, 4]]) { const s = sprite(0xdce8ff, z, k); s.position.copy(a); extra.add(s); }
+    const sl = new THREE.SpotLight(0xd8e6ff, 700, 70, 0.17, 0.55, 1.5); sl.position.copy(a); sl.target.position.copy(b); sl.castShadow = true; sl.shadow.mapSize.set(1024, 1024); extra.add(sl, sl.target);
+    const nav = sprite(flip ? RED : BLUE, 1.6, 2); nav.position.set(0, 0.2, -1).applyMatrix4(o.matrixWorld); extra.add(nav);
+  }
+  // odbicia w mokrej jezdni
+  wet = new Reflector(new THREE.PlaneGeometry(420, 420), { textureWidth: Math.round(w * dpr), textureHeight: Math.round(h * dpr), clipBias: 0.02, shader: WET, multisample: 4 });
+  wet.material.uniforms.uNoise.value = noiseTexture(); wet.material.uniforms.uK.value = S.wet ?? 1.25; wet.material.transparent = true; wet.material.blending = THREE.AdditiveBlending; wet.material.depthWrite = false; wet.material.toneMapped = false;
+  wet.rotation.x = -Math.PI / 2; wet.position.set(ox, oy + 0.07, oz); scene.add(wet);
+  R.setPixelRatio(dpr); R.setSize(w, h); R.toneMappingExposure = S.exp ?? 1.25; R.setClearColor(0, 1);
+  comp?.dispose(); comp = new EffectComposer(R, new THREE.WebGLRenderTarget(w * dpr, h * dpr, { type: THREE.HalfFloatType, samples: 4 }));
+  comp.addPass(new RenderPass(scene, cam)); comp.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.2, 0.6, 1.0)); comp.addPass(new OutputPass()); comp.render();
+  return { lamps: lamps.length, tris: R.info.render.triangles };
+};
+// Portrety do lobby: postać z gry na przezroczystym tle, oświetlona kolorem drużyny.
+window.portrait = (m, color, { gun = null, yaw = 0.35, w = 420, h = 520, dpr = 2, y = 1.42, d = 2.1, seed = 0, st = {} } = {}) => {
+  const s = new THREE.Scene(), o = buildCharacter(m, { seed }); if (gun) setCharacterWeapon(o, gun);
+  s.environment = world().scene.environment; s.environmentIntensity = 0.22;
+  for (let i = 0; i < 40; i++) animateCharacter(o, 0.05, { speed: 0, reload: -1, ...st }); o.rotation.y = yaw; s.add(o);
+  const L = (c, i, x, yy, z) => { const l = new THREE.DirectionalLight(c, i); l.position.set(x, yy, z); s.add(l); };
+  L(0xffffff, 1.7, 1.2, 2.6, 3); L(color, 7, -3, 2.2, -1.6); L(color, 5, 3, 2.4, -2.2); s.add(new THREE.HemisphereLight(0x9db4e0, 0x10131c, 0.5));
+  const cam = new THREE.PerspectiveCamera(32, w / h, 0.05, 50); cam.position.set(0, y + 0.06, d); cam.lookAt(0, y, 0);
+  R.setPixelRatio(dpr); R.setSize(w, h); R.setClearColor(0, 0); R.toneMappingExposure = 1.05; R.setRenderTarget(null); R.render(s, cam);
+};
+window.THREE = THREE; window.world = world;
+if (Q.get('shot')) window.shot(Q.get('shot'), Q.get('siren') || 'blue');
+window.ready = true;
+</script></body></html>

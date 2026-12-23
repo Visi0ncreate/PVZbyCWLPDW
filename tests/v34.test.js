@@ -74,7 +74,7 @@ test('v34: pliki gry – pamięć podręczna (304) i kompresja', async () => {
     assert.equal(gz.h['content-encoding'], 'gzip'); assert.ok(gz.body.length < plain.body.length / 2);
     const again = await get('/js/game.js', { 'if-none-match': plain.h.etag });
     assert.equal(again.status, 304); assert.equal(again.body.length, 0);
-    assert.equal((await get('/img/police.png', { 'accept-encoding': 'gzip' })).h['content-encoding'], undefined, 'obrazków nie pakujemy drugi raz');
+    assert.equal((await get('/img/menu/p-police.webp', { 'accept-encoding': 'gzip' })).h['content-encoding'], undefined, 'obrazków nie pakujemy drugi raz');
     assert.equal((await get('/nie-ma.js')).status, 404);
     assert.notEqual((await get('/shared/%2e%2e/package.json')).status, 200);
     const head = await get('/js/game.js', {}, 'HEAD'); assert.equal(head.status, 200); assert.equal(head.body.length, 0);
