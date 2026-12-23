@@ -348,6 +348,9 @@ net.on('gameStart', async (m) => {
     toast('Nie udało się uruchomić grafiki 3D. Włącz w przeglądarce akcelerację sprzętową (WebGL) albo użyj innej przeglądarki.', 12000);
     return;
   }
+  { const g = app.game; let t = performance.now(); // v52: wnętrza i shadery przygotowane przed wejściem do gry
+    try { await g.interiors.prebuild(async (k) => { if (performance.now() - t < 80) return; setLoad(0.85 + 0.12 * k, 'Urządzanie wnętrz'); await new Promise((r) => setTimeout(r)); t = performance.now(); }); if (no === loadNo && g.alive) g.fx.compile(); } catch (e) { console.warn(e); }
+    if (no !== loadNo) return; }
   { const q = pending || []; pending = null; for (const [fn, msg] of q) if (app.game) try { fn(app.game, msg); } catch (e) { console.error(e); } }
   setLoad(1, 'Gotowe!');
   setMusicMood(1);

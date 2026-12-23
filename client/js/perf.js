@@ -2,6 +2,7 @@
 // na kawałki siatki (ukrywanie poza kamerą, poza zasięgiem widzenia i poza obszarem cieni), LOD drzew,
 // licznik FPS / czasu klatki / draw calli (F3) i automatyczny dobór jakości na podstawie FPS.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ------------------------------------------------------------------ presety
 // Zasięgi budynków i drzew = koniec mgły, więc nic nie „wyskakuje”. treeLod – do tej odległości drzewa mają pełne korony,
@@ -9,17 +10,17 @@ import * as THREE from 'three';
 export const PRESETS = {
   high: {
     pixelRatio: 1.5, shadows: true, shadowSize: 2048, shadowRange: 90, ao: true, grade: true,
-    fogNear: 420, fogFar: 1500, viewDist: 1500, cropDist: 900, treeLod: 120, propDist: 1500, detailDist: 330, grass: 1, detail: true, samples: 4, bloom: true, env: 1,
+    fogNear: 420, fogFar: 1500, viewDist: 1500, cropDist: 900, treeLod: 120, propDist: 1500, detailDist: 330, propLod: 45, carLod: 55, pedLod: 32, grass: 1, detail: true, samples: 4, bloom: true, env: 1,
     pedDist: 170, carDist: 420, particles: 1,
   },
   medium: {
     pixelRatio: 1.25, shadows: true, shadowSize: 1024, shadowRange: 65, ao: false, grade: true,
-    fogNear: 300, fogFar: 1000, viewDist: 1000, cropDist: 380, treeLod: 85, propDist: 650, detailDist: 200, grass: 0.4, detail: true, samples: 2, bloom: false, env: 1,
+    fogNear: 300, fogFar: 1000, viewDist: 1000, cropDist: 380, treeLod: 85, propDist: 650, detailDist: 200, propLod: 34, carLod: 42, pedLod: 25, grass: 0.4, detail: true, samples: 2, bloom: false, env: 1,
     pedDist: 130, carDist: 300, particles: 0.7,
   },
   low: {
     pixelRatio: 0.85, shadows: false, shadowSize: 512, shadowRange: 50, ao: false, grade: false,
-    fogNear: 200, fogFar: 650, viewDist: 650, cropDist: 170, treeLod: 40, propDist: 320, detailDist: 110, grass: 0, detail: false, samples: 0, bloom: false, env: 1,
+    fogNear: 200, fogFar: 650, viewDist: 650, cropDist: 170, treeLod: 40, propDist: 320, detailDist: 110, propLod: 22, carLod: 28, pedLod: 17, grass: 0, detail: false, samples: 0, bloom: false, env: 1,
     pedDist: 90, carDist: 190, particles: 0.4,
   },
 };
@@ -122,13 +123,67 @@ function splitInstanced(im) {
   return out;
 }
 
+// v52: rekwizyty ulic. Zamiast rysować całe miasto pełnych modeli, przy ruchu kamery wybieramy instancje: do propLod m pełny
+// model z cieniem, dalej uproszczony (bez drobiazgów, cień tylko wysokich słupów), za detailDist nic. src zostaje niewidoczne
+// i trzyma wszystkie macierze (breakables.js chowa w nim przewrócone słupy).
+const _c = new THREE.Vector3();
+class PropField {
+  constructor(src, range) {
+    const n = src.count, U = src.userData; this.src = src; this.range = range; this.ver = -1; src.visible = false; src.updateMatrixWorld(true);
+    this.pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const a = src.instanceMatrix.array, k = i * 16; this.pos.set([a[k + 12], a[k + 13], a[k + 14]], i * 3); }
+    const r = src.geometry.boundingSphere || (src.geometry.computeBoundingSphere(), src.geometry.boundingSphere); this.r = r.center.length() + r.radius; this.max = Math.max(90, r.radius * 200); // mały przedmiot dalej ma już tylko 2–3 piksele
+    const mk = (geo, cast) => { const m = new THREE.InstancedMesh(geo, src.material, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = cast; m.receiveShadow = src.receiveShadow; m.userData = { noAO: U.noAO }; m.count = 0; m.visible = false; m.boundingSphere = new THREE.Sphere(); src.parent.add(m); return { m, sig: '' }; };
+    this.near = mk(src.geometry, src.castShadow); this.far = mk(U.far, !!U.farShadow);
+  }
+  update(cam, P) {
+    const near = P.propLod, far = Math.min(P[this.range], this.max), a = this.src.instanceMatrix.array, dirty = this.ver !== this.src.instanceMatrix.version; this.ver = this.src.instanceMatrix.version;
+    const A = PropField.a, B = PropField.b; A.length = B.length = 0;
+    for (let i = 0, k = 0; k < this.pos.length; i++, k += 3) { const x = this.pos[k] - cam.x, z = this.pos[k + 2] - cam.z, d = Math.sqrt(x * x + z * z) - this.r; if (d < near) A.push(i); else if (d < far) B.push(i); }
+    for (const [q, L] of [[this.near, A], [this.far, B]]) {
+      let h = L.length; for (const i of L) h = (h * 31 + i) | 0; if (h === q.sig && !dirty) continue; q.sig = h;
+      const m = q.m, out = m.instanceMatrix, s = m.boundingSphere; m.count = L.length; m.visible = L.length > 0; if (!L.length) continue;
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+      L.forEach((i, j) => { for (let k = 0; k < 16; k++) out.array[j * 16 + k] = a[i * 16 + k]; const x = this.pos[i * 3], y = this.pos[i * 3 + 1], z = this.pos[i * 3 + 2]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z); });
+      s.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); s.radius = _c.set(x1 - x0, y1 - y0, z1 - z0).length() / 2 + this.r;
+      out.clearUpdateRanges(); out.addUpdateRange(0, L.length * 16); out.needsUpdate = true;
+    }
+  }
+}
+PropField.a = []; PropField.b = [];
+
+// v52: drobne, jednokolorowe elementy świata (listwy bram, skrzynki, słupki) scalone w wspólne siatki – jedno wywołanie
+// rysowania zamiast kilkudziesięciu. Tylko nieruchome, bez nazw, tekstur i przezroczystości; keep – obiekty, które gra chowa.
+const BATCH_TRIS = 400;
+function batchStatic(root, skip, keep) {
+  const groups = new Map(), kept = (o) => { for (let q = o; q && q !== root; q = q.parent) if (keep.has(q) || !q.visible || q.isLOD) return true; return false; };
+  root.traverse((o) => {
+    const m = o.material, g = o.geometry, U = o.userData;
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.name || skip.has(o) || o.children.length || Array.isArray(m) || m.type !== 'MeshLambertMaterial' || m.map || m.alphaMap || m.emissiveMap || m.transparent || m.polygonOffset || o.renderOrder || U.quadIds || U.ids || U.terrain) return;
+    if (Object.hasOwn(m, 'onBeforeCompile') || m.emissive.getHex() || !g?.attributes?.position || !g.attributes.normal || Object.keys(g.morphAttributes).length) return;
+    const n = (g.index ? g.index.count : g.attributes.position.count) / 3; if (n > BATCH_TRIS || g.drawRange.count !== Infinity || kept(o)) return;
+    _c.setFromMatrixPosition(o.matrixWorld); if (!g.boundingSphere) g.computeBoundingSphere(); _c.copy(g.boundingSphere.center).applyMatrix4(o.matrixWorld); if (g.boundingSphere.radius > 60) return;
+    const key = [Math.floor(_c.x / 280), Math.floor(_c.z / 280), U.cull || '', U.noAO ? 1 : 0, o.castShadow ? 1 : 0, o.receiveShadow ? 1 : 0, m.flatShading ? 1 : 0, m.side, m.fog ? 1 : 0].join();
+    let L = groups.get(key); if (!L) groups.set(key, L = []); L.push(o);
+  });
+  for (const L of groups.values()) {
+    if (L.length < 2) continue;
+    const parts = L.map((o) => { let g = o.geometry.clone(); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k); if (g.index) g = g.toNonIndexed(); g.applyMatrix4(o.matrixWorld); if (o.matrixWorld.determinant() < 0) return null;
+      const n = g.attributes.position.count, src = o.material.vertexColors ? g.attributes.color : null, col = new Float32Array(n * 3), c = o.material.color; for (let i = 0; i < n; i++) { col[i * 3] = c.r * (src ? src.getX(i) : 1); col[i * 3 + 1] = c.g * (src ? src.getY(i) : 1); col[i * 3 + 2] = c.b * (src ? src.getZ(i) : 1); }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; });
+    if (parts.includes(null)) continue;
+    const geo = mergeGeometries(parts, false); if (!geo) continue;
+    const a = L[0], q = a.material, m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: q.flatShading, side: q.side, fog: q.fog })); m.castShadow = a.castShadow; m.receiveShadow = a.receiveShadow; m.userData = { ...a.userData }; root.add(m); m.updateMatrixWorld(true);
+    for (const o of L) o.removeFromParent();
+  }
+}
+
 const identity = (o, root) => { for (let q = o; q && q !== root; q = q.parent) if (!q.matrix.equals(_I) || q.matrixAutoUpdate && (q.position.lengthSq() || q.rotation.x || q.rotation.y || q.rotation.z || q.scale.x !== 1 || q.scale.y !== 1 || q.scale.z !== 1)) return false; return true; };
 const _I = new THREE.Matrix4();
 
 // Kolejka obiektów ukrywanych wg odległości od kamery.
 //  kind: 'static' (budynki, drogi, rekwizyty), 'tree' / 'treeFar' (LOD drzew), 'crop' (rośliny na polach), 'sprite' (napisy)
 export class Culler {
-  constructor() { this.items = []; this.p = presetFor('high'); this.lastX = 1e9; this.lastZ = 1e9; this.lastY = 1e9; this.frame = 0; this.dirty = true; }
+  constructor() { this.items = []; this.fields = []; this.p = presetFor('high'); this.lastX = 1e9; this.lastZ = 1e9; this.lastY = 1e9; this.frame = 0; this.dirty = true; }
   add(obj, kind, extra = {}) {
     // InstancedMesh ma własną sferę obejmującą wszystkie instancje (sfera geometrii to tylko jedno drzewo)
     let s;
@@ -147,6 +202,7 @@ export class Culler {
     if (!this.dirty && !moved && this.frame % 15) return;
     this.lastX = cam.x; this.lastZ = cam.z; this.lastY = cam.y; this.dirty = false;
     const P = this.p;
+    for (const f of this.fields) f.update(cam, P);
     for (const it of this.items) {
       const d = Math.hypot(it.x - cam.x, it.z - cam.z) - it.r;
       let vis;
@@ -165,10 +221,11 @@ export class Culler {
 
 // Przetwarza zbudowany świat: dzieli duże scalone siatki i InstancedMesh na kawałki, dodaje LOD drzew,
 // rejestruje napisy i wyłącza automatyczne przeliczanie macierzy obiektów statycznych.
-export function optimizeWorld(root, { skip = new Set(), zones = [] } = {}) {
+export function optimizeWorld(root, { skip = new Set(), zones = [], keep = new Set() } = {}) {
   ZONES = zones;
   const culler = new Culler();
   root.updateMatrixWorld(true);
+  batchStatic(root, skip, keep);
   const meshes = [];
   root.traverse((o) => { if ((o.isMesh || o.isSprite) && !skip.has(o)) meshes.push(o); });
   const splitCache = new Map(); // ta sama geometria (ściana + nakładka okien) dzielona raz
@@ -178,6 +235,7 @@ export function optimizeWorld(root, { skip = new Set(), zones = [] } = {}) {
       culler.add(o, 'sprite', { maxD: 343 * o.scale.y * 1.2 });
       continue;
     }
+    if (o.isInstancedMesh && o.userData.far) { culler.fields.push(new PropField(o, o.userData.cull === 'prop' ? 'propDist' : 'detailDist')); continue; }
     if (o.isInstancedMesh) {
       const parts = splitInstanced(o);
       const kind = o.userData.cull || 'static';

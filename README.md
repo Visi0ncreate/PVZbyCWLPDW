@@ -511,10 +511,20 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Tryb 2 – Złodzieje kontra złodzieje**: patrz v48 niżej.
 - **Tryb 3 – Klasyczny** (domyślny): dotychczasowa rozgrywka z progiem łupu.
 
+### Nowości v52 – optymalizacja
+
+- **Obraz rysowany raz na klatkę.** Na jakości „Wysoka” scena i cienie powstawały dwa razy, teraz raz (`client/js/postfx.js`). Cieniowanie zakamarków liczy się w połowie rozdzielczości.
+- **Uproszczone modele z daleka:** auta, ludzie i wyposażenie ulic mają drugą, lżejszą wersję (`client/js/lod.js`, odległości `carLod`, `pedLod`, `propLod` w `client/js/perf.js`). Każde auto z daleka to ok. 2400 trójkątów w 2 częściach (autobus ok. 3800). Nowe rzeczy na ulicach potrzebują takiej wersji w `client/js/street.js`.
+- **Czarne szyby** w autach wróciły. Ludzi i wnętrze widać dopiero przez wybitą szybę lub otwarte drzwi. Wsiadanie, wybijanie szyb i zasady trafiania są takie jak w v51.
+- **Mniej drobiazgów w miastach:** ogłoszenia i kosze kwiatów na latarniach, kosze, słupki i część kontenerów. Ile zostaje, ustawia `KEEP` w `shared/street.js` (wspólne dla serwera i klienta, więc hitboxy się zgadzają). Ławki, donice, przystanki, latarnie i światła zostają.
+- **Wnętrza budynków** powstają podczas ładowania, a nie w trakcie gry. Ładowanie jest trochę dłuższe, a gra od startu zajmuje ok. 165 MB pamięci więcej, za to nie przycina przy podchodzeniu do budynków.
+- **Jakość „Auto”** może też obniżyć rozdzielczość obrazu 3D (najniżej do 70%), gdy gra spada poniżej 45 FPS.
+- Pomiar (`tools/perf/bench.cjs`), trójkąty na klatkę w centrum Jasła: Wysoka 4,06 → 1,59 mln, Średnia 2,03 → 1,32 mln, Niska 1,18 → 0,76 mln. Testy: `tests/v52-optymalizacja.test.js`.
+
 ### Nowości v51 – fale, wsiadanie i wybijane szyby
 
 - **Fale** na morzu i mniejsze na rzekach. Fala kołysze łódką, hamuje ją lub popycha, a przy dużej prędkości łódź podskakuje i uderza o wodę. Na fali unoszą się też pływacy, zalane auta i zacumowane łodzie. Wszyscy gracze widzą te same fale (`shared/waves.js`, czas rundy), taflę rysuje `client/js/water.js`.
-- **Ludzie w środku:** auta i wywrotka mają wnętrze, przezroczyste szyby i otwierane przednie drzwi. Kierowcę i pasażerów widać, także za sterami łodzi. Śmigłowiec, samolot i autobusy zostają z ciemnymi szybami.
+- **Ludzie w środku:** auta i wywrotka mają wnętrze i otwierane przednie drzwi. Ludzi widać za sterami łodzi, a w autach przez wybitą szybę lub otwarte drzwi (od v52 szyby są znów czarne). Śmigłowiec, samolot i autobusy zostają z ciemnymi szybami.
 - **Wsiadanie:** postać podchodzi do drzwi, otwiera je i siada, a na łódź wskakuje. Trwa to około sekundy i dopiero potem da się ruszyć (`client/js/boarding.js`).
 - **Szyby:** przeciwnika w aucie można trafić przez szybę. Pierwsza kula ją wybija i zadaje połowę obrażeń (`glassDamage`), kolejne przez wybite okno zadają pełne. Blacha nadal chroni, taser i broń biała przez szybę nie działają. Ludzi na łodzi da się trafić wprost.
 - Miejsca i szyby: `CABINS` w `shared/vehicles.js`. Modele: `tools/cars`, `tools/wywrotka`. Podgląd: `/dev/auta.html`. Testy: `tests/v50-szyby.test.js`.

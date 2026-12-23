@@ -10,11 +10,23 @@ import { streetPropsOf } from '/shared/street.js';
 import { buildRoadside } from './roadside.js';
 
 const C = (h) => new THREE.Color(h);
+// v52: LOW – ten sam model w wersji z daleka: bez części mniejszych niż 13 cm i z mniejszą liczbą ścianek
+let LOW = false;
+function coarse(geo) {
+  const p = geo.parameters, T = geo.type; if (!p) return geo;
+  if (T === 'CylinderGeometry') return new THREE.CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, Math.min(5, p.radialSegments));
+  if (T === 'ConeGeometry') return new THREE.ConeGeometry(p.radius, p.height, Math.min(5, p.radialSegments));
+  if (T === 'SphereGeometry') return new THREE.SphereGeometry(p.radius, 5, 3, p.phiStart, p.phiLength, p.thetaStart, p.thetaLength);
+  if (T === 'IcosahedronGeometry') return new THREE.OctahedronGeometry(p.radius, 0);
+  if (T === 'TorusGeometry') return new THREE.TorusGeometry(p.radius, p.tube, 3, 8);
+  return geo;
+}
 function P(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  if (LOW) { geo.computeBoundingBox(); const s = geo.boundingBox.getSize(new THREE.Vector3()); if (Math.max(s.x, s.y, s.z) < 0.13) return null; geo = coarse(geo); }
   const g = (geo.index ? geo.toNonIndexed() : geo).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)); g.deleteAttribute('uv');
   const c = C(color), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
 }
-const B = (w, h, d) => new THREE.BoxGeometry(w, h, d), Cy = (a, b, h, s = 8) => new THREE.CylinderGeometry(a, b, h, s), M = (l) => mergeGeometries(l, false);
+const B = (w, h, d) => new THREE.BoxGeometry(w, h, d), Cy = (a, b, h, s = 8) => new THREE.CylinderGeometry(a, b, h, s), M = (l) => mergeGeometries(l.filter(Boolean), false);
 const IRON = 0x2b3036, STEEL = 0x8b9299, LIT = 0xfff2cf;
 // Latarnia: smukły słup z wysięgnikiem i oprawą LED (przód = +Z)
 export function lampParts(h = 7, arm = 1.9) {
@@ -96,7 +108,8 @@ export function buildStreets(root, map) {
   MODELS.roadLamp = () => lampParts(7.6, 2.2);
   const mtl = lam(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
   for (const [k, a] of Object.entries(put)) {
-    const im = new THREE.InstancedMesh(MODELS[k](), mtl, a.length / 4);
+    LOW = true; const far = MODELS[k](); LOW = false;
+    const im = new THREE.InstancedMesh(MODELS[k](), mtl, a.length / 4); im.userData.far = far; im.userData.farShadow = /lamp|signal|stop|column|parcel|billboard/i.test(k);
     for (let i = 0; i < a.length / 4; i++) im.setMatrixAt(i, m4.compose(v.set(a[i * 4], a[i * 4 + 1], a[i * 4 + 2]), q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, a[i * 4 + 3]), one));
     im.castShadow = !/^pole(Not|Flo|Bin)|^roadFoot/.test(k); im.receiveShadow = true; im.userData.cull = /board/i.test(k) ? 'prop' : 'detail'; if (ids[k]) im.userData.ids = ids[k]; im.computeBoundingSphere(); root.add(im);
   }
