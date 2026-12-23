@@ -616,6 +616,11 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Wydajność:** 12 aut ma ok. 10–14 tys. trójkątów (wcześniej 10–12 tys.), Lancer i Fiesta ok. 12–13 tys. zamiast 20–23 tys. Lekkie wersje aut z daleka powstają same z nowych modeli.
 - Po zmianie nadwozia trzeba od nowa zmierzyć wysokość dachu (`CABINS.roof` w `shared/vehicles.js`). Podgląd aut: `/dev/auta.html`. Testy: `tests/v56.test.js`.
 
+### Nowości v61 – bez menu na starcie rundy
+
+- **Menu gry nie wyskakuje po wczytaniu rundy.** Od razu widać świat i można się rozglądać myszą; pierwszy klawisz ruchu albo kliknięcie przechwytuje kursor. Esc otwiera menu tak jak dotąd.
+- Kod: `freeLook` w `bindInput()` (`client/js/game.js`), test `tests/v61.test.js`.
+
 ### Nowości v60 – wypukłe lampy i grille w autach
 
 - **Prawdziwa głębokość zamiast płaskich plam:** reflektory i tylne lampy wystają z blachy, mają w środku wypukłe żarówki w chromowanych pierścieniach. Grill to wystająca ramka, wgłębienie i osobne listwy. Wloty powietrza i halogeny są wpuszczone w zderzak, a listwy boczne i odblaski mają grubość.
