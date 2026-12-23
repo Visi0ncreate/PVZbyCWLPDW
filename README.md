@@ -128,7 +128,8 @@ tests/                    testy node:test
   rysowane w kodzie, bez plików z obrazkami), `buildings.js` (fasady, witryny, balkony, dachy), `street.js` (pasy, latarnie, ławki, przystanki,
   znaki), `nature.js` (drzewa z liśćmi, trawa). Rekwizyty uliczne nie mają kolizji, więc jazda i zasady gry się nie zmieniły.
 - **Pojazdy:** `node tools/cars/cars.mjs` (auta) i `node tools/cars/others.mjs` (motocykle, helikopter, łódź, samolot) zapisują modele do
-  `client/models/`. Lancer i Fiesta mają osobny generator `node tools/cars/photo.mjs`:
+  `client/models/`. Wspólna karoseria i części: `tools/cars/body.mjs` i `lib.mjs` (v56). Autobusy: `node tools/cars/buses.mjs`.
+  Lancer i Fiesta mają osobny generator `node tools/cars/photo.mjs`:
   są odwzorowane ze zdjęć prawdziwych aut Patryka (czerwony Lancer X, czarna Fiesta), a tablice rejestracyjne są zmyślone.
 - **Broń:** `weapons.js`. **Cywile i NPC:** `people.js` (płeć, 6 strojów, fryzury, zarost, okulary, plecaki – losowane z numeru NPC),
   na dotychczasowym szkielecie i animacjach. **Policjant, złodziej i Artur** – od v41 nowe, realistyczne modele,
@@ -399,7 +400,7 @@ tests/                    testy node:test
 - **Światła na skrzyżowaniach**: ok. 135 skrzyżowań (centra miast, wjazdy do miast, skrzyżowania szos) ma działającą sygnalizację: zielone 9 s, żółte 2,5 s, na zmianę dla obu osi. Wszyscy widzą to samo, bo faza wynika z czasu rundy. Czasy: `SIGNAL` w `shared/traffic.js`.
 - **Auta NPC przestrzegają przepisów**: stają na czerwonym, na pozostałych skrzyżowaniach ustępują drodze z pierwszeństwem, zwalniają w zakrętach i nie wjeżdżają na skrzyżowanie, za którym jest korek. Graczy światła nie obowiązują i nie ma za nie kar.
 - **Auta NPC jeżdżą też po miastach**, nie tylko szosami. Jest ich 60 zamiast 20 (`npcCars` w `shared/config.js`).
-- **13 rodzajów aut NPC**: hatchback, sedan, kombi, małe miejskie, SUV, pickup, coupe, van, taksówka, dostawczak z kontenerem, dwa autobusy (v45) i muscle car (lista: `CIV_TYPES`). Wcześniej przez błąd w losowaniu każde auto NPC było sedanem. Nowe nadwozia: `node tools/cars/cars.mjs kombi mikro pickup kontener autobus`.
+- **13 rodzajów aut NPC**: hatchback, sedan, kombi, małe miejskie, SUV, pickup, coupe, van, taksówka, dostawczak z kontenerem, dwa autobusy (v45) i muscle car (lista: `CIV_TYPES`). Wcześniej przez błąd w losowaniu każde auto NPC było sedanem. Nadwozia: `node tools/cars/cars.mjs kombi mikro pickup kontener`, autobusy: `node tools/cars/buses.mjs`.
 - **Przystanki**: wiaty z ławką, plakatem, znakiem i koszem. Autobusy NPC zatrzymują się na nich na 5 s.
 - **Znaki**: ustąp pierwszeństwa, STOP, droga z pierwszeństwem, przejście, ograniczenia, zakaz zatrzymywania, parking, zakręty, uwaga światła, dzikie zwierzęta, teren zabudowany, tablice miejscowości i drogowskazy z odległościami.
 - **Wyposażenie ulic**: więcej koszy, pojemniki na śmieci i do segregacji, paczkomaty, stojaki z rowerami, słupy ogłoszeniowe, gabloty reklamowe, billboardy przy szosach i na dachach.
@@ -599,6 +600,15 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - Zderza się ze ścianami, słupami i autami, kosi znaki, a inni nie przejadą przez nią na wylot. Ruch liczy klient kierowcy, serwer pilnuje kąta, reszta graczy dostaje go w snapshocie.
 - **Łup na pace** pochyla się i podskakuje razem z autem (wcześniej zawsze leżał poziomo i na podjazdach wisiał w powietrzu). Rzeczy są ułożone na nowo tak, że się nie przenikają; koła przyczepki stoją na asfalcie, a nie w nim.
 - **Jedno koło (motocykle):** Shift + W powyżej ok. 11 km/h. Shift trzeba puszczać na chwilę, żeby złapać równowagę; przytrzymany za długo kończy się wywrotką (utrata pędu i kilka punktów wytrzymałości). Hamulec szybko opuszcza przód, a w górze motocykl słabiej skręca. Ustawienia: `wheelie()` w `shared/physics.js`.
+
+### Nowości v56 – nowe auta, szyby w drzwiach, graffiti
+
+- **Karoserie** 12 aut są zrobione od nowa. Każda to jedna gładka bryła, w której szyby, światła, grill i plastiki są wycięte równo z blachą, więc dach i nadkola nie wystają. Lancer i Fiesta zachowały kształt ze zdjęć i dostały nowe koła oraz drzwi.
+- **Materiały:** lakier z drobinkami i odbiciami nieba, kurz przy progach, chrom, plastik, guma i tapicerka. Rysuje je kod (`carPaint` w `client/js/assets.js`), bez plików z obrazkami. Rusty Hatch w fabrycznym kolorze ma rdzę, a po przemalowaniu lśni jak inne auta.
+- **Otwarte drzwi** mają ciemną szybę widoczną z obu stron, ramkę, grubość i tapicerkę.
+- **Graffiti:** napis był rysowany drugi raz po wczytaniu czcionki i za każdym razem przesuwał się na obrazku. Teraz jest cały i pojedynczy.
+- **Wydajność:** 12 aut ma ok. 10–14 tys. trójkątów (wcześniej 10–12 tys.), Lancer i Fiesta ok. 12–13 tys. zamiast 20–23 tys. Lekkie wersje aut z daleka powstają same z nowych modeli.
+- Po zmianie nadwozia trzeba od nowa zmierzyć wysokość dachu (`CABINS.roof` w `shared/vehicles.js`). Podgląd aut: `/dev/auta.html`. Testy: `tests/v56.test.js`.
 
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 

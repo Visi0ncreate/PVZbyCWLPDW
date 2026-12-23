@@ -5,7 +5,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { personMesh, HAIR_STYLES, OUTFITS } from './people.js';
 import { weaponMesh } from './weapons.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { glassWithout, ASSETS } from './assets.js';
+import { glassWithout, ASSETS, carPaint } from './assets.js';
 import { isFar, VIEW } from './lod.js';
 import { busMaterial } from './buses.js';
 import { buildRigCharacter, animateRig, setRigWeapon } from './rig.js';
@@ -229,9 +229,9 @@ const paintCache = new Map();
 function paintFor(def, base) {
   const key = def.id + ':' + (def.paint ?? ''); // v25: lakier z tuningu
   if (!paintCache.has(key)) {
-    const m = base.clone();
+    const m = carPaint(base.clone(), def.id === 't_rusty' && def.paint == null); // clone() nie kopiuje shadera
     m.color.setHex(def.paint ?? (def.team === 'police' ? 0xf4f6f8 : THIEF_PAINT[def.id] || 0x666666));
-    if (def.id === 't_rusty') { m.metalness = 0.05; m.roughness = 0.8; m.clearcoat = 0.1; }
+    if (def.id === 't_rusty' && def.paint == null) { m.metalness = 0.15; m.roughness = 0.6; m.clearcoat = 0.35; } // po przemalowaniu błyszczy jak inne
     paintCache.set(key, m);
   }
   return paintCache.get(key);

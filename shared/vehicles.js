@@ -135,17 +135,17 @@ export function windowAimOk(v, side, dx, dz, arc = WINDOW_ARC) {
 // roof – spód dachu nad głową na przednich i tylnych siedzeniach (zmierzony na modelach),
 // solid – za kabiną ściana bez okien (dostawczak, pick-up, wywrotka).
 export const CABINS = {
-  hatch: { w: 0.73, y0: 0.92, y1: 1.5, zf: 0.62, zr: -1.65, split: -0.32, seat: [0.35, 0.5, -0.08], roof: [1.54] },
-  sedan: { w: 0.74, y0: 0.92, y1: 1.46, zf: 0.68, zr: -1.35, split: -0.32, seat: [0.36, 0.48, -0.08], back: -0.98, roof: [1.49, 1.32] },
-  coupe: { w: 0.74, y0: 0.86, y1: 1.3, zf: 0.48, zr: -1.28, split: -0.62, seat: [0.37, 0.4, -0.16], roof: [1.33] },
-  suv: { w: 0.84, y0: 1.12, y1: 1.84, zf: 0.88, zr: -2.2, split: -0.12, seat: [0.4, 0.8, 0.08], back: -0.92, roof: [1.86, 1.87] },
-  van: { w: 0.9, y0: 1.2, y1: 2.2, zf: 1.62, zr: -2.6, split: 0.28, seat: [0.45, 1.02, 0.66], solid: true, roof: [2.24] },
-  super: { w: 0.74, y0: 0.78, y1: 1.15, zf: 0.6, zr: -1.18, split: -0.6, seat: [0.38, 0.33, -0.1], roof: [1.17] },
-  muscle: { w: 0.78, y0: 0.93, y1: 1.4, zf: 0.45, zr: -1.2, split: -0.6, seat: [0.38, 0.45, -0.2], roof: [1.43] },
-  armored: { w: 0.94, y0: 1.32, y1: 2.12, zf: 1.06, zr: -2.5, split: -0.1, seat: [0.45, 1.02, 0.34], back: -0.7, roof: [2.14, 2.2] },
-  pickup: { w: 0.82, y0: 1.1, y1: 1.83, zf: 0.95, zr: -0.76, split: -0.6, seat: [0.4, 0.8, 0.1], solid: true, roof: [1.86] },
-  lancer: { w: 0.77, y0: 0.95, y1: 1.49, zf: 0.6, zr: -1.4, split: -0.28, seat: [0.36, 0.48, -0.06], back: -0.95, roof: [1.44, 1.4] },
-  fiesta: { w: 0.74, y0: 0.96, y1: 1.48, zf: 0.56, zr: -1.8, split: -0.21, seat: [0.35, 0.48, -0.02], back: -0.88, roof: [1.4, 1.38] },
+  hatch: { w: 0.73, y0: 0.92, y1: 1.5, zf: 0.62, zr: -1.65, split: -0.32, seat: [0.35, 0.5, -0.08], roof: [1.48] },
+  sedan: { w: 0.74, y0: 0.92, y1: 1.46, zf: 0.68, zr: -1.35, split: -0.32, seat: [0.36, 0.48, -0.08], back: -0.98, roof: [1.45, 1.35] },
+  coupe: { w: 0.74, y0: 0.86, y1: 1.3, zf: 0.48, zr: -1.28, split: -0.62, seat: [0.37, 0.4, -0.16], roof: [1.31] },
+  suv: { w: 0.84, y0: 1.12, y1: 1.84, zf: 0.88, zr: -2.2, split: -0.12, seat: [0.4, 0.8, 0.08], back: -0.92, roof: [1.85, 1.87] },
+  van: { w: 0.9, y0: 1.2, y1: 2.2, zf: 1.62, zr: -2.6, split: 0.28, seat: [0.45, 1.02, 0.66], solid: true, roof: [2.26] },
+  super: { w: 0.74, y0: 0.78, y1: 1.15, zf: 0.6, zr: -1.18, split: -0.6, seat: [0.38, 0.33, -0.1], roof: [1.2] },
+  muscle: { w: 0.78, y0: 0.93, y1: 1.4, zf: 0.45, zr: -1.2, split: -0.6, seat: [0.38, 0.45, -0.2], roof: [1.4] },
+  armored: { w: 0.94, y0: 1.32, y1: 2.12, zf: 1.06, zr: -2.5, split: -0.1, seat: [0.45, 1.02, 0.34], back: -0.7, roof: [2.18, 2.18] },
+  pickup: { w: 0.82, y0: 1.1, y1: 1.83, zf: 0.95, zr: -0.76, split: -0.6, seat: [0.4, 0.8, 0.1], solid: true, roof: [1.85] },
+  lancer: { w: 0.77, y0: 0.95, y1: 1.49, zf: 0.6, zr: -1.4, split: -0.28, seat: [0.36, 0.48, -0.06], back: -0.95, roof: [1.45, 1.39] },
+  fiesta: { w: 0.74, y0: 0.96, y1: 1.48, zf: 0.56, zr: -1.8, split: -0.21, seat: [0.35, 0.48, -0.02], back: -0.88, roof: [1.41, 1.44] },
   wywrotka: { w: 1.2, y0: 2.1, y1: 2.95, zf: 3.45, zr: 1.75, split: 1.95, seat: [0.55, 1.72, 2.4], solid: true, roof: [2.88] },
 };
 export const cabinOf = (def) => (def && def.kind === 'car' && !def.open && CABINS[def.body]) || null;

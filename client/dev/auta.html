@@ -3,14 +3,14 @@
 <script type="module">
 // Podgląd aut z ludźmi w środku: /dev/auta.html?id=t_getaway&ry=0.6&d=8&n=2&gb=4&door=1&far=1 (far – model z daleka; id – pojazd albo civ:nadwozie)
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { makeEnvironment } from '/js/sky.js';
 import { loadAssets } from '/js/assets.js';
 import { buildVehicle, buildCharacter, animateCharacter, setGlass, setDoor, vehicleDetail } from '/js/models.js';
 import { seatCharacter, seatLow } from '/js/boarding.js';
 import { VEHICLE_BY_ID } from '/shared/vehicles.js';
 const r = new THREE.WebGLRenderer({ antialias: true }); r.setPixelRatio(devicePixelRatio); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
 r.toneMapping = THREE.NeutralToneMapping; r.shadowMap.enabled = true;
-const s = new THREE.Scene(); s.background = new THREE.Color(0xa9bccb); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture; s.environmentIntensity = 0.45;
+const s = new THREE.Scene(); s.background = new THREE.Color(0xa9bccb); s.environment = makeEnvironment(r).texture; s.environmentIntensity = 0.8;
 s.add(new THREE.HemisphereLight(0xdfeaf5, 0x6a6a55, 0.9)); const sun = new THREE.DirectionalLight(0xfff0dc, 2.4); sun.position.set(3, 6, 5); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); s.add(sun);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x8b9096 })); floor.receiveShadow = true; s.add(floor);
 await loadAssets();
