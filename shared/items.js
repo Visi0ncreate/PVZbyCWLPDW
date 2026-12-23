@@ -40,12 +40,12 @@ export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 // v13: Glock i taser są bronią startową policji – wydaje się je jak każdą posiadaną broń.
 export const POLICE_FREE_GEAR = { cuffs: 1, medkit: 1 };
 // Startowy ekwipunek drużyn (w tej kolejności trafia na pasek 1–5).
-export const STARTER_ITEMS = { police: ['glock', 'taser', 'cuffs'], thieves: ['crowbar'] };
+export const STARTER_ITEMS = { police: ['glock', 'taser', 'cuffs', 'baton'], thieves: ['crowbar'] };
 // v13: broń kupuje się WYŁĄCZNIE w sklepie z bronią w Skołyszynie (każda drużyna widzi swój towar).
 // Kupiona broń jest zapisana na rundę – odbiera się ją (także po śmierci lub zgubieniu) u NPC w swojej bazie.
 // Apteczki i wytrych trafiają od razu do ekwipunku.
 export const GUN_SHOP_STOCK = {
-  police: ['baton', 'shotgun', 'carbine', 'sniper', 'medkit'],
+  police: ['shotgun', 'carbine', 'sniper', 'medkit'],
   thieves: ['revolver', 'sawnoff', 'smg', 'rifle', 'medkit', 'lockpick'],
 };
 // Broń, którą każdy ma od początku rundy (do odebrania w bazie).

@@ -131,7 +131,7 @@ export function shoot(g, p, m) {
       ddx += (g.random() - 0.5) * 2 * sp; ddy += (g.random() - 0.5) * 2 * sp; ddz += (g.random() - 0.5) * 2 * sp;
       const l = Math.hypot(ddx, ddy, ddz); ddx /= l; ddy /= l; ddz /= l;
     }
-    const hit = raycast(g, p, ox, oy, oz, ddx, ddy, ddz, w.range + (w.melee ? 0.6 : 0), !w.melee && !w.stun);
+    const hit = (w.melee && !veh && meleeHit(g, p, dx, dz, w.range + 0.6)) || raycast(g, p, ox, oy, oz, ddx, ddy, ddz, w.range + (w.melee ? 0.6 : 0), !w.melee && !w.stun);
     const t = hit ? hit.t : w.range;
     tracers.push([r1(ox + ddx * t), r1(oy + ddy * t), r1(oz + ddz * t)]);
     if (!hit) continue;
@@ -156,6 +156,27 @@ export function shoot(g, p, m) {
   }
   for (const q of g.players.values()) if (q.connected && !q.npc) g.send(q.id, { t: 'shot', by: p.id, w: w.id, o: [r1(ox), r1(oy), r1(oz)], e: tracers });
   if (!w.melee) g.npcs?.panic(ox, oz, 70, now);
+}
+
+// v63: cios pałką / łomem trafia najbliższego przeciwnika przed graczem, a nie tylko tego, kto stoi dokładnie na linii kamery
+// (klient bije zawsze poziomo, więc przy stoku, kucaniu i lekkim skręcie ciosy przechodziły obok). Ściana i auto zasłaniają.
+export const MELEE_ARC = 0.96; // rad (~55°) w każdą stronę
+function meleeHit(g, p, dx, dz, reach) {
+  const l = Math.hypot(dx, dz); if (l < 1e-6) return null;
+  const y0 = p.y + (p.crouch ? 0.95 : 1.4), near = [];
+  for (const q of g.players.values()) {
+    if (g.same(q, p) || !q.connected || q.state !== 'alive') continue;
+    const vx = q.x - p.x, vz = q.z - p.z, d = Math.hypot(vx, vz);
+    if (d > reach || Math.abs(q.y - p.y) > 1.6) continue;
+    if (d > 0.3 && (vx * dx + vz * dz) / (d * l) < Math.cos(MELEE_ARC)) continue;
+    near.push({ q, d });
+  }
+  for (const { q } of near.sort((a, b) => a.d - b.d)) {
+    const vx = q.x - p.x, vy = q.y + (q.crouch ? 0.5 : 0.9) - y0, vz = q.z - p.z, n = Math.hypot(vx, vy, vz) || 1;
+    const h = raycast(g, p, p.x, y0, p.z, vx / n, vy / n, vz / n, reach);
+    if (h?.player === q) return h;
+  }
+  return null;
 }
 
 // v50: szyby w autach. v.gb – maska zbitych szyb (numery: PANE w shared/vehicles.js).
