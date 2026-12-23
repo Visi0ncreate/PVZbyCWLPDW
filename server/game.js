@@ -10,7 +10,7 @@ import { packTune } from '../shared/tuning.js';
 import { randomUUID } from 'node:crypto';
 import { dist } from '../shared/geom.js';
 import { NpcSim } from '../shared/npcsim.js';
-import { MAX_JUMP_H, PLANE_MAX_ALT, GLIDERS, SWIM_Y, CAR_WATER_Y } from '../shared/physics.js';
+import { WHEELIE_MAX, MAX_JUMP_H, PLANE_MAX_ALT, GLIDERS, SWIM_Y, CAR_WATER_Y } from '../shared/physics.js';
 import * as vehicles from './systems/vehicles.js';
 import * as combat from './systems/combat.js';
 import * as economy from './systems/economy.js';
@@ -246,7 +246,9 @@ export class Game {
         : def.kind === 'plane' ? Math.max(ground, Math.min(PLANE_MAX_ALT, m.y))
         : def.kind === 'boat' ? WATER_LEVEL : vehicles.groundVehicleY(this, veh, ground, m.y); // v38: auta i motocykle skaczą
       Object.assign(veh, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, speed: p.speed,
-        lean: +m.lean || 0, pitch: +m.pitch || 0, roll: +m.roll || 0 });
+        lean: +m.lean || 0, pitch: +m.pitch || 0, roll: +m.roll || 0,
+        wheelie: def.kind === 'moto' && m.wl > 0 ? Math.min(WHEELIE_MAX, +m.wl) : 0 }); // v50: jazda na tylnym kole
+      if (m.tw !== undefined) kombajn.reportTrailer(this, veh, m.tw);
       vehicles.drown(this, veh, ground); // v46: auto w głębokiej wodzie – zalany silnik
       this.enforceBases(p, prev);
       vehicles.syncOccupants(this, veh);
@@ -536,7 +538,7 @@ export class Game {
       })),
       v: [...this.vehicles.values()].map((v) => ({
         id: v.id, d: v.def, x: r2(v.x), y: r2(v.y), z: r2(v.z), yaw: r2(v.yaw), s: r2(v.speed),
-        ln: r2(v.lean || 0), pt: r2(v.pitch || 0), rl: r2(v.roll || 0),
+        ln: r2(v.lean || 0), pt: r2(v.pitch || 0), rl: r2(v.roll || 0), wl: v.driver && v.wheelie > 0.02 ? r2(v.wheelie) : undefined,
         hp: Math.round(v.hp), tn: packTune(v.tune), drv: v.driver, occ: trimSeats(v.occupants), gb: v.gb || undefined, sir: v.siren ? 1 : 0, own: v.owner, lk: v.locked ? 1 : 0, fl: v.flooded ? 1 : undefined,
         tp: v.tip ? r2(v.tip) : undefined,
         kh: v.locked && v.mission && v.lockHits != null ? v.lockHits : undefined, // v19: uderzenia łomem w zamek łodzi / samolotu

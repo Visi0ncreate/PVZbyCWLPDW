@@ -160,9 +160,9 @@ export function haulBump(map, H, p) {
 }
 
 // ---------------------------------------------------------------- pick-up z przyczepką
-export const HITCH = 2.85, TOW = 2.35, TRAILER = { hw: 0.95, len: 2.9, floor: 0.62 }, BED = { z: -1.75, y: 1.2 };
-const MAX_BEND = 1.05;
-// tr = { x, z, yaw } – oś przyczepki; ciągnięta za hakiem (v), przy cofaniu prostuje się, zamiast się złożyć
+export const HITCH = 2.85, TOW = 2.6, TRAILER = { hw: 0.95, len: 2.9, floor: 0.62 }, BED = { z: -1.75, y: 1.2 };
+export const MAX_BEND = 0.95; // dalej róg skrzyni oparłby się o zderzak
+// tr = { x, z, yaw } – oś przyczepki. Uproszczony ruch, gdy nie liczy go klient kierowcy (jazda: shared/trailer.js)
 export function stepTrailer(tr, v, map = null) {
   const hx = v.x - Math.sin(v.yaw) * HITCH, hz = v.z - Math.cos(v.yaw) * HITCH;
   let dx = hx - tr.x, dz = hz - tr.z;
@@ -184,13 +184,16 @@ export function stepTrailer(tr, v, map = null) {
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const bedPoint = (v) => ({ x: v.x + Math.sin(v.yaw) * BED.z, z: v.z + Math.cos(v.yaw) * BED.z });
 export const atTruck = (p, v, tr) => { const b = bedPoint(v); return Math.min(Math.hypot(p.x - b.x, p.z - b.z), Math.hypot(p.x - tr.x, p.z - tr.z)) <= LOAD_R && Math.abs((p.y ?? v.y) - v.y) < 2; };
-// Miejsce każdej rzeczy: t – 0 paka (układ auta), 1 przyczepka (układ osi); drobiazgi lądują w kartonach po cztery
+// Miejsce każdej rzeczy: [t, x, z, y, ry, rx]; t – 0 paka (układ auta), 1 przyczepka (układ osi). rx = LIE: rzecz leży na
+// plecach, od z w stronę tyłu. v50: nic się nie przenika ani nie wystaje przez burty (pilnuje tego test v50).
+const LIE = -Math.PI / 2;
 export const SLOTS = {
-  fridge: [0, -0.38, -1.3, 0, 0], washer: [0, 0.42, -1.3, 0, 0], micro: [0, 0.42, -1.3, 0.86, 0], pc: [0, -0.4, -2.2, 0, 0], coffee: [0, 0.18, -2.2, 0, 0], laptop: [0, -0.4, -2.2, 0.53, 0],
-  tv: [1, 0, 1.25, 0, 0], painting: [1, 0, 1.08, 0, 0], clock: [1, 0.55, 0.72, 0, 0], bike: [1, -0.66, 0.1, 0, Math.PI / 2], stereo: [1, 0.5, 0.2, 0, 0], console: [1, 0.5, 0.2, 0.37, 0],
-  vacuum: [1, 0.05, 0.5, 0, 0], guitar: [1, -0.1, 0.85, 0, 0],
+  fridge: [0, -0.42, -1.06, 0.34, 0, LIE], washer: [0, 0.5, -1.38, 0, 0, 0], micro: [0, 0.5, -1.38, 0.86, 0, 0], pc: [0, 0.5, -1.95, 0, 0, 0], coffee: [0, 0.2, -2.39, 0, 0, 0], laptop: [0, 0.62, -2.41, 0, 0, 0],
+  tv: [1, 0, 1.27, 0, 0, 0], painting: [1, 0, 1.08, 0, 0, 0], clock: [1, 0.62, 0.98, 0.17, 0, LIE], guitar: [1, 0.62, 0.8, 0.45, 0, LIE], stereo: [1, 0.0, 0.8, 0, 0, 0], console: [1, 0.0, 0.8, 0.365, 0, 0],
+  vacuum: [1, 0.02, 0.22, 0, 0, 0], bike: [1, -0.66, -0.5, 0, Math.PI / 2, 0],
 };
-export const BOX_SLOTS = [[1, 0.5, -0.45, 0], [1, 0.0, -0.45, 0], [1, 0.5, -1.0, 0]];
+// kartony: [t, x, z, y]
+export const BOX_SLOTS = [[1, 0.62, -1.1, 0], [1, 0.08, -1.1, 0], [1, 0.08, -0.52, 0]];
 
 // ---------------------------------------------------------------- rynek w Szerzynach
 // Kombajn i pick-up na placu z billboardem (map.lysy.boards), zwanym rynkiem.
