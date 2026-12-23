@@ -6,6 +6,7 @@
 //    wspólne dla obu drużyn, każda widzi tylko swój towar. Kupiona broń jest zapisana na rundę (p.owned)
 //    i odbiera się ją u NPC w swojej bazie (kwatermistrz / magazynier) – także po śmierci lub zgubieniu.
 //    Kupiony pojazd trafia do garażu w bazie. Wszystko płaci się prywatną gotówką.
+//  • v50: cena zakupów złodziei liczy się do zarobionych pieniędzy (g.teamEarned = sejf + g.spent) – od nich zależy wygrana.
 // Wszystkie operacje są sprawdzane tutaj (serwer), a klient tylko prosi.
 import { WEAPON_BY_ID, magPrice } from '../../shared/weapons.js';
 import { VEHICLE_BY_ID } from '../../shared/vehicles.js';
@@ -35,6 +36,15 @@ export function nearShop(g, p, kind) {
   return !!s && p.state === 'alive' && !p.vehicleId && dist(p.x, p.z, s.npc.x, s.npc.z) <= g.cfg.npcRadius + 1;
 }
 
+// v50: płatność w salonie / sklepie z bronią. Gotówka znika, ale zapłacona cena (po zniżce) liczy się do zarobionych
+// pieniędzy drużyny (g.spent). Nie wraca ani do kieszeni, ani do sejfu, więc nie da się jej wydać drugi raz.
+// Kupionych rzeczy nie da się sprzedać; gdyby kiedyś się dało, przy sprzedaży trzeba tę kwotę odjąć od g.spent.
+function pay(g, p, price) {
+  if (!g.spend(p, price)) return false;
+  if (p.team === TEAMS.THIEVES) g.spent[p.crew ?? 0] += price;
+  return true;
+}
+
 export function stockFor(team) { return GUN_SHOP_STOCK[team] || []; }
 
 // v15: zniżka drużyny (nagroda za misję z wulkanem: −20% na wszystkie zakupy złodziei).
@@ -49,14 +59,14 @@ export function buyItem(g, p, id) {
   if (def.kind === 'weapon') {
     if (p.owned.has(id)) return g.notifyPlayer(p, { kind: 'error', text: `Masz już tę broń – odbierzesz ją ${HOME_NPC(p)}.` });
     const price = priceFor(g, p, def.price);
-    if (!g.spend(p, price)) return g.notifyPlayer(p, { kind: 'error', text: `Za mało gotówki (${fmt(price)}).${p.team === TEAMS.THIEVES ? ' Wypłać pieniądze z sejfu drużyny.' : ''}` });
+    if (!pay(g, p, price)) return g.notifyPlayer(p, { kind: 'error', text: `Za mało gotówki (${fmt(price)}).${p.team === TEAMS.THIEVES ? ' Wypłać pieniądze z sejfu drużyny.' : ''}` });
     p.owned.add(id);
     g.notifyPlayer(p, { kind: 'buy', text: `Kupiono: ${def.name} (−${fmt(price)}). Odbierz ją ${HOME_NPC(p)} – jest twoja do końca rundy.` });
     return true;
   }
   if (!inv.canAdd(p, id)) return g.notifyPlayer(p, { kind: 'error', text: 'Ekwipunek jest pełny – wyrzuć coś [TAB].' });
   const price = priceFor(g, p, def.price);
-  if (!g.spend(p, price)) return g.notifyPlayer(p, { kind: 'error', text: `Za mało gotówki (${fmt(price)}).${p.team === TEAMS.THIEVES ? ' Wypłać pieniądze z sejfu drużyny.' : ''}` });
+  if (!pay(g, p, price)) return g.notifyPlayer(p, { kind: 'error', text: `Za mało gotówki (${fmt(price)}).${p.team === TEAMS.THIEVES ? ' Wypłać pieniądze z sejfu drużyny.' : ''}` });
   inv.addItem(p, id);
   g.notifyPlayer(p, { kind: 'buy', text: `Kupiono: ${def.name}${price ? ` (−${fmt(price)})` : ''}` });
   return true;
@@ -99,7 +109,7 @@ export function buyAmmo(g, p, id, count = 1) {
   if (!w || !a || w.melee || w.infiniteReserve) return;
   if (!nearNpc(g, p) && !nearShop(g, p, 'weapon')) return g.notifyPlayer(p, { kind: 'error', text: 'Magazynki kupisz w sklepie z bronią albo u NPC w swojej bazie.' });
   const n = Math.max(1, Math.min(10, count | 0 || 1)), price = priceFor(g, p, magPrice(w) * n);
-  if (!g.spend(p, price)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });
+  if (!pay(g, p, price)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });
   a.reserve += w.mag * n;
   g.notifyPlayer(p, { kind: 'buy', text: `Kupiono ${n === 1 ? 'magazynek' : n + ' magazynki'}: ${w.name} (+${w.mag * n} naboi, −${fmt(price)})` });
 }
@@ -112,7 +122,7 @@ export function buyVehicle(g, p, id) {
   if (!nearShop(g, p, 'vehicle')) return g.notifyPlayer(p, { kind: 'error', text: `Pojazdy kupisz w salonie w ${g.map.cityShops.vehicles.town}.` });
   if (p.garage.has(id)) return g.notifyPlayer(p, { kind: 'error', text: 'Ten pojazd jest już w twoim garażu.' });
   const price = priceFor(g, p, v.price);
-  if (!g.spend(p, price)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });
+  if (!pay(g, p, price)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });
   p.garage.add(id);
   const key = g._vehicles.giveKey(g, p);
   g.notifyPlayer(p, { kind: 'buy', text: `${v.name} czeka w garażu ${p.team === TEAMS.POLICE ? 'komendy' : 'bazy'} (−${fmt(price)}). Wyjmiesz go tam albo w garażu miejskim w każdej chwili tej rundy.${key ? ' Kluczyki są w ekwipunku [U].' : ''}` });

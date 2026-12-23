@@ -200,11 +200,12 @@ export class Shop {
     this.preview?.stop();
     const bank = g.snap.loot;
     $('shopList').innerHTML = `<div class="safe-box">
-      <div class="safe-big">${money(bank)}</div><div class="muted">${g.crew != null ? 'w sejfie ekipy · wygrywa ekipa z najpełniejszym sejfem' : 'w sejfie drużyny (wspólny dla 3 kryjówek)'}${g.crew != null ? '' : g.setup.half ? (g.setup.half.n === 2 ? ` · do pobicia: ${money(g.setup.half.target)}` : ' · liczy się stan sejfu na koniec połowy') : ` · cel: ${money(g.setup.lootThreshold)}`}</div>
+      <div class="safe-big">${money(bank)}</div><div class="muted">${g.crew != null ? 'w sejfie ekipy · wygrywa ekipa, która zarobi najwięcej' : 'w sejfie drużyny (wspólny dla 3 kryjówek)'}${g.crew != null ? '' : g.setup.half ? (g.setup.half.n === 2 ? ` · do pobicia: ${money(g.setup.half.target)}` : ' · liczą się zarobione pieniądze na koniec połowy') : ` · cel: ${money(g.setup.lootThreshold)}`}</div>
+      <div class="muted">Zarobione razem: <b>${money(g.snap.ern)}</b>${g.snap.ern > bank ? ` = sejf + zakupy za ${money(g.snap.ern - bank)}` : ''}</div>
       <div class="safe-cash">Przy sobie: <b>${money(me.money)}</b> <span class="warn">– przepada przy zatrzymaniu lub eliminacji</span></div>
       <div class="row"><button class="btn green" id="depAll" ${me.money > 0 ? '' : 'disabled'}>Wpłać wszystko</button>
         <input id="safeAmt" type="number" min="1" step="500" value="1000"><button class="btn" id="depAmt">Wpłać</button><button class="btn ghost" id="wdAmt">Wypłać</button></div>
-      <p class="muted">Za zakupy w sklepach płacisz gotówką przy sobie – wypłać ją z sejfu, jeśli potrzebujesz.</p></div>`;
+      <p class="muted">Za zakupy w sklepach płacisz gotówką przy sobie – wypłać ją z sejfu, jeśli potrzebujesz. Cena zakupów w salonie i sklepie z bronią dalej liczy się do zarobionych pieniędzy.</p></div>`;
     const list = me.bail || [];
     $('shopInfo').innerHTML = `<h3>⛓ Koledzy w areszcie</h3>` + (list.length ? list.map((b) => `<div class="bail-row"><span>${esc(g.names.get(b.id) || b.name)} · ${b.left < 0 ? 'bez limitu czasu' : `zostało ${b.left} s`}</span>
       <button class="btn small" data-bail="${b.id}" data-src="bank" ${bank < b.amount ? 'disabled' : ''}>Kaucja z sejfu ${money(b.amount)}</button></div>`).join('')

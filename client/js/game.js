@@ -442,7 +442,7 @@ export class GameClient {
     if (myP && myP.st === 'jailed' && this.local) this.local = null;
     if (myP && !myP.v && this.local) this.local = null;
     // sklep: odśwież tylko gdy zmieniły się pieniądze/ekwipunek
-    const sig = [me.money, me.disc, JSON.stringify(me.tune || {}), s.loot, me.garage.join(), Object.entries(me.w).map(([k, a]) => k + a[1]).join(), JSON.stringify(me.inv), me.vr, me.av, (me.bail || []).map((b) => b.id + b.amount + ':' + b.left).join()].join('|');
+    const sig = [me.money, me.disc, JSON.stringify(me.tune || {}), s.loot, s.ern, me.garage.join(), Object.entries(me.w).map(([k, a]) => k + a[1]).join(), JSON.stringify(me.inv), me.vr, me.av, (me.bail || []).map((b) => b.id + b.amount + ':' + b.left).join()].join('|');
     if (sig !== this.shopSig) { this.shopSig = sig; this.shop.render(); this.shop.renderBail(); }
     if (!$('missionModal').classList.contains('hidden')) {
       const ms = this.modalKind === 'volcano' ? { st: s.vm?.st, cd: me.vm?.cd } : this.modalKind === 'lysy' ? { st: s.ly?.st } : this.modalKind === 'kombajn' ? { st: s.kb?.st, cd: me.kb?.cd } : this.modalKind === 'rotex' ? { st: s.rx?.st, cd: me.rx?.cd } : (me.ms || {}); const ms2 = `${this.modalKind}|${ms.st}|${ms.cd}`;

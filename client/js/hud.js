@@ -391,11 +391,11 @@ export class Hud {
       const top = Math.max(...s.bk);
       this.html('lootText', this.crews.map((c, i) => `<span class="cb${i === g.crew ? ' me' : ''}${top > 0 && s.bk[i] === top ? ' top' : ''}" style="--c:${c.color}"><i></i>${c.name} <b>${fmt(s.bk[i])}</b></span>`).join(''));
     } else if (half) {
-      this.css('lootFill', 'width', (half.n === 1 ? 0 : half.target > 0 ? Math.min(100, (s.loot / half.target) * 100) : s.loot > 0 ? 100 : 0) + '%');
-      this.text('lootText', half.n === 1 ? `1. połowa · sejf złodziei: ${fmt(s.loot)}` : `2. połowa · sejf: ${fmt(s.loot)} · do pobicia: ${fmt(half.target)}`);
+      this.css('lootFill', 'width', (half.n === 1 ? 0 : half.target > 0 ? Math.min(100, (s.ern / half.target) * 100) : s.ern > 0 ? 100 : 0) + '%');
+      this.text('lootText', half.n === 1 ? `1. połowa · złodzieje zarobili: ${fmt(s.ern)}` : `2. połowa · zarobione: ${fmt(s.ern)} · do pobicia: ${fmt(half.target)}`);
     } else {
-      this.css('lootFill', 'width', Math.min(100, (s.loot / th) * 100) + '%');
-      this.text('lootText', `Sejf złodziei: ${fmt(s.loot)} / ${fmt(th)}`);
+      this.css('lootFill', 'width', Math.min(100, (s.ern / th) * 100) + '%');
+      this.text('lootText', `Złodzieje zarobili: ${fmt(s.ern)} / ${fmt(th)}`);
     }
     // pieniądze
     const mm = s.me;
