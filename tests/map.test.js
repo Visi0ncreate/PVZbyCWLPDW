@@ -100,7 +100,7 @@ test('pojazdy: 6 motocykli, 9/7 aut, 1 helikopter na drużynę, darmowe najtańs
 
 test('bronie: 6 policji (w tym darmowy taser), 5 złodziei, startowe darmowe', () => {
   assert.equal(WEAPONS.length, 11);
-  assert.deepEqual(starterWeaponsFor('police').map((w) => w.id), ['glock', 'taser']);
+  assert.deepEqual(starterWeaponsFor('police').map((w) => w.id), ['glock', 'taser', 'baton']);
   assert.ok(WEAPONS.find((w) => w.id === 'glock').price === 0);
   for (const team of ['police', 'thieves']) {
     const w = weaponsForTeam(team);

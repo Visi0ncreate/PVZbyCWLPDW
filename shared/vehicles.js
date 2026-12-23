@@ -17,7 +17,7 @@ const TARAN_STATS = { kind: 'car', name: 'Taran 4x4', price: 42000, maxSpeed: 16
 
 export const VEHICLES = [
   // ===== POLICJA – motocykle =====
-  V({ id: 'p_scout',   team: 'police', kind: 'moto', name: 'Patrol Scout 125',   price: 4000,  maxSpeed: 95,  accel: 7.5, handling: 1.00, hp: 60,  seats: 1, mass: 0.3, body: 'moto_small', desc: 'Tani motor patrolowy. Bardzo zwrotny, ale wolny.' }),
+  V({ id: 'p_scout',   team: 'police', kind: 'moto', name: 'Patrol Scout 125',   price: 3000,  maxSpeed: 125,  accel: 7.5, handling: 1.00, hp: 60,  seats: 1, mass: 0.3, body: 'moto_small', desc: 'Tani motor patrolowy. Bardzo zwrotny, trochę szybszy od darmowego radiowozu.' }),
   V({ id: 'p_rider',   team: 'police', kind: 'moto', name: 'Patrol Rider 250',   price: 9000,  maxSpeed: 125, accel: 8.0, handling: 0.88, hp: 75,  seats: 2, mass: 0.35, body: 'moto_road', desc: 'Standardowy motor drogowy, zabiera pasażera.' }),
   V({ id: 'p_inter',   team: 'police', kind: 'moto', name: 'Interceptor 400',    price: 18000,  maxSpeed: 155, accel: 10.5,handling: 0.80, hp: 80,  seats: 1, mass: 0.35, body: 'moto_sport', desc: 'Szybki motor pościgowy, świetne przyspieszenie.' }),
   V({ id: 'p_hawk',    team: 'police', kind: 'moto', name: 'Highway Hawk 650',   price: 26000, maxSpeed: 180, accel: 9.0, handling: 0.60, hp: 95,  seats: 2, mass: 0.45, body: 'moto_tour', desc: 'Na długie proste. Wysoka prędkość, słabo skręca w mieście.' }),
@@ -37,11 +37,11 @@ export const VEHICLES = [
   V({ id: 'p_heli',    team: 'police', kind: 'heli', name: 'Sky Sentinel',       price: 85000, maxSpeed: 165, accel: 6.0, handling: 0.60, hp: 220, seats: 2, mass: 1.5, offroad: 1, body: 'heli', spotlight: true, desc: 'Lekki helikopter obserwacyjny z reflektorem: podświetla złodziei na mapie całej policji. Brak uzbrojenia z miejsca.' }),
 
   // ===== ZŁODZIEJE – motocykle =====
-  V({ id: 't_rat',     team: 'thieves', kind: 'moto', name: 'Street Rat 125',    price: 3500,  maxSpeed: 95,  accel: 7.5, handling: 1.00, hp: 55,  seats: 1, mass: 0.3, body: 'moto_small', desc: 'Tani i zwrotny.' }),
+  V({ id: 't_rat',     team: 'thieves', kind: 'moto', name: 'Street Rat 125',    price: 3000,  maxSpeed: 125,  accel: 7.5, handling: 1.00, hp: 55,  seats: 1, mass: 0.3, body: 'moto_small', desc: 'Tani i zwrotny.' }),
   V({ id: 't_alley',   team: 'thieves', kind: 'moto', name: 'Alley Runner 250',  price: 9000,  maxSpeed: 120, accel: 8.5, handling: 0.98, hp: 65,  seats: 1, mass: 0.3, body: 'moto_road', desc: 'Najlepszy w wąskich uliczkach: ostre skręty przy prędkości.' }),
   V({ id: 't_viper',   team: 'thieves', kind: 'moto', name: 'Night Viper 400',   price: 19000,  maxSpeed: 155, accel: 10.5,handling: 0.80, hp: 75,  seats: 2, mass: 0.35, body: 'moto_sport', desc: 'Szybki motor uliczny z miejscem dla wspólnika.' }),
   V({ id: 't_ghost',   team: 'thieves', kind: 'moto', name: 'Dirt Ghost',        price: 20000,  maxSpeed: 118, accel: 9.0, handling: 0.88, hp: 80,  seats: 1, mass: 0.35, offroad: 0.98, body: 'moto_dirt', desc: 'Terenowy: ucieczka przez pola, gdzie radiowozy grzęzną.' }),
-  V({ id: 't_chopper', team: 'thieves', kind: 'moto', name: 'Outlaw Chopper',    price: 23000,  maxSpeed: 130, accel: 6.5, handling: 0.55, hp: 140, seats: 2, mass: 0.6, body: 'moto_chopper', desc: 'Wytrzymały, wolniejszy. Kufry: pasażer i duża odporność na ostrzał.' }),
+  V({ id: 't_chopper', team: 'thieves', kind: 'moto', name: 'Outlaw Chopper',    price: 13000,  maxSpeed: 130, accel: 6.5, handling: 0.55, hp: 140, seats: 2, mass: 0.6, body: 'moto_chopper', desc: 'Wytrzymały, wolniejszy. Kufry: pasażer i duża odporność na ostrzał.' }),
   V({ id: 't_phantom', team: 'thieves', kind: 'moto', name: 'Phantom 1000',      price: 45000, maxSpeed: 210, accel: 12.0,handling: 0.62, hp: 85,  seats: 1, mass: 0.45, body: 'moto_sport', desc: 'Najszybszy motor złodziei. Najdroższy.' }),
   // ===== ZŁODZIEJE – auta (od najtańszego) =====
   V({ id: 't_rusty',   team: 'thieves', kind: 'car',  name: 'Rusty Hatch',       price: 0,     maxSpeed: 115, accel: 5.4, handling: 0.76, hp: 150, seats: 4, mass: 1.0, body: 'astra', desc: 'Darmowy grat na start, 4 miejsca.' }),

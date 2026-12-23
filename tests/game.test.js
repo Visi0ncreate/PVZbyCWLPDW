@@ -288,7 +288,7 @@ test('sklepy: zakup tylko u NPC i za własne pieniądze; darmowe auto w garażu'
   game.handle('c0', { t: 'buyWeapon', id: 'shotgun' });
   assert.ok(cop.owned.has('shotgun'));
   assert.equal(cop.weapons.shotgun, undefined, 'broń odbiera się w bazie');
-  assert.equal(cop.money, 1000);
+  assert.equal(cop.money, 4000);
   // pojazdy: salon w Jaśle, wyjęcie w garażu bazy
   place('c0', b.garage.zone.x, b.garage.zone.z);
   cop.money = 4000;
@@ -300,7 +300,7 @@ test('sklepy: zakup tylko u NPC i za własne pieniądze; darmowe auto w garażu'
   assert.ok(!cop.garage.has('t_rat'), 'model złodziei');
   game.handle('c0', { t: 'buyVehicle', id: 'p_scout' });
   assert.ok(cop.garage.has('p_scout'));
-  assert.equal(cop.money, 0);
+  assert.equal(cop.money, 1000);
   game.handle('c0', { t: 'spawnVehicle', id: 'p_scout' });
   assert.equal(cop.activeVehicle, null, 'z salonu nie wyjmuje się pojazdu');
   place('c0', b.garage.zone.x, b.garage.zone.z);

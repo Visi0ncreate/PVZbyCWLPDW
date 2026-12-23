@@ -326,7 +326,7 @@ tests/                    testy node:test
 
 ### Nowości v25 – tuning w bazach i ranking rundy
 - **Tuning** w garażu każdej bazy (komenda policji i 3 kryjówki złodziei): w menu garażu [E] wybierz pojazd z garażu i kup
-  - **Silnik** – 3 poziomy: +7 / +14 / +22% prędkości max i +12 / +25 / +40% przyspieszenia ($3 000 / $6 000 / $11 000),
+  - **Silnik** – 3 poziomy: +5 / +10 / +15% prędkości max (v60) i +12 / +25 / +40% przyspieszenia ($3 000 / $6 000 / $11 000),
   - **Pancerz** – 3 poziomy: +20 / +45 / +75% wytrzymałości i −15 / −30 / −45% obrażeń od kul ($2 500 / $5 000 / $9 000),
   - **Lakier** – 13 kolorów po $500, powrót do fabrycznego za darmo.
   Tuning należy do gracza i modelu, zostaje do końca rundy (też po wybuchu auta) i działa od razu na wyjętym pojeździe. Płaci się gotówką przy sobie; złodzieje mają zniżkę po wulkanie. Ceny i mnożniki: `shared/tuning.js`.
@@ -616,6 +616,14 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Wydajność:** 12 aut ma ok. 10–14 tys. trójkątów (wcześniej 10–12 tys.), Lancer i Fiesta ok. 12–13 tys. zamiast 20–23 tys. Lekkie wersje aut z daleka powstają same z nowych modeli.
 - Po zmianie nadwozia trzeba od nowa zmierzyć wysokość dachu (`CABINS.roof` w `shared/vehicles.js`). Podgląd aut: `/dev/auta.html`. Testy: `tests/v56.test.js`.
 
+### Nowości v60 – ceny broni, słabszy tuning, walka z bliska
+
+- **Tuning silnika:** +5 / +10 / +15% prędkości (było +7 / +14 / +22%). Ceny i przyspieszenie bez zmian.
+- **Motocykle:** Patrol Scout i Street Rat 125 km/h za $3 000, Outlaw Chopper $13 000.
+- **Broń:** pistolet maszynowy $13 000, karabin złodziei $18 000, snajperka $18 000, strzelba policji $4 500, karabinek policji 15 obrażeń (7 trafień, jak karabin złodziei).
+- **Pałka** jest darmowa i policjant ma ją od startu na pasku [4].
+- **Walka z bliska:** pałka zadaje 25 obrażeń (4 ciosy), łom 20 (5 ciosów). Cios trafia najbliższego przeciwnika przed graczem (ok. 3,2 m, 55° w każdą stronę), także na stoku i kucającego; ściany i auta zasłaniają (`meleeHit` w `server/systems/combat.js`). Testy: `tests/v60.test.js`.
+
 ### Nowości v59 – porządek w autach, Wicher, nowe ceny
 
 - **Usunięte:** Heist Van i osobny Lancer (Szerszeń) w obu drużynach (`t_heist`, `t_shadow`, `p_lancer`).
@@ -671,8 +679,8 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 ## 5. Balans (punkt wyjścia do strojenia w `shared/`)
 
 * **Pojazdy:** najdroższe nie są najlepsze we wszystkim. Przykłady: Interceptor GT ma tylko 2 miejsca i 220 HP, a SUV Enforcer (wolniejszy) ma 380 HP i masę 2.0 do taranowania. Wicher jest najszybszy, ale zabiera tylko 2 osoby. Enduro Guard i Dirt Ghost prawie nie zwalniają poza drogą (auta tracą ~45% prędkości). Highway Hawk jest szybki na prostych, ale słabo skręca w mieście.
-* **Ceny v2:** pojazdy są droższe (motocykle $3 500–45 000, auta $14 000–80 000, helikoptery $85 000–90 000; najtańsze auto drużyny dalej darmowe), sklepy dają mniej ($1 500–2 500), lombardy $6 000–9 000. Glock i taser są darmowe, pałka $600, strzelba $7 500, karabinek $16 000, snajperka $28 000; u złodziei rewolwer $1 200, obrzyn $6 500, PM $9 000, karabin $22 000.
-* **Bronie:** Glock (darmowy) potrzebuje 6 trafień do powalenia. Strzelba/obrzyn powalają 1–2 strzałami z bliska. Snajperka: 2 trafienia, 250 m, ale 1,6 s między strzałami. Łom zadaje 8 obrażeń (13 ciosów), żeby nie zastępował broni.
+* **Ceny v2:** pojazdy są droższe (motocykle $3 000–45 000, auta $14 000–80 000, helikoptery $85 000–90 000; najtańsze auto drużyny dalej darmowe), sklepy dają mniej ($1 500–2 500), lombardy $6 000–9 000. Glock i taser są darmowe, pałka też, strzelba $4 500, karabinek $16 000, snajperka $18 000; u złodziei rewolwer $1 200, obrzyn $6 500, PM $13 000, karabin $18 000.
+* **Bronie:** Glock (darmowy) potrzebuje 6 trafień do powalenia. Strzelba/obrzyn powalają 1–2 strzałami z bliska. Snajperka: 2 trafienia, 250 m, ale 1,6 s między strzałami. Łom zadaje 20 obrażeń (5 ciosów), a pałka 25 (4 ciosy), więc z bliska da się walczyć, ale broń palna jest dużo szybsza.
 * **Ekonomia:** 6 miasteczek ≈ 6 lombardów + ~12 sklepów. Jeden „obieg” wszystkich obiektów to ok. $100 000, ale cooldown 3 min, dystanse i alarmy sprawiają, że próg $100 000 w 30 min wymaga zgranej ekipy. Policja: $2 000 co 2 min (≈ $30 000 przez rundę) + nagrody za zatrzymania.
 
 Wszystkie liczby są w `shared/config.js`, `shared/vehicles.js`, `shared/weapons.js`.
