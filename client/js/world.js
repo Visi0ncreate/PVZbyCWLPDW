@@ -22,6 +22,7 @@ import { optimizeWorld } from './perf.js';
 import { buildSpeedCamera, buildCctvMast } from './speedcam.js';
 import { cctvOf } from '/shared/cctv.js';
 import { buildSeaAirport } from './seaAirport.js';
+import { buildSalonExterior } from './salon.js';
 import { buildViewpointProps } from './viewpoint.js';
 import { terrainMaterial, buildBoulders, TERRAIN_Q } from './terrainMat.js';
 import { textSprite, placeSign, boardSprite } from './signs.js';
@@ -46,6 +47,7 @@ export function buildWorld(map, myTeam) {
   buildProps(root, map);
   buildBoulders(root, map, hAt);
   buildViewpointProps(root, map);
+  buildSalonExterior(root, map); // v50
 
   buildStreets(root, map);
   buildRoundabouts(root, map);
@@ -87,8 +89,8 @@ export function buildWorld(map, myTeam) {
     const b = map.buildings[cs.buildingId];
     const [fx, fz] = cs.face;
     const gun = cs.key === 'weapons', bg = gun ? '#8c2020' : '#1e40af';
-    const label = boardSprite(cs.short, { color: bg, scale: 1.4 });
-    label.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + 4.6, b.z + fz * (b.d / 2 + 0.6)); root.add(signBoard(label, fx, fz, (fx ? b.d : b.w) * 0.94));
+    if (gun) { const label = boardSprite(cs.short, { color: bg, scale: 1.4 });
+    label.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + 4.6, b.z + fz * (b.d / 2 + 0.6)); root.add(signBoard(label, fx, fz, (fx ? b.d : b.w) * 0.94)); }
     const icon = placeSign(cs.short, { icon: gun ? 'sklep-bron' : 'salon', sub: gun ? 'BROŃ I AMUNICJA' : 'LANCER · FIESTA · I INNE', accent: gun ? '#ff6b5e' : '#5cc8ff', scale: 2.8 }); icon.position.set(b.x, b.y0 + b.h + 2.8, b.z); root.add(icon);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.7 }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(cs.zone.x, b.y0 + 0.24, cs.zone.z); root.add(ring);

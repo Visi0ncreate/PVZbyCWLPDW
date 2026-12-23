@@ -7,6 +7,7 @@ import { Room } from './interiorKit.js';
 import * as IT from './interiorTextures.js';
 import * as P from './interiorProps.js';
 import { shopPanes } from './buildings.js';
+import { buildSalonRoom, buildServiceRoom } from './salonRoom.js';
 import { buildBaseRoom, BASE_THEMES, baseExtras } from './baseRooms.js';
 import { buildCharacter, setCharacterWeapon, blobShadow } from './models.js';
 
@@ -33,7 +34,6 @@ const THEMES = {
   fuel: { floor: 'tiles', wall: 'plaster', wallC: 0xf6f3ee, low: 'panel', lowC: 0xc8161d, ceil: 'ceilTiles', amb: [0.56, 0.56, 0.55], lamp: 'panel', sign: ['ORLEN', '#ff4d4d'], accent: 0xc8161d, body: 0xeceae6, shelf: fill.products, back: 'coffee', posters: ['sale', 'car'], fridge: 1, staff: { sex: 'm', outfit: 'shirt', hair: 'cap', beard: '', glasses: 0, pack: 0 }, look: { Shirt: 0xc8161d, Accent: 0xffffff } },
   rotex: { floor: 'tiles', wall: 'plaster', wallC: 0xf1ede4, low: 'panel', lowC: 0xb5452f, ceil: 'ceilTiles', amb: [0.54, 0.54, 0.52], lamp: 'panel', sign: ['ROTEX', '#ff8a5c'], accent: 0xc8553d, body: 0xe6e2da, shelf: fill.products, island: fill.products, back: 'products', posters: ['sale', 'sale'], staff: { sex: 'f', outfit: 'tee', hair: 'long', beard: '', glasses: 0, pack: 0 }, look: { Shirt: 0xc8553d } },
   gunShop: { floor: 'darkPlanks', wall: 'darkBrick', low: 'panel', lowC: 0x2b2f35, ceil: 'plain', ceilC: 0x3a3e45, amb: [0.86, 0.83, 0.79], lamp: 'track', sign: ['BROŃ · AMUNICJA', '#ff5a4d'], accent: 0xb45309, body: 0x2f343b, case: fill.guns, posters: ['forest', 'forest'] },
-  carDealer: { floor: 'terrazzo', floorC: 0xccd3dc, wall: 'plaster', wallC: 0xc3ced9, low: 'panel', lowC: 0x24364f, ceil: 'plain', ceilC: 0x59636f, amb: [0.5, 0.52, 0.56], lamp: 'line', sign: ['SALON POJAZDÓW', '#5cc8ff'], accent: 0x2563eb, body: 0xf4f6f8, posters: ['car', 'car'] },
 };
 
 // ------------------------------------------------------------------ geometria pomieszczenia
@@ -128,7 +128,6 @@ function buildShop(r, b, F, T, theme) {
         }
         case 'gondola':
           if (T.island === 'produce') P.produce(r, L, D); else if (theme === 'boutique' || T.island === fill.phones) { P.table(r, L, D, 0.92, T.body); for (const s of [0, PI]) r.at(0, 0, 0, s, () => r.at(0, 0, D * 0.24, 0, () => (T.island || fill.clothes)(r, -L / 2 + 0.1, L / 2 - 0.1, 0.92, D * 0.5, 0.4))); } else P.gondola(r, L, D, f.h, { body: T.body, fn: T.shelf, crown: T.accent }); break;
-        case 'podium': break; case 'table': break;
         default: r.box(f.w, f.h, f.d, f.color);
       }
     });
@@ -140,7 +139,6 @@ function buildShop(r, b, F, T, theme) {
   T.posters.forEach((p, i) => { const s = i ? 1 : -1; r.frame(IT.posterTexture(p), 0.86, 1.28, s * (r.hw - 0.06), 2.05, r.hd - 1.45, -s * PI / 2, dark ? 0x101215 : 0x5b4636); });
   for (const s of [-1, 1]) r.at(s * (r.hw - 0.5), 0, r.hd - 0.55, 0, () => { if (theme === 'boutique') P.mannequin(r, s < 0 ? 0xb85c5c : 0x34465e, s < 0 ? 0xf4f1ea : 0x8d6e97); else if (theme === 'liquor') { r.shade(0.6, 0.6); r.cyl(0.26, 0.26, 0.8, 0x7a5231, 0, 0, 0, 'gloss', null, 16); for (const y of [0.1, 0.38, 0.64]) r.cyl(0.272, 0.272, 0.05, 0x33373d, 0, y, 0, 'metal', null, 16); fill.bottles(r, -0.2, 0.2, 0.8, 0.3, 0.4); } else if (theme === 'gunShop' || theme === 'hunting') P.crate(r, 0.7, 0.6, 0.6); else P.plant(r, 1.1); });
   if (theme === 'hunting') r.at(0, 2.55, 0, 0, () => { for (const s of [-1, 1]) r.at(s * (r.hw - 0.08), 0.35, 0.5, -s * PI / 2, () => { r.rbox(0.42, 0.5, 0.06, DARKWOOD, 0, 0, 0, 0.03, 'gloss'); r.rbox(0.2, 0.3, 0.26, 0x7a5636, 0, 0.1, 0.16, 0.08); r.rbox(0.13, 0.13, 0.26, 0x8f6a45, 0, 0.12, 0.34, 0.05); for (const q of [-1, 1]) { r.cyl(0.012, 0.022, 0.5, 0xd8c7a3, q * 0.17, 0.62, 0.12, 'gloss', [0, 0, -q * 0.45], 6); for (const [y, l] of [[0.55, 0.2], [0.7, 0.18]]) r.cyl(0.006, 0.014, l, 0xd8c7a3, q * (0.1 + y * 0.18), y + 0.08, 0.17, 'gloss', [0.5, 0, q * 0.5], 6); } }); });
-  if (theme === 'carDealer') dealerExtras(r, b, F, cn);
 }
 function rotexExtras(r, b, F, T, FS, cn) {
   // szyld i alejki, rząd lodówek przy tylnej ścianie, zaplecze z kartonami
@@ -154,13 +152,6 @@ function rotexExtras(r, b, F, T, FS, cn) {
   r.picture(IT.signTexture('TYLKO PERSONEL', { bg: '#7f1d1d', edge: '#fecaca' }), 1.5, 0.375, F.loc(b.x + 6.5, b.z + 3.42)[0], 2.86, F.loc(b.x + 6.5, b.z + 3.38)[1] + 0.02);
   for (const s of [-1, 1]) r.frame(IT.posterTexture('sale'), 0.86, 1.28, s * 3.4, 2, r.hd - 0.06, PI, 0x5b4636);
   r.at(-dir * -(r.hw - 0.6), 0, r.hd - 0.6, 0, () => P.plant(r, 1.2));
-}
-function dealerExtras(r, b, F, cn) {
-  for (const f0 of b.furn) { const f = F.rect(f0); if (f.kind !== 'podium') continue; r.at(f.x, 0, f.z, 0, () => { r.shade(f.w, f.d, 0, 0, 0.4); r.rbox(f.w, 0.34, f.d, 0x2a3038, 0, 0, 0, 0.1, 'gloss'); r.box(f.w - 0.16, 0.05, f.d - 0.16, 0xdfe4ea, 0, 0.325, 0, 'gloss'); for (const s of [-1, 1]) { P.ledBar(r, f.w - 0.2, 0, 0.14, s * (f.d / 2 + 0.004), 0x5cc8ff); r.box(0.03, 0.018, f.d - 0.2, 0x5cc8ff, s * (f.w / 2 + 0.004), 0.14, 0, 'glow'); } }); r.lamp(f.x, r.H - 0.7, f.z, 0xffffff, 0.5, 3.4);
-    r.box(2.9, 0.05, 0.05, 0xffffff, f.x, r.H - 0.3, f.z - 1.6, 'glow'); r.box(2.9, 0.05, 0.05, 0xffffff, f.x, r.H - 0.3, f.z + 1.6, 'glow'); for (const s of [-1, 1]) r.box(0.05, 0.05, 3.2, 0xffffff, f.x + s * 1.45, r.H - 0.3, f.z, 'glow'); }
-  const names = ['LANCER', 'FIESTA']; b.furn.map((f) => F.rect(f)).filter((f) => f.kind === 'podium').forEach((f, i) => { r.at(f.x + f.w / 2 - 0.42, 0, f.z + f.d / 2 + 0.26, 0, () => { r.box(0.34, 0.03, 0.3, STEEL, 0, 0, 0, 'metal'); r.cyl(0.025, 0.025, 1, STEEL, 0, 0, 0, 'metal', null, 8); r.box(0.74, 0.4, 0.03, BLACK, 0, 1.12, 0, 'gloss', [-0.3, 0, 0]); r.picture(IT.signTexture(names[i], { bg: '#0f172a', edge: '#5cc8ff', sub: '60 000 $ · 215 KM/H', w: 512, h: 256 }), 0.7, 0.35, 0, 1.125, 0.018, { rx: -0.3 }); }); });
-  if (cn) r.at(cn.x, 0, r.hd - 1.3, PI, () => { P.sofa(r, 2.1, 0.85, 0x2f3b4c); }); if (cn) r.at(cn.x, 0, r.hd - 2.6, 0, () => { r.shade(0.9, 0.55); r.rbox(0.95, 0.05, 0.55, 0xdfe4ea, 0, 0.38, 0, 0.02, 'gloss'); r.box(0.5, 0.36, 0.3, 0x3a4049, 0, 0, 0); r.item([1, 7], 0.21, 0.012, 0.29, -0.15, 0.43, 0); });
-  for (let i = 0; i < 3; i++) r.frame(IT.posterTexture(['car', 'city', 'car'][i]), 1, 1.48, (cn && cn.x > 0 ? -1 : 1) * (r.hw - 1.2 - i * 1.7), 2.15, -r.hd + 0.06, 0, 0x2b2f35);
 }
 
 // ------------------------------------------------------------------ KOMENDA
@@ -186,8 +177,8 @@ function buildTruckGarage(r, b, F) {
 // ------------------------------------------------------------------ jedno wnętrze
 export function buildInterior(b, map) {
   const F = frameOf(b), theme = b.enter.theme, T = THEMES[theme];
-  const r = new Room({ hw: F.W / 2 - WALL_T - 0.01, hd: F.D / 2 - WALL_T - 0.01, H: b.enter.ceil - FLOOR_Y - 0.05, amb: T ? T.amb : BASE_THEMES[theme] ? BASE_THEMES[theme] : theme === 'truckGarage' ? [0.44, 0.45, 0.47] : [0.78, 0.7, 0.63], seed: b.id });
-  if (BASE_THEMES[theme]) buildBaseRoom(r, b, F, map); else if (theme === 'truckGarage') buildTruckGarage(r, b, F); else buildShop(r, b, F, T || THEMES.grocery, theme);
+  const r = new Room({ hw: F.W / 2 - WALL_T - 0.01, hd: F.D / 2 - WALL_T - 0.01, H: b.enter.ceil - FLOOR_Y - 0.05, amb: T ? T.amb : BASE_THEMES[theme] ? BASE_THEMES[theme] : theme === 'carDealer' ? [0.6, 0.61, 0.63] : theme === 'truckGarage' || theme === 'carService' ? [0.44, 0.45, 0.47] : [0.78, 0.7, 0.63], seed: b.id });
+  if (BASE_THEMES[theme]) buildBaseRoom(r, b, F, map); else if (theme === 'truckGarage') buildTruckGarage(r, b, F); else if (theme === 'carDealer') buildSalonRoom(r, b, F); else if (theme === 'carService') buildServiceRoom(r, b, F); else buildShop(r, b, F, T || THEMES.grocery, theme);
   const g = r.finish(); g.userData.cctv = r.cctv; g.position.set(b.x, b.y0 + FLOOR_Y, b.z); g.rotation.y = F.yaw; g.updateMatrixWorld(true);
   return { group: g, F, staff: T && T.staff ? T : null };
 }

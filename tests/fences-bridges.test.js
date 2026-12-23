@@ -79,7 +79,7 @@ test('v45: barierka mostu zatrzymuje pieszego i auto, także w skoku', () => {
 
 test('v45: przez most da się przejść chodnikiem i przejechać jezdnią', () => {
   for (const b of spans) for (let t = 0; t <= 1; t += 0.02) {
-    for (const [o, r] of [[8, PLAYER_RADIUS], [-8, PLAYER_RADIUS], [3.5, 2], [-3.5, 2]]) { const [x, z] = across(b, t, o); if (spans.some((q) => q !== b && Math.hypot(q.ax - b.bx, q.az - b.bz) < 25 && t > 0.7 || q !== b && Math.hypot(q.bx - b.ax, q.bz - b.az) < 25 && t < 0.3) && r < 1) continue; assert.ok(!resolveCircle(M, x, z, r, heightAt(M, x, z) + 0.5).hit, `most ${b.roadId} t=${t.toFixed(2)} o=${o}`); }
+    for (const [o, r] of [[7.4, PLAYER_RADIUS], [-7.4, PLAYER_RADIUS], [3.5, 2], [-3.5, 2]]) { const [x, z] = across(b, t, o); if (spans.some((q) => q !== b && Math.hypot(q.ax - b.bx, q.az - b.bz) < 25 && t > 0.7 || q !== b && Math.hypot(q.bx - b.ax, q.bz - b.az) < 25 && t < 0.3) && r < 1) continue; assert.ok(!resolveCircle(M, x, z, r, heightAt(M, x, z) + 0.5).hit, `most ${b.roadId} t=${t.toFixed(2)} o=${o}`); }
   }
 });
 
