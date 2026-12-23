@@ -511,6 +511,14 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Tryb 2 – Złodzieje kontra złodzieje**: patrz v48 niżej.
 - **Tryb 3 – Klasyczny** (domyślny): dotychczasowa rozgrywka z progiem łupu.
 
+### Nowości v53 – naturalne animacje postaci
+
+- **Ruch liczony na bieżąco** zamiast sztywnych klipów: chód, trucht, sprint, kucanie, skok i lądowanie, stanie z oddechem i przenoszeniem ciężaru. Kroki pasują do prędkości, stopy nie ślizgają się, a ręce i biodra pracują razem z nogami. Dotyczy policji, wszystkich ekip złodziei i przechodniów.
+- **Broń:** w ruchu opuszczona, przy strzale i celowaniu (PPM) od razu wraca na linię wzroku. Dłonie prowadzi kierunek lufy, nie tułów. Pistolet trzymany oburącz na wyciągniętych rękach.
+- **Bez kręcenia się:** cała poza powstaje od zera w każdej klatce, więc nic się nie sumuje. Klatka i głowa patrzą przed siebie, skręcają tylko biodra i nogi; przy obrocie w miejscu stopy dostawiają się krokami.
+- Wsiadanie, upadek i wstawanie przechodzą płynnie.
+- Kod: `client/js/gait.js` (chód), `client/js/rig.js`. Podgląd na żywo: `/dev/ruch.html?a=run&gun=rifle`. Testy: `tests/v53-animacje.test.js`.
+
 ### Nowości v52 – optymalizacja
 
 - **Obraz rysowany raz na klatkę.** Na jakości „Wysoka” scena i cienie powstawały dwa razy, teraz raz (`client/js/postfx.js`). Cieniowanie zakamarków liczy się w połowie rozdzielczości.

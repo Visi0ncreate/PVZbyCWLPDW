@@ -136,7 +136,7 @@ export class KombajnClient {
       return;
     }
     // leży na plecach z głową na poduszce; im głośniej, tym bardziej się wierci
-    if (this.sleepPose !== 'bed') { this.sleepPose = 'bed'; o.rotation.set(0, 0, 0); animateCharacter(o, 0.016, { speed: 0, recoil: 0, reload: -1, melee: 0, downed: true }); if (u.model) u.model.position.z = 0; }
+    if (this.sleepPose !== 'bed') { this.sleepPose = 'bed'; o.rotation.set(0, 0, 0); animateCharacter(o, 0.016, { speed: 0, recoil: 0, reload: -1, melee: 0, downed: true, snap: true }); if (u.model) u.model.position.z = 0; }
     const st = nz > 55 ? Math.sin(now * 9) * 0.05 * (nz / 100) : 0, br = Math.sin(now * 1.7);
     o.position.set(H.bed.u + st, 0.45, H.bed.v + 0.9); o.rotation.y = st * 2;
     this.duvet.position.x = H.bed.u + st * 0.6; this.duvet.scale.y = 1 + 0.018 * br;
