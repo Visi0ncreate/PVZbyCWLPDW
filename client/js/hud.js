@@ -3,23 +3,26 @@ import { CREWS } from '/shared/config.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { VEHICLE_BY_ID, KMH } from '/shared/vehicles.js';
-import { heightAt, areaAt, pointInPoly } from '/shared/map.js';
+import { heightAt, areaAt } from '/shared/map.js';
 import { weaponIcon, itemIcon } from './icons.js';
 import { pin, waypoint, MISSION_PIN } from './mapIcons.js';
+import { mapBase, SEA_COLOR } from './mapBase.js';
+import { BigMap } from './bigMap.js';
+import { settings, setSetting } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => '$' + Math.round(n).toLocaleString('pl-PL');
 export const money = fmt;
 
+const MINI_VIEWS = [320, 520, 850]; // zasięg minimapy (m): blisko, normalnie, daleko
+const MAP_FONT = "Rajdhani, system-ui, sans-serif";
+
 export class Hud {
   constructor(game) {
     this.g = game;
     this.mini = $('minimap').getContext('2d');
-    this.big = $('bigmap');
-    this.bigCtx = this.big.getContext('2d');
     this.markers = []; // {x,z,kind,until,text}
     this.feedEl = $('feed');
-    this.baseLayer = null;
     this.speedoCtx = $('speedo').getContext('2d');
     this.lastHp = 100; this.iconFor = '';
     const police = game.team === 'police';
@@ -32,7 +35,10 @@ export class Hud {
     if (this.crews) { const c = CREWS[game.crew]; $('teamName').textContent = `Ekipa ${c.name}`; $('teamName').style.color = $('teamBadge').style.background = c.color; } else $('teamName').style.color = $('teamBadge').style.background = '';
     // pamięć podręczna DOM: elementy i ostatnio wpisane wartości (zapis tylko przy zmianie)
     this.els = new Map(); this.vals = new Map();
-    this.mapAcc = 1; this.bigAcc = 1; this.zoneAcc = 1;
+    this.mapAcc = 1; this.zoneAcc = 1;
+    this.base = mapBase(game.map); // v51: teren, drogi i budynki mapy (kafelki)
+    this.miniView = settings().miniView; // średnica minimapy w metrach
+    this.bigMap = new BigMap(this);
   }
 
   el(id) { let e = this.els.get(id); if (!e) { e = $(id); this.els.set(id, e); } return e; }
@@ -42,80 +48,10 @@ export class Hud {
   css(id, prop, v) { const k = 's' + id + prop; if (this.vals.get(k) === v) return; this.vals.set(k, v); this.el(id).style[prop] = v; }
   cls(id, c, on) { const k = 'c' + id + c; on = !!on; if (this.vals.get(k) === on) return; this.vals.set(k, on); this.el(id).classList.toggle(c, on); }
 
-  // Warstwa statyczna mapy rysowana raz: rzeźba terenu z cieniowaniem, morze, rzeki, bagno, las,
-  // pola, drogi, mosty, budynki, bazy. Dokładnie ta sama geometria co świat 3D (shared/map.js).
-  buildBaseLayer(size) {
-    const m = this.g.map, H = m.half;
-    const c = document.createElement('canvas'); c.width = c.height = size;
-    const ctx = c.getContext('2d');
-    const s = size / (H * 2);
-    const P = (x, z) => [(x + H) * s, (z + H) * s];
-    const R = 512, img = ctx.createImageData(R, R), cell = (2 * H) / R;
-    const sw = m.swamp, forest = m.forest.area, palms = m.palms?.area;
-    for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) {
-      const x = -H + (i + 0.5) * cell, z = -H + (j + 0.5) * cell;
-      const h = heightAt(m, x, z), hx = heightAt(m, x + cell, z) - h, hz = heightAt(m, x, z + cell) - h;
-      const shade = Math.max(0.6, Math.min(1.25, 1 - (hx + hz) * 0.05));
-      let r, g, b;
-      if (h < -0.3) { const d = Math.min(1, -h / 12); r = 64 - d * 30; g = 128 - d * 40; b = 170 - d * 30; }       // woda
-      else if (h < 2.6) { r = 214; g = 196; b = 140; }                                                                 // plaża
-      else if (h < 60) { r = 98; g = 140; b = 74; }
-      else if (h < 150) { const t = (h - 60) / 90; r = 98 + t * 38; g = 140 - t * 18; b = 74 + t * 26; }
-      else if (h < 200) { r = 138; g = 132; b = 122; } else { r = 232; g = 234; b = 238; }
-      if (h >= -0.3) {
-        if (Math.hypot((x - sw.x) / sw.rx, (z - sw.z) / sw.rz) < 1) { r = r * 0.55 + 70 * 0.45; g = g * 0.55 + 92 * 0.45; b = b * 0.55 + 60 * 0.45; }
-        else if (pointInPoly(x, z, forest)) { r *= 0.62; g *= 0.78; b *= 0.6; }
-        else if (palms && pointInPoly(x, z, palms) && h > 2.6) { r *= 0.85; g *= 0.95; b *= 0.8; }
-      }
-      const k = (j * R + i) * 4;
-      const sh = h < -0.3 ? 1 : shade;
-      img.data[k] = r * sh; img.data[k + 1] = g * sh; img.data[k + 2] = b * sh; img.data[k + 3] = 255;
-    }
-    const tmp = document.createElement('canvas'); tmp.width = tmp.height = R; tmp.getContext('2d').putImageData(img, 0, 0);
-    ctx.imageSmoothingEnabled = true; ctx.drawImage(tmp, 0, 0, size, size);
-    // rzeki (wyraźna linia, żeby były czytelne także w małej skali)
-    ctx.strokeStyle = '#3f86c4'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    for (const rv of m.rivers) {
-      ctx.lineWidth = Math.max(2, rv.w * 2.05 * s * 0.8);
-      ctx.beginPath(); rv.pts.forEach((p, i) => (i ? ctx.lineTo(...P(p[0], p[1])) : ctx.moveTo(...P(p[0], p[1])))); ctx.stroke();
-    }
-    // pola uprawne
-    const CROP = { wheat: '#d9b44a', green: '#7fae4a', plowed: '#6b4f36', corn: '#4f7d2a', rapeseed: '#e9d21f' };
-    for (const f of m.fields) {
-      ctx.save(); ctx.translate(...P(f.x, f.z)); ctx.rotate(f.rot); ctx.fillStyle = CROP[f.crop] || '#7fae4a'; ctx.globalAlpha = 0.85;
-      ctx.fillRect((-f.w / 2) * s, (-f.d / 2) * s, f.w * s, f.d * s); ctx.restore();
-    }
-    // miasta: tło dzielnic
-    for (const t of m.towns) for (const d of t.districts) {
-      const [x, y] = P(d.cx - d.hw - 6, d.cz - d.hd - 6); ctx.fillStyle = '#5b6068'; ctx.fillRect(x, y, (d.hw * 2 + 12) * s, (d.hd * 2 + 12) * s);
-    }
-    for (const w of m.sidewalks) { const [x, y] = P(w.x0, w.z0); ctx.fillStyle = '#b9b5ad'; ctx.fillRect(x, y, (w.x1 - w.x0) * s, (w.z1 - w.z0) * s); }
-    for (const pass of [0, 1]) for (const r of m.roads) {
-      if (r.kind === 'street') continue;
-      ctx.strokeStyle = pass ? '#eef0f3' : '#2b2f36'; ctx.lineWidth = Math.max(pass ? 1.4 : 2.4, r.w * s * (pass ? 1.1 : 1.7)); ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(...P(r.ax, r.az)); ctx.lineTo(...P(r.bx, r.bz)); ctx.stroke();
-    }
-    for (const q of m.roundabouts || []) for (const [r, c] of [[q.R + 3, '#2b2f36'], [q.R, '#eef0f3'], [q.r * 0.9, '#5f9a3f']]) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(...P(q.x, q.z), r * s, 0, 7); ctx.fill(); } // v46: ronda
-    // mosty – brązowe obramowanie
-    for (const b of m.bridges) {
-      ctx.strokeStyle = '#7c5a3a'; ctx.lineWidth = Math.max(4, b.w * s * 2.2);
-      ctx.beginPath(); ctx.moveTo(...P(b.ax, b.az)); ctx.lineTo(...P(b.bx, b.bz)); ctx.stroke();
-      ctx.strokeStyle = '#eef0f3'; ctx.lineWidth = Math.max(1.4, b.w * s * 1.1);
-      ctx.beginPath(); ctx.moveTo(...P(b.ax, b.az)); ctx.lineTo(...P(b.bx, b.bz)); ctx.stroke();
-    }
-    for (const b of m.buildings) {
-      const [x, y] = P(b.x - b.w / 2, b.z - b.d / 2);
-      ctx.fillStyle = b.kind === 'pawn' ? '#facc15' : b.kind === 'shop' ? '#22c55e' : b.kind === 'fuelShop' || b.kind === 'store' ? '#fb923c' : 'rgba(40,40,46,.85)';
-      ctx.fillRect(x, y, Math.max(1, b.w * s), Math.max(1, b.d * s));
-    }
-    for (const b of m.allBases) {
-      const police = b.team === 'police', cr = this.crewAt(b);
-      const [x, y] = P(b.x - b.halfW, b.z - b.halfD);
-      const col = police ? '#3b82f6' : !this.crews ? '#ef4444' : cr ? cr.color : '#6b7280'; // v48: baza w kolorze ekipy, zamknięta – szara
-      ctx.globalAlpha = 0.3; ctx.fillStyle = col; ctx.fillRect(x, y, b.halfW * 2 * s, b.halfD * 2 * s);
-      ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.strokeRect(x, y, b.halfW * 2 * s, b.halfD * 2 * s);
-    }
-    return c;
+  // [+] / [-] przy zamkniętej dużej mapie: zasięg minimapy
+  zoomMini(dir) {
+    const i = MINI_VIEWS.indexOf(settings().miniView), n = MINI_VIEWS[Math.max(0, Math.min(MINI_VIEWS.length - 1, (i < 0 ? 1 : i) - dir))];
+    setSetting('miniView', n);
   }
 
   crewAt(b) { return this.crews && b.team === 'thieves' ? this.crews.find((c) => c.base === b.index) || null : null; }
@@ -135,30 +71,35 @@ export class Hud {
   }
 
   // Rysuje mapę: minimapa okrągła, obracana zgodnie z kamerą (kierunek patrzenia = góra); duża mapa – całość, północ u góry.
+  // Zwraca false, gdy część kafelków terenu jeszcze się rysuje.
   drawMap(ctx, size, full) {
-    const g = this.g, m = g.map, H = m.half, me = g.me;
-    if (!this.baseLayer) this.baseLayer = this.buildBaseLayer(2048);
-    const k = full ? 1.6 : size / 220; // skala elementów (canvas minimapy ma 2× rozdzielczość)
-    const view = full ? H * 2 : 520;
-    const s = size / view;
-    const cx = full ? 0 : me.x, cz = full ? 0 : me.z;
+    const g = this.g, m = g.map, me = g.me, V = full ? this.bigMap.view : null, dpr = full ? this.bigMap.dpr : 1;
+    const HW = size / 2, HH = full ? ctx.canvas.height / 2 : HW, R = HW; // połowa płótna; R – promień minimapy
+    const k = full ? dpr * Math.max(0.95, Math.min(1.3, V.h / 760)) : size / 220; // skala elementów (canvas minimapy ma 2× rozdzielczość)
+    const s = full ? V.s * dpr : size / this.miniView;
+    const cx = full ? V.x : me.x, cz = full ? V.z : me.z;
     const rot = full ? 0 : g.camYaw - Math.PI;
-    const R = size / 2;
     ctx.save();
-    ctx.clearRect(0, 0, size, size);
+    ctx.clearRect(0, 0, HW * 2, HH * 2);
     if (!full) { ctx.beginPath(); ctx.arc(R, R, R, 0, Math.PI * 2); ctx.clip(); }
-    ctx.fillStyle = '#4d6e43'; ctx.fillRect(0, 0, size, size);
-    ctx.translate(R, R); ctx.rotate(rot);
+    ctx.fillStyle = SEA_COLOR; ctx.fillRect(0, 0, HW * 2, HH * 2);
+    ctx.translate(HW, HH); ctx.rotate(rot);
     const P = (x, z) => [(x - cx) * s, (z - cz) * s];
-    const [ox, oy] = P(-H, -H);
-    ctx.drawImage(this.baseLayer, ox, oy, H * 2 * s, H * 2 * s);
+    const ready = this.base.draw(ctx, P, s, cx - HW / s, cz - HH / s, cx + HW / s, cz + HH / s, full ? 9 : 4);
+    // v48: teren bazy w kolorze drużyny albo ekipy, zamknięta – szara
+    for (const b of m.allBases) {
+      const cr = this.crewAt(b), col = b.team === 'police' ? '#3b82f6' : !this.crews ? '#ef4444' : cr ? cr.color : '#6b7280', [x, y] = P(b.x - b.halfW, b.z - b.halfD), w = b.halfW * 2 * s, h = b.halfD * 2 * s;
+      ctx.globalAlpha = 0.22; ctx.fillStyle = col; ctx.fillRect(x, y, w, h);
+      ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 2 * k; ctx.strokeRect(x, y, w, h);
+    }
     const now = performance.now() / 1000;
     const team = g.team;
-    const inView = (x, y) => full || Math.hypot(x, y) < R - 10 * k;
+    const inView = (x, y) => (full ? Math.abs(x) < HW + 60 * k && Math.abs(y) < HH + 60 * k : Math.hypot(x, y) < R - 10 * k);
     // ikonka, która nie obraca się razem z mapą
     const upright = (x, y, fn) => { ctx.save(); ctx.translate(x, y); ctx.rotate(-rot); fn(); ctx.restore(); };
     // v21: ikony-pinezki (czubek = miejsce na mapie); PIN = wysokość ikony
-    const PIN = (full ? 26 : 24) * k; // v27: większe pinezki na minimapie (było 17)
+    const zoom = full ? Math.min(1, Math.log2(V.zoom) / 3) : 0; // 0 = cała wyspa, 1 = blisko
+    const PIN = (full ? 27 + 11 * zoom : 24) * k; // v27: większe pinezki na minimapie (było 17)
     // napady: małe (sklepy) – zielona pinezka, średnie (lombard, Orlen, Rotex) – bank; trwający = czerwony pierścień, odnowienie = szara
     for (const t of m.targets) {
       const [x, y] = P(t.x, t.z); if (!inView(x, y)) continue;
@@ -244,7 +185,7 @@ export class Hud {
         ctx.fillStyle = 'rgba(6,78,59,.85)'; ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 2.5 * k;
         ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke();
         ctx.font = `${(full ? 15 : 11) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, r * 0.35, 0, 7); ctx.fill();
-        if (full || hot) { ctx.font = `bold ${(full ? 12 : 10) * k}px system-ui`; ctx.textBaseline = 'top'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(0,0,0,.8)'; const tl = `${T.name} ${T.h} m`; ctx.strokeText(tl, 0, r + 2 * k); ctx.fillStyle = '#bbf7d0'; ctx.fillText(tl, 0, r + 2 * k); }
+        if (full || hot) { ctx.font = `700 ${(full ? 13 : 11) * k}px ${MAP_FONT}`; ctx.textBaseline = 'top'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(0,0,0,.8)'; const tl = `${T.name} ${T.h} m`; ctx.strokeText(tl, 0, r + 2 * k); ctx.fillStyle = '#bbf7d0'; ctx.fillText(tl, 0, r + 2 * k); }
         ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
       });
       else if (hot && !full) { const ang = Math.atan2(ty, tx), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(ang) * rr, Math.sin(ang) * rr); ctx.rotate(ang); ctx.fillStyle = '#22c55e'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
@@ -278,6 +219,7 @@ export class Hud {
       const [x, y] = P(mk.x, mk.z);
       const col = mk.kind === 'camera' ? '#facc15' : mk.kind === 'spot' ? '#fde68a' : '#ef4444';
       if (!inView(x, y)) {
+        if (full) continue;
         const ang = Math.atan2(y, x), rr = R - 14 * k;
         ctx.save(); ctx.translate(Math.cos(ang) * rr, Math.sin(ang) * rr); ctx.rotate(ang);
         ctx.fillStyle = col; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k;
@@ -301,24 +243,40 @@ export class Hud {
       const [x, y] = P(p.x, p.z); if (!inView(x, y)) continue;
       dot(ctx, x, y, (p.sp && !mine ? 6 : 4.5) * k, CREWS[p.crew]?.color || (p.team === 'police' ? '#3b82f6' : '#ef4444'), p.sp && !mine ? '#fde68a' : '#fff');
     }
-    // napisy zawsze prosto (mapa się obraca)
-    const label = (text, x, z, col, dy = 0) => {
-      const [lx, ly0] = P(x, z), ly = ly0 + dy; if (!full && Math.hypot(lx, ly) > R + 40 * k) return;
-      upright(lx, ly, () => { ctx.font = `800 ${(full ? 13 : 10) * k}px system-ui`; ctx.textAlign = 'center'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.fillStyle = col; ctx.strokeText(text, 0, 0); ctx.fillText(text, 0, 0); });
+    // napisy zawsze prosto (mapa się obraca). kind: town – miasta, area – krainy, poi – miejsca, shop – podpisy pinezek z bliska
+    const STYLE = { town: [17, '#fff', '700', 1.5], area: [16, '#e8f5d8', '500', 5], poi: [13.5, '#ffe9ad', '700', 0.6], shop: [12, '#fff', '700', 0.2] };
+    const label = (text, x, z, kind = 'poi', col = null, dy = 0) => {
+      const [lx, ly0] = P(x, z), ly = ly0 + dy; if (full ? !inView(lx, ly) : Math.hypot(lx, ly) > R + 40 * k) return;
+      const [fs, c, w, sp] = STYLE[kind], px = (full ? fs * (1 + 0.25 * zoom) : 12) * k;
+      upright(lx, ly, () => {
+        ctx.font = `${w} ${px}px ${MAP_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        if ('letterSpacing' in ctx) ctx.letterSpacing = `${sp * k}px`;
+        const t = kind === 'shop' ? text : text.toUpperCase(); ctx.lineWidth = 3.6 * k; ctx.strokeStyle = 'rgba(12,18,28,.78)'; ctx.fillStyle = col || c; ctx.strokeText(t, 0, 0); ctx.fillText(t, 0, 0);
+      });
     };
-    for (const t of m.towns) label(t.name, t.x, full ? t.minZ - 18 : t.z, '#fff');
+    const mid = (a, i) => a.reduce((q, p) => q + p[i], 0) / a.length;
+    if (full) { for (const a of [m.mountains, m.forest]) label(a.name, mid(a.area, 0), mid(a.area, 1), 'area', a === m.mountains ? '#f1f5f9' : null); label(m.swamp.name, m.swamp.x, m.swamp.z, 'area'); }
+    for (const t of m.towns) { if (full) label(t.name, t.x, t.minZ - 4, 'town', null, -PIN * 0.85); else label(t.name, t.x, t.z, 'town'); }
     if (full) {
-      label('POLICJA', m.bases.police.x, m.bases.police.z - m.bases.police.halfD - 22, '#93c5fd', -PIN * 0.75); // v21: nad pinezką komendy
-      for (const b of m.thiefBases) label(this.crews ? this.crewAt(b)?.name.toUpperCase() || 'ZAMKNIĘTA' : `BAZA #${b.index + 1}`, b.x, b.index === 0 ? b.z - b.halfD - 22 : b.z + b.halfD + 34, this.crews ? this.crewAt(b)?.color || '#9ca3af' : '#fca5a5', b.index === 0 ? -PIN * 0.75 : 0);
-      for (const p of Object.values(m.pois)) if (p.name) label(p.name, p.x - (p.key === 'lighthouse' ? 70 : 0), p.z + 40, '#fde68a');
-      label(m.swamp.name, m.swamp.x, m.swamp.z, '#d9f99d');
-      const fa = m.forest.area; label(m.forest.name, fa.reduce((a, p) => a + p[0], 0) / fa.length, fa.reduce((a, p) => a + p[1], 0) / fa.length, '#bbf7d0');
-      const ma = m.mountains.area; label(m.mountains.name, ma.reduce((a, p) => a + p[0], 0) / ma.length, ma.reduce((a, p) => a + p[1], 0) / ma.length, '#e2e8f0');
+      const above = (b) => [b.x, b.z, 'poi'], up = -PIN * 1.2 - 8 * k;
+      label('Policja', ...above(m.bases.police), '#a9cbff', up);
+      for (const b of m.thiefBases) label(this.crews ? this.crewAt(b)?.name || 'Zamknięta' : `Baza #${b.index + 1}`, ...above(b), this.crews ? this.crewAt(b)?.color || '#c3c9d4' : '#ffb3b3', up);
+      for (const p of Object.values(m.pois)) if (p.name) label(p.name, p.x, p.z, 'poi', null, 16 * k);
+      label('Pas startowy', m.mission?.runway ? (m.mission.runway.x0 + m.mission.runway.x1) / 2 : 0, m.mission?.runway?.z ?? -1e5, 'poi', '#dbeafe', 24 * k);
+      if (V.s > 1.5) { // z bliska: podpisy sklepów pod pinezkami
+        const nm = (o, t, col) => label(t, o.x, o.z, 'shop', col, 9 * k);
+        for (const t of m.targets) if (t.type !== 'fuel') nm(t, t.name.replace(/ \(.*/, ''));
+        for (const q of Object.values(m.cityShops || {})) nm(q, q.name, '#ffe08a');
+        for (const q of m.cityGarages || []) nm(q, 'Garaż miejski', '#bfe3ff');
+        if (m.jeweler) nm(m.jeweler, 'Jubiler', '#ffe08a');
+      }
     }
     // ja
     const [mx, my] = P(me.x, me.z);
     ctx.save(); ctx.translate(mx, my); ctx.rotate(-g.camYaw + Math.PI);
-    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k;
+    if (full) ctx.scale(1.35, 1.35);
+    ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 5 * k;
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#10151f'; ctx.lineWidth = 1.8 * k;
     ctx.beginPath(); ctx.moveTo(0, -9 * k); ctx.lineTo(6 * k, 7 * k); ctx.lineTo(0, 3.5 * k); ctx.lineTo(-6 * k, 7 * k); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
     ctx.restore();
@@ -328,7 +286,7 @@ export class Hud {
       const ring = ctx.createRadialGradient(0, 0, R - 26 * k, 0, 0, R);
       ring.addColorStop(0, 'rgba(10,14,22,0)'); ring.addColorStop(0.55, 'rgba(10,14,22,.55)'); ring.addColorStop(1, 'rgba(10,14,22,.85)');
       ctx.fillStyle = ring; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
-      ctx.font = `800 ${13 * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `700 ${14 * k}px ${MAP_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const [lbl, a] of [['N', 0], ['E', Math.PI / 2], ['S', Math.PI], ['W', -Math.PI / 2]]) {
         // kierunek świata a (0 = północ, -z) po obrocie mapy
         const ang = a + rot - Math.PI / 2;
@@ -344,6 +302,7 @@ export class Hud {
       }
       ctx.restore();
     }
+    return ready;
   }
 
   // Analogowy prędkościomierz (łuk 270°, podziałka co 20 km/h).
@@ -547,10 +506,11 @@ export class Hud {
     const hint = this.el('hint');
     this.css('hint', 'display', g.hintText ? 'block' : 'none');
     if (hint.dataset.t !== g.hintText) { hint.dataset.t = g.hintText || ''; hint.innerHTML = esc(g.hintText || '').replace(/\[([^\]]+)\]/g, '<kbd>$1</kbd>'); }
-    // mapy: minimapa 20 razy na sekundę, duża mapa 10 razy (zamiast co klatkę)
-    this.mapAcc += dt; this.bigAcc += dt;
+    // minimapa 20 razy na sekundę; duża mapa odświeża się sama, gdy jest otwarta
+    this.mapAcc += dt;
+    const want = settings().miniView, far = Math.abs(want - this.miniView) > 1; if (far) this.miniView += (want - this.miniView) * Math.min(1, dt * 10); else this.miniView = want;
     if (this.mapAcc >= 0.05) { this.mapAcc = 0; this.drawMap(this.mini, 440, false); }
-    if (!this.big.classList.contains('hidden') && this.bigAcc >= 0.1) { this.bigAcc = 0; this.drawMap(this.bigCtx, 900, true); }
+    this.bigMap.update(dt);
   }
 
   scoreboard(show) {

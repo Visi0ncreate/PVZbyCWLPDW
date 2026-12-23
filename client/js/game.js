@@ -586,7 +586,8 @@ export class GameClient {
       keyup: (e) => this.onKey(e, false),
       blur: () => this.releaseKeys(),
       lock: () => {
-        if (document.pointerLockElement === canvas) { this.freeLook = false; return; }
+        if (document.pointerLockElement === canvas) { this.freeLook = false; this.mapUnlock = false; return; }
+        if (this.mapUnlock) { this.mapUnlock = false; return; } // v51: duża mapa sama oddała kursor (przeciąganie i kółko)
         this.unlockAt = performance.now();
         if (this.closeOverlay()) this.freeLook = true; // mapa, kamery i czat działają z przechwyconą myszą – Esc zamyka najpierw je
       },
@@ -609,7 +610,7 @@ export class GameClient {
   closeOverlay() {
     if (this.chat?.open) { this.chat.close(); return true; }
     if (this.cctv.on) { this.cctv.close(); return true; }
-    if (!$('bigmap').classList.contains('hidden')) { $('bigmap').classList.add('hidden'); return true; }
+    if (this.hud.bigMap.open) { this.hud.bigMap.toggle(false); return true; }
     return false;
   }
   onEscape() {
@@ -653,7 +654,7 @@ export class GameClient {
     if (this.inv.open) return;
     // v34: czat – Enter do wszystkich, T do drużyny
     if ((k === 'Enter' || k === 'NumpadEnter' || k === 'KeyT') && !e.ctrlKey && $('missionModal').classList.contains('hidden') && $('bailModal').classList.contains('hidden') && !settingsOpen()) { e.preventDefault(); this.releaseKeys(); this.chat?.show(k === 'KeyT'); return; }
-    if (k === 'KeyM') $('bigmap').classList.toggle('hidden');
+    if (k === 'KeyM') this.hud.bigMap.toggle();
     if (k === 'KeyB' && this.team === 'thieves') { document.exitPointerLock?.(); this.shop.showBail(); }
     if (k === 'KeyR') this.reload();
     // pieszo: Spacja = skok (z kucania najpierw wstaje), C = kucanie (przełącznik)
@@ -1585,7 +1586,7 @@ export class GameClient {
     document.removeEventListener('pointerlockchange', this.h.lock); document.removeEventListener('settings-esc', this.h.setEsc);
     window.removeEventListener('resize', this.onResize);
     document.exitPointerLock?.();
-    this.shop.dispose(); this.inv.dispose();
+    this.shop.dispose(); this.inv.dispose(); this.hud.bigMap.dispose();
     $('shop').classList.add('hidden'); $('invPanel').classList.add('hidden'); $('bailModal').classList.add('hidden'); $('missionModal').classList.add('hidden'); $('bigmap').classList.add('hidden'); $('scoreboard').classList.add('hidden');
     this.fx.dispose();
     // zwolnienie pamięci GPU: geometrie, materiały i tekstury całej sceny

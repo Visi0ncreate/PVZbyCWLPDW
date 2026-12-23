@@ -132,7 +132,24 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin: 0 2px; b
   font-size: 40px; font-weight: 900; letter-spacing: 4px; text-align: center; color: #fff; text-shadow: 0 2px 10px #000; }
 #overlay .sm { font-size: 17px; font-weight: 500; letter-spacing: 0; margin-top: 10px; }
 #clickToPlay { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); background: rgba(10,14,22,.72); padding: 8px 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,.15); color: #f1f5f9; }
-#bigmap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(90vh, 90vw); height: min(90vh, 90vw); border-radius: 18px; border: 2px solid rgba(255,255,255,.3); box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+/* v51: duża mapa */
+#bigmap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(96vw, 142vh); height: 92vh; border-radius: 14px; overflow: hidden; background: #1c5f93; border: 2px solid var(--team, #5b9bff); box-shadow: 0 0 0 5px rgba(8,11,18,.7), 0 24px 70px rgba(0,0,0,.65); user-select: none; }
+#bigmapCv { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+#bigmap.drag #bigmapCv { cursor: grabbing; }
+.bm-n { position: absolute; left: 20px; top: 14px; font: 700 24px/1 Rajdhani, system-ui; color: #fff; text-align: center; text-shadow: 0 1px 4px #000; pointer-events: none; }
+.bm-n i { display: block; width: 0; margin: 2px auto 0; border: 9px solid transparent; border-top: 0; border-bottom: 26px solid #fff; filter: drop-shadow(0 1px 3px rgba(0,0,0,.6)); }
+.bm-tools { position: absolute; right: 14px; top: 14px; display: flex; flex-direction: column; gap: 6px; }
+.bm-tools button { width: 42px; height: 42px; padding: 0; border: 1px solid rgba(255,255,255,.22); border-radius: 9px; background: rgba(8,12,22,.82); color: #fff; font: 700 22px/1 system-ui; cursor: pointer; transition: background .15s, opacity .15s; }
+.bm-tools button:hover { background: color-mix(in srgb, var(--team, #5b9bff) 55%, #0a0f1c); }
+.bm-tools button.off { opacity: .4; }
+#bmClose { margin-bottom: 8px; } #bmMe { font-size: 17px; transform: rotate(-45deg); }
+#bmLegend, .bm-hint { position: absolute; bottom: 14px; background: rgba(8,12,22,.82); border: 1px solid rgba(255,255,255,.16); border-radius: 10px; color: #e6ecf8; font: 500 15px/1.2 Rajdhani, system-ui; pointer-events: none; }
+#bmLegend { left: 14px; display: flex; flex-direction: column; gap: 3px; padding: 9px 14px 9px 9px; }
+#bmLegend span { display: flex; align-items: center; gap: 8px; } #bmLegend img { width: 23px; height: 23px; }
+.bm-hint { right: 14px; padding: 7px 12px; } .bm-hint kbd { margin-left: 8px; } .bm-hint kbd:first-child { margin-left: 0; }
+.bm-scale { position: absolute; right: 18px; bottom: 60px; text-align: right; color: #fff; font: 700 15px/1.2 Rajdhani, system-ui; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.bm-scale i { display: block; margin-left: auto; height: 6px; border: 2px solid #fff; border-top: 0; filter: drop-shadow(0 1px 2px rgba(0,0,0,.7)); }
+@media (max-height: 720px) { #bmLegend { font-size: 13px; gap: 0; } #bmLegend img { width: 18px; height: 18px; } }
 #scoreboard { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: 560px; }
 #scoreboard table, #sumTable { width: 100%; border-collapse: collapse; }
 #scoreboard td, #scoreboard th, #sumTable td, #sumTable th { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; }

@@ -104,6 +104,9 @@
   <link rel="modulepreload" href="/js/interiorTextures.js">
   <link rel="modulepreload" href="/three-addons/geometries/RoundedBoxGeometry.js">
   <link rel="modulepreload" href="/js/chat.js">
+  <link rel="modulepreload" href="/js/mapBase.js">
+  <link rel="modulepreload" href="/js/mapView.js">
+  <link rel="modulepreload" href="/js/bigMap.js">
   <link rel="modulepreload" href="/three/three.core.js">
 </head>
 <body data-screen="menu">
@@ -257,7 +260,21 @@
         <div class="ld-tip"><b>PORADA</b><span id="ldTip"></span></div>
       </div>
     </div>
-    <canvas id="bigmap" class="hidden" width="900" height="900"></canvas>
+    <!-- v51: duża mapa – kółko przybliża, przeciąganie przesuwa -->
+    <div id="bigmap" class="hidden">
+      <canvas id="bigmapCv"></canvas>
+      <div class="bm-n" aria-hidden="true">N<i></i></div>
+      <div class="bm-tools">
+        <button id="bmClose" tabindex="-1" title="Zamknij [M]" aria-label="Zamknij mapę">✕</button>
+        <button id="bmIn" tabindex="-1" title="Przybliż [+]" aria-label="Przybliż">+</button>
+        <button id="bmOut" tabindex="-1" title="Oddal [-]" aria-label="Oddal">−</button>
+        <button id="bmMe" tabindex="-1" title="Pokaż mnie" aria-label="Pokaż mnie">➤</button>
+        <button id="bmAll" tabindex="-1" title="Cała wyspa" aria-label="Cała wyspa">⛶</button>
+      </div>
+      <div id="bmLegend"></div>
+      <div class="bm-scale"><i id="bmBar"></i><span id="bmDist"></span></div>
+      <div class="bm-hint"><kbd>kółko</kbd> przybliż <kbd>przeciągnij</kbd> przesuń <kbd>M</kbd> zamknij</div>
+    </div>
     <div id="scoreboard" class="hidden panel"></div>
 
     <!-- Ekwipunek [TAB] -->
@@ -354,7 +371,8 @@
           <tr><td>U</td><td>kluczyki: zamknij / otwórz swój pojazd (do 40 m)</td></tr>
           <tr><td>Y</td><td>wywrotka: podnieś / opuść pakę (kierowca, na postoju)</td></tr>
           <tr><td>B</td><td>kaucja (złodzieje)</td></tr>
-          <tr><td>M</td><td>duża mapa</td></tr>
+          <tr><td>M</td><td>duża mapa: kółko myszy przybliża, przeciąganie (albo strzałki) przesuwa</td></tr>
+          <tr><td>+ / −</td><td>zasięg minimapy (przy otwartej dużej mapie: przybliżenie)</td></tr>
           <tr><td>Enter / T</td><td>czat: do wszystkich / tylko do swojej drużyny</td></tr>
           <tr><td>P</td><td>tabela graczy (przytrzymaj)</td></tr>
           <tr><td>Esc</td><td>zamyka otwarte okno; w grze – menu gry: ustawienia, sterowanie, wyjście z gry</td></tr>
