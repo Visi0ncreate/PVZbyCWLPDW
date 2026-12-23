@@ -519,6 +519,14 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Szyby:** przeciwnika w aucie można trafić przez szybę. Pierwsza kula ją wybija i zadaje połowę obrażeń (`glassDamage`), kolejne przez wybite okno zadają pełne. Blacha nadal chroni, taser i broń biała przez szybę nie działają. Ludzi na łodzi da się trafić wprost.
 - Miejsca i szyby: `CABINS` w `shared/vehicles.js`. Modele: `tools/cars`, `tools/wywrotka`. Podgląd: `/dev/auta.html`. Testy: `tests/v50-szyby.test.js`.
 
+### Nowości v50 – salon samochodowy i wskakiwanie na rzeczy
+
+- **Nowy salon samochodowy w Jaśle** zastąpił stary i stoi na większej działce w centrum: przeszklona hala z dwoma obrotowymi podestami, lada, biuro i serwis z podnośnikiem, a przed budynkiem plac z autami, tablicami cen, flagami i pylonem. Ceny na tablicach pochodzą z `shared/vehicles.js`.
+- **Wskakiwanie [Spacja]:** auta na placu i podeście, skrzynie, bele, niskie meble, ławki, kosze, kontenery, donice, szafki, niskie skały. Najwyżej ok. 1,6 m nad miejscem odbicia. Ze środka rzeczy można skakać dalej, a zejście z krawędzi to zwykły upadek.
+- **Hitboxy dla pieszych:** latarnie, znaki, sygnalizatory, wiaty, słupy ogłoszeniowe, paczkomaty, stojaki, słupki, billboardy, fotoradary, płot portu, słupy energetyczne. Leżący znak nie blokuje. Auta przez drobne rekwizyty nadal przejeżdżają, żeby ruch uliczny się nie klinował.
+- **Dla wszystkich (auta i kule też):** kominy, wiatrak oraz filary, dystrybutory i pylon Orlenu.
+- Kod: `shared/salon.js`, `client/js/salon.js`, `client/js/salonRoom.js`, `shared/street.js` (ustawienie rekwizytów i bryły), `standAt` w `shared/map.js`. Testy: `tests/salon-skakanie.test.js`.
+
 ### Nowości v50 – zakupy liczą się do zarobionych pieniędzy
 
 - We wszystkich trybach wynik złodziei to **zarobione = sejf + zakupy** w salonie i sklepie z bronią (pojazdy, broń, przedmioty, magazynki). Od niego zależy próg w trybie klasycznym, wynik połowy i wygrana ekipy.

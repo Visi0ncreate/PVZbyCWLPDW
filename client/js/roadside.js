@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { heightAt } from '/shared/map.js';
 import { roadsideOf } from '/shared/roadside.js';
+import { streetPropsOf } from '/shared/street.js';
 import { trafficOf, streetClearance, SIGNAL, SIGNAL_CYCLE } from '/shared/traffic.js';
 import { Geo, WHITE, Z4, hb } from './geo.js';
 import { lam } from './materials.js';
@@ -136,9 +137,7 @@ export function faceQuad(geo, x, y, z, yaw, w, h, uv, fwd = 0.05) {
 export function buildRoadside(root, map, add, cityAds = []) {
   const T = trafficOf(map), { nearHwy } = streetClearance(map), H = (x, z) => heightAt(map, x, z);
   const walk = (x, z) => map.sidewalks.find((s) => x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1), ground = (x, z) => { const s = walk(x, z); return s ? s.y + 0.16 : H(x, z); };
-  const inBuilding = (x, z, m) => map.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + m && Math.abs(z - b.z) < b.d / 2 + m);
-  const inTown = (x, z, m = 12) => map.towns.some((t) => x > t.minX - m && x < t.maxX + m && z > t.minZ - m && z < t.maxZ + m), inBase = (x, z, m = 10) => map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + m && Math.abs(z - b.z) < b.halfD + m);
-  const onBridge = (x, z, m = 6) => map.bridges.some((b) => x > b.minX - m && x < b.maxX + m && z > b.minZ - m && z < b.maxZ + m);
+  const inTown = (x, z, m = 12) => map.towns.some((t) => x > t.minX - m && x < t.maxX + m && z > t.minZ - m && z < t.maxZ + m);
   // tarcze i reklamy w kawałkach mapy (jeden kawałek = jedno wywołanie rysowania)
   const cells = { sign: new Map(), ad: new Map(), lysy: new Map(), poster: new Map(), dir: new Map() };
   const face = (id, kind, x, y, z, yaw, w, h, uv, fwd = 0.05) => {
@@ -182,25 +181,15 @@ export function buildRoadside(root, map, add, cityAds = []) {
   // --- przystanki: wiata z plakatem, słupek z rozkładem, kosz
   for (const s of T.stops) {
     const y = ground(s.x, s.z), c = Math.cos(s.yaw), n = Math.sin(s.yaw), P = (a, b) => [s.x + c * a + n * b, s.z - n * a + c * b];
-    add('stop', s.x, y, s.z, s.yaw); add('bin', ...((p) => [p[0], y, p[1]])(P(2.05, -0.3)), s.yaw);
     const ad = Math.floor(s.h * 997) % 6, q = P(1.68, 0); for (const k of [1, -1]) face(-1, 'poster', q[0], y + 1.3, q[1], s.yaw + k * Math.PI / 2, 1.06, 1.62, tallUV((ad + (k > 0 ? 0 : 3)) % 6), 0.07);
   }
 
   cityAds.forEach(([x, z, y, yaw], i) => { for (const k of [0, 1]) face(-1, 'poster', x, y + 1.55, z, yaw + k * Math.PI, 1.16, 1.74, tallUV((i * 5 + k * 2) % 6), 0.09); });
 
   // --- billboardy: przy szosach (ok. co 300 m) i na dachach kamienic w centrach
-  const used = map.props.filter((p) => p.type === 'billboard').map((p) => [p.x, p.z]); let ad = 0;
-  const flat = (x, z) => map.flats.some((f) => Math.abs(x - f.x) < f.hw + 6 && Math.abs(z - f.z) < f.hd + 6), farm = (x, z) => map.fields.some((f) => Math.abs(x - f.x) < f.w / 2 + 5 && Math.abs(z - f.z) < f.d / 2 + 5);
-  let nb = 0; // v45: co trzecia tablica (przy szosie albo na dachu) wisi z plakatem Łysego
+  let ad = 0, nb = 0; // v45: co trzecia tablica (przy szosie albo na dachu) wisi z plakatem Łysego
   const wide = (x, y, z, yaw, cy, w = 7.7) => { if (nb++ % 3 === 1) { for (const k of [0, 1]) face(-1, 'lysy', x, y + cy, z, yaw + k * Math.PI, w, w * 0.411, [0, 0, 1, 1], 0.2); return; } for (const k of [0, 1]) face(-1, 'ad', x, y + cy, z, yaw + k * Math.PI, w, w * 0.411, wideUV(ad++ % 8), 0.2); };
-  for (const rl of map.roadLines) if (!rl.mountain) for (const sg of rl.segs) {
-    const L = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az), dx = (sg.bx - sg.ax) / L, dz = (sg.bz - sg.az) / L;
-    for (let d = 45; d < L - 40; d += 24) {
-      const side = R(d, sg.ax, 21) < 0.5 ? 1 : -1, x = sg.ax + dx * d - dz * 14 * side, z = sg.az + dz * d + dx * 14 * side, y = H(x, z);
-      if (y < 1 || used.some(([a, b]) => Math.hypot(a - x, b - z) < 270) || inTown(x, z, 14) || inBase(x, z, 25) || onBridge(x, z, 14) || flat(x, z) || farm(x, z) || nearHwy(x, z, 12) || inBuilding(x, z, 8) || map.trees.some((t) => Math.hypot(t.x - x, t.z - z) < 6.5) || Math.abs(H(x + dz * 3, z - dx * 3) - y) > 1.2) continue;
-      const yaw = Math.atan2(-dx * side, -dz * side) + 0.3; used.push([x, z]); add('billboard', x, y - 0.3, z, yaw); wide(x, y - 0.3, z, yaw, 5.6); break;
-    }
-  }
+  { const L = streetPropsOf(map).put.billboard || []; for (let i = 0; i < L.length; i += 4) wide(L[i], L[i + 1], L[i + 2], L[i + 3], 5.6); }
   const roofs = [];
   for (const b of map.buildings) {
     if (b.kind !== 'house' || b.townId == null || b.roof === 'gable' || !b.facing || b.enter || b.tower != null || b.h < 9 || b.h > 26) continue;

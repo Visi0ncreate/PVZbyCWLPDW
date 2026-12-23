@@ -36,7 +36,7 @@ export class Shop {
     $('shop').classList.toggle('garage-mode', mode === 'garage' || mode === 'city'); // v25: niższy podgląd – miejsce na tuning (v36: i na opis tuningu)
     const CS = this.g.map.cityShops || {};
     $('shopTitle').textContent = mode === 'npc' ? (team === 'police' ? '🛡 Kwatermistrz – wydawanie broni i sprzętu' : '🎭 Magazynier – wydawanie broni')
-      : mode === 'guns' ? `🔫 Sklep z bronią – ${CS.weapons?.town || ''}` : mode === 'vehicle' ? `🚗 Salon pojazdów – ${CS.vehicles?.town || ''}` : mode === 'safe' ? '💰 Sejf drużyny' : mode === 'city' ? '🚗 Garaż miejski – twoje auta' : '🔧 Garaż';
+      : mode === 'guns' ? `🔫 Sklep z bronią – ${CS.weapons?.town || ''}` : mode === 'vehicle' ? `🚗 Salon samochodowy – ${CS.vehicles?.town || ''}` : mode === 'safe' ? '💰 Sejf drużyny' : mode === 'city' ? '🚗 Garaż miejski – twoje auta' : '🔧 Garaż';
     if (mode === 'npc' || mode === 'guns') { const list = this.npcList(); this.sel = list.includes(this.sel) ? this.sel : list[0]; }
     else if (mode === 'safe') { this.sel = null; }
     else {
@@ -90,7 +90,7 @@ export class Shop {
       $('shopList').innerHTML = list.length ? list.map((v) => `<div class="card ${v.id === this.sel ? 'sel' : ''} ${me.garage.includes(v.id) ? 'owned' : ''}" data-id="${v.id}">
         <img src="${vehicleIcon(v)}" alt=""><div class="nm">${esc(v.name)}</div>
         <div class="pr">${v.limited ? 'limitowany' : v.price ? money(this.pr(v.price)) : 'darmowy'}</div>${me.garage.includes(v.id) ? '<div class="own">✔ w garażu</div>' : ''}</div>`).join('')
-        : `<p class="muted">Nie masz jeszcze pojazdów tego typu. Kup je w salonie pojazdów w ${esc(g.map.cityShops?.vehicles?.town || 'mieście')}.</p>`;
+        : `<p class="muted">Nie masz jeszcze pojazdów tego typu. Kup je w salonie samochodowym w ${esc(g.map.cityShops?.vehicles?.town || 'mieście')}.</p>`;
       if (this.sel) this.renderVehicle(VEHICLE_BY_ID[this.sel], me); else $('shopInfo').innerHTML = '';
     }
     $('shopList').querySelectorAll('.card').forEach((c) => c.onclick = () => { this.sel = c.dataset.id; this.render(); });

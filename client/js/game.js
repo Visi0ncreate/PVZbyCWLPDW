@@ -7,7 +7,7 @@ import { ServerClock, Track, INTERP_DELAY } from './interp.js';
 import { settings } from './settings.js';
 import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
 import { setMusicMood } from './music.js';
-import { generateMap, resolveCircle, inBase, heightAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt, baseDoorNear } from '/shared/map.js';
+import { generateMap, resolveCircle, inBase, heightAt, groundAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt, baseDoorNear } from '/shared/map.js';
 import { waveHeight, hullOnWave } from '/shared/waves.js';
 import { SEA_TIME } from './water.js';
 import { stepFoot, stepVehicle, PLANE_CRASH, HARD_LANDING, GLIDERS, isSwimming } from '/shared/physics.js';
@@ -44,6 +44,7 @@ import { FLASH_OFF } from './speedcam.js';
 import { LysyClient } from './lysy.js';
 import { JewelerClient } from './jeweler.js';
 import { Interiors, FLOOR_Y } from './interiors.js';
+import { SalonCars } from './salon.js';
 import { RotexClient } from './rotex.js';
 import { KombajnClient } from './kombajn.js';
 
@@ -143,6 +144,7 @@ export class GameClient {
     scene.add(w.root); this.world = w;
     this.npcs = new Npcs(scene, this.map);
     this.breakables = new Breakables(scene, w.root, this.map); this.breakables.onFall = (q) => this.signFx(q); this._signs = [];
+    this.map.signDown = (n) => this.breakables.isDown(n); // v50: przez leżący znak się przechodzi
     this.effects = new Effects(scene, this.map);
     this.rain = new Rain(scene); this.rainNow = { k: 0, left: 0 }; RAIN.value = 0;
     this.npcs.onPedDown = (p) => { const d = dist(p.x, p.z, this.me.x, this.me.z); if (d < 80) { sfx.playThud(1 - d / 80); this.effects.dust(p.x, p.y, p.z, { n: 4, size: 1, col: 0xb8b0a0 }); } };
@@ -241,15 +243,8 @@ export class GameClient {
       const t2 = textSprite('[E] sklep', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.05; obj.add(t2);
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b: { team: 'civ', npc: s.npc } });
-      const B = this.map.buildings[s.buildingId];
-      for (const dsp of s.displays) {
-        const def = VEHICLE_BY_ID[dsp.vid[this.team] || dsp.vid.police];
-        if (!def) continue;
-        const car = buildVehicle(def);
-        car.position.set(dsp.x, B.y0 + FLOOR_Y + 0.375, dsp.z); car.rotation.y = dsp.yaw;
-        this.scene.add(car);
-      }
     }
+    this.salonCars = new SalonCars(this); // v50
     // v11/v19: Ślusarz w porcie – zleceniodawca misji „Robota dla Ślusarza”
     const M = this.map.mission;
     if (M) {
@@ -777,7 +772,7 @@ export class GameClient {
     // v13: sklepy w miastach (wspólne dla obu drużyn)
     const CS = this.map.cityShops || {};
     if (CS.weapons && d(CS.weapons.npc) < this.setup.npcRadius) return { text: '[E] Rusznikarz – sklep z bronią', action: () => this.openShop('guns') };
-    if (CS.vehicles && d(CS.vehicles.npc) < this.setup.npcRadius) return { text: '[E] Sprzedawca – salon pojazdów', action: () => this.openShop('vehicle') };
+    if (CS.vehicles && d(CS.vehicles.npc) < this.setup.npcRadius) return { text: '[E] Sprzedawca – salon samochodowy', action: () => this.openShop('vehicle') };
     // v24/v36: garaż miejski – auta gracza (obie drużyny); stojąc tuż przy aucie, E dalej znaczy „wsiądź”
     const cg = (this.map.cityGarages || []).find((c) => d(c.zone) < 7);
     if (cg) {
@@ -963,7 +958,7 @@ export class GameClient {
       if (t > start && t < best) best = t;
     }
     for (let t = start; t < best; t += 2) { // teren
-      if (o.y + d.y * t < heightAt(this.map, o.x + d.x * t, o.z + d.z * t, this.me.y)) { best = Math.max(start, t - 1); break; }
+      if (o.y + d.y * t < groundAt(this.map, o.x + d.x * t, o.z + d.z * t, this.me.y)) { best = Math.max(start, t - 1); break; }
     }
     return _a.copy(o).addScaledVector(d, best);
   }
@@ -1283,6 +1278,7 @@ export class GameClient {
     const room = this.roomAt(eye.x, eye.y, eye.z);
     for (const e of this.world.enterables) if (e.floorY == null) e.upper.visible = room !== e;
     this.interiors.update(this.camera.position.x, eye.y, this.camera.position.z);
+    this.salonCars.update(this.camera.position, dt);
     this.hemi.intensity += (HEMI * (room && room.floorY != null ? 1.75 : 1 - 0.1 * RAIN.value) - this.hemi.intensity) * Math.min(1, dt * 5);
     { // słońce (i obszar cieni) podąża za kamerą; pozycja zaokrąglona, żeby cienie nie migotały
       const cp = this.camera.position, d = this.world.sunDir;
@@ -1591,7 +1587,7 @@ export class GameClient {
     // kamera nie wchodzi w ściany: skracamy ramię do pierwszej przeszkody (ściany budynków)
     if (!v || !isAir(v.def)) distC = this.cameraArm(target, f, distC);
     const pos = _p.copy(target).addScaledVector(f, -distC);
-    const gy = heightAt(this.map, pos.x, pos.z, this.me.y) + 0.5; // v20: w wieżowcu jubilera – podłoga piętra
+    const gy = groundAt(this.map, pos.x, pos.z, this.me.y) + 0.5; // v20: w wieżowcu jubilera – podłoga piętra
     if (pos.y < gy) pos.y = gy;
     if (pos.y < 1.6 && this.me.y < 3 && heightAt(this.map, pos.x, pos.z) < 0.3) pos.y = Math.max(pos.y, 0.45 + this.seaY(pos.x, pos.z)); // v46: kamera nie zanurza się pod taflę
     if (this.shake > 0.01) { const k = this.shake * 0.35; pos.x += (Math.random() - 0.5) * k; pos.y += (Math.random() - 0.5) * k; pos.z += (Math.random() - 0.5) * k; }

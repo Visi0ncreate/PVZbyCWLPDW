@@ -1,14 +1,13 @@
 // v31: wyposażenie ulic – oznakowanie poziome (osie jezdni, pasy dla pieszych), latarnie, ławki, kosze, hydranty,
-// słupki, stojaki, paczkomaty, pojemniki i słupki prowadzące przy szosach (światła, znaki, przystanki i reklamy: roadside.js). Wyłącznie wygląd: rekwizyty stoją na
-// skraju chodnika i nie mają kolizji (tak jak dotychczasowe latarnie); auta przewracają tylko znaki i sygnalizatory (breakables.js).
+// słupki, stojaki, paczkomaty, pojemniki i słupki prowadzące przy szosach (światła, znaki, przystanki i reklamy: roadside.js). Wyłącznie wygląd – miejsca i hitboxy
+// dla pieszych: shared/street.js. Auta przewracają tylko znaki i sygnalizatory (breakables.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { heightAt } from '/shared/map.js';
-import { Geo, WHITE, Z4, hb } from './geo.js';
+import { Geo, WHITE, Z4 } from './geo.js';
 import { lam } from './materials.js';
-import { streetClearance, trafficOf } from '/shared/traffic.js';
+import { streetClearance } from '/shared/traffic.js';
+import { streetPropsOf } from '/shared/street.js';
 import { buildRoadside } from './roadside.js';
-import { roadsideOf } from '/shared/roadside.js';
 
 const C = (h) => new THREE.Color(h);
 function P(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
@@ -53,7 +52,7 @@ const MODELS = {
 };
 
 // v45: elementy przy latarniach. Pierwsza grupa wisi na słupie (przód = +Z, oś słupa w zerze), druga stoi obok niego na poboczu
-// (ulica po stronie +Z, więc wszystko jest z boku albo z tyłu). Bez kolizji, jak reszta wyposażenia ulic.
+// (ulica po stronie +Z, więc wszystko jest z boku albo z tyłu). Hitboxy: shared/street.js.
 const tuft = (x, z, k = 1) => [0, 1, 2, 3, 4].map((i) => P(new THREE.ConeGeometry(0.035 * k, (0.35 + (i % 3) * 0.12) * k, 4), [0x6f8f3f, 0x86a04c, 0x5c7d35][i % 3], x + Math.cos(i * 2.4) * 0.11 * k, 0.18 * k, z + Math.sin(i * 2.4) * 0.11 * k, Math.sin(i * 3) * 0.3, 0, Math.cos(i * 3) * 0.3));
 const basket = (x) => [P(B(0.6, 0.04, 0.04), IRON, x / 2, 3.35, 0), P(new THREE.SphereGeometry(0.27, 7, 3, 0, 6.3, 1.5, 1.6), 0x5a3d26, x, 2.98, 0), ...Array.from({ length: 11 }, (_, i) => P(new THREE.OctahedronGeometry(i % 2 ? 0.13 : 0.08, 0), i % 2 ? 0x4f7a34 : [0xd9485f, 0xf0c23c, 0xb75bd0][i % 3], x + Math.cos(i * 2.4) * 0.24, 3.05 - (i % 4) * 0.07 + (i % 2 ? 0 : 0.12), Math.sin(i * 2.4) * 0.24))];
 const banner = (c) => M([P(B(0.8, 0.04, 0.04), IRON, 0.42, 4.85, 0), P(B(0.8, 0.04, 0.04), IRON, 0.42, 3.35, 0), P(B(0.66, 1.42, 0.02), c, 0.46, 4.1, 0), P(B(0.66, 0.3, 0.03), 0xf2f2ee, 0.46, 4.1, 0), P(Cy(0.17, 0.17, 0.035, 14), 0xe9b41c, 0.46, 4.1, 0, 1.57)]);
@@ -75,17 +74,15 @@ Object.assign(MODELS, {
   roadStone: () => M([P(B(0.36, 0.75, 0.22), 0xe8e5db, 1.0, 0.36, -0.2), P(B(0.37, 0.16, 0.23), 0xc8281e, 1.0, 0.68, -0.2), P(B(0.2, 0.05, 0.24), 0x15181b, 1.0, 0.42, -0.2), ...[[1.9, -0.9, 0.42], [2.5, -0.6, 0.27], [-0.9, -0.8, 0.34]].map(([x, z, r]) => P(new THREE.IcosahedronGeometry(r, 0), 0x8d8a84, x, r * 0.35, z, r * 3, r * 9)), ...tuft(1.5, -0.5, 1.3), ...tuft(2.2, -1.2), ...tuft(-0.5, -0.9, 1.2)]),
   roadBike: () => M([...[-0.52, 0.52].map((x) => P(new THREE.TorusGeometry(0.33, 0.025, 5, 18), 0x15181b, x, 0.34, -0.22, -0.2)), P(B(0.62, 0.035, 0.035), 0xc0392b, 0.02, 0.78, -0.13), P(B(0.035, 0.6, 0.035), 0xc0392b, -0.22, 0.6, -0.17, -0.2, 0, 0.25), P(B(0.035, 0.72, 0.035), 0xc0392b, 0.08, 0.58, -0.17, -0.2, 0, -0.62), P(B(0.035, 0.7, 0.035), 0xc0392b, 0.42, 0.64, -0.16, -0.2, 0, 0.25), P(B(0.24, 0.05, 0.12), 0x15181b, -0.3, 0.92, -0.1), P(B(0.035, 0.035, 0.5), 0x15181b, 0.33, 0.98, -0.1), ...tuft(0.9, -0.5, 1.2), ...tuft(-0.9, -0.4)]),
 });
-const ROADSIDE = ['roadBench', 'roadBushes', 'roadStone', 'roadBushes', 'roadCabinet', 'roadBike', 'roadWorks', 'roadShrine', 'roadBushes', 'roadStone', 'roadBench'];
 
 export function buildStreets(root, map) {
-  const put = {}, ids = {}, ads = []; const add = (k, x, y, z, yaw = 0, id = null) => { (put[k] ||= []).push(x, y, z, yaw); if (id != null) (ids[k] ||= []).push(id); };
+  const { put: placed, ads } = streetPropsOf(map), put = Object.fromEntries(Object.entries(placed).map(([k, a]) => [k, a.slice()])), ids = {}; const add = (k, x, y, z, yaw = 0, id = null) => { (put[k] ||= []).push(x, y, z, yaw); if (id != null) (ids[k] ||= []).push(id); };
   const marks = new Geo(), blocks = map.sidewalks, W = C(0xe6e4dc);
   const at = new Map(blocks.map((s) => [`${Math.round(s.x0)}:${Math.round(s.z0)}`, s])), nb = (s, dx, dz) => at.get(`${Math.round(s.x0 + dx * 52)}:${Math.round(s.z0 + dz * 52)}`);
-  const hwy = map.roadLines.map((l) => l.pts), { nearHwy, busy } = streetClearance(map); // nie zastawiamy wejść, witryn ani szos
-  const taken = trafficOf(map).stops.map((q) => [q.x, q.z, 3.4]); // rekwizyty nie stoją jeden w drugim; wiaty mają pierwszeństwo
+  const { nearHwy } = streetClearance(map);
   const rect = (x0, x1, z0, z1, y) => marks.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], Z4, W);
-  blocks.forEach((s, id) => {
-    const t = map.towns[s.town], type = t.districts.find((d) => Math.abs((s.x0 + s.x1) / 2 - d.cx) <= d.hw && Math.abs((s.z0 + s.z1) / 2 - d.cz) <= d.hd)?.type || 'downtown', y = s.y + 0.055, top = s.y + 0.16, G = 11;
+  blocks.forEach((s) => {
+    const y = s.y + 0.055, G = 11;
     for (const ax of [0, 1]) { // ulica na prawo (oś X) i poniżej (oś Z) kwartału
       const n = nb(s, ax ? 0 : 1, ax ? 1 : 0); if (!n) continue;
       const a0 = ax ? s.x0 : s.z0, a1 = ax ? s.x1 : s.z1, c0 = ax ? s.z1 : s.x1, R = (p0, p1, q0, q1) => (ax ? rect(p0, p1, q0, q1, y) : rect(q0, q1, p0, p1, y)), clear = (p) => !nearHwy(ax ? p : c0 + G / 2, ax ? c0 + G / 2 : p);
@@ -93,47 +90,9 @@ export function buildStreets(root, map) {
       for (const e of [a0 + 1.2, a1 - 4.2]) { if (!clear(e + 1.5)) continue; for (let q = c0 + 0.6; q < c0 + G - 0.5; q += 1.05) R(e, e + 3, q, q + 0.52); } // pasy
       for (const [e, side] of [[a0 + 5.1, 0], [a1 - 5.5, 1]]) if (clear(e)) R(e, e + 0.35, side ? c0 + 0.4 : c0 + G / 2 + 0.2, side ? c0 + G / 2 - 0.2 : c0 + G - 0.4); // linia zatrzymania
     }
-    const m = 0.7, E = [[0, 1], [1, 0], [0, -1], [-1, 0]]; // krawędzie kwartału, przód rekwizytu do ulicy
-    E.forEach(([ex, ez], k) => {
-      const spot = (f, inset = m) => { const u = s.x0 + (s.x1 - s.x0) * f, v = s.z0 + (s.z1 - s.z0) * f; return ex ? [ex > 0 ? s.x1 - inset : s.x0 + inset, v] : [u, ez > 0 ? s.z1 - inset : s.z0 + inset]; }, yaw = Math.atan2(ex, ez), h = (q) => hb(id * 4 + k, q);
-      const place = (key, f, inset, r, yw = yaw) => { const [x, z] = spot(f, inset); if (nearHwy(x, z, 9.5) || (r && (busy(x, z, r) || taken.some(([a, b, q]) => Math.abs(a - x) < q + r && Math.hypot(a - x, b - z) < q + r)))) return; if (r) taken.push([x, z, r]); add(key, x, top, z, yw); return [x, z]; };
-      for (const f of type === 'downtown' ? [0.3, 0.78] : [0.3]) { // v45: słup z ozdobami: kosze kwiatów, chorągiew miasta, ogłoszenia, kosz albo donica
-        const p = place('lamp', f, 0.6, 0.5); if (!p) continue; const u = h(f * 100 | 0), v = h(50 + (f * 10 | 0)), on = (key) => add(key, p[0], top, p[1], yaw);
-        if (type === 'downtown' ? u < 0.4 : u < 0.2) on('poleBaskets'); else if (type === 'downtown' ? u < 0.8 : u < 0.4) on(['poleBannerR', 'poleBannerB', 'poleBannerG'][s.town % 3]);
-        if (v < 0.35) on('poleNotices'); else if (v < 0.6) on('poleFlowers'); else if (v < 0.8) on('poleBin');
-      }
-      if (type === 'downtown') {
-        if (h(1) < 0.6) place('bench', 0.42, 1.0, 1); if (h(2) < 0.75) place('bin', 0.47, 0.8, 0.4); if (h(9) < 0.5) place('bin', 0.86, 0.8, 0.4); if (h(3) < 0.5) place('planter', 0.6, 0.9, 1);
-        if (h(4) < 0.3) place('hydrant', 0.2, 0.7, 0.4); if (h(5) < 0.3) { const p = place('citylight', 0.7, 0.9, 0.8, yaw + Math.PI / 2); if (p) ads.push([...p, top, yaw + Math.PI / 2]); }
-        if (h(8) < 0.16) place('bikes', 0.52, 1.1, 1.3); if (h(10) < 0.12) place('column', 0.24, 1.1, 0.8); if (h(11) < 0.1) place('parcel', 0.66, 1.9, 1.7); if (h(12) < 0.2) place('cabinet', 0.9, 1.0, 0.6);
-        for (const f of [0.03, 0.97]) place('bollard', f, 0.55, 0);
-      } else { if (h(1) < 0.16) place('bench', 0.42, 1.0, 1); if (h(2) < 0.35) place('bin', 0.5, 0.8, 0.4); if (h(8) < 0.2) place('recycle', 0.6, 1.3, 1.9); if (h(9) < 0.4) place('wheelie', 0.36, 1.0, 0.7); if (h(10) < 0.4) place('wheelie', 0.8, 1.0, 0.7); if (h(12) < 0.18) place('cabinet', 0.9, 1.0, 0.6); if (h(11) < 0.05) place('parcel', 0.72, 1.6, 1.7); if (h(4) < 0.14) place('hydrant', 0.2, 0.7, 0.4); }
-    });
-  });
-  // szosy: słupki prowadzące co 50 m, znaki stawia roadside.js
-  const inTown = (x, z) => map.towns.some((t) => x > t.minX - 12 && x < t.maxX + 12 && z > t.minZ - 12 && z < t.maxZ + 12), inBase = (x, z) => map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + 10 && Math.abs(z - b.z) < b.halfD + 10);
-  const onBridge = (x, z) => map.bridges.some((b) => x > b.minX - 6 && x < b.maxX + 6 && z > b.minZ - 6 && z < b.maxZ + 6), H = (x, z) => heightAt(map, x, z);
-  hwy.forEach((pts, li) => {
-    for (let i = 1; i < pts.length; i++) {
-      const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
-      const side = (d, o, key, yaw) => { const x = ax + dx * d - dz * o, z = az + dz * d + dx * o; if (inTown(x, z) || inBase(x, z) || onBridge(x, z) || map.roundabouts.some((q) => Math.hypot(q.x - x, q.z - z) < q.R + 4) || hwy.some((q, qi) => qi !== li && nearLine(q, x, z) < 9)) return; add(key, x, H(x, z), z, yaw); };
-      for (let d = 25; d < L - 20; d += 50) for (const o of [-7.3, 7.3]) side(d, o, 'delineator', Math.atan2(dx, dz));
-    }
   });
   buildRoadside(root, map, add, ads);
   if (!marks.empty) { const mm = new THREE.Mesh(marks.build(), lam({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); mm.receiveShadow = true; mm.userData.noAO = true; root.add(mm); }
-  const lampList = map.props.filter((p) => p.type === 'lamp');
-  let turn = 0;
-  for (const p of lampList) {
-    add('roadLamp', p.x, p.y, p.z, p.rot || 0);
-    if (Math.min(...hwy.map((q) => nearLine(q, p.x, p.z))) > 12) { add('poleBaskets', p.x, p.y, p.z, p.rot || 0); continue; } // place w miastach
-    add('roadFoot', p.x, p.y, p.z, p.rot || 0); if (hb(turn, 3) < 0.3) add('poleNotices', p.x, p.y, p.z, p.rot || 0);
-    // rekwizyty z boku słupa: po kolei różne, tylko na równym i wolnym miejscu
-    const c = Math.cos(p.rot || 0), s = Math.sin(p.rot || 0), key = ROADSIDE[turn++ % ROADSIDE.length], pts = [[-1, -0.6], [1, -0.6], [2.2, -1], [3.2, -0.6]].map(([a, b]) => [p.x + c * a + s * b, p.z - s * a + c * b]);
-    if (map.bridges.some((b) => b.walk && nearLine([[b.ax, b.az], [b.bx, b.bz]], p.x, p.z) < b.w / 2 + 1)) continue; // na moście tylko sama latarnia
-    if (pts.some(([x, z]) => Math.abs(H(x, z) - p.y) > 0.22 || hwy.some((q) => nearLine(q, x, z) < 7.4) || map.trees.some((t) => Math.hypot(t.x - x, t.z - z) < 1.6) || roadsideOf(map).items.some((q) => Math.hypot(q.x - x, q.z - z) < 1.6) || trafficOf(map).stops.some((q) => Math.hypot(q.x - x, q.z - z) < 4) || map.buildings.some((b) => Math.abs(b.x - x) < b.w / 2 + 1.5 && Math.abs(b.z - z) < b.d / 2 + 1.5))) continue;
-    add(key, p.x, p.y, p.z, p.rot || 0);
-  }
   MODELS.roadLamp = () => lampParts(7.6, 2.2);
   const mtl = lam(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
   for (const [k, a] of Object.entries(put)) {
@@ -143,4 +102,3 @@ export function buildStreets(root, map) {
   }
   void WHITE;
 }
-function nearLine(pts, x, z) { let m = 1e9; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], vx = b[0] - a[0], vz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / (vx * vx + vz * vz || 1))); m = Math.min(m, Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t)); } return m; }
