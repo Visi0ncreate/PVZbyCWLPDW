@@ -54,7 +54,6 @@ input, select { width: 100%; padding: 10px 12px; margin-top: 4px; background: #0
 
 #hudTop { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
 #timerPill { display: flex; align-items: center; gap: 8px; padding: 5px 18px; border-radius: 999px; }
-#timerPill .ico { opacity: .7; }
 #timer { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 1px; color: #f8fafc; }
 #timer.low { color: #f87171; animation: blink 1s infinite; }
 @keyframes blink { 50% { opacity: .55; } }
@@ -319,12 +318,12 @@ input:focus, select:focus { outline: none; border-color: #60a5fa; box-shadow: 0 
 /* wiadomości (feed) */
 .fe { border-radius: 0; border-left-width: 0; padding: 7px 12px 7px 36px; position: relative; font-size: 13.5px;
   clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); box-shadow: inset 4px 0 0 #64748b; animation: feedIn .35s cubic-bezier(.2,1.4,.4,1); }
-.fe::before { content: 'ℹ'; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 14px; }
-.fe.heistAlert, .fe.camera { box-shadow: inset 4px 0 0 #ef4444; } .fe.heistAlert::before { content: '🚨'; } .fe.camera::before { content: '📸'; }
-.fe.loot, .fe.teamLoot, .fe.buy, .fe.salary { box-shadow: inset 4px 0 0 #22c55e; } .fe.loot::before, .fe.teamLoot::before, .fe.salary::before { content: '💰'; } .fe.buy::before { content: '🛒'; }
-.fe.arrest, .fe.bail { box-shadow: inset 4px 0 0 #3b82f6; } .fe.arrest::before { content: '⛓'; } .fe.bail::before { content: '🔓'; }
-.fe.warn, .fe.downed, .fe.spot { box-shadow: inset 4px 0 0 #f59e0b; } .fe.warn::before, .fe.spot::before { content: '⚠'; } .fe.downed::before { content: '✚'; color: #f87171; }
-.fe.error { box-shadow: inset 4px 0 0 #ef4444; } .fe.error::before { content: '✖'; color: #f87171; }
+.fe::before { content: 'i'; position: absolute; left: 9px; top: 50%; transform: translateY(-50%); width: 21px; height: 21px; line-height: 21px; text-align: center; font-size: 14px; font-weight: 700; background: center / contain no-repeat; }
+.fe.heistAlert, .fe.camera { box-shadow: inset 4px 0 0 #ef4444; } .fe.heistAlert::before { content: ''; background-image: url(img/icons/alarm.png); } .fe.camera::before { content: ''; background-image: url(img/icons/alarm.png); }
+.fe.loot, .fe.teamLoot, .fe.buy, .fe.salary { box-shadow: inset 4px 0 0 #22c55e; } .fe.loot::before, .fe.teamLoot::before, .fe.salary::before { content: ''; background-image: url(img/icons/pieniadze.png); } .fe.buy::before { content: ''; background-image: url(img/icons/pieniadze.png); }
+.fe.arrest, .fe.bail { box-shadow: inset 4px 0 0 #3b82f6; } .fe.arrest::before { content: ''; background-image: url(img/icons/klodka-zamknieta.png); } .fe.bail::before { content: ''; background-image: url(img/icons/klodka-otwarta.png); }
+.fe.warn, .fe.downed, .fe.spot { box-shadow: inset 4px 0 0 #f59e0b; } .fe.warn::before, .fe.spot::before { content: ''; background-image: url(img/icons/ostrzezenie.png); } .fe.downed::before { content: '✚'; color: #f87171; }
+.fe.error { box-shadow: inset 4px 0 0 #ef4444; } .fe.error::before { content: '×'; font-size: 20px; color: #f87171; }
 @keyframes feedIn { from { opacity: 0; transform: translateX(40px) skewX(-8deg); } }
 
 /* podpowiedź [E] */
@@ -496,7 +495,7 @@ kbd { font-family: var(--disp); font-size: 15px; border-radius: 4px; }
 .awards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
 .award { display: flex; gap: 10px; align-items: center; background: #0b1020; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
 .award.me { border-color: var(--gold); }
-.aw-ic { font-size: 26px; }
+.aw-ic .icn { width: 34px; height: 34px; display: block; margin: 0; }
 .aw-t { font-family: var(--disp); font-weight: 700; text-transform: uppercase; letter-spacing: .5px; font-size: 14px; }
 .aw-n { font-weight: 700; }
 #sumTable tr.me td { background: rgba(250, 204, 21, .10); }
@@ -565,3 +564,11 @@ body.cctv #crosshair, body.cctv #hint, body.cctv #weaponBox, body.cctv #hudBotto
 .cb.me { opacity: 1; color: var(--c); } .cb.top b { text-decoration: underline; text-underline-offset: 3px; }
 .match.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 700px) { .match.n3 { grid-template-columns: 1fr; } }
+
+/* v54: ikony zamiast emotek (client/img/icons, uiIcons.js) */
+.icn { width: 1.35em; height: 1.35em; vertical-align: -.32em; object-fit: contain; }
+.mission-list li { position: relative; padding-left: 16px; }
+.mission-list li::before { content: ''; position: absolute; left: 0; top: .5em; width: 6px; height: 6px; background: var(--gold); transform: rotate(45deg); }
+.ok { color: #4ade80; }
+.medal { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #000; font: 700 14px var(--disp); color: #1b1204; background: #ffb300; }
+.medal.m2 { background: #c3c7d0; } .medal.m3 { background: #cd7f3c; }

@@ -274,9 +274,9 @@ export function buildBaseExterior(root, map, b, myTeam) {
   mark(b.name, pol ? 'policja' : 'baza', pol ? 'KOMENDA GŁÓWNA' : 'KRYJÓWKA ZŁODZIEI', pol ? '#6cb1ff' : '#ff6b5e', b.local(4, P.back + P.D / 2), top + 6.4, 4.2);
   mark('Garaż', 'garaz', '', '#ffb020', b.local(P.garageZone[0], P.back + P.D + 1), P.F + 3.4, 1.9);
   const zones = [b.npc, b.garage.zone];
-  if (b.safe) { zones.push(b.safe.zone); lbl('💰 SEJF', b.safe, 3.1, 'rgba(120,90,0,0.92)', 0.4); }
-  if (b.jailDoor) { zones.push(b.jailDoor); lbl('🔓 DRZWI ARESZTU', b.jailDoor, 2.6, 'rgba(60,60,60,0.85)', 0.4); }
-  if (pol && b.jail) lbl('⛓ ARESZT', b.jail, 3.6, 'rgba(60,60,60,0.9)', 0.55);
+  if (b.safe) { zones.push(b.safe.zone); lbl('{pieniadze} SEJF', b.safe, 3.1, 'rgba(120,90,0,0.92)', 0.4); }
+  if (b.jailDoor) { zones.push(b.jailDoor); lbl('{klodka-otwarta} DRZWI ARESZTU', b.jailDoor, 2.6, 'rgba(60,60,60,0.85)', 0.4); }
+  if (pol && b.jail) lbl('{klodka-zamknieta} ARESZT', b.jail, 3.6, 'rgba(60,60,60,0.9)', 0.55);
   const ringM = new THREE.MeshBasicMaterial({ color: b.team === myTeam ? 0x22d3ee : 0x777777, transparent: true, opacity: 0.7 });
   for (const z of zones) { const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), ringM); ring.rotation.x = -PI / 2; ring.position.set(z.x, Y + 0.24, z.z); root.add(ring); }
 }

@@ -22,7 +22,7 @@ export class VolcanoClient {
     const o = buildCharacter('civ', { seed: 5150, spec: { sex: 'm', outfit: 'shirt', hair: 'cap', beard: '', glasses: 0, pack: 0 }, look: { Shirt: 0x3b5a7a, Accent: 0xb9693a, Pants: 0x3a3f47 } });
     setCharacterWeapon(o, null); o.add(blobShadow(1, 1));
     o.position.set(VM.owner.x, heightAt(map, VM.owner.x, VM.owner.z), VM.owner.z); o.rotation.y = VM.owner.yaw;
-    const t1 = textSprite('🚚 Właściciel wywrotki', { size: 34, color: '#fde68a', scale: 0.3 }); t1.position.y = 2.60; o.add(t1);
+    const t1 = textSprite('Właściciel wywrotki', { size: 34, color: '#fde68a', scale: 0.3 }); t1.position.y = 2.60; o.add(t1);
     if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.05; o.add(t2); }
     scene.add(o); g.baseNpcs.push({ obj: o, b: { team: 'civ', npc: VM.owner } });
     // Artur: root (pozycja i obrót) → pose (stoi / leży / niesiony) → model
@@ -43,7 +43,7 @@ export class VolcanoClient {
     arrow.position.set(Math.sin(ang) * (R - 3), 0.4, Math.cos(ang) * (R - 3)); arrow.rotation.y = ang; arrow.scale.y = 0.15; pg.add(arrow);
     const col = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 140, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     col.position.y = 70; pg.add(col);
-    const tag = textSprite('🌋 TYŁEM DO KRATERU · [Y]', { size: 40, color: '#f3e8ff', bg: 'rgba(76,29,149,0.85)', scale: 0.9 }); tag.position.y = 7; pg.add(tag);
+    const tag = textSprite('TYŁEM DO KRATERU · [Y]', { size: 40, color: '#f3e8ff', bg: 'rgba(76,29,149,0.85)', scale: 0.9 }); tag.position.y = 7; pg.add(tag);
     pg.position.set(park.x, park.y, park.z); pg.visible = false; scene.add(pg); this.parkMark = pg; this.parkRing = ring;
     const sb = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 90, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     sb.visible = false; scene.add(sb); this.beacon = sb;
@@ -164,7 +164,7 @@ export class VolcanoClient {
     const me = g.me, d = (q) => dist(me.x, me.z, q.x, q.z);
     const thief = g.team === 'thieves';
     if (d(VM.owner) < OWNER_R) {
-      if (!thief) return { text: '🚚 Właściciel wywrotki: „Panie władzo, ja tu tylko żwir wożę”.' };
+      if (!thief) return { text: 'Właściciel wywrotki: „Panie władzo, ja tu tylko żwir wożę”.' };
       return { text: '[E] Właściciel wywrotki – zlecenie: Artur do wulkanu', action: () => this.open() };
     }
     const tr = this.truck();
@@ -197,7 +197,7 @@ export class VolcanoClient {
   }
   render() {
     const g = this.g, vc = this.vc || {}, vm = this.vm || {}, S = g.setup, VM = this.VM;
-    $('missionModal').querySelector('h2').textContent = '🌋 Artur do wulkanu';
+    $('missionModal').querySelector('h2').textContent = 'Artur do wulkanu';
     let status, can = false;
     if (vc.st === 2) status = 'Artur już nie wróci. Zniżka −20% działa do końca rundy!';
     else if (vc.st === 1) status = vm.by === g.myId ? 'Wywrotka jest twoja – stoi w garażu za właścicielem.' : 'Ktoś z twojej drużyny już prowadzi to zlecenie.';
@@ -205,11 +205,11 @@ export class VolcanoClient {
     else { status = 'Wywrotka czeka. Bierzesz?'; can = true; }
     const km = ((VM.a.length + VM.b.length) / 1000).toFixed(1);
     $('missionBody').innerHTML = `<p class="mission-quote">„Artur z Bieździadki znowu mi zalazł za skórę. Weź moją wywrotkę, zgarnij go spod szopy, połóż na pace i zawieź w Tatry, nad sam krater. Stań tyłem do wulkanu i podnieś pakę – resztę załatwi grawitacja.”</p>
-      <ul class="mission-list"><li>🚚 Wywrotka: maks. 85 km/h, ciężka · <b>[Y]</b> podnosi i opuszcza pakę (tylko na postoju)</li>
-      <li>🗺 Trasa: Święcany → szopa w Bieździadce → droga w Tatry (ok. ${km} km, fioletowa linia na mapie [M])</li>
-      <li>🧍 Artur jest 2× większy od ciebie – [E] przy nim bierze go do ekwipunku, [E] przy tylnej klapie kładzie na pakę</li>
-      <li>🚨 Gdy tylko zabierzesz Artura, sąsiad dzwoni na policję – zobaczą trasę do wulkanu</li>
-      <li>💰 Nagroda: <b>${fmtM(S.volcanoReward ?? 25000)}</b> do sejfu i <b>−${Math.round((S.volcanoDiscount ?? 0.2) * 100)}%</b> na wszystkie zakupy drużyny do końca rundy</li></ul>
+      <ul class="mission-list"><li>Wywrotka: maks. 85 km/h, ciężka · <b>[Y]</b> podnosi i opuszcza pakę (tylko na postoju)</li>
+      <li>Trasa: Święcany → szopa w Bieździadce → droga w Tatry (ok. ${km} km, fioletowa linia na mapie [M])</li>
+      <li>Artur jest 2× większy od ciebie – [E] przy nim bierze go do ekwipunku, [E] przy tylnej klapie kładzie na pakę</li>
+      <li>Gdy tylko zabierzesz Artura, sąsiad dzwoni na policję – zobaczą trasę do wulkanu</li>
+      <li>Nagroda: <b>${fmtM(S.volcanoReward ?? 25000)}</b> do sejfu i <b>−${Math.round((S.volcanoDiscount ?? 0.2) * 100)}%</b> na wszystkie zakupy drużyny do końca rundy</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
     const btn = $('missionAccept'); btn.disabled = !can;
     btn.onclick = () => { g.net.send({ t: 'volcano', a: 'accept' }); g.closeMission(); };

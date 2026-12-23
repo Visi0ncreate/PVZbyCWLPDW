@@ -1,4 +1,5 @@
 // HUD: pieniądze, zegar, broń, prędkość, minimapa, powiadomienia, napad, pościg, nakładki.
+import { rich } from './uiIcons.js';
 import { CREWS } from '/shared/config.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
@@ -44,7 +45,7 @@ export class Hud {
   el(id) { let e = this.els.get(id); if (!e) { e = $(id); this.els.set(id, e); } return e; }
   // zmiana DOM tylko, gdy wartość jest inna niż ostatnio (przeglądarka nie przelicza wtedy układu strony)
   text(id, v) { const k = 't' + id; if (this.vals.get(k) === v) return; this.vals.set(k, v); this.el(id).textContent = v; }
-  html(id, v) { const k = 'h' + id; if (this.vals.get(k) === v) return; this.vals.set(k, v); this.el(id).innerHTML = v; }
+  html(id, v) { const k = 'h' + id; if (this.vals.get(k) === v) return; this.vals.set(k, v); this.el(id).innerHTML = rich(v); } // {nazwa} = ikona (uiIcons.js)
   css(id, prop, v) { const k = 's' + id + prop; if (this.vals.get(k) === v) return; this.vals.set(k, v); this.el(id).style[prop] = v; }
   cls(id, c, on) { const k = 'c' + id + c; on = !!on; if (this.vals.get(k) === on) return; this.vals.set(k, on); this.el(id).classList.toggle(c, on); }
 
@@ -350,7 +351,7 @@ export class Hud {
     this.cls('timer', 'low', tl < 120);
     const rain = g.rainNow; // v36: ile jeszcze pada
     this.cls('rainChip', 'hidden', !rain.left);
-    if (rain.left) { const rl = Math.ceil(rain.left); this.text('rainChip', `🌧 Deszcz ${Math.floor(rl / 60)}:${String(rl % 60).padStart(2, '0')} · ślisko`); }
+    if (rain.left) { const rl = Math.ceil(rain.left); this.html('rainChip', `{deszcz} Deszcz ${Math.floor(rl / 60)}:${String(rl % 60).padStart(2, '0')} · ślisko`); }
     const th = g.setup.lootThreshold;
     const half = g.setup.half; // v47: bez progu – w 2. połowie pasek pokazuje wynik do pobicia
     if (this.crews) {
@@ -367,7 +368,7 @@ export class Hud {
     // pieniądze
     const mm = s.me;
     this.html('hudMoney', g.team === 'thieves'
-      ? `${fmt(mm.money)}<span class="sm">${mm.money > 0 ? '⚠ niezabezpieczone – zanieś do sejfu' : 'gotówka przy sobie'} · sejf ${this.crews ? 'ekipy' : 'drużyny'} ${fmt(s.loot)}</span>`
+      ? `${fmt(mm.money)}<span class="sm">${mm.money > 0 ? '{ostrzezenie} niezabezpieczone – zanieś do sejfu' : 'gotówka przy sobie'} · sejf ${this.crews ? 'ekipy' : 'drużyny'} ${fmt(s.loot)}</span>`
       : `${fmt(mm.money)}<span class="sm">wypłata +${fmt(g.setup.policeSalary || 0)} za ${mm.salaryIn ?? '-'} s</span>`);
     // drużyna (z licznikiem odsiadki)
     const left = new Map((mm.bail || []).map((b) => [b.id, b.left]));
@@ -400,9 +401,9 @@ export class Hud {
       const air = def.kind === 'heli' || def.kind === 'plane';
       const sk = `${Math.round(Math.abs(spd || 0) / KMH)}|${def.id}|${air ? Math.round(alt) : 0}`;
       if (sk !== this.speedoSig) { this.speedoSig = sk; this.drawSpeedo((spd || 0) / KMH, def.maxSpeed, def.kind, alt); } // tylko gdy wskazanie się zmienia
-      this.text('vehName', def.name + (v.lk ? ' 🔒' : ''));
+      this.html('vehName', def.name + (v.lk ? ' {klodka-zamknieta}' : ''));
       const stallW = def.kind === 'plane' && alt > 2 && Math.abs(spd || 0) < (def.stall || 70) * KMH;
-      this.text('vehAlt', stallW ? '⚠ ZA WOLNO – SAMOLOT OPADA!' : air ? `wysokość ${Math.round(alt)} m` : g.driving && g.local.air && g.local.airT > 0.35 ? 'SKOK!' : (g.driving && g.local.drift > 0.3 ? 'POŚLIZG!' : ''));
+      this.html('vehAlt', stallW ? '{ostrzezenie} ZA WOLNO – SAMOLOT OPADA!' : air ? `wysokość ${Math.round(alt)} m` : g.driving && g.local.air && g.local.airT > 0.35 ? 'SKOK!' : (g.driving && g.local.drift > 0.3 ? 'POŚLIZG!' : ''));
       this.css('vhpFill', 'width', Math.max(0, (v.hp / def.hp) * 100) + '%');
     }
     // broń
@@ -442,15 +443,15 @@ export class Hud {
     const lyBar = !myHeist && !myBreak ? g.kombajn?.bar() || g.lysy?.bar() || g.rotex?.bar() : null; // v29: + „ochroniarz cię widzi” // v17: wieszanie / zrywanie plakatu
     this.cls('heistBox', 'hidden', !myHeist && !myBreak && !lyBar);
     this.css('heistFill', 'background', lyBar?.color || ''); // v44: hałas – zielony, żółty, czerwony
-    if (lyBar) { this.text('heistTitle', lyBar.title); this.css('heistFill', 'width', lyBar.pr * 100 + '%'); this.text('heistText', lyBar.text); }
+    if (lyBar) { this.html('heistTitle', lyBar.title); this.css('heistFill', 'width', lyBar.pr * 100 + '%'); this.text('heistText', lyBar.text); }
     if (myHeist) {
       const dur = myHeist.d || g.setup.heistDurationSec;
-      this.text('heistTitle', '💰 NAPAD W TOKU');
+      this.html('heistTitle', '{pieniadze} NAPAD W TOKU');
       this.css('heistFill', 'width', myHeist.pr * 100 + '%');
       this.text('heistText', `${g.map.targets[myHeist.tg].name} – ${Math.floor(myHeist.pr * dur)} / ${dur} s · nie ruszaj się ze strefy!`);
     } else if (myBreak) {
       const dur = g.setup.breakoutSec;
-      this.text('heistTitle', '🔓 ODBIJANIE Z ARESZTU');
+      this.html('heistTitle', '{klodka-otwarta} ODBIJANIE Z ARESZTU');
       this.css('heistFill', 'width', myBreak.pr * 100 + '%');
       this.text('heistText', `${g.names.get(myBreak.by) || '?'} wyważa drzwi – ${Math.floor(myBreak.pr * dur)} / ${dur} s`);
     }
@@ -461,15 +462,15 @@ export class Hud {
     if (showM && ms.sg >= 2) { // v19: łódź / samolot
       const boat = ms.bid != null ? g.vehicles.get(ms.bid) : null, plane = ms.pid != null ? g.vehicles.get(ms.pid) : null;
       const pol = g.team === 'police', need = (v, n) => (v && v.lk ? `${v.kh || 0}/${n}` : 'otwarty');
-      this.text('missionTitle', pol ? '🚨 KRADZIEŻ SAMOLOTU' : ms.sg === 2 ? '🚤 ŁÓDŹ I SAMOLOT ŚLUSARZA' : '✈ LOT NA WIEŻOWIEC');
+      this.html('missionTitle', pol ? '{alarm} KRADZIEŻ SAMOLOTU' : ms.sg === 2 ? 'ŁÓDŹ I SAMOLOT ŚLUSARZA' : 'LOT NA WIEŻOWIEC');
       const prog = ms.sg === 3 ? 0.66 : boat && !boat.lk ? 0.4 : 0.2;
       this.css('missionFill', 'width', prog * 100 + '%'); this.css('missionMark', 'display', 'none');
       this.html('missionText', pol ? 'Złodzieje ukradli samolot z pasa na morzu i lecą nad Jasło. Zestrzel go albo czekaj na nich przy wieżowcach!'
-        : ms.sg === 2 ? `Łódź przy pomoście latarni – kłódka: <b>${need(boat, 3)}</b> · samolot na pasie startowym – zamek: <b>${need(plane, 10)}</b><br>Uderzaj łomem [LPM]. Płyń łodzią na pas startowy na morzu i zacumuj w zielonym kręgu ⚓ [E].`
+        : ms.sg === 2 ? `Łódź przy pomoście latarni – kłódka: <b>${need(boat, 3)}</b> · samolot na pasie startowym – zamek: <b>${need(plane, 10)}</b><br>Uderzaj łomem [LPM]. Płyń łodzią na pas startowy na morzu i zacumuj w zielonym kręgu [E].`
         : 'Przeleć nad dachem <b>Wieży Zachodniej</b> – wyższego wieżowca w Jaśle (zielony słup, zielone kółko na mapie) – a samolot sam zaparkuje. Niższa wieża się nie liczy. <b style="color:#fca5a5">Nie zahacz o żaden budynek!</b>');
     } else if (showM) {
       const pct = Math.round(ms.pr * 100), alertAt = Math.round((g.setup.missionAlertShare ?? 0.3) * 100);
-      this.text('missionTitle', g.team === 'police' ? '🚨 PRZEMYT: BUS Z TAJNYM TOWAREM' : '🚐 ROBOTA DLA ŚLUSARZA: BUS DO LATARNI');
+      this.html('missionTitle', g.team === 'police' ? '{alarm} PRZEMYT: BUS Z TAJNYM TOWAREM' : 'ROBOTA DLA ŚLUSARZA: BUS DO LATARNI');
       this.css('missionFill', 'width', pct + '%'); this.css('missionMark', 'left', alertAt + '%'); this.css('missionMark', 'display', '');
       const inVan = g.myVehicle && g.myVehicle.id === ms.vid;
       this.html('missionText', g.team === 'police'
@@ -481,7 +482,7 @@ export class Hud {
     if (!showM && vm && vm.ph && vc) {
       boxOn = true;
       const pol = g.team === 'police', at = vc.at;
-      this.text('missionTitle', pol ? '🚨 PORWANIE ARTURA' : '🌋 ARTUR DO WULKANU');
+      this.html('missionTitle', pol ? '{alarm} PORWANIE ARTURA' : 'ARTUR DO WULKANU');
       const stage = vm.ph === 1 ? 0.15 : at === 'carried' ? 0.4 : at === 'bed' ? 0.7 : 0.4;
       this.css('missionFill', 'width', Math.round(stage * 100) + '%'); this.css('missionMark', 'display', 'none');
       const carrier = vc.pid ? g.names.get(vc.pid) : null;
@@ -496,7 +497,7 @@ export class Hud {
     const lp = !boxOn ? g.kombajn?.panel() || g.rotex?.panel() || g.lysy?.panel() || g.jeweler?.panel() : null; // v29: + dostawa z Rotexu // v20: panel napadu na jubilera
     if (lp) {
       boxOn = true;
-      this.text('missionTitle', lp.title); this.css('missionFill', 'width', Math.round(lp.pct * 100) + '%'); this.css('missionMark', 'display', 'none');
+      this.html('missionTitle', lp.title); this.css('missionFill', 'width', Math.round(lp.pct * 100) + '%'); this.css('missionMark', 'display', 'none');
       this.html('missionText', lp.html);
     }
     this.cls('missionBox', 'hidden', !boxOn);
@@ -507,13 +508,13 @@ export class Hud {
       const my = (mm.bail || []).find((b) => b.id === g.myId);
       const mmss = `${Math.floor(mm.jl / 60)}:${String(mm.jl % 60).padStart(2, '0')}`;
       this.cls('overlay', 'hidden', false);
-      this.html('overlay', mm.jl < 0 ? `⛓ WIĘZIEŃ<div class="sm">Siedzisz bez limitu czasu · kaucja ${my ? fmt(my.amount) : '-'} [B] (gotówką lub z sejfu drużyny)<br>Koledzy mogą cię odbić przy drzwiach aresztu${s.bo ? ` – <b>odbijanie trwa ${Math.round(s.bo.pr * 100)}%</b>` : ''}.</div>`
-        : `⛓ WIĘZIEŃ · ${mmss}<div class="sm">Do końca odsiadki: ${mmss} · kaucja ${my ? fmt(my.amount) : '-'} [B] (gotówką lub z sejfu drużyny)<br>Koledzy mogą cię odbić przy drzwiach aresztu${s.bo ? ` – <b>odbijanie trwa ${Math.round(s.bo.pr * 100)}%</b>` : ''}.</div>`);
+      this.html('overlay', mm.jl < 0 ? `{klodka-zamknieta} WIĘZIEŃ<div class="sm">Siedzisz bez limitu czasu · kaucja ${my ? fmt(my.amount) : '-'} [B] (gotówką lub z sejfu drużyny)<br>Koledzy mogą cię odbić przy drzwiach aresztu${s.bo ? ` – <b>odbijanie trwa ${Math.round(s.bo.pr * 100)}%</b>` : ''}.</div>`
+        : `{klodka-zamknieta} WIĘZIEŃ · ${mmss}<div class="sm">Do końca odsiadki: ${mmss} · kaucja ${my ? fmt(my.amount) : '-'} [B] (gotówką lub z sejfu drużyny)<br>Koledzy mogą cię odbić przy drzwiach aresztu${s.bo ? ` – <b>odbijanie trwa ${Math.round(s.bo.pr * 100)}%</b>` : ''}.</div>`);
     } else this.cls('overlay', 'hidden', true);
     // podpowiedź
     const hint = this.el('hint');
     this.css('hint', 'display', g.hintText ? 'block' : 'none');
-    if (hint.dataset.t !== g.hintText) { hint.dataset.t = g.hintText || ''; hint.innerHTML = esc(g.hintText || '').replace(/\[([^\]]+)\]/g, '<kbd>$1</kbd>'); }
+    if (hint.dataset.t !== g.hintText) { hint.dataset.t = g.hintText || ''; hint.innerHTML = rich(esc(g.hintText || '').replace(/\[([^\]]+)\]/g, '<kbd>$1</kbd>')); }
     // minimapa 20 razy na sekundę; duża mapa odświeża się sama, gdy jest otwarta
     this.mapAcc += dt;
     const want = settings().miniView, far = Math.abs(want - this.miniView) > 1; if (far) this.miniView += (want - this.miniView) * Math.min(1, dt * 10); else this.miniView = want;

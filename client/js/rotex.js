@@ -82,7 +82,7 @@ export class RotexClient {
     const beam = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3.2, 16, 1, true).translate(0, -1.6, 0).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
     beam.position.set(0.22, 1.12, 0.45); beam.rotation.x = 0.08; o.add(beam);
-    const tag = textSprite('🔦 Ochroniarz', { size: 30, color: '#fde68a', scale: 0.26 }); tag.position.y = 2.2; o.add(tag);
+    const tag = textSprite('Ochroniarz', { size: 30, color: '#fde68a', scale: 0.26 }); tag.position.y = 2.2; o.add(tag);
     g.scene.add(o); this.guard = o; this.gx = null;
     // plama światła latarki (wielokąt promieni – kończy się na ścianach i regałach)
     const pos = new Float32Array((RAYS + 2) * 3), idx = [];
@@ -134,7 +134,7 @@ export class RotexClient {
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.2; mk.add(ring);
     const col = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 120, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     col.position.y = 60; mk.add(col);
-    const t = textSprite('📦 Simon kicked – stań tu dostawczakiem', { size: 36, color: '#dcfce7', bg: 'rgba(20,83,45,.85)', scale: 0.8 }); t.position.y = 6; mk.add(t);
+    const t = textSprite('{paczka} Simon kicked – stań tu dostawczakiem', { size: 36, color: '#dcfce7', bg: 'rgba(20,83,45,.85)', scale: 0.8 }); t.position.y = 6; mk.add(t);
     mk.position.set(D.x, gy, D.z); mk.visible = false; g.scene.add(mk); this.dropMark = mk; this.dropRing = ring;
     const vb = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 90, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     vb.visible = false; g.scene.add(vb); this.vanBeacon = vb;
@@ -149,10 +149,10 @@ export class RotexClient {
       g.scene.add(o); g.baseNpcs.push({ obj: o, b: { team: 'civ', npc: n } });
       return o;
     };
-    const f = mk(R.fneg, 2929, { Shirt: 0xc8553d, Pants: 0x1f2937, Shoes: 0x111111, Hair: 0x57534e }, '📋 T. Fnęg (kierownik zmiany)', '#fecaca', { outfit: 'shirt', hair: 'side', beard: '', glasses: 1, pack: 0 });
+    const f = mk(R.fneg, 2929, { Shirt: 0xc8553d, Pants: 0x1f2937, Shoes: 0x111111, Hair: 0x57534e }, 'T. Fnęg (kierownik zmiany)', '#fecaca', { outfit: 'shirt', hair: 'side', beard: '', glasses: 1, pack: 0 });
     if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.05; f.add(t2); }
     const s = R.simon;
-    mk({ x: s.x, z: s.z, yaw: s.yaw }, 7331, { Shirt: 0x111111, Pants: 0x374151, Shoes: 0xe5e7eb, Hair: 0x0c0a09 }, '🕶 Simon kicked', '#bbf7d0', { outfit: 'hoodie', hair: 'beanie', beard: 'goatee', glasses: 0, pack: 0 });
+    mk({ x: s.x, z: s.z, yaw: s.yaw }, 7331, { Shirt: 0x111111, Pants: 0x374151, Shoes: 0xe5e7eb, Hair: 0x0c0a09 }, 'Simon kicked', '#bbf7d0', { outfit: 'hoodie', hair: 'beanie', beard: 'goatee', glasses: 0, pack: 0 });
   }
 
   // ---------------------------------------------------------------- stan z serwera
@@ -281,14 +281,14 @@ export class RotexClient {
       }
     }
     if (dist(me.x, me.z, R.fneg.x, R.fneg.z) < SH.NPC_R && Math.abs(me.y - R.y) < 1.5 && !at(R.liftTop, SH.SPOT_R + 0.4)) { // przy drzwiach windy [E] należy do windy
-      if (!thief) return { text: '📋 T. Fnęg: „Dzień dobry, panie władzo. Inwentaryzacja, nic ciekawego”.' };
-      if (rc.st === 2) return { text: '📋 T. Fnęg: „Simon zadowolony. Na dziś koniec, idź już”.' };
+      if (!thief) return { text: 'T. Fnęg: „Dzień dobry, panie władzo. Inwentaryzacja, nic ciekawego”.' };
+      if (rc.st === 2) return { text: 'T. Fnęg: „Simon zadowolony. Na dziś koniec, idź już”.' };
       return { text: '[E] T. Fnęg – zlecenie „Dostawa z Rotexu”', action: () => this.open() };
     }
-    if (at(R.stairsTop)) return rc.st === 1 ? { text: '[E] Zejdź do piwnicy', action: () => g.net.send({ t: 'rotex', a: 'stairs' }) } : { text: '🔒 Drzwi do piwnicy – zamknięte na klucz' };
+    if (at(R.stairsTop)) return rc.st === 1 ? { text: '[E] Zejdź do piwnicy', action: () => g.net.send({ t: 'rotex', a: 'stairs' }) } : { text: '{klodka-zamknieta} Drzwi do piwnicy – zamknięte na klucz' };
     if (at(R.stairsBottom)) return { text: '[E] Wejdź po schodach na zaplecze', action: () => g.net.send({ t: 'rotex', a: 'stairs' }) };
     if (at(R.liftBottom) || at(R.liftTop, SH.SPOT_R + 0.4)) {
-      if (rc.st !== 1) return { text: '🔒 Winda towarowa – wyłączona' };
+      if (rc.st !== 1) return { text: '{klodka-zamknieta} Winda towarowa – wyłączona' };
       return { text: at(R.liftBottom) ? '[E] Winda towarowa – na rampę za sklepem' : '[E] Winda towarowa – do piwnicy', action: () => g.net.send({ t: 'rotex', a: 'lift' }) };
     }
     const ps = rc.p || [];
@@ -310,7 +310,7 @@ export class RotexClient {
   }
   render() {
     const g = this.g, rc = this.rc || {}, m = this.me || {}, S = g.setup;
-    $('missionModal').querySelector('h2').textContent = '📦 Dostawa z Rotexu';
+    $('missionModal').querySelector('h2').textContent = 'Dostawa z Rotexu';
     let status, can = false;
     if (rc.st === 2) status = 'Towar dostarczony – na dziś koniec.';
     else if (rc.st === 1) status = 'Ktoś z twojej drużyny już wynosi palety.';
@@ -318,13 +318,13 @@ export class RotexClient {
     else { status = 'T. Fnęg czeka na odpowiedź. Bierzesz?'; can = true; }
     const full = S.rotexReward ?? 20000, bonus = Math.round((S.rotexSilentBonus ?? 0.5) * 100);
     $('missionBody').innerHTML = `<p class="mission-quote">„Słuchaj, ja tu jestem tylko kierownikiem zmiany. Drzwi do piwnicy na zapleczu dziś… przypadkiem nie będą zamknięte. Na dole stoi dziesięć palet – mają trafić do dostawczaka przy rampie, a potem do Simona w Gamracie. Jedź przez Święcany, tak jak się umawialiśmy. I uważaj na ochroniarza z latarką – jak cię zobaczy, to mnie tu nie było.”</p>
-      <ul class="mission-list"><li>🚪 <b>[E]</b> przy drzwiach na zapleczu sklepu – schody do piwnicy</li>
-      <li>📦 <b>[E]</b> przy palecie – wózek paletowy (wolniej, bez broni). Z paletą tylko <b>windą towarową</b> na rampę, potem <b>[E]</b> przy tylnych drzwiach dostawczaka</li>
-      <li>🔦 Ochroniarz chodzi po piwnicy. Nie wchodź w światło jego latarki (żółta plama). Kucaj [C] i chowaj się za regałami – jak cię zobaczy, <b>policja od razu dostaje zgłoszenie</b></li>
-      <li>🚐 Z ${SH.PALLETS} paletami: <b>przez Święcany do Simona kicked w Gamracie</b> (trasa na mapie [M])</li>
-      <li>⭕ Na miejscu rozpakujcie wszystkie palety: <b>[E]</b> przy tylnych drzwiach. Policjant, który postoi w kółku wokół auta ${S.rotexCaptureSec ?? 15} s, przejmuje towar</li>
-      <li>❌ Koniec także, gdy policja złapie całą ekipę albo auto zostanie zniszczone</li>
-      <li>💰 Nagroda do sejfu: do <b>${fmtM(full)}</b> – im więcej szkód na aucie, tym mniej. Bez alarmu: <b>+${bonus}%</b></li></ul>
+      <ul class="mission-list"><li><b>[E]</b> przy drzwiach na zapleczu sklepu – schody do piwnicy</li>
+      <li><b>[E]</b> przy palecie – wózek paletowy (wolniej, bez broni). Z paletą tylko <b>windą towarową</b> na rampę, potem <b>[E]</b> przy tylnych drzwiach dostawczaka</li>
+      <li>Ochroniarz chodzi po piwnicy. Nie wchodź w światło jego latarki (żółta plama). Kucaj [C] i chowaj się za regałami – jak cię zobaczy, <b>policja od razu dostaje zgłoszenie</b></li>
+      <li>Z ${SH.PALLETS} paletami: <b>przez Święcany do Simona kicked w Gamracie</b> (trasa na mapie [M])</li>
+      <li>Na miejscu rozpakujcie wszystkie palety: <b>[E]</b> przy tylnych drzwiach. Policjant, który postoi w kółku wokół auta ${S.rotexCaptureSec ?? 15} s, przejmuje towar</li>
+      <li>Koniec także, gdy policja złapie całą ekipę albo auto zostanie zniszczone</li>
+      <li>Nagroda do sejfu: do <b>${fmtM(full)}</b> – im więcej szkód na aucie, tym mniej. Bez alarmu: <b>+${bonus}%</b></li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
     const btn = $('missionAccept'); btn.disabled = !can;
     btn.onclick = () => { g.net.send({ t: 'rotex', a: 'accept' }); g.closeMission(); };
@@ -336,13 +336,13 @@ export class RotexClient {
     const n = rc.n || 0, pol = g.team === 'police', U = rc.u, S = g.setup;
     if (U) {
       const N = SH.PALLETS, pay = fmtM(S.rotexCaptureReward ?? 15000), cap = S.rotexCaptureSec ?? 15;
-      if (pol) return { title: '⭕ PRZEJMIJ DOSTAWCZAK', pct: U[2] / N, html: `Złodzieje rozpakowali <b>${U[2]}/${N}</b> palet. Stań <b>pieszo w kółku</b> na ${cap} s – <b>${pay}</b> dla policji.` };
-      return { title: '📦 ROZPAKUJCIE PALETY', pct: U[2] / N, html: `Rozpakowane: <b>${U[2]}/${N}</b> · [E] przy tylnych drzwiach. ${U[4] === 2 ? '<b style="color:#fca5a5">Policja w kółku – wygońcie ją!</b>' : `Nie wpuśćcie policji do kółka na ${cap} s.`}` };
+      if (pol) return { title: 'PRZEJMIJ DOSTAWCZAK', pct: U[2] / N, html: `Złodzieje rozpakowali <b>${U[2]}/${N}</b> palet. Stań <b>pieszo w kółku</b> na ${cap} s – <b>${pay}</b> dla policji.` };
+      return { title: '{paczka} ROZPAKUJCIE PALETY', pct: U[2] / N, html: `Rozpakowane: <b>${U[2]}/${N}</b> · [E] przy tylnych drzwiach. ${U[4] === 2 ? '<b style="color:#fca5a5">Policja w kółku – wygońcie ją!</b>' : `Nie wpuśćcie policji do kółka na ${cap} s.`}` };
     }
-    if (pol) return m.al ? { title: '🚨 KRADZIEŻ Z ROTEXU', pct: n / SH.PALLETS, html: rc.al ? `Alarm w Rotexie! Złodzieje wynoszą palety z piwnicy do dostawczaka (${n}/${SH.PALLETS}). Zatrzymaj ich albo zniszcz dostawczak (czerwony słup).` : 'Dostawczak pełen palet z Rotexu jedzie na wschód (czerwony słup, mapa [M]). Zatrzymaj go!' } : null;
+    if (pol) return m.al ? { title: '{alarm} KRADZIEŻ Z ROTEXU', pct: n / SH.PALLETS, html: rc.al ? `Alarm w Rotexie! Złodzieje wynoszą palety z piwnicy do dostawczaka (${n}/${SH.PALLETS}). Zatrzymaj ich albo zniszcz dostawczak (czerwony słup).` : 'Dostawczak pełen palet z Rotexu jedzie na wschód (czerwony słup, mapa [M]). Zatrzymaj go!' } : null;
     const v = this.van(), hp = v ? Math.round((v.hp / (v.def.hp || 400)) * 100) : 100;
-    if (n < SH.PALLETS) return { title: '📦 DOSTAWA Z ROTEXU', pct: (n / SH.PALLETS) * 0.6, html: `Palety w dostawczaku: <b>${n}/${SH.PALLETS}</b>${m.pl != null ? ' · <b>pchasz wózek</b> – do windy towarowej, potem do auta' : ''}<br>${rc.al ? '<b style="color:#fca5a5">Alarm! Policja już jedzie – premia za cichą robotę przepadła.</b>' : 'Ochroniarz cię nie widział – policja nic nie wie. Unikaj żółtego światła latarki.'}` };
-    return { title: '🚐 DOSTAWA DO SIMONA', pct: m.via ? 0.85 : 0.7, html: `${m.via ? '✅ Święcany' : '⬜ Przejazd przez <b>Święcany</b>'} · potem do <b>Simona kicked w Gamracie</b> (zielony słup)<br>Stan auta: <b>${hp}%</b> – każda rysa to mniej kasy. <b style="color:#fca5a5">Policja wie o dostawczaku!</b>` };
+    if (n < SH.PALLETS) return { title: '{paczka} DOSTAWA Z ROTEXU', pct: (n / SH.PALLETS) * 0.6, html: `Palety w dostawczaku: <b>${n}/${SH.PALLETS}</b>${m.pl != null ? ' · <b>pchasz wózek</b> – do windy towarowej, potem do auta' : ''}<br>${rc.al ? '<b style="color:#fca5a5">Alarm! Policja już jedzie – premia za cichą robotę przepadła.</b>' : 'Ochroniarz cię nie widział – policja nic nie wie. Unikaj żółtego światła latarki.'}` };
+    return { title: 'DOSTAWA DO SIMONA', pct: m.via ? 0.85 : 0.7, html: `${m.via ? '<b class="ok">✓</b> Święcany' : 'Przejazd przez <b>Święcany</b>'} · potem do <b>Simona kicked w Gamracie</b> (zielony słup)<br>Stan auta: <b>${hp}%</b> – każda rysa to mniej kasy. <b style="color:#fca5a5">Policja wie o dostawczaku!</b>` };
   }
   bar() {
     if (this.g.rival('rotex')) return null;
@@ -350,11 +350,11 @@ export class RotexClient {
     const U = this.rc?.st === 1 ? this.rc.u : null;
     if (U && U[3] > 0 && (this.g.team === 'thieves' || dist(this.g.me.x, this.g.me.z, U[0], U[1]) < 60)) {
       const cap = this.g.setup.rotexCaptureSec ?? 15, th = this.g.team === 'thieves';
-      return { title: th ? '🚨 POLICJA PRZEJMUJE TOWAR' : '⭕ PRZEJMOWANIE DOSTAWCZAKA', pr: Math.min(1, U[3] / cap), text: `${Math.floor(U[3])} / ${cap} s · ${th ? 'wygońcie ją z kółka!' : 'nie wychodź z kółka!'}` };
+      return { title: th ? '{alarm} POLICJA PRZEJMUJE TOWAR' : 'PRZEJMOWANIE DOSTAWCZAKA', pr: Math.min(1, U[3] / cap), text: `${Math.floor(U[3])} / ${cap} s · ${th ? 'wygońcie ją z kółka!' : 'nie wychodź z kółka!'}` };
     }
-    if (U && up != null) return { title: '📦 ROZPAKOWUJESZ PALETĘ', pr: Math.min(1, up), text: `${U[2] + 1} / ${SH.PALLETS} · zostań przy tylnych drzwiach` };
+    if (U && up != null) return { title: '{paczka} ROZPAKOWUJESZ PALETĘ', pr: Math.min(1, up), text: `${U[2] + 1} / ${SH.PALLETS} · zostań przy tylnych drzwiach` };
     const s = this.me?.sus; if (!s || this.g.team !== 'thieves' || this.rc?.st !== 1) return null;
-    return { title: this.rc?.al ? '🚨 OCHRONIARZ CIĘ WIDZI' : '👁 OCHRONIARZ COŚ ZAUWAŻYŁ', pr: s, text: this.rc?.al ? 'Alarm już wyje – uciekaj z towarem!' : 'Zejdź z jego światła, zanim włączy alarm!' };
+    return { title: this.rc?.al ? '{alarm} OCHRONIARZ CIĘ WIDZI' : 'OCHRONIARZ COŚ ZAUWAŻYŁ', pr: s, text: this.rc?.al ? 'Alarm już wyje – uciekaj z towarem!' : 'Zejdź z jego światła, zanim włączy alarm!' };
   }
   drawMap(ctx, P, inView, upright, k, full, now, PIN) {
     const g = this.g, R = this.R, rc = this.rc || {}, m = this.me || {}; if (!R) return;

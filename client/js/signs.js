@@ -2,6 +2,7 @@
 // miastami, bazami, sklepami i napadami (pinezka z mapy + tablica ze ściętymi rogami); boardSprite – szyld nad witryną.
 import * as THREE from 'three';
 import { pinImage } from './mapIcons.js';
+import { parts, iconImage } from './uiIcons.js';
 
 const F = (w, px) => `${w} ${px}px Rajdhani, system-ui, sans-serif`;
 const cut = (x, a, b, w, h, c) => { x.beginPath(); x.moveTo(a + c, b); x.lineTo(a + w, b); x.lineTo(a + w, b + h - c); x.lineTo(a + w - c, b + h); x.lineTo(a, b + h); x.lineTo(a, b + c); x.closePath(); };
@@ -25,17 +26,23 @@ function live(render, images = []) {
 
 // Tabliczka: ciemny panel ze ściętymi rogami i kolorowym paskiem (kolor napisu). bg = null → sam napis z obrysem.
 export function textSprite(text, { size = 48, color = '#fff', bg = 'rgba(0,0,0,0.55)', scale = 1 } = {}) {
+  const P = parts(text), IC = 1.25, wide = (f, px) => P.reduce((a, q) => a + (q.icon ? px * IC : measure(f, q)), 0); // {nazwa} w tekście = ikona (uiIcons.js)
   return live((c, s) => {
-    const k = 1.35, px = Math.round(size * k), f = F(700, px), w = Math.ceil(measure(f, text)) + px * 1.15, h = Math.round(px * 1.5); c.width = w; c.height = h; const x = c.getContext('2d');
+    const k = 1.35, px = Math.round(size * k), f = F(700, px), tw = wide(f, px), w = Math.ceil(tw + px * 1.15), h = Math.round(px * 1.5); c.width = w; c.height = h; const x = c.getContext('2d');
     if (bg) {
       cut(x, 1, 1, w - 2, h - 2, px * 0.32); const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(24,30,40,.92)'); g.addColorStop(1, 'rgba(8,11,16,.92)'); x.fillStyle = g; x.fill();
       if (bg !== 'rgba(0,0,0,0.55)') { x.save(); x.globalAlpha = 0.55; x.fillStyle = bg; x.fill(); x.restore(); }
       x.lineWidth = Math.max(1.5, px * 0.04); x.strokeStyle = 'rgba(255,255,255,.22)'; x.stroke(); x.save(); x.clip(); x.fillStyle = color; x.fillRect(0, 0, px * 0.13, h); x.restore();
     }
-    x.font = f; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = color;
-    if (!bg) { x.lineWidth = px * 0.14; x.lineJoin = 'round'; x.strokeStyle = 'rgba(0,0,0,.7)'; x.strokeText(text, w / 2, h / 2 + px * 0.04); }
-    x.fillText(text, w / 2, h / 2 + px * 0.04); s.scale.set((w / h) * 2 * scale, 2 * scale, 1);
-  });
+    x.font = f; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillStyle = color; x.lineWidth = px * 0.14; x.lineJoin = 'round'; x.strokeStyle = 'rgba(0,0,0,.7)';
+    let at = (w - tw) / 2; const y = h / 2 + px * 0.04;
+    for (const q of P) {
+      if (q.icon) { const im = iconImage(q.icon); if (im.complete && im.naturalWidth) x.drawImage(im, at, (h - px * IC) / 2, px * IC, px * IC); at += px * IC; continue; }
+      if (!bg) x.strokeText(q, at, y);
+      x.fillText(q, at, y); at += measure(f, q);
+    }
+    s.scale.set((w / h) * 2 * scale, 2 * scale, 1);
+  }, P.filter((q) => q.icon).map((q) => iconImage(q.icon)));
 }
 
 // Znak miejsca: pinezka z mapy, nazwa wielkimi literami, podpis i strzałka w dół. scale = wysokość tablicy (m).

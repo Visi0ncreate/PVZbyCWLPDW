@@ -13,7 +13,7 @@ import { jewelerRoom, caseBase, caseGlass, caseShards, caseLoot } from './interi
 import { pin, JEWELER_PIN } from './mapIcons.js';
 
 const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
-const EMO = { diamonds: '💎', gold: '🥇', watches: '⌚', rings: '💍', pearls: '⚪', necklaces: '📿' };
+const EMO = { diamonds: '{diamenty}', gold: '{zloto}', watches: '{zegarki}', rings: '{pierscionki}', pearls: '{perly}', necklaces: '{naszyjniki}' }; // ikony (uiIcons.js)
 const FLOOR_NAME = ['parter – hol', '1. piętro – salon', '2. piętro – salon', '3. piętro – lasery', '4. piętro – lasery'];
 
 function canvasTex(w, h, draw, repeat = null) {
@@ -87,7 +87,7 @@ export class JewelerClient {
       const w = buildFoldedGlider(i); w.rotation.y = Math.PI / 2; w.position.set(kx0 - 1.2, J.roofY + 0.6 + i * 0.45, (kz0 + kz1) / 2); k.add(w);
     }
     g.add(bake(k));
-    const lt = textSprite('🛗 WINDA · 🪂 LOTNIE', { size: 36, color: '#fde68a', bg: 'rgba(17,24,39,0.85)', scale: 0.7 });
+    const lt = textSprite('{winda} WINDA · {lotnia} LOTNIE', { size: 36, color: '#fde68a', bg: 'rgba(17,24,39,0.85)', scale: 0.7 });
     lt.position.set((kx0 + kx1) / 2, J.roofY + 4.4, (kz0 + kz1) / 2); g.add(lt);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.7 }));
     ring.position.set(L.x, J.roofY + 0.05, L.z); g.add(ring);
@@ -115,13 +115,13 @@ export class JewelerClient {
     }
     if (k === 4) { // winda na dach
       const L = J.lift, dx = Math.sign(L.x - J.x), dz = Math.sign(L.z - J.z);
-      const lbl = textSprite('🛗 WINDA NA DACH · 🪂 lotnia', { size: 34, color: '#fde68a', bg: 'rgba(17,24,39,0.85)', scale: 0.32 });
+      const lbl = textSprite('{winda} WINDA NA DACH · {lotnia} lotnia', { size: 34, color: '#fde68a', bg: 'rgba(17,24,39,0.85)', scale: 0.32 });
       lbl.position.set(L.x + dx * 1.4, y + 3.9, L.z + dz * 2.6); grp.add(lbl);
       const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.9, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.7 }));
       ring.position.set(L.x, y + 0.06, L.z); grp.add(ring);
     }
     if (lasersFloor) {
-      const title = textSprite(`⚠ ${k}. PIĘTRO – SYSTEM LASEROWY`, { size: 34, color: '#fecaca', bg: 'rgba(127,29,29,0.85)', scale: 0.32 });
+      const title = textSprite(`{ostrzezenie} ${k}. PIĘTRO – SYSTEM LASEROWY`, { size: 34, color: '#fecaca', bg: 'rgba(127,29,29,0.85)', scale: 0.32 });
       const st = JW.arrivalPoint(J, J.start[k]); title.position.set(st.x + (J.x - st.x) * 0.25, y + 4.4, st.z + (J.z - st.z) * 0.25); grp.add(title);
       for (const l of J.lasers) if (l.f === k) this.buildLaser(grp, l, y);
     }
@@ -137,7 +137,7 @@ export class JewelerClient {
     const add = (m) => { const q = m.clone(); o.add(q); return q; };
     add(G.base);
     const glass = G.glass.map(add), shards = add(G.shards), loot = add(G.loot[c.kind] ||= caseLoot(c.kind));
-    const tag = textSprite(`${EMO[c.kind] || '💎'} ${c.name}`, { size: 30, color: '#fde68a', bg: 'rgba(17,24,39,0.75)', scale: 0.17 });
+    const tag = textSprite(`${EMO[c.kind] || '{diamenty}'} ${c.name}`, { size: 30, color: '#fde68a', bg: 'rgba(17,24,39,0.75)', scale: 0.17 });
     tag.position.y = 1.6; o.add(tag);
     grp.add(o);
     this.crates[c.i] = { c, o, glass, shards, loot, tag, h: -1 };
@@ -245,19 +245,19 @@ export class JewelerClient {
     if (JW.nearRoofLift(J, me.x, me.z, me.y)) return { text: '[E] Winda w dół – 4. piętro (lasery)', action: () => g.net.send({ t: 'jw' }) };
     const f = this.myFloor();
     if (f < 0) {
-      if (Math.abs(me.y - J.y0) < 3 && dist(me.x, me.z, J.door.x, J.door.z) < 5) return { text: `💎 Jubiler „Diament” – wejście. Gabloty na 1. i 2. piętrze, lasery na 3. i 4., ucieczka lotnią z dachu.` };
+      if (Math.abs(me.y - J.y0) < 3 && dist(me.x, me.z, J.door.x, J.door.z) < 5) return { text: `{diamenty} Jubiler „Diament” – wejście. Gabloty na 1. i 2. piętrze, lasery na 3. i 4., ucieczka lotnią z dachu.` };
       return null;
     }
     const sp = JW.spotNear(J, f, me.x, me.z);
     if (sp) {
-      if (sp.kind === 'liftUp') return { text: thief ? '[E] Winda na dach – czeka tam jednorazowa lotnia 🪂' : '[E] Winda na dach', action: () => g.net.send({ t: 'jw' }) };
+      if (sp.kind === 'liftUp') return { text: thief ? '[E] Winda na dach – czeka tam jednorazowa lotnia {lotnia}' : '[E] Winda na dach', action: () => g.net.send({ t: 'jw' }) };
       const where = sp.to === 0 ? 'parter' : `${sp.to}. piętro${sp.to >= 3 ? ' (lasery)' : ''}`;
       return { text: `[E] Schody ${sp.kind === 'up' ? 'w górę' : 'w dół'} – ${where}`, action: () => g.net.send({ t: 'jw' }) };
     }
     if (JW.CRATE_FLOORS.includes(f)) {
       const best = JW.crateNear(J, f, me.x, me.z);
       if (best) {
-        const h = this.hits(best.i), need = this.need, emo = EMO[best.kind] || '💎';
+        const h = this.hits(best.i), need = this.need, emo = EMO[best.kind] || '{diamenty}';
         if (h > need) return { text: `${emo} Gablota (${best.name}) – pusta` };
         if (h === need) return thief ? { text: `[E] ${emo} Zbierz: ${best.name} ×${JW.KIND_BY_ID[best.kind].qty}`, action: () => g.net.send({ t: 'jw', a: 'take' }) } : { text: `${emo} Rozbita gablota: ${best.name}` };
         if (!thief) return { text: `${emo} Gablota jubilera: ${best.name}${h ? ` · ktoś ją rozbija (${h}/${need})` : ''}` };
@@ -282,8 +282,8 @@ export class JewelerClient {
   roofHint() {
     const g = this.g, me = g.me, dk = deckAt(g.map, me.x, me.z);
     if (!dk || dk.kind !== 'roof' || me.y < dk.y - 1 || g.me.glide) return null;
-    if (g.canGlide()) return { text: `🪂 Zejdź z krawędzi dachu – ${g.hasParaglider() ? 'paralotnia' : 'lotnia'} rozłoży się sama` };
-    return { text: `⚠ Nie masz lotni – skok z dachu to śmierć!${this.J && dk.tower === this.J.tower ? ' Zjedź windą [E] przy kiosku.' : ''}` };
+    if (g.canGlide()) return { text: `{lotnia} Zejdź z krawędzi dachu – ${g.hasParaglider() ? 'paralotnia' : 'lotnia'} rozłoży się sama` };
+    return { text: `{ostrzezenie} Nie masz lotni – skok z dachu to śmierć!${this.J && dk.tower === this.J.tower ? ' Zjedź windą [E] przy kiosku.' : ''}` };
   }
 
   // panel napadu: w środku wieżowca albo (policja) podczas alarmu
@@ -295,8 +295,8 @@ export class JewelerClient {
     const broken = [...(st.c || '')].filter((ch) => +ch >= this.need).length;
     const rs = st.rs ? ` · nowy towar za ${Math.floor(st.rs / 60)}:${String(st.rs % 60).padStart(2, '0')}` : '';
     const where = f >= 0 ? `Jesteś: <b>${FLOOR_NAME[f]}</b>. ` : '';
-    if (pol) return { title: st.al ? '🚨 NAPAD NA JUBILERA' : '💎 JUBILER „DIAMENT”', pct: broken / 24, html: `${where}Rozbite gabloty: ${broken}/24${rs}. ${st.al ? 'Złodzieje uciekają przez lasery na dach – po lotnie. Łap ich na piętrach albo pod wieżą!' : ''}` };
-    return { title: '💎 NAPAD NA JUBILERA', pct: broken / 24, html: `${where}Gabloty: ${broken}/24 rozbite (łom ×${this.need}, potem [E])${rs}. Łup przy tobie: <b>${fmtM(this.lootValue())}</b> – sprzedasz go w lombardzie.<br>${st.al ? '<b style="color:#fca5a5">Policja wie o napadzie!</b> ' : 'Pierwsza rozbita gablota = alarm dla policji. '}Ucieczka: lasery na 3. i 4. piętrze → winda → lotnia z dachu.` };
+    if (pol) return { title: st.al ? '{alarm} NAPAD NA JUBILERA' : '{diamenty} JUBILER „DIAMENT”', pct: broken / 24, html: `${where}Rozbite gabloty: ${broken}/24${rs}. ${st.al ? 'Złodzieje uciekają przez lasery na dach – po lotnie. Łap ich na piętrach albo pod wieżą!' : ''}` };
+    return { title: '{diamenty} NAPAD NA JUBILERA', pct: broken / 24, html: `${where}Gabloty: ${broken}/24 rozbite (łom ×${this.need}, potem [E])${rs}. Łup przy tobie: <b>${fmtM(this.lootValue())}</b> – sprzedasz go w lombardzie.<br>${st.al ? '<b style="color:#fca5a5">Policja wie o napadzie!</b> ' : 'Pierwsza rozbita gablota = alarm dla policji. '}Ucieczka: lasery na 3. i 4. piętrze → winda → lotnia z dachu.` };
   }
 
   drawMap(ctx, P, inView, upright, k, full, now, PIN = 15 * k) {

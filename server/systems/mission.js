@@ -150,7 +150,7 @@ export function deliver(g, p) {
   const boat = spawn(g, MISSION_BOAT, def.boat, WATER_LEVEL, { locked: true, lockHits: 0 });
   const plane = spawn(g, MISSION_PLANE, def.plane, def.plane.y, { locked: true, lockHits: 0 });
   Object.assign(M, { stage: 'sea', boatId: boat.id, planeId: plane.id, emptySince: g.now });
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `Towar u celu. Przy pomoście latarni stoi łódź – rozbij kłódkę łomem (${MISSION_BOAT.lockHits} uderzenia) i płyń na pas startowy na morzu po samolot. Zacumuj w kręgu ⚓ przy pasie.`, ttl: 16 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `Towar u celu. Przy pomoście latarni stoi łódź – rozbij kłódkę łomem (${MISSION_BOAT.lockHits} uderzenia) i płyń na pas startowy na morzu po samolot. Zacumuj w kręgu przy pasie.`, ttl: 16 });
 }
 
 // v19: uderzenie łomem w zamkniętą łódź / samolot z misji (wywoływane z combat.shoot).

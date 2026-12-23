@@ -511,6 +511,15 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Tryb 2 – Złodzieje kontra złodzieje**: patrz v48 niżej.
 - **Tryb 3 – Klasyczny** (domyślny): dotychczasowa rozgrywka z progiem łupu.
 
+### Nowości v54 – napisy nad wodą, Rotex, przyczepność, ikony, strzał z lufy
+
+- **Napisy a morze:** tafla wody jest rysowana przed innymi przezroczystymi rzeczami (`renderOrder = -1` w `client/js/world.js`), więc nie zamalowuje już napisów, szyb ani kręgów na tle morza.
+- **Rotex:** droga dochodzi do placu przed sklepem (wcześniej kończyła się 11 m przed nim).
+- **Przyczepność:** opony trzymają mocniej w zakrętach, a auto odrywa się od ziemi tylko wtedy, gdy skok miałby co najmniej 1,5 m (`AIR_MIN_H` w `shared/physics.js`). Próg na początku mostu nie wybija auta w górę. Przejazd Lancerem 216 km/h po wszystkich drogach w obie strony: 118 → 7 oderwań. Skoki z dużych wzniesień zostały.
+- **Ikony zamiast emotek:** pliki w `client/img/icons` (rysunki Patryka: PNG, dorysowane w tym samym stylu: SVG), lista w `client/js/uiIcons.js`. W tekstach pisze się `{alarm}`, `{paczka}` itd.
+- **Strzał z lufy:** pocisk, smuga i błysk zaczynają się na końcu lufy, także u innych graczy. Gdy lufa wchodzi w ścianę, serwer liczy tor od tułowia, więc nie da się strzelać przez mur.
+- Testy: `tests/v54.test.js`.
+
 ### Nowości v53 – naturalne animacje postaci
 
 - **Ruch liczony na bieżąco** zamiast sztywnych klipów: chód, trucht, sprint, kucanie, skok i lądowanie, stanie z oddechem i przenoszeniem ciężaru. Kroki pasują do prędkości, stopy nie ślizgają się, a ręce i biodra pracują razem z nogami. Dotyczy policji, wszystkich ekip złodziei i przechodniów.

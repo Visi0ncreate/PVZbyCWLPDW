@@ -99,13 +99,19 @@ export function shoot(g, p, m) {
   if (now - p.lastShot < slot - slack) return;
   if (p.reloadUntil > now) return;
   if (!w.melee && a.mag <= 0) return;
-  const ox = +m.ox, oy = +m.oy, oz = +m.oz;
+  let ox = +m.ox, oy = +m.oy, oz = +m.oz;
   let dx = +m.dx, dy = +m.dy, dz = +m.dz;
   if (![ox, oy, oz, dx, dy, dz].every(Number.isFinite)) return;
   const len = Math.hypot(dx, dy, dz); if (len < 1e-6) return;
   dx /= len; dy /= len; dz /= len;
   // Początek strzału musi być przy graczu (anty-cheat).
   if (dist(ox, oz, p.x, p.z) > (veh ? 6 : 3) || Math.abs(oy - (p.y + 1.4)) > 4) return;
+  // v54: strzał zaczyna się na końcu lufy. Gdy między tułowiem a lufą coś stoi (mur, przeciwnik tuż przed graczem),
+  // tor liczy się od tułowia – nie da się strzelać przez ścianę.
+  if (!veh && !w.melee) {
+    const by = p.y + (p.crouch ? 0.95 : 1.4), bx = ox - p.x, bh = oy - by, bz = oz - p.z, reach = Math.hypot(bx, bh, bz);
+    if (reach > 0.05) { const h = raycast(g, p, p.x, by, p.z, bx / reach, bh / reach, bz / reach, reach); if (h) { ox = p.x; oy = by; oz = p.z; } }
+  }
 
   p.lastShot = w.melee ? Math.max(now, Math.min(p.lastShot, now) + slot) : now;
   if (win) { p.windowUntil = now + (g.cfg.windowOutSec ?? 2.5); p.yaw = Math.atan2(dx, dz); } // wychylony przez okno – widać go i można go trafić; tułów w stronę celu

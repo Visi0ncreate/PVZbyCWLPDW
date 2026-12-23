@@ -216,7 +216,7 @@ export function blobShadow(w, d) {
     blobTex = new THREE.CanvasTexture(c);
   }
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-  m.rotation.x = -Math.PI / 2; m.position.y = 0.08; m.renderOrder = 1;
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.08; m.renderOrder = -2; // przed taflą wody (world.js)
   return m;
 }
 
@@ -696,7 +696,7 @@ export function buildUrsus(def) {
 const LOCK = (x, y, z, ry = 0) => { const l = box(0.25, 0.3, 0.1, 0xfacc15, x, y, z, mat(0xfacc15, { emissive: 0x332200 })); l.rotation.y = ry; return l; }; // kłódka
 // v50: niewidoczna pokrywa na wysokości burt – fala nie jest rysowana wewnątrz łodzi (zapisuje tylko głębię, tuż przed wodą)
 const DRY = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true });
-const dryDeck = () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 5).rotateX(-Math.PI / 2), DRY); m.position.set(0, 0.95, -0.4); m.renderOrder = 0.5; m.name = 'DryDeck'; return m; };
+const dryDeck = () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 5).rotateX(-Math.PI / 2), DRY); m.position.set(0, 0.95, -0.4); m.renderOrder = -2; m.name = 'DryDeck'; return m; };
 function buildFromGlb(def, extra, paint, lock, deck) { // łódź i samolot z plików GLB (v31)
   const g = new THREE.Group(), body = ASSETS.vehicles[def.body].clone(true); g.add(body);
   const u = { glb: true, body, wheels: [], frontWheels: [], lights: [], rotor: null, tail: null, spot: null, ...extra };

@@ -326,7 +326,7 @@ export class Game {
     const on = rainAt(this.elapsed, this.cfg.rainEverySec, this.cfg.rainDurationSec).k > 0;
     if (on === !!this.raining) return;
     this.raining = on;
-    this.notifyAll({ kind: 'info', text: on ? '🌧 Zaczyna padać – drogi są śliskie, hamuj wcześniej i zwalniaj w zakrętach!' : '⛅ Przestało padać – drogi znów trzymają.' });
+    this.notifyAll({ kind: 'info', text: on ? 'Zaczyna padać – drogi są śliskie, hamuj wcześniej i zwalniaj w zakrętach!' : 'Przestało padać – drogi znów trzymają.' });
   }
 
   stepNpcs(dt, now) {
@@ -641,17 +641,18 @@ export function score(p) {
 
 // v25: wyróżnienia po rundzie. Każde dostaje gracz z najwyższą wartością (> 0); remis – lepszy wynik punktowy
 // (lista graczy jest już posortowana po punktach). team: null = obie drużyny.
+// icon = nazwa pliku z client/img/icons (uiIcons.js)
 export const AWARDS = [
-  { id: 'loot',      icon: '💰', title: 'Król łupu',        team: TEAMS.THIEVES, key: 'stolen',    unit: 'money', desc: 'najwięcej ukradzionej gotówki' },
-  { id: 'bank',      icon: '🏦', title: 'Skarbnik',         team: TEAMS.THIEVES, key: 'deposited', unit: 'money', desc: 'najwięcej wpłat do sejfu' },
-  { id: 'heists',    icon: '🧨', title: 'Mistrz skoku',     team: TEAMS.THIEVES, key: 'heists',    unit: 'n',     desc: 'najwięcej udanych napadów' },
-  { id: 'missions',  icon: '📦', title: 'Fachowiec',        team: TEAMS.THIEVES, key: 'missions',  unit: 'n',     desc: 'najwięcej wykonanych zleceń' },
-  { id: 'breakouts', icon: '🔓', title: 'Wyzwoliciel',      team: TEAMS.THIEVES, key: 'breakouts', unit: 'n',     desc: 'najwięcej odbić z aresztu' },
-  { id: 'arrests',   icon: '⛓',  title: 'Szeryf',           team: TEAMS.POLICE,  key: 'arrests',   unit: 'n',     desc: 'najwięcej zatrzymań' },
-  { id: 'seized',    icon: '💵', title: 'Łowca nagród',     team: TEAMS.POLICE,  key: 'seized',    unit: 'money', desc: 'najwięcej przejętej gotówki' },
-  { id: 'stops',     icon: '🚨', title: 'Psuj zabawy',      team: TEAMS.POLICE,  key: 'stops',     unit: 'n',     desc: 'najwięcej udaremnionych misji' },
-  { id: 'downs',     icon: '🎯', title: 'Snajper',          team: null,          key: 'downs',     unit: 'n',     desc: 'najwięcej powalonych przeciwników' },
-  { id: 'tuning',    icon: '🔧', title: 'Mechanik',         team: null,          key: 'tuneSpent', unit: 'money', desc: 'najwięcej wydane na tuning' },
+  { id: 'loot',      icon: 'pieniadze', title: 'Król łupu',        team: TEAMS.THIEVES, key: 'stolen',    unit: 'money', desc: 'najwięcej ukradzionej gotówki' },
+  { id: 'bank',      icon: 'pieniadze', title: 'Skarbnik',         team: TEAMS.THIEVES, key: 'deposited', unit: 'money', desc: 'najwięcej wpłat do sejfu' },
+  { id: 'heists',    icon: 'zloto', title: 'Mistrz skoku',     team: TEAMS.THIEVES, key: 'heists',    unit: 'n',     desc: 'najwięcej udanych napadów' },
+  { id: 'missions',  icon: 'paczka', title: 'Fachowiec',        team: TEAMS.THIEVES, key: 'missions',  unit: 'n',     desc: 'najwięcej wykonanych zleceń' },
+  { id: 'breakouts', icon: 'klodka-otwarta', title: 'Wyzwoliciel',      team: TEAMS.THIEVES, key: 'breakouts', unit: 'n',     desc: 'najwięcej odbić z aresztu' },
+  { id: 'arrests',   icon: 'klodka-zamknieta', title: 'Szeryf',           team: TEAMS.POLICE,  key: 'arrests',   unit: 'n',     desc: 'najwięcej zatrzymań' },
+  { id: 'seized',    icon: 'pieniadze', title: 'Łowca nagród',     team: TEAMS.POLICE,  key: 'seized',    unit: 'money', desc: 'najwięcej przejętej gotówki' },
+  { id: 'stops',     icon: 'alarm', title: 'Psuj zabawy',      team: TEAMS.POLICE,  key: 'stops',     unit: 'n',     desc: 'najwięcej udaremnionych misji' },
+  { id: 'downs',     icon: 'cel', title: 'Snajper',          team: null,          key: 'downs',     unit: 'n',     desc: 'najwięcej powalonych przeciwników' },
+  { id: 'tuning',    icon: 'klucz', title: 'Mechanik',         team: null,          key: 'tuneSpent', unit: 'money', desc: 'najwięcej wydane na tuning' },
 ];
 export function awardsFor(players, bothRoles = false) { // bothRoles (v47): każdy grał w obu rolach
   const out = [];

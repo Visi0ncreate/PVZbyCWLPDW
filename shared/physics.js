@@ -41,10 +41,11 @@ export const HARD_LANDING = 9;    // m/s – mocniejsze lądowanie uszkadza poja
 const AIR_MIN_SPEED = 9;          // m/s – wolniej auto zawsze trzyma się podłoża
 const AIR_FOLLOW = 12;            // 1/s – jak szybko zawieszenie nadąża za podłożem
 const AIR_HOLD = 4;               // m/s² – zapas zawieszenia, żeby auto nie odrywało się na każdej nierówności
+const AIR_MIN_H = 1.5;            // m – v54: niższego skoku nie ma, opony trzymają się drogi (małe górki nie wyrzucają auta w górę)
 // v50: jazda na tylnym kole (motocykl): Shift + gaz unosi przód (rad), puszczenie Shift go opuszcza, hamulec – szybko.
 // Powyżej WHEELIE_BAL motocykl sam leci do tyłu, a przy WHEELIE_MAX się przewraca.
 export const WHEELIE_BAL = 0.75, WHEELIE_MAX = 1.2;
-const SIDE_ACC = 17;              // m/s² – granica przyspieszenia bocznego w zakręcie (+12 · handling)
+const SIDE_ACC = 21;              // m/s² – granica przyspieszenia bocznego w zakręcie (+12 · handling)
 
 // Pieszy. input: { f, r, yaw (kamera), sprint, jump (wybicie), crouch }
 // Stan: x,y,z, vx,vz, jh (wysokość nad ziemią w skoku), vy, crouch.
@@ -212,6 +213,19 @@ export function stepGround(s, def, input, dt, map) {
   return impact;
 }
 
+// v54: jak wysoko nad ziemię wyniosłoby auto, gdyby teraz się oderwało (tor lotu nad terenem przed autem, do 2,4 s).
+// Kończy liczenie, gdy skok jest już dość duży, żeby go oddać.
+function jumpHeight(ground, x, y, z, vx, vz, vy) {
+  let best = 0;
+  for (let t = 0.1; t <= 2.4; t += 0.1) {
+    const h = y + vy * t - 0.5 * CAR_GRAVITY * t * t - ground(x + vx * t, z + vz * t);
+    if (h < 0 && t > 0.3) break;
+    if (h > best) best = h;
+    if (best >= AIR_MIN_H) break;
+  }
+  return best;
+}
+
 const FLAT = { dx: 0, dz: 0 };
 function groundStep(s, def, input, dt, map) {
   const moto = def.kind === 'moto';
@@ -255,7 +269,7 @@ function groundStep(s, def, input, dt, map) {
   accel -= G * slopeF * 0.75;
   vF += accel * c * dt;
   // przyczepność boczna: wysoka normalnie, niska na ręcznym i poza drogą -> poślizg
-  let grip = (moto ? 10 : 7.5) * (0.6 + def.handling * 0.6) * (0.65 + 0.35 * s.rd) * (1 - WET.grip * wet);
+  let grip = (moto ? 12 : 10) * (0.6 + def.handling * 0.6) * (0.65 + 0.35 * s.rd) * (1 - WET.grip * wet);
   grip *= 1 - (moto ? 0.6 : 0.88) * s.slip;
   vR *= Math.exp(-grip * c * dt);
   vR -= G * slopeR * 0.3 * c * dt;
@@ -299,13 +313,15 @@ function groundStep(s, def, input, dt, map) {
   // --- pion: wyskok ze wzniesienia, lot, lądowanie
   const dh = hNew - groundY, climb = dh / dt; // tak szybko koła musiałyby iść w górę / w dół, żeby trzymać się podłoża
   if (!s.air) {
-    if (dh > 0.4 + sp * dt * 1.2) s.vg = 0; // pionowy uskok (krawędź mostu, rampa) – to nie jest skocznia
+    if (dh > 0.25 + sp * dt * 0.5) s.vg = 0; // próg (początek mostu, krawężnik, rampa) – to nie jest skocznia, nie może wybić auta w górę
     else {
       const vg = s.vg ?? climb;
-      const ledge = dh < -0.5 - sp * dt * 1.2;
-      if (ledge || (sp > AIR_MIN_SPEED && (vg - climb) * AIR_FOLLOW > CAR_GRAVITY + AIR_HOLD)) {
+      const ledge = dh < -0.3 - sp * dt * 0.5; // próg w dół: auto z niego spada, ale bez wybicia w górę
+      const up = Math.min(vg, sp * 0.5, 14), lifts = sp > AIR_MIN_SPEED && (vg - climb) * AIR_FOLLOW > CAR_GRAVITY + AIR_HOLD;
+      const big = (ledge || lifts) && jumpHeight(ground, s.x, groundY, s.z, vx, vz, up) >= AIR_MIN_H;
+      if (ledge || big) {
         // podłoże ucieka spod kół szybciej, niż auto może opadać – lecimy z prędkością pionową sprzed grzbietu
-        s.air = true; s.airT = 0; s.vy = Math.min(vg, sp * 0.5, 14); s.pr = 0; s.rr = 0;
+        s.air = true; s.airT = 0; s.vy = big ? up : Math.min(up, 0); s.pr = 0; s.rr = 0;
       } else s.vg = vg + (climb - vg) * Math.min(1, dt * AIR_FOLLOW);
     }
   }

@@ -50,7 +50,7 @@ export function toggleLock(g, p) {
   if (p.vehicleId !== v.id && dist(p.x, p.z, v.x, v.z) > LOCK_RANGE) return g.notifyPlayer(p, { kind: 'error', text: `Jesteś za daleko od pojazdu (pilot działa do ${LOCK_RANGE} m).` });
   v.locked = !v.locked;
   g.fx({ k: 'lock', x: v.x, z: v.z, on: v.locked ? 1 : 0, vid: v.id });
-  g.notifyPlayer(p, { kind: 'info', text: `${VEHICLE_BY_ID[v.def].name}: ${v.locked ? 'zamknięty 🔒' : 'otwarty 🔓'}` });
+  g.notifyPlayer(p, { kind: 'info', text: `${VEHICLE_BY_ID[v.def].name}: ${v.locked ? 'zamknięty ' : 'otwarty '}` });
 }
 
 export const plausibleSpeed = maxPlausibleSpeed;

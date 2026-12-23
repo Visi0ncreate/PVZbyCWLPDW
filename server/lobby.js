@@ -200,7 +200,7 @@ export class LobbyManager {
     }
     if (lobby.test) {
       // tryb testowy: wystarczy jeden gracz w dowolnej drużynie
-      if (!ps.some((p) => p.team)) errors.push('Wybierz drużynę (🚓 policja albo 💰 złodzieje).');
+      if (!ps.some((p) => p.team)) errors.push('Wybierz drużynę (policja albo złodzieje).');
     } else {
       if (!ps.some((p) => p.team === TEAMS.POLICE)) errors.push('Potrzebny co najmniej 1 policjant.');
       if (!ps.some((p) => p.team === TEAMS.THIEVES)) errors.push('Potrzebny co najmniej 1 złodziej.');
