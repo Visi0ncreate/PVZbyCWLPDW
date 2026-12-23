@@ -616,6 +616,13 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Wydajność:** 12 aut ma ok. 10–14 tys. trójkątów (wcześniej 10–12 tys.), Lancer i Fiesta ok. 12–13 tys. zamiast 20–23 tys. Lekkie wersje aut z daleka powstają same z nowych modeli.
 - Po zmianie nadwozia trzeba od nowa zmierzyć wysokość dachu (`CABINS.roof` w `shared/vehicles.js`). Podgląd aut: `/dev/auta.html`. Testy: `tests/v56.test.js`.
 
+### Nowości v60 – wypukłe lampy i grille w autach
+
+- **Prawdziwa głębokość zamiast płaskich plam:** reflektory i tylne lampy wystają z blachy, mają w środku wypukłe żarówki w chromowanych pierścieniach. Grill to wystająca ramka, wgłębienie i osobne listwy. Wloty powietrza i halogeny są wpuszczone w zderzak, a listwy boczne i odblaski mają grubość.
+- **Wszystkie 17 nadwozi**, także auta w ruchu ulicznym. Z daleka nadal rysuje się lekka wersja (ok. 2400 trójkątów), z bliska auto ma teraz ok. 14–20 tys. trójkątów.
+- **Naprawiona dziura w szybie** przy środkowym słupku w kilku autach (ginął tam trójkąt przy upraszczaniu siatki).
+- Kod: `lift`, `lamp` i `bar` w `tools/cars/cars.mjs`, `paneEdges` w `tools/cars/lib.mjs`, test `tests/v60.test.js`.
+
 ### Nowości v59 – porządek w autach, Wicher, nowe ceny
 
 - **Usunięte:** Heist Van i osobny Lancer (Szerszeń) w obu drużynach (`t_heist`, `t_shadow`, `p_lancer`).
