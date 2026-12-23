@@ -8,6 +8,7 @@ export const DEFAULTS = {
   sens: 1,      // czułość myszy ×
   invertY: false,
   fov: 70,      // pole widzenia (stopnie)
+  miniView: 520, // v51: średnica minimapy w metrach (klawisze + i -)
 };
 
 let cur = { ...DEFAULTS };

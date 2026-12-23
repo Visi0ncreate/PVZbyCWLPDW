@@ -58,7 +58,8 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 | H | syrena (policja) |
 | G | klakson |
 | B | kaucja (gotówką lub z sejfu) i przelewy (złodzieje) |
-| M | duża mapa |
+| M | duża mapa (kółko przybliża, przeciąganie lub strzałki przesuwają) |
+| + / − | zasięg minimapy |
 | P | tabela graczy (przytrzymaj) |
 | Esc | zamknij otwarte okno i wróć do gry; w grze – menu gry |
 
@@ -274,7 +275,7 @@ tests/                    testy node:test
 - **Mapa**: duże scalone siatki i InstancedMesh (drzewa, pola) dzielone na kawałki mapy; miasta i bazy zostają w jednym kawałku. Kawałki poza zasięgiem są ukrywane, poza kamerą odcina je frustum culling (także przy renderze cieni). Drzewa: z bliska pełne korony (korona + pień w jednym wywołaniu), z daleka uproszczona siatka – granica liczona w shaderze dla każdego drzewa. Obiekty statyczne nie przeliczają macierzy co klatkę.
 - **Efekty**: cząsteczki z puli (bez tworzenia obiektów w każdej klatce), smugi pocisków z puli, mniej cząsteczek na niższych presetach.
 - **NPC i auta**: animacje dalekich postaci i aut aktualizowane rzadziej (co 2–8 klatek), bardzo dalekie ukryte i nieanimowane.
-- **HUD**: DOM zmieniany tylko przy zmianie wartości, minimapa 20×/s, duża mapa 10×/s.
+- **HUD**: DOM zmieniany tylko przy zmianie wartości, minimapa 20×/s, duża mapa 20×/s (w ruchu co klatkę).
 - **Sieć**: snapshoty 15×/s (`snapshotRate` w `shared/config.js`), pola, które się nie zmieniły, nie są wysyłane ponownie (delta per gracz), auta dalej niż 700 m pomijane (poza własnymi i misyjnymi), dalekie auta NPC co drugi pakiet. Klient interpoluje ruch innych graczy i aut z buforem ~110 ms wg czasu serwera (`client/js/interp.js`).
 - **Pomiar**: `node tools/perf/bench.cjs high|medium|low [wynik.json]` (Playwright, 5 stałych miejsc na mapie; `SHOTS=katalog` zapisuje zrzuty). W kontenerze bez GPU (SwiftShader) liczy się porównanie wywołań rysowania i trójkątów, a nie sam FPS.
 - **Artur**: nowe imię postaci z misji wulkanu wszędzie, model `client/models/artur.glb` bez napisu na koszulce. Szopa w Bieździadce nie ma już podpisu – na mapie widać tam tylko „Bieździadka”.
@@ -532,6 +533,13 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Misje i napady** są wspólne. Zlecenie należy do ekipy, która je wzięła, reszta czeka albo przeszkadza. Artur, Łysy i Rotex to zlecenia raz na rundę **dla każdej ekipy** (`server/systems/crews.js`).
 - **Policja NPC** (`server/systems/npcPolice.js`): 4 radiowozy przy 2 ekipach i 6 przy 3, po dwóch policjantów. Dostaje te same zgłoszenia co gracze-policjanci: alarmy napadów, misje i fotoradary. Jedzie ulicami na sygnale, ściga, wysiada i strzela. Policjantów i radiowozy można zniszczyć; nowy patrol wyjeżdża z komendy po 45 s (`npcPoliceRespawnSec`). Trop gubi po 15 s bez kontaktu albo gdy złodziej wjedzie do swojej bazy.
 - Modele: `client/models/thief_skory.glb` i `thief_dresy.glb` z `tools/characters/real/crews.py`. Testy: `tests/v48.test.js`.
+
+### Nowości v51 – ładniejsza mapa pod M i minimapa
+
+- **Nowy wygląd** obu map: rzeźba terenu z cieniem, plaże i płycizny, warstwice, drzewa, pola, drogi z pasami, mosty, ronda, bloki i dachy budynków. Rysunek powstaje z danych świata (`shared/map.js`), więc zmianę miejsca budynku od razu widać na mapie.
+- **Duża mapa [M]**: kółko myszy przybliża w miejscu kursora, przeciąganie albo strzałki przesuwają, dwuklik i przyciski +/− też przybliżają. Są przyciski „Pokaż mnie” i „Cała wyspa”, legenda i podziałka. Z bliska widać nazwy sklepów. Podczas oglądania mapy kursor jest wolny, a WSAD dalej działa.
+- **Minimapa**: ostrzejszy obraz, klawisze + i − zmieniają zasięg (320, 520 albo 850 m, zapamiętywany).
+- Kod: `client/js/mapBase.js` (kafelki terenu), `mapView.js` (kadr), `bigMap.js` (okno), `Hud.drawMap` (ikony, trasy, gracze). Testy: `tests/mapa.test.js`.
 
 ### Nowości v50 – przyczepka Kombajna i jazda na jednym kole
 
