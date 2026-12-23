@@ -9,6 +9,7 @@ import { glassWithout, ASSETS } from './assets.js';
 import { isFar, VIEW } from './lod.js';
 import { busMaterial } from './buses.js';
 import { buildRigCharacter, animateRig, setRigWeapon } from './rig.js';
+import { CIVIL_BONES, makeSkeleton, newGait, solveGait, overlayClip, fadeFrom, applyFade } from './gait.js';
 
 const matCache = new Map();
 export function mat(color, opts = {}) {
@@ -142,7 +143,7 @@ export function buildCharacter(team, opts = {}) {
   if (opts.bald) colors.Hair = 0xc2410c; // Łysy: łysa głowa i ruda kozia bródka bez wąsów
   const old = model.getObjectByName('HumanBody'); if (old) old.removeFromParent();
   model.updateMatrixWorld(true);
-  const bodies = personMesh(model, spec, colors);
+  const skel = makeSkeleton(model, CIVIL_BONES), bodies = personMesh(model, spec, colors);
   const handR = model.getObjectByName('handR'), headTopY = 1.8;
   // mocowanie broni: orientacja liczona w pozie "aim", żeby lufa patrzyła przed siebie
   const mixer = new THREE.AnimationMixer(model);
@@ -155,21 +156,9 @@ export function buildCharacter(team, opts = {}) {
     const hp = handR.getWorldPosition(new THREE.Vector3());
     mount.position.copy(handR.worldToLocal(hp.add(new THREE.Vector3(0, -0.01, 0.03))));
     handR.add(mount);
-    mixer.stopAllAction();
+    mixer.stopAllAction(); mixer.uncacheRoot(model);
   }
-  const act = {};
-  for (const name of ['idle', 'walk', 'run']) {
-    for (const part of ['lower', 'arms']) {
-      const c = H.clips[`${name}:${part}`]; if (!c) continue;
-      const a = mixer.clipAction(c); a.play(); a.setEffectiveWeight(name === 'idle' ? 1 : 0); act[`${name}:${part}`] = a;
-    }
-  }
-  for (const name of ['aim', 'reload', 'melee', 'wave']) {
-    const c = H.clips[`${name}:arms`]; if (!c) continue;
-    const a = mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); act[name] = a;
-  }
-  if (H.clips.sit) { const a = mixer.clipAction(H.clips.sit); a.play(); a.setEffectiveWeight(0); act.sit = a; }
-  root.userData = { glb: true, model, mixer, act, mount, bodies, weapon: null, weaponModel: null, melee: true, phase: Math.random() * 10, headTopY };
+  root.userData = { glb: true, model, clips: H.clips, skel, gait: newGait(Math.random() * 100), ov: {}, mount, bodies, weapon: null, weaponModel: null, melee: true, headTopY };
   castShadows(root);
   return root;
 }
@@ -197,31 +186,14 @@ export function animateCharacter(ch, dt, a) {
   const u = ch.userData;
   if (u.rig) return animateRig(ch, dt, a);
   if (!u.glb) return animateBox(ch, dt, a);
-  const A = u.act, sp = a.seated || a.downed ? 0 : Math.max(0, a.speed || 0);
-  // wagi lokomocji
-  const wWalk = THREE.MathUtils.clamp(sp / 1.6, 0, 1) * (1 - THREE.MathUtils.clamp((sp - 3.2) / 2.2, 0, 1));
-  const wRun = THREE.MathUtils.clamp((sp - 3.2) / 2.2, 0, 1);
-  const wIdle = Math.max(0, 1 - wWalk - wRun);
-  const seat = a.seated ? 1 : 0;
-  const set = (k, w) => { if (A[k]) A[k].setEffectiveWeight(w); };
-  set('idle:lower', wIdle * (1 - seat)); set('walk:lower', wWalk * (1 - seat)); set('run:lower', wRun * (1 - seat));
-  if (A['walk:lower']) A['walk:lower'].timeScale = Math.max(0.6, sp / 1.5);
-  if (A['run:lower']) A['run:lower'].timeScale = Math.max(0.7, sp / 5.6);
-  // ręce
-  let aim = u.melee || a.noAim ? 0 : 1, rel = 0, mel = 0, wave = a.wave ? 1 : 0;
-  if (a.reload >= 0) { rel = 1; aim = 0; A.reload && (A.reload.time = a.reload * A.reload.getClip().duration); }
-  if (a.melee > 0) { mel = 1; aim = 0; A.melee && (A.melee.time = (1 - a.melee) * A.melee.getClip().duration); }
-  if (wave) aim = 0;
-  const over = Math.min(1, aim + rel + mel + wave);
-  const loco = (1 - over) * (1 - seat);
-  set('idle:arms', wIdle * loco); set('walk:arms', wWalk * loco); set('run:arms', wRun * loco);
-  if (A['walk:arms']) A['walk:arms'].timeScale = A['walk:lower']?.timeScale || 1;
-  if (A['run:arms']) A['run:arms'].timeScale = A['run:lower']?.timeScale || 1;
-  set('aim', aim); set('reload', rel); set('melee', mel); set('wave', wave);
-  if (A.reload) A.reload.timeScale = 0; if (A.melee) A.melee.timeScale = 0;
-  set('sit', seat * (1 - over * 0.0));
-  if (seat && over > 0) set('sit', 1); // przy siedzeniu ręce i tak celują (nogi z sit)
-  u.mixer.update(dt);
+  // v53: przechodnie ruszają się tym samym chodem co gracze (gait.js); klipy z pliku: machanie, celowanie, przeładowanie, cios, siedzenie
+  const C = u.clips, S = u.skel, G = u.gait, down = !!a.downed;
+  fadeFrom(u, S, down ? 'down' : a.seated ? 'sit' : 'foot', a.snap ? 0 : down ? 0.4 : 0.3);
+  solveGait(S, G, dt, a.seated || down ? { speed: 0 } : a, null, a.seated || down ? null : ch.rotation.y);
+  if (a.seated) overlayClip(u, C.sit, G.t, 1);
+  const o = u.ov, arm = (n, on, time) => { o[n] = THREE.MathUtils.lerp(o[n] || 0, on ? 1 : 0, Math.min(1, dt * 12)); if (on) o[n + 'T'] = time; overlayClip(u, C[n + ':arms'], o[n + 'T'] || 0, o[n] > 0.98 ? 1 : o[n]); };
+  const rel = a.reload >= 0, mel = a.melee > 0;
+  arm('aim', !u.melee && !a.noAim && !rel && !mel && !a.wave, 0); arm('reload', rel, a.reload * (C.reload?.duration || 1)); arm('melee', mel, (1 - a.melee) * (C.melee?.duration || 1) * 0.999); arm('wave', a.wave && !mel && !rel, G.t);
   // odrzut i błysk
   if (u.weapon) {
     u.weapon.position.z = -(a.recoil || 0) * 0.06;
@@ -230,6 +202,7 @@ export function animateCharacter(ch, dt, a) {
   // powalony: leży na ziemi
   if (a.downed) { u.model.rotation.x = -Math.PI / 2; u.model.position.y = 0.2; u.model.position.z = -0.9; }
   else { u.model.rotation.x = 0; u.model.position.y = 0; u.model.position.z = 0; }
+  applyFade(u, S, dt);
 }
 
 // Cień-plama pod obiektem (tani zamiennik cieni).

@@ -1245,7 +1245,7 @@ export class GameClient {
       if (!inDark && isMe || (p.obj.visible && !inDark && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
         animateCharacter(p.obj, p.animAcc, { speed: bp?.walk ? 5 : veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh && !lean && (!bp || !!bp.sit), noAim: stn || inside,
           car: inside && (!bp || bp.sit) ? (seatI ? 'ride' : 'drive') : null, steer: isMe && !seatI && inside ? (this.local?.st ?? inp.steer ?? 0) : 0, recline: 0.12, low: inside ? seatLow(vdef, seatI) : 0,
-          driver: !!veh && veh.drv === p.id, crouch: crouch || !!bp?.crouch, air: air && !swim || !!bp?.air, turn: veh ? 0 : turn, fly: gl ? (hang ? 'hang' : 'para') : swim && p.st === 'alive' ? 'swim' : null, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0 });
+          driver: !!veh && veh.drv === p.id, crouch: crouch || !!bp?.crouch, air: air && !swim || !!bp?.air, turn: veh ? 0 : turn, fly: gl ? (hang ? 'hang' : 'para') : swim && p.st === 'alive' ? 'swim' : null, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0, aim: isMe && this.aiming || lean, carry: !veh && (this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id)) });
         p.animAcc = 0;
       }
       if (stn && !veh) { p.obj.rotation.z = Math.sin(now * 40) * 0.05; p.obj.rotation.x = 0.25; }
