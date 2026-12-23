@@ -326,7 +326,7 @@ tests/                    testy node:test
 
 ### Nowości v25 – tuning w bazach i ranking rundy
 - **Tuning** w garażu każdej bazy (komenda policji i 3 kryjówki złodziei): w menu garażu [E] wybierz pojazd z garażu i kup
-  - **Silnik** – 3 poziomy: +5 / +10 / +15% prędkości max (v60) i +12 / +25 / +40% przyspieszenia ($3 000 / $6 000 / $11 000),
+  - **Silnik** – 3 poziomy: +5 / +10 / +15% prędkości max (v61) i +12 / +25 / +40% przyspieszenia ($3 000 / $6 000 / $11 000),
   - **Pancerz** – 3 poziomy: +20 / +45 / +75% wytrzymałości i −15 / −30 / −45% obrażeń od kul ($2 500 / $5 000 / $9 000),
   - **Lakier** – 13 kolorów po $500, powrót do fabrycznego za darmo.
   Tuning należy do gracza i modelu, zostaje do końca rundy (też po wybuchu auta) i działa od razu na wyjętym pojeździe. Płaci się gotówką przy sobie; złodzieje mają zniżkę po wulkanie. Ceny i mnożniki: `shared/tuning.js`.
@@ -616,13 +616,20 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Wydajność:** 12 aut ma ok. 10–14 tys. trójkątów (wcześniej 10–12 tys.), Lancer i Fiesta ok. 12–13 tys. zamiast 20–23 tys. Lekkie wersje aut z daleka powstają same z nowych modeli.
 - Po zmianie nadwozia trzeba od nowa zmierzyć wysokość dachu (`CABINS.roof` w `shared/vehicles.js`). Podgląd aut: `/dev/auta.html`. Testy: `tests/v56.test.js`.
 
-### Nowości v60 – ceny broni, słabszy tuning, walka z bliska
+### Nowości v61 – ceny broni, słabszy tuning, walka z bliska
 
 - **Tuning silnika:** +5 / +10 / +15% prędkości (było +7 / +14 / +22%). Ceny i przyspieszenie bez zmian.
 - **Motocykle:** Patrol Scout i Street Rat 125 km/h za $3 000, Outlaw Chopper $13 000.
 - **Broń:** pistolet maszynowy $13 000, karabin złodziei $18 000, snajperka $18 000, strzelba policji $4 500, karabinek policji 15 obrażeń (7 trafień, jak karabin złodziei).
 - **Pałka** jest darmowa i policjant ma ją od startu na pasku [4].
-- **Walka z bliska:** pałka zadaje 25 obrażeń (4 ciosy), łom 20 (5 ciosów). Cios trafia najbliższego przeciwnika przed graczem (ok. 3,2 m, 55° w każdą stronę), także na stoku i kucającego; ściany i auta zasłaniają (`meleeHit` w `server/systems/combat.js`). Testy: `tests/v60.test.js`.
+- **Walka z bliska:** pałka zadaje 25 obrażeń (4 ciosy), łom 20 (5 ciosów). Cios trafia najbliższego przeciwnika przed graczem (ok. 3,2 m, 55° w każdą stronę), także na stoku i kucającego; ściany i auta zasłaniają (`meleeHit` w `server/systems/combat.js`). Testy: `tests/v61.test.js`.
+
+### Nowości v60 – wypukłe lampy i grille w autach
+
+- **Prawdziwa głębokość zamiast płaskich plam:** reflektory i tylne lampy wystają z blachy, mają w środku wypukłe żarówki w chromowanych pierścieniach. Grill to wystająca ramka, wgłębienie i osobne listwy. Wloty powietrza i halogeny są wpuszczone w zderzak, a listwy boczne i odblaski mają grubość.
+- **Wszystkie 17 nadwozi**, także auta w ruchu ulicznym. Z daleka nadal rysuje się lekka wersja (ok. 2400 trójkątów), z bliska auto ma teraz ok. 14–20 tys. trójkątów.
+- **Naprawiona dziura w szybie** przy środkowym słupku w kilku autach (ginął tam trójkąt przy upraszczaniu siatki).
+- Kod: `lift`, `lamp` i `bar` w `tools/cars/cars.mjs`, `paneEdges` w `tools/cars/lib.mjs`, test `tests/v60.test.js`.
 
 ### Nowości v59 – porządek w autach, Wicher, nowe ceny
 

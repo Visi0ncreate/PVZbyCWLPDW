@@ -4,7 +4,7 @@
 // Stan tuningu jednego modelu: { e: poziom silnika 0..3, a: poziom pancerza 0..3, c: lakier 0..PAINTS.length-1 }.
 
 // v38: ceny o połowę niższe (silnik było 6000/12000/22000, pancerz 5000/10000/18000, lakier 1500).
-// v60: silnik daje najwyżej +15% prędkości (było +22%).
+// v61: silnik daje najwyżej +15% prędkości (było +22%).
 // Poziomy kupuje się po kolei. Mnożniki są łączne (poziom 2 = wartości z poziomu 2, nie suma).
 export const ENGINE_LEVELS = [
   { price: 3000,  speed: 1.05, accel: 1.12 },

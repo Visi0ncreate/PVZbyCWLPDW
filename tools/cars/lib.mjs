@@ -82,10 +82,16 @@ export class Model {
     console.log(file.padEnd(14), `${(glb.byteLength / 1024).toFixed(0)} KB`, `${t} tris`, '|', f(b.min), '|', f(b.max));
   }
 }
-// v56: skleja okruchy po wycinaniu (dokładność ok. 1 mm) – ten sam kształt, dużo mniej trójkątów
+// v56: skleja okruchy po wycinaniu (dokładność ok. 1 mm) – ten sam kształt, dużo mniej trójkątów; brzegi szyb bocznych i ramek zostają (v60: inaczej robiła się dziura przy słupku)
 function slim(o) {
-  const g = o.geometry, n = g.attributes.position.count, at = new Float32Array(n * 3).map((_, i) => g.attributes.normal.array[i]), [ix] = S.simplifyWithAttributes(new Uint32Array(g.index.array), g.attributes.position.array, 3, at, 3, [0.02, 0.02, 0.02], null, 0, 0.0012, ['ErrorAbsolute', 'Prune']), used = new Map(), out = new THREE.BufferGeometry(), src = [];
+  const g = o.geometry, n = g.attributes.position.count, at = new Float32Array(n * 3).map((_, i) => g.attributes.normal.array[i]), [ix] = S.simplifyWithAttributes(new Uint32Array(g.index.array), g.attributes.position.array, 3, at, 3, [0.02, 0.02, 0.02], /Glass|Dark/.test(o.material.name) ? paneEdges(g) : null, 0, 0.0012, ['ErrorAbsolute', 'Prune']), used = new Map(), out = new THREE.BufferGeometry(), src = [];
   const idx = [...ix].map((i) => { if (!used.has(i)) { used.set(i, src.length); src.push(i); } return used.get(i); }); for (const k of Object.keys(g.attributes)) { const a = g.attributes[k]; out.setAttribute(k, new THREE.Float32BufferAttribute(src.flatMap((i) => Array.from({ length: a.itemSize }, (_, c) => a.array[i * a.itemSize + c])), a.itemSize)); } out.setIndex(idx); o.geometry = out;
+}
+function paneEdges(g) { // 1 = punkt na brzegu części w pasie bocznych szyb (blacha boczna, górna połowa auta)
+  const ix = g.index.array, p = g.attributes.position, nx = g.attributes.normal, E = new Map(), lock = new Uint8Array(p.count), id = (i) => `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`; g.computeBoundingBox(); const y = g.boundingBox.max.y * 0.58;
+  for (let i = 0; i < ix.length; i += 3) for (let j = 0; j < 3; j++) { const a = ix[i + j], b = ix[i + (j + 1) % 3], u = id(a), v = id(b), k = u < v ? u + v : v + u; E.set(k, E.has(k) ? null : [a, b]); }
+  for (const e of E.values()) if (e) for (const i of e) if (p.getY(i) > y && Math.abs(nx.getX(i)) > 0.55) lock[i] = 1;
+  return lock;
 }
 function rbox(w, h, d, r) { // sześcian ze ściętymi krawędziami
   const s = new THREE.Shape(), a = w / 2 - r, b = h / 2 - r; s.moveTo(-a, -b); s.lineTo(a, -b); s.lineTo(a, b); s.lineTo(-a, b); s.closePath();

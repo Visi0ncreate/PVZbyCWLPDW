@@ -1,72 +1,42 @@
-// v60: ceny i osiągi zatwierdzone przez Patryka, darmowa pałka, walka pałką i łomem z bliska.
+// v60: lampy, grille, wloty i listwy aut mają głębokość (wystają z blachy albo są w nią wpuszczone), a szyby boczne nie mają dziur.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeGame } from './helpers.js';
-import { WEAPON_BY_ID as W } from '../shared/weapons.js';
-import { VEHICLE_BY_ID as V } from '../shared/vehicles.js';
-import { GUN_SHOP_STOCK } from '../shared/items.js';
-import { ENGINE_LEVELS } from '../shared/tuning.js';
-import { heightAt } from '../shared/map.js';
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-test('v60: ceny, tuning i motocykle z tabeli', () => {
-  assert.deepEqual(['smg', 'rifle', 'carbine', 'sniper', 'shotgun', 'baton'].map((id) => W[id].price), [13000, 18000, 16000, 18000, 4500, 0]);
-  assert.equal(W.carbine.damage, 15);
-  assert.equal(ENGINE_LEVELS.at(-1).speed, 1.15);
-  for (const id of ['p_scout', 't_rat']) assert.deepEqual([V[id].price, V[id].maxSpeed], [3000, 125]);
-  assert.equal(V.t_chopper.price, 13000);
+const CARS = fs.readdirSync(new URL('../client/models/', import.meta.url)).map((f) => /^car_(\w+)\.glb$/.exec(f)?.[1]).filter((n) => n && !['mks', 'pgzk'].includes(n));
+const cache = new Map();
+// wszystkie trójkąty auta w układzie świata: [a, b, c, materiał]
+async function tris(n) {
+  if (cache.has(n)) return cache.get(n);
+  const b = fs.readFileSync(new URL(`../client/models/car_${n}.glb`, import.meta.url)), { scene } = await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), ''), out = []; scene.updateMatrixWorld(true);
+  scene.traverse((o) => { if (!o.isMesh) return; const p = o.geometry.attributes.position, ix = o.geometry.index.array, V = Array.from({ length: p.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld)); for (let i = 0; i < ix.length; i += 3) out.push([V[ix[i]], V[ix[i + 1]], V[ix[i + 2]], o.material.name]); });
+  cache.set(n, out); return out;
+}
+const N = ([a, b, c]) => b.clone().sub(a).cross(c.clone().sub(a));
+
+test('są wszystkie nadwozia i mieszczą się w limicie trójkątów', async () => {
+  assert.ok(CARS.length >= 17); for (const n of CARS) { const t = (await tris(n)).length; assert.ok(t < 20500, `${n}: ${t}`); }
 });
 
-test('v60: policjant ma pałkę od startu, a sklep już jej nie sprzedaje', () => {
-  const { P, game } = makeGame({ thieves: 1, police: 1 });
-  assert.equal(P('c0').inv[3].id, 'baton');
-  assert.ok(P('c0').owned.has('baton'), 'po zgubieniu wyda ją kwatermistrz');
-  assert.ok(!GUN_SHOP_STOCK.police.includes('baton'));
-  assert.ok(!game._inventory.hasItem(P('t0'), 'baton'));
-});
-
-// otwarte, płaskie miejsce bez kolizji
-function field(map) {
-  for (let x = -1000; x < 1000; x += 23) for (let z = -700; z < 700; z += 23) {
-    const h = heightAt(map, x, z);
-    if (h > 1 && !map.colliders.some((c) => c.maxX > x - 9 && c.minX < x + 9 && c.maxZ > z - 9 && c.minZ < z + 9) && [[4, 0], [0, 4], [-4, 0], [0, -4]].every(([a, b]) => Math.abs(heightAt(map, x + a, z + b) - h) < 0.3)) return { x, z };
+test('żarówki reflektorów są bryłami zwróconymi na zewnątrz (widać je też w autach NPC, rysowanych jednostronnie)', async () => {
+  for (const n of CARS) {
+    const L = (await tris(n)).filter((t) => t[3] === 'HeadLight'); assert.ok(L.length, n);
+    for (const s of [1, -1]) { let front = 0, all = 0; for (const t of L) { if (t[0].x * s <= 0) continue; const v = N(t); all += v.length(); front += v.z; } assert.ok(all > 0 && front / all > 0.1, `${n} ${s}: ${(front / all).toFixed(2)}`); }
   }
-  throw new Error('brak pola');
-}
-// cios jak z klienta: poziomo za kamerą, lekko w dół
-function swing(ctx, by, vic, weapon, { d = 1.5, deg = 0, dy = 0, crouch = false } = {}) {
-  const { game, P } = ctx, a = P(by), b = P(vic), s = ctx.spot ||= field(game.map), y = heightAt(game.map, s.x, s.z), r = deg * Math.PI / 180;
-  Object.assign(a, { x: s.x, z: s.z, y, cur: weapon, lastShot: -99 });
-  Object.assign(b, { x: s.x + Math.sin(r) * d, z: s.z + Math.cos(r) * d, y: y + dy, crouch });
-  const hp = b.hp; game.handle(by, { t: 'shoot', ox: a.x, oy: y + 1.4, oz: a.z, dx: 0, dy: -0.1, dz: 1 });
-  return hp - b.hp;
-}
-
-test('v60: łom powala w 5 ciosach, pałka w 4, a po 3 ciosach pałką można skuć', () => {
-  const a = makeGame({ thieves: 1, police: 1 });
-  for (let i = 0; i < 4; i++) assert.equal(swing(a, 't0', 'c0', 'crowbar'), 20);
-  assert.equal(a.P('c0').state, 'alive'); swing(a, 't0', 'c0', 'crowbar'); assert.equal(a.P('c0').state, 'downed');
-  const b = makeGame({ thieves: 1, police: 1 });
-  for (let i = 0; i < 3; i++) assert.equal(swing(b, 'c0', 't0', 'baton'), 25);
-  assert.ok(b.P('t0').hp <= b.game.cfg.cuffHpThreshold); swing(b, 'c0', 't0', 'baton'); assert.equal(b.P('t0').state, 'downed');
-  swing(b, 'c0', 't0', 'baton'); assert.equal(b.P('t0').state, 'downed', 'pałka nie dobija');
 });
 
-test('v60: cios trafia przeciwnika przed graczem – z boku, na stoku i kucającego, ale nie za plecami ani z daleka', () => {
-  const ctx = makeGame({ thieves: 1, police: 1 }), hit = (o) => { ctx.P('c0').hp = 100; return swing(ctx, 't0', 'c0', 'crowbar', o); };
-  for (const o of [{ d: 0.6 }, { d: 2.5, deg: 45 }, { d: 2.5, deg: -45 }, { d: 2, dy: 1.2 }, { d: 2, dy: -1.2 }, { d: 2, crouch: true }]) assert.equal(hit(o), 20, JSON.stringify(o));
-  for (const o of [{ d: 2, deg: 180 }, { d: 2.5, deg: 90 }, { d: 5 }]) assert.equal(hit(o), 0, JSON.stringify(o));
+test('grille i lampy mają ścianki boczne: część trójkątów stoi bokiem do kierunku patrzenia', async () => {
+  for (const n of CARS) for (const [mat, ax] of [['TailLight', 'z'], ['Grille', 'z']]) {
+    const L = (await tris(n)).filter((t) => t[3] === mat); if (!L.length) continue;
+    let side = 0, all = 0; for (const t of L) { const v = N(t), l = v.length(); all += l; if (Math.abs(v[ax]) < l * 0.45) side += l; } assert.ok(side / all > 0.03, `${n} ${mat}: ${(side / all).toFixed(3)}`);
+  }
 });
 
-test('v60: ściana zatrzymuje cios, a swojego się nie trafia', () => {
-  const ctx = makeGame({ thieves: 2, police: 1 }), { game, P } = ctx, map = game.map;
-  assert.equal(swing(ctx, 't0', 'c0', 'crowbar', { d: 2 }), 20);
-  const s = ctx.spot, y = heightAt(map, s.x, s.z);
-  // ściana wstawiona w środek bloku siatki, na chwilę (mapa jest wspólna dla testów)
-  const wall = { minX: s.x - 3, maxX: s.x + 3, minZ: s.z + 0.8, maxZ: s.z + 1, y0: y - 1, y1: y + 4, h: 5 }, touched = [];
-  for (const k of new Set([-3, 0, 3].flatMap((a) => [0, 1].map((b) => map._cellKey(s.x + a, s.z + b))))) { const old = map.grid.cols.get(k); touched.push([k, old]); map.grid.cols.set(k, [...(old || []), wall]); }
-  try { assert.equal(swing(ctx, 't0', 'c0', 'crowbar', { d: 2 }), 0, 'przez ścianę'); }
-  finally { for (const [k, old] of touched) old ? map.grid.cols.set(k, old) : map.grid.cols.delete(k); }
-  assert.equal(swing(ctx, 't0', 'c0', 'crowbar', { d: 2 }), 20, 'bez ściany znowu trafia');
-  P('c0').x += 500;
-  assert.equal(swing(ctx, 't0', 't1', 'crowbar', { d: 1.5 }), 0, 'swój');
+test('szyby boczne nie mają dziur (przy słupku ginął trójkąt)', async () => {
+  const ray = new THREE.Ray(), h = new THREE.Vector3();
+  for (const n of ['hatch', 'sedan', 'kombi', 'mikro', 'astra', 'fiesta', 'lancer']) { const T = await tris(n);
+    for (const s of [1, -1]) for (let z = -1; z < 0.2; z += 0.02) { const C = T.filter((t) => Math.min(t[0].z, t[1].z, t[2].z) <= z && Math.max(t[0].z, t[1].z, t[2].z) >= z); let run = 0;
+      for (let y = 1; y < 1.28; y += 0.013) { ray.origin.set(9 * s, y, z); ray.direction.set(-s, 0, 0); const near = C.some((t) => ray.intersectTriangle(t[0], t[1], t[2], true, h) && h.x * s > 0); run = near ? 0 : run + 1; assert.ok(run < 2, `${n} ${s}: dziura ${z.toFixed(2)} / ${y.toFixed(2)}`); } } }
 });

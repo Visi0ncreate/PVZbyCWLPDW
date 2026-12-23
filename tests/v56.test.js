@@ -8,11 +8,11 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 const load = async (n) => { const b = fs.readFileSync(new URL(`../client/models/car_${n}.glb`, import.meta.url)), { scene } = await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), ''); scene.updateMatrixWorld(true); return scene; };
 const CARS = ['hatch', 'sedan', 'coupe', 'suv', 'van', 'super', 'muscle', 'armored', 'kombi', 'mikro', 'pickup', 'kontener', 'lancer', 'fiesta', 'taran'];
 
-test('auta: nie cięższe niż przed v56, skończone współrzędne, obie połówki takie same', async () => {
+test('auta: rozsądna liczba trójkątów (v60: wypukłe lampy i grille), skończone współrzędne, obie połówki takie same', async () => {
   for (const n of CARS) {
     const s = await load(n); let t = 0; const box = new THREE.Box3();
     s.traverse((o) => { if (!o.isMesh) return; t += o.geometry.index.count / 3; assert.ok(o.geometry.attributes.position.array.every(Number.isFinite), n); if (/Paint/.test(o.material.name)) box.expandByObject(o); });
-    assert.ok(t < 14500, `${n}: ${t}`); assert.ok(Math.abs(box.min.x + box.max.x) < 0.02, n);
+    assert.ok(t < 20500, `${n}: ${t}`); assert.ok(Math.abs(box.min.x + box.max.x) < 0.02, n);
   }
 });
 
