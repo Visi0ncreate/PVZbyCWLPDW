@@ -527,6 +527,13 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Policja NPC** (`server/systems/npcPolice.js`): 4 radiowozy przy 2 ekipach i 6 przy 3, po dwóch policjantów. Dostaje te same zgłoszenia co gracze-policjanci: alarmy napadów, misje i fotoradary. Jedzie ulicami na sygnale, ściga, wysiada i strzela. Policjantów i radiowozy można zniszczyć; nowy patrol wyjeżdża z komendy po 45 s (`npcPoliceRespawnSec`). Trop gubi po 15 s bez kontaktu albo gdy złodziej wjedzie do swojej bazy.
 - Modele: `client/models/thief_skory.glb` i `thief_dresy.glb` z `tools/characters/real/crews.py`. Testy: `tests/v48.test.js`.
 
+### Nowości v50 – przyczepka Kombajna i jazda na jednym kole
+
+- **Przyczepka ma własną fizykę** (`shared/trailer.js`): wisi na haku, w zakręcie ścina, na ręcznym i na mokrym zarzuca tyłem. Przy cofaniu skręca w drugą stronę niż auto i bez kontry się składa – wtedy trzeba podjechać do przodu. Cofanie z nią jest wolniejsze (do ok. 13 km/h).
+- Zderza się ze ścianami, słupami i autami, kosi znaki, a inni nie przejadą przez nią na wylot. Ruch liczy klient kierowcy, serwer pilnuje kąta, reszta graczy dostaje go w snapshocie.
+- **Łup na pace** pochyla się i podskakuje razem z autem (wcześniej zawsze leżał poziomo i na podjazdach wisiał w powietrzu). Rzeczy są ułożone na nowo tak, że się nie przenikają; koła przyczepki stoją na asfalcie, a nie w nim.
+- **Jedno koło (motocykle):** Shift + W powyżej ok. 11 km/h. Shift trzeba puszczać na chwilę, żeby złapać równowagę; przytrzymany za długo kończy się wywrotką (utrata pędu i kilka punktów wytrzymałości). Hamulec szybko opuszcza przód, a w górze motocykl słabiej skręca. Ustawienia: `wheelie()` w `shared/physics.js`.
+
 ## 4. Co odbiega od specyfikacji (napisane wprost)
 
 | Temat | Stan | Dlaczego / alternatywa |

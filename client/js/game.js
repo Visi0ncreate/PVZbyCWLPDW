@@ -421,7 +421,7 @@ export class GameClient {
         v = { id: sv.id, d: sv.d, def, tk, obj: buildVehicle(def), x: sv.x, y: sv.y, z: sv.z, yaw: sv.yaw, track: new Track(), animAcc: 0 };
         this.scene.add(v.obj); this.vehicles.set(sv.id, v);
       }
-      Object.assign(v, { tx: sv.x, ty: sv.y, tz: sv.z, tyaw: sv.yaw, s: sv.s, ln: sv.ln, pt: sv.pt, rl: sv.rl, hp: sv.hp, drv: sv.drv, occ: sv.occ, sir: sv.sir, own: sv.own, lk: sv.lk, tp: sv.tp, kh: sv.kh, fl: sv.fl });
+      Object.assign(v, { tx: sv.x, ty: sv.y, tz: sv.z, tyaw: sv.yaw, s: sv.s, ln: sv.ln, pt: sv.pt, rl: sv.rl, twl: sv.wl || 0, hp: sv.hp, drv: sv.drv, occ: sv.occ, sir: sv.sir, own: sv.own, lk: sv.lk, tp: sv.tp, kh: sv.kh, fl: sv.fl });
       v.track.push(ts, sv.x, sv.y, sv.z, sv.yaw);
     }
     for (const [id, v] of this.vehicles) if (!vseen.has(id)) { this.scene.remove(v.obj); disposeMaterials(v.obj); this.vehicles.delete(id); }
@@ -1035,12 +1035,14 @@ export class GameClient {
         this.local.defId = myVeh.d;
         const px = this.local.x, pz = this.local.z, wasWet = this.local.splash;
         inp.dead = !!myVeh.fl; // v46: zalany silnik
+        this.kombajn.towInput(inp); // v50: przyczepka
         const impact = stepVehicle(this.local, def, inp, dt, this.map);
         if (def.tipper && (myVeh.tp || 0) > 0.05 && Math.abs(this.local.speed) > 2.5) { // podniesiona paka: tylko powolutku
           const f = 2.5 / Math.abs(this.local.speed); this.local.speed *= f; if (this.local.vx != null) { this.local.vx *= f; this.local.vz *= f; }
         }
         if (this.blockedBase(px, pz, this.local.x, this.local.z, now)) { this.local.x = px; this.local.z = pz; this.local.vx = 0; this.local.vz = 0; this.local.speed = 0; }
         this.vehicleCollisions(def, now);
+        this.kombajn.tow(dt, now, def, inp);
         if (def.kind === 'plane' && impact >= PLANE_CRASH) { // v19: rozbity samolot – wybuch liczy serwer
           if (!this.planeCrashSent || now - this.planeCrashSent > 1) { this.planeCrashSent = now; this.net.send({ t: 'crash', impact: PLANE_CRASH }); this.shake = 1; }
           this.local.speed = 0; this.local.vy = 0;
@@ -1048,6 +1050,8 @@ export class GameClient {
         if (this.local.splash && !wasWet) this.splashFx(this.local, Math.abs(this.local.speed));
         if (this.local.land > 2) this.onLanding(this.local.land, now); // v38: lądowanie po skoku
         this.local.land = 0;
+        if (this.local.whLand > 0.8) sfx.playThud(Math.min(0.7, this.local.whLand * 0.2)); // v50: przednie koło opada na drogę
+        this.local.whLand = 0;
         Object.assign(this.me, { x: this.local.x, y: this.local.y, z: this.local.z, yaw: this.local.yaw, speed: this.local.speed });
         // kamera wraca za pojazd, gdy nie ruszamy myszą
         if (now - this.lastMouseMove > 1.2 && Math.abs(this.local.speed) > 2) this.camYaw += wrapAngle(this.local.yaw - this.camYaw) * Math.min(1, dt * 2.5);
@@ -1093,9 +1097,10 @@ export class GameClient {
       const L = this.driving ? this.local : this.me;
       const m = { t: 'st', seq: this.seq, x: +L.x.toFixed(2), y: +(L.y || 0).toFixed(2), z: +L.z.toFixed(2), yaw: +L.yaw.toFixed(3), speed: +(L.speed || 0).toFixed(2), lean: +(L.lean || 0).toFixed(2), pitch: +(L.pitch || 0).toFixed(2), roll: +(L.roll || 0).toFixed(2),
         jh: this.driving ? 0 : +(this.me.jh || 0).toFixed(2), cr: !this.driving && this.me.crouch ? 1 : 0, gl: !this.driving && this.me.glide ? 1 : 0, fl: !this.driving && this.me.fall ? 1 : 0,
+        wl: this.driving && this.local.wh > 0.02 ? +this.local.wh.toFixed(2) : undefined, tw: this.kombajn.reportYaw(), // v50: jedno koło / kąt przyczepki
         ld: this.me.ladder?.id, pc: this.me.perch?.i }; // v42: drabina, której się trzymam / billboard, na którego pomoście stoję
       // stojąc w miejscu nie wysyłamy tego samego co 50 ms – wystarczy raz na pół sekundy
-      const sig = `${m.seq}|${m.x}|${m.y}|${m.z}|${m.yaw}|${m.speed}|${m.jh}|${m.cr}|${m.lean}|${m.pitch}|${m.roll}|${m.ld}|${m.pc}`;
+      const sig = `${m.seq}|${m.x}|${m.y}|${m.z}|${m.yaw}|${m.speed}|${m.jh}|${m.cr}|${m.lean}|${m.pitch}|${m.roll}|${m.ld}|${m.pc}|${m.wl}|${m.tw}`;
       if (sig !== this.lastSt || now - this.lastSend >= 0.5) { this.lastSend = now; this.lastSt = sig; this.net.send(m); }
     }
 
@@ -1110,9 +1115,10 @@ export class GameClient {
     const cam = this.camera.position;
     for (const v of this.vehicles.values()) {
       const mine = this.driving && v.id === this.local.vid;
-      if (mine) { Object.assign(v, { x: this.local.x, y: this.local.y, z: this.local.z, yaw: this.local.yaw, ln: this.local.lean || 0, pt: this.local.pitch || 0, rl: this.local.roll || 0, s: this.local.speed }); }
+      if (mine) { Object.assign(v, { x: this.local.x, y: this.local.y, z: this.local.z, yaw: this.local.yaw, ln: this.local.lean || 0, pt: this.local.pitch || 0, rl: this.local.roll || 0, s: this.local.speed, wl: this.local.wh || 0 }); }
       else if (rt != null && v.track.sample(rt, _s)) { v.x = _s.x; v.y = _s.y; v.z = _s.z; v.yaw = _s.yaw; }
       else { v.x += (v.tx - v.x) * a; v.y += (v.ty - v.y) * a; v.z += (v.tz - v.z) * a; v.yaw += wrapAngle(v.tyaw - v.yaw) * a; }
+      if (!mine) v.wl = (v.wl || 0) + ((v.twl || 0) - (v.wl || 0)) * a;
       // v46: asfalt jest narysowany kilkanaście cm nad terenem z fizyki – auto stoi na nim, a nie w nim
       const near = Math.hypot(v.x - cam.x, v.z - cam.z) < 90, air = this.alt(v) > 0.3;
       const lift = v.fl || air || v.def.kind === 'boat' || v.def.kind === 'plane' ? 0 : near || v.lift == null ? roadLift(this.map, v.x, v.z) : v.lift;
@@ -1121,7 +1127,7 @@ export class GameClient {
       // koła, syreny, wirniki: z bliska co klatkę, z daleka rzadziej
       v.animAcc += dt;
       if (mine || v.animAcc >= animStep(Math.hypot(v.x - cam.x, v.z - cam.z))) {
-        animateVehicle(v.obj, v.def, v.animAcc, now, { ground: near && !air && !v.fl ? this.surfaceY : null, speed: v.s, siren: v.sir, alt: this.alt(v), lean: v.ln, pitch: v.pt, roll: v.rl, driven: !!v.drv, locked: !!v.lk, steer: mine ? (this.local.st ?? inp.steer ?? 0) * 0.45 : 0, sus: mine ? this.local.sus || 0 : v.def.kind === 'car' || v.def.kind === 'moto' ? 0 : undefined });
+        animateVehicle(v.obj, v.def, v.animAcc, now, { ground: near && !air && !v.fl ? this.surfaceY : null, speed: v.s, siren: v.sir, alt: this.alt(v), lean: v.ln, pitch: v.pt, roll: v.rl, driven: !!v.drv, locked: !!v.lk, wheelie: v.wl, steer: mine ? (this.local.st ?? inp.steer ?? 0) * 0.45 : 0, sus: mine ? this.local.sus || 0 : v.def.kind === 'car' || v.def.kind === 'moto' ? 0 : undefined });
         v.animAcc = 0;
       }
     }
@@ -1152,9 +1158,10 @@ export class GameClient {
         const back = seat > 0 ? sz - 0.32 : sz + 0.02;
         const glb = p.obj.userData.glb;
         // v38: kierowca pochyla się razem z maszyną (podjazdy, skoki), siedzi dokładnie na siodle
-        p.obj.quaternion.setFromAxisAngle(_Y, veh.yaw).multiply(_qa.setFromAxisAngle(_X, veh.pt || 0)).multiply(_qb.setFromAxisAngle(_Z, veh.ln || veh.rl || 0));
-        p.obj.position.set(0, (veh.obj.userData.seatY || 0.6) - (glb ? HUMAN_SIT_PELVIS : 0.55) + (veh.obj.userData.body?.position.y || 0), back).applyQuaternion(p.obj.quaternion);
-        p.obj.position.x += veh.x; p.obj.position.y += veh.y + (veh.lift || 0); p.obj.position.z += veh.z;
+        p.obj.quaternion.setFromAxisAngle(_Y, veh.yaw).multiply(_qa.setFromAxisAngle(_X, (veh.pt || 0) - (veh.wl || 0))).multiply(_qb.setFromAxisAngle(_Z, veh.ln || veh.rl || 0));
+        const bp = veh.obj.userData.body?.position, bz = bp?.z || 0; // v50: na jednym kole nadwozie jest przesunięte
+        p.obj.position.set(0, (veh.obj.userData.seatY || 0.6) - (glb ? HUMAN_SIT_PELVIS : 0.55), back).applyQuaternion(p.obj.quaternion);
+        p.obj.position.x += veh.x + Math.sin(veh.yaw) * bz; p.obj.position.y += veh.y + (veh.lift || 0) + (bp?.y || 0); p.obj.position.z += veh.z + Math.cos(veh.yaw) * bz;
       } else {
         p.obj.position.set(p.x, p.y + this.floorLift(p.x, p.y, p.z), p.z); p.obj.rotation.set(0, p.yaw, 0);
       }
@@ -1342,14 +1349,7 @@ export class GameClient {
       }
       this.onCrash(res.self, now, L.x - res.nx * r, L.z - res.nz * r);
     }
-    // v42: znaki i sygnalizatory przewracają się, auto tylko trochę zwalnia – bez uszkodzeń (naprawia je serwer po 2 minutach)
-    if (!isAir(def) && def.kind !== 'boat') for (const q of roadsideTouching(this.map, L, size, this._signs)) {
-      if (this.breakables.isDown(q.i) || L.y - q.y > 2.5) continue;
-      const v = Math.hypot(L.vx, L.vz), dir = v > 0.5 ? Math.atan2(L.vx, L.vz) : Math.atan2(q.x - L.x, q.z - L.z), k = q.kind === 'post' ? 0.97 : 0.9;
-      L.vx *= k; L.vz *= k; L.speed *= k;
-      this.breakables.knock(q.i, dir, now); this.net.send({ t: 'sign', i: q.i, dir: +dir.toFixed(2) });
-      this.signFx(q, v); this.shake = Math.max(this.shake, Math.min(0.25, v / 90));
-    }
+    if (!isAir(def) && def.kind !== 'boat') this.knockSigns(L, size, now);
     // przechodnie: przewracają się, auto jedzie dalej
     if (!isAir(def) && def.kind !== 'boat' && Math.abs(L.speed) > 2.5) for (const p of this.npcs.livePeds(now)) {
       if (p.st === PED.DOWN || p.localDown > now || dist(L.x, L.z, p.x, p.z) > r + 0.5 || overIt(p.y)) continue;
@@ -1458,6 +1458,16 @@ export class GameClient {
     this.shake = Math.max(0, this.shake - dt * 2.2);
   }
 
+  // v42: znaki i sygnalizatory przewracają się, auto tylko trochę zwalnia – bez uszkodzeń (naprawia je serwer po 2 minutach). v50: przyczepka też je kosi
+  knockSigns(L, size, now) {
+    for (const q of roadsideTouching(this.map, L, size, this._signs)) {
+      if (this.breakables.isDown(q.i) || L.y - q.y > 2.5) continue;
+      const v = Math.hypot(L.vx, L.vz), dir = v > 0.5 ? Math.atan2(L.vx, L.vz) : Math.atan2(q.x - L.x, q.z - L.z), k = q.kind === 'post' ? 0.97 : 0.9;
+      L.vx *= k; L.vz *= k; L.speed *= k;
+      this.breakables.knock(q.i, dir, now); this.net.send({ t: 'sign', i: q.i, dir: +dir.toFixed(2) });
+      this.signFx(q, v); this.shake = Math.max(this.shake, Math.min(0.25, v / 90));
+    }
+  }
   pushOutOfVehicles() {
     for (const v of this.vehicles.values()) {
       if (this.alt(v) > 2 || Math.abs(this.me.y - v.y) > 4.5) continue;

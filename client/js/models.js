@@ -349,6 +349,16 @@ export function animateVehicle(obj, def, dt, t, st) {
   if (u.shadow) { u.shadow.position.y = -alt + 0.08; u.shadow.material.opacity = Math.max(0.15, 1 - alt / 60); }
   u.body.rotation.z = st.lean || st.roll || 0;
   u.body.rotation.x = st.pitch || 0;
+  // v50: jazda na tylnym kole – obrót wokół osi tylnego koła, żeby stało na drodze
+  if (def.kind === 'moto') {
+    const wl = st.wheelie || 0;
+    if (u.rearZ === undefined) { const w = u.wheels.reduce((a, b) => (b.position.z < a.position.z ? b : a)); u.rearZ = w.position.z; u.rearY = w.position.y; }
+    const s = Math.sin(wl), c = Math.cos(wl), pt = st.pitch || 0, k = Math.sin(obj.rotation.y) * u.rearZ, m = Math.cos(obj.rotation.y) * u.rearZ;
+    const under = st.ground ? st.ground(obj.position.x + k, obj.position.z + m) - obj.position.y : -u.rearZ * Math.tan(pt); // droga pod tylnym kołem
+    const dy = u.rearY + under - u.rearY * Math.cos(wl - pt) - u.rearZ * Math.sin(wl - pt); u.body.position.z = u.rearZ * (1 - c) + u.rearY * s;
+    if (wl > 0.01) { u.body.rotation.x -= wl; u.body.position.y = dy; for (const w of u.wheels) if (w.userData.y0 !== undefined) w.position.y = w.userData.y0; return; }
+    u.body.position.y = 0;
+  }
   // v38: zawieszenie – nadwozie siada przy lądowaniu, a w locie koła opadają (koła są dziećmi nadwozia, stąd korekta w drugą stronę)
   if ((st.sus !== undefined || st.ground) && !u.boat && def.kind !== 'heli' && def.kind !== 'plane') {
     const sus = u.body.position.y = st.sus || 0;
