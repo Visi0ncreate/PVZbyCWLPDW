@@ -26,6 +26,8 @@ const TIPS = [
   'Broń kupisz w sklepie w Skołyszynie, a pojazdy w salonie w Jaśle.',
   'Klawisz U zamyka i otwiera twoje auto – zamkniętego nikt nie ukradnie.',
   'Spacja w aucie to hamulec ręczny – idealny do driftu na zakrętach.',
+  'Motocykl: Shift + W stawia go na tylnym kole. Puszczaj Shift na chwilę, żeby złapać równowagę.',
+  'Pick-up z przyczepką: przy cofaniu przyczepka skręca w drugą stronę. Złożyła się? Podjedź kawałek do przodu.',
   'Prawy przycisk myszy przybliża celownik i zmniejsza rozrzut.',
   'Ślusarz w porcie ma robotę: bus, łódź, samolot i lądowanie na wieżowcu w Jaśle (35% celu + paralotnia).',
   'Koledzy mogą odbić cię z aresztu przy drzwiach w budynku Policji.',

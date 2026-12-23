@@ -13,6 +13,7 @@ import { MISSION_PICKUP } from '../../shared/vehicles.js';
 import { dist } from '../../shared/geom.js';
 import { heightAt, areaAt, townAt, resolveCircle } from '../../shared/map.js';
 import * as K from '../../shared/kombajn.js';
+import { placeTrailer, clampBend } from '../../shared/trailer.js';
 import { payStopper, noteStop } from './mission.js';
 import * as jeweler from './jeweler.js';
 
@@ -316,7 +317,7 @@ export function update(g, now, dt) {
   if (M.vid != null && !v) { M.vid = null; if (M.state === 'active') fail(g, 'pick-up zniszczony'); }
   if (v && M.state === 'idle' && M.leaveAt && now >= M.leaveAt) { g._vehicles.despawn(g, M.vid); M.vid = null; M.leaveAt = 0; v = null; }
   if (!v && M.vid == null && M.state === 'idle' && now >= M.readyAt) v = spawnTruck(g);
-  if (v) K.stepTrailer(M.tr, v, g.map);
+  if (v) { if (v.driver && now - (M.trAt || -9) < 1.5) placeTrailer(clampBend(M.tr, v), v); else K.stepTrailer(M.tr, v, g.map); }
   if (M.state !== 'active') return;
   const H = g.map.home;
   if (v) for (const id of v.occupants) if (id) M.crew.add(id);
@@ -362,6 +363,11 @@ export function snapshotCommon(g) {
     // które przedmioty z gotówką ktoś już znalazł, widać dopiero po przeszukaniu – nieznalezione wyglądają jak reszta
   }
   return o;
+}
+// v50: kąt przyczepki liczy klient kierowcy; serwer przyjmuje go tylko w granicach zgięcia dyszla
+export function reportTrailer(g, v, yaw) {
+  const M = g.kombajn; if (!M || !M.tr || M.vid !== v.id || !Number.isFinite(yaw)) return;
+  M.tr.yaw = yaw; placeTrailer(clampBend(M.tr, v), v); M.trAt = g.now;
 }
 export const trailerYaw = (g) => (g.kombajn?.vid != null && g.kombajn.tr ? r2(g.kombajn.tr.yaw) : undefined);
 export function snapshot(g, p) {
