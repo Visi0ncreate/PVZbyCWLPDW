@@ -5,7 +5,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { personMesh, HAIR_STYLES, OUTFITS } from './people.js';
 import { weaponMesh } from './weapons.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ASSETS } from './assets.js';
+import { glassWithout, ASSETS } from './assets.js';
 import { busMaterial } from './buses.js';
 import { buildRigCharacter, animateRig, setRigWeapon } from './rig.js';
 
@@ -276,7 +276,7 @@ export function buildVehicle(def) {
   if (def.body === 'ursus') return buildUrsus(def); // v17: traktor z misji Łysego – model z brył
   if (def.kind === 'boat') return buildSpeedboat(def); // v19: misja Ślusarza
   if (def.kind === 'plane') return buildPlane(def);
-  const src = (def.team === 'civ' && ASSETS.vehiclesFlat[def.body]) || ASSETS.vehicles[def.body];
+  const src = (def.team === 'civ' && def.id !== 'civwreck' && ASSETS.vehiclesFlat[def.body]) || ASSETS.vehicles[def.body];
   if (!src) return buildVehicleBox(def);
   const g = new THREE.Group();
   const body = src.clone(true);
@@ -287,6 +287,8 @@ export function buildVehicle(def) {
   body.traverse((o) => {
     const n = o.name || '';
     if (/^Wheel_/.test(n)) { u.wheels.push(o); if (/^Wheel_F/.test(n)) { u.frontWheels.push(o); o.rotation.order = 'YXZ'; } } // najpierw skręt, potem toczenie – inaczej koło się chwieje
+    if (n === 'Door_L') (u.doors ||= [])[0] = o; if (n === 'Door_R') (u.doors ||= [])[1] = o; // v50
+    if (n === 'CarGlass') (u.glass ||= []).push({ o, g: o.geometry });
     if (n === 'Rotor') u.rotor = o;
     if (n === 'TailRotor') u.tail = o;
     if (n === 'SeatPoint') { const sp = o.getWorldPosition(new THREE.Vector3()); u.seatY = sp.y; u.seatZ = sp.z; }
@@ -319,6 +321,13 @@ export function buildVehicle(def) {
   return g;
 }
 
+// v50: zbite szyby (maska jak v.gb na serwerze) i otwarcie drzwi (0..1; 0 = lewe, 1 = prawe)
+export function setGlass(obj, mask) {
+  const u = obj.userData; if (!u.glass || u.glassMask === mask) return; u.glassMask = mask;
+  for (const q of u.glass) q.o.geometry = glassWithout(q.g, mask);
+}
+export function setDoor(obj, k, open) { const d = obj.userData.doors?.[k]; if (d) d.rotation.y = (k ? 1 : -1) * 1.15 * open; }
+
 const _wp = new THREE.Vector3();
 export function animateVehicle(obj, def, dt, t, st) {
   const u = obj.userData;
@@ -345,7 +354,7 @@ export function animateVehicle(obj, def, dt, t, st) {
   }
   if (u.prop) u.prop.rotation.z += (st.driven ? 30 + Math.abs(st.speed || 0) * 0.6 : 0.3) * dt;
   if (u.padlock) u.padlock.visible = !!st.locked;
-  if (u.boat) u.body.position.y = Math.sin(t * 1.7 + (st.ph || 0)) * 0.06;
+  if (u.boat) u.body.position.y = 0; // v50: łódź kołyszą prawdziwe fale (game.js)
   if (u.shadow) { u.shadow.position.y = -alt + 0.08; u.shadow.material.opacity = Math.max(0.15, 1 - alt / 60); }
   u.body.rotation.z = st.lean || st.roll || 0;
   u.body.rotation.x = st.pitch || 0;
@@ -694,15 +703,19 @@ export function buildUrsus(def) {
 // ------------------------------------------------------------------ v19: łódź motorowa i samolot (misja Ślusarza)
 // Przód w +Z, środek przy linii wody / ziemi.
 const LOCK = (x, y, z, ry = 0) => { const l = box(0.25, 0.3, 0.1, 0xfacc15, x, y, z, mat(0xfacc15, { emissive: 0x332200 })); l.rotation.y = ry; return l; }; // kłódka
-function buildFromGlb(def, extra, paint, lock) { // łódź i samolot z plików GLB (v31)
+// v50: niewidoczna pokrywa na wysokości burt – fala nie jest rysowana wewnątrz łodzi (zapisuje tylko głębię, tuż przed wodą)
+const DRY = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true });
+const dryDeck = () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 5).rotateX(-Math.PI / 2), DRY); m.position.set(0, 0.95, -0.4); m.renderOrder = 0.5; m.name = 'DryDeck'; return m; };
+function buildFromGlb(def, extra, paint, lock, deck) { // łódź i samolot z plików GLB (v31)
   const g = new THREE.Group(), body = ASSETS.vehicles[def.body].clone(true); g.add(body);
   const u = { glb: true, body, wheels: [], frontWheels: [], lights: [], rotor: null, tail: null, spot: null, ...extra };
   body.traverse((o) => { if (o.name === 'Prop') u.prop = o; if (o.isMesh && o.material.name === 'Paint') o.material = paintFor({ ...def, paint: def.paint ?? paint }, o.material); });
+  if (deck) body.add(deck());
   body.add(lock); u.padlock = lock; if (def.kind === 'plane') { u.shadow = blobShadow(11, 9); g.add(u.shadow); } else u.shadow = null;
   g.userData = u; castShadows(g); return g;
 }
 export function buildSpeedboat(def) {
-  if (ASSETS.vehicles.speedboat) return buildFromGlb(def, { seatY: 1.0, seatZ: -0.6, boat: true }, 0xf4f6f8, LOCK(0, 1.05, 3.6));
+  if (ASSETS.vehicles.speedboat) return buildFromGlb(def, { seatY: 1.0, seatZ: -0.6, boat: true }, 0xf4f6f8, LOCK(0, 1.05, 3.6), dryDeck);
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const WHITE = def.paint || 0xf8fafc, NAVY = 0x1e3a5f, RED = 0xb91c1c, WOOD = 0x9a6b3c;
   const u = { glb: true, body, wheels: [], frontWheels: [], lights: [], rotor: null, tail: null, spot: null, seatY: 1.0, seatZ: -0.6, boat: true };

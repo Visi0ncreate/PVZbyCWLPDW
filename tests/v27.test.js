@@ -151,7 +151,9 @@ test('pasażer strzela przez okno swojej burty; kierowca nie; wychylony pasażer
   cop.windowUntil = game.now + 1;
   const c0hp = cop.hp; aimAtWindow();
   assert.ok(cop.hp < c0hp, 'wychylony pasażer dostał');
-  cop.windowUntil = 0; const c1hp = cop.hp; advance(0.6); aimAtWindow();
+  // v50: schowanego widać przez szybę – pierwsza kula ją zbija i rani słabiej, w blachę drzwi nie rani wcale (szczegóły: v50-szyby)
+  cop.windowUntil = 0; cop.hp = 100; const c1hp = cop.hp; advance(0.6);
+  th.lastShot = 0; game.handle('t0', { t: 'shoot', ox: th.x, oy: th.y + 1.4, oz: th.z, dx: v.x - th.x, dy: v.y + 0.5 - th.y - 1.4, dz: v.z - th.z });
   assert.equal(cop.hp, c1hp, 'schowany w aucie – chroni karoseria');
   // snapshot: flaga wychylenia dla innych graczy
   cop.windowUntil = game.now + 1;

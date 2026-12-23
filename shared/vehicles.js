@@ -126,6 +126,77 @@ export function windowAimOk(v, side, dx, dz, arc = WINDOW_ARC) {
   return (ox * dx + oz * dz) / l >= Math.cos(arc);
 }
 
+// v50: kabiny z przezroczystymi szybami. Układ pojazdu: l = w lewo (+X modelu, strona kierowcy), y = nad v.y, f = do przodu.
+// w – pół szerokości na wysokości szyb, y0/y1 – dolna krawędź szyb i dach, zf/zr – środek szyby przedniej i tylnej,
+// split – słupek między przednią a tylną szybą boczną, seat – [l, y, f] bioder kierowcy, back – f tylnych siedzeń,
+// roof – spód dachu nad głową na przednich i tylnych siedzeniach (zmierzony na modelach),
+// solid – za kabiną ściana bez okien (dostawczak, pick-up, wywrotka).
+export const CABINS = {
+  hatch: { w: 0.73, y0: 0.92, y1: 1.5, zf: 0.62, zr: -1.65, split: -0.32, seat: [0.35, 0.5, -0.08], roof: [1.54] },
+  sedan: { w: 0.74, y0: 0.92, y1: 1.46, zf: 0.68, zr: -1.35, split: -0.32, seat: [0.36, 0.48, -0.08], back: -0.98, roof: [1.49, 1.32] },
+  coupe: { w: 0.74, y0: 0.86, y1: 1.3, zf: 0.48, zr: -1.28, split: -0.62, seat: [0.37, 0.4, -0.16], roof: [1.33] },
+  suv: { w: 0.84, y0: 1.12, y1: 1.84, zf: 0.88, zr: -2.2, split: -0.12, seat: [0.4, 0.8, 0.08], back: -0.92, roof: [1.86, 1.87] },
+  van: { w: 0.9, y0: 1.2, y1: 2.2, zf: 1.62, zr: -2.6, split: 0.28, seat: [0.45, 1.02, 0.66], solid: true, roof: [2.24] },
+  super: { w: 0.74, y0: 0.78, y1: 1.15, zf: 0.6, zr: -1.18, split: -0.6, seat: [0.38, 0.33, -0.1], roof: [1.17] },
+  muscle: { w: 0.78, y0: 0.93, y1: 1.4, zf: 0.45, zr: -1.2, split: -0.6, seat: [0.38, 0.45, -0.2], roof: [1.43] },
+  armored: { w: 0.94, y0: 1.32, y1: 2.12, zf: 1.06, zr: -2.5, split: -0.1, seat: [0.45, 1.02, 0.34], back: -0.7, roof: [2.14, 2.2] },
+  pickup: { w: 0.82, y0: 1.1, y1: 1.83, zf: 0.95, zr: -0.76, split: -0.6, seat: [0.4, 0.8, 0.1], solid: true, roof: [1.86] },
+  lancer: { w: 0.77, y0: 0.95, y1: 1.49, zf: 0.6, zr: -1.4, split: -0.28, seat: [0.36, 0.48, -0.06], back: -0.95, roof: [1.44, 1.4] },
+  fiesta: { w: 0.74, y0: 0.96, y1: 1.48, zf: 0.56, zr: -1.8, split: -0.21, seat: [0.35, 0.48, -0.02], back: -0.88, roof: [1.4, 1.38] },
+  wywrotka: { w: 1.2, y0: 2.1, y1: 2.95, zf: 3.45, zr: 1.75, split: 1.95, seat: [0.55, 1.72, 2.4], solid: true, roof: [2.88] },
+};
+export const cabinOf = (def) => (def && def.kind === 'car' && !def.open && CABINS[def.body]) || null;
+// Czy siedzących widać (i można ich trafić) – w autach przez szyby, w łodzi wprost. Helikopter i samolot mają ciemne szyby.
+export const showsSeats = (def) => !!def && (def.kind === 'boat' || !!cabinOf(def));
+const BOAT_SEATS = [[0.52, 0.93, -0.58], [-0.52, 0.93, -0.58], [0.5, 0.9, -2.3], [-0.5, 0.9, -2.3]];
+// Miejsce siedzące: { l, y, f, top } – biodra i sufit nad nimi; null, gdy pasażer jedzie w zamkniętej części (paka dostawczaka).
+export function seatPos(def, seat) {
+  if (!showsSeats(def) || seat < 0) return null;
+  if (def.kind === 'boat') { const s = BOAT_SEATS[seat]; return s ? { l: s[0], y: s[1], f: s[2], top: 9 } : null; }
+  const C = cabinOf(def), row = Math.floor(seat / 2), side = seat % 2 ? -1 : 1;
+  if (row && (C.back == null || row > 1)) return null;
+  return { l: side * C.seat[0], y: C.seat[1], f: row ? C.back : C.seat[2], top: C.roof[row] };
+}
+// Siedzący człowiek (także w kapturze albo czapce) sięga tyle nad biodra; w niskim aucie jest mniejszy, żeby głowa mieściła się pod dachem.
+export const SIT_H = 1.05;
+export const sitScale = (S) => Math.min(1, (S.top - 0.05 - S.y) / SIT_H);
+// Szyby: numer bitu w v.gb (zbite). Bok: przednia / tylna, lewa / prawa.
+export const PANE = { FRONT: 0, REAR: 1, FL: 2, FR: 3, RL: 4, RR: 5 };
+// Środek szyby w świecie (gdzie sypie się szkło).
+export function panePos(def, v, pane) {
+  const C = cabinOf(def); if (!C) return { x: v.x, y: v.y + 1, z: v.z };
+  const y = (C.y0 + C.y1) / 2, l = pane < 2 ? 0 : (pane % 2 ? -1 : 1) * C.w, f = pane === PANE.FRONT ? C.zf - 0.2 : pane === PANE.REAR ? C.zr : pane < 4 ? (C.split + C.zf) / 2 - 0.2 : (C.split + C.zr) / 2, s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+  return { x: v.x + c * l + s * f, y: v.y + y, z: v.z - s * l + c * f };
+}
+const toLocal = (v, ox, oy, oz, dx, dy, dz) => {
+  const s = Math.sin(v.yaw), c = Math.cos(v.yaw), rx = ox - v.x, rz = oz - v.z;
+  return { l: c * rx - s * rz, y: oy - v.y, f: s * rx + c * rz, dl: c * dx - s * dz, dy, df: s * dx + c * dz };
+};
+// Przez którą szybę promień wpada do kabiny: { t, pane } albo null (dach, blacha, słupek ściany).
+export function paneHit(def, v, ox, oy, oz, dx, dy, dz) {
+  const C = cabinOf(def); if (!C) return null;
+  const q = toLocal(v, ox, oy, oz, dx, dy, dz); let t0 = -Infinity, t1 = Infinity, ax = -1;
+  for (const [i, o, d, a, b] of [[0, q.l, q.dl, -C.w, C.w], [1, q.y, q.dy, C.y0, C.y1], [2, q.f, q.df, C.zr, C.zf]]) {
+    if (Math.abs(d) < 1e-9) { if (o < a || o > b) return null; continue; }
+    const p = (a - o) / d, r = (b - o) / d, lo = Math.min(p, r), hi = Math.max(p, r);
+    if (lo > t0) { t0 = lo; ax = i; } if (hi < t1) t1 = hi;
+  }
+  if (t0 < 0 || t0 > t1 || ax === 1) return null;
+  const f = q.f + q.df * t0;
+  if (ax === 2) { const front = q.df < 0; return !front && C.solid ? null : { t: t0, pane: front ? PANE.FRONT : PANE.REAR }; }
+  const left = q.dl < 0, fore = f > C.split;
+  return !fore && C.solid ? null : { t: t0, pane: fore ? (left ? PANE.FL : PANE.FR) : left ? PANE.RL : PANE.RR };
+}
+// Trafienie siedzącego: { t, pane } (pane = null w łodzi). Liczy się to, co widać nad burtą: tułów i głowa.
+export function seatHit(def, v, seat, ox, oy, oz, dx, dy, dz) {
+  const S = seatPos(def, seat); if (!S) return null;
+  const C = cabinOf(def), q = toLocal(v, ox, oy, oz, dx, dy, dz), a = q.dl * q.dl + q.df * q.df; if (a < 1e-9) return null;
+  const pane = C ? paneHit(def, v, ox, oy, oz, dx, dy, dz) : null; if (C && !pane) return null;
+  const R = 0.34, el = q.l - S.l, ef = q.f - (S.f - 0.06), b = el * q.dl + ef * q.df, D = b * b - a * (el * el + ef * ef - R * R); if (D < 0) return null;
+  const t = (-b - Math.sqrt(D)) / a, y = q.y + q.dy * t; if (t < 0 || y < S.y - 0.1 || y > Math.min(S.top, S.y + 0.98)) return null;
+  return { t, pane: pane ? pane.pane : null };
+}
+
 // v42: rzeczywiste wymiary nadwozi bez lusterek (połowa szerokości i długości, m; zmierzone na modelach) – zderzenia z autami NPC i znakami.
 const BODY_SIZE = { hatch: [0.92, 2.0], sedan: [0.94, 2.42], coupe: [0.95, 2.32], muscle: [0.98, 2.58], suv: [1.0, 2.44], van: [1.03, 2.7], pickup: [1.0, 2.7], armored: [1.1, 2.65], super: [0.98, 2.34], lancer: [0.94, 2.32], fiesta: [0.92, 2.0], wywrotka: [1.4, 3.7] };
 export function vehicleSize(def) { const [hw, hl] = BODY_SIZE[def.body] || (def.kind === 'moto' ? [0.4, 1.1] : [1.0, 2.2]); return { hw, hl }; }

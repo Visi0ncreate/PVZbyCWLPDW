@@ -112,6 +112,15 @@ export const RIG = {
   ],
 };
 
+// v50: cab door on its front hinge – the game swings it open when someone gets in
+function buildDoor(s) {
+  const d = new Part(s > 0 ? 'Door_L' : 'Door_R', [s * 1.2, 0, 3.13]);
+  d.box([0.05, 0.8, 1.13], 'Paint', { pos: [s * -0.025, 1.8, -0.565] });
+  d.box([0.02, 0.6, 1.13], 'Glass', { pos: [s * -0.015, 2.5, -0.565] });
+  d.box([0.03, 0.04, 0.18], 'Chrome', { pos: [s * 0.015, 1.95, -0.88] });
+  return d.finish();
+}
+
 function buildBody() {
   const b = new Part('Body');
   // chassis
@@ -124,17 +133,38 @@ function buildBody() {
   b.box([0.5, 0.16, 0.4], 'Chassis', { pos: [0, 0.75, 1.6] });
   b.box([1.0, 0.1, 0.1], 'Chassis', { pos: [0, 0.78, 1.6] });
 
-  // cab: one extruded side profile with a raked windshield
-  b.profile([[1.75, 1.1], [3.62, 1.1], [3.62, 2.0], [3.3, 2.95], [1.75, 2.95]], 2.4, 'Paint');
+  // cab (v50): the same outline as before, but hollow – floor block, walls, pillars and roof, with an interior
+  b.profile([[1.75, 1.1], [3.62, 1.1], [3.62, 1.4], [1.75, 1.4]], 2.4, 'Paint');
+  b.box([2.4, 0.64, 0.05], 'Paint', { pos: [0, 1.72, 3.595] });
+  b.profile([[1.75, 2.9], [3.3167, 2.9], [3.3, 2.95], [1.75, 2.95]], 2.4, 'Paint');
+  b.box([2.4, 0.92, 0.05], 'Paint', { pos: [0, 1.86, 1.775] });
+  b.box([2.4, 0.13, 0.05], 'Paint', { pos: [0, 2.84, 1.775] });
+  for (const s of [-1, 1]) {
+    const side = (pts, mat = 'Paint', w = 0.05, x = 1.175) => b.profile(pts, w, mat, s * x);
+    side([[3.13, 1.4], [3.62, 1.4], [3.62, 2.0], [3.5526, 2.2], [3.13, 2.2]]);
+    side([[1.75, 1.4], [2.0, 1.4], [2.0, 2.9], [1.75, 2.9]]);
+    side([[2.0, 2.8], [3.3505, 2.8], [3.3167, 2.9], [2.0, 2.9]]);
+    side([[3.62, 2.0], [3.3167, 2.9], [3.2, 2.9], [3.5, 2.0]], 'Paint', 0.14, 1.13);
+    side([[3.13, 2.2], [3.18, 2.2], [3.18, 2.8], [3.13, 2.8]], 'Black');
+    side([[3.18, 2.2], [3.44, 2.2], [3.24, 2.8], [3.18, 2.8]], 'Glass', 0.02, 1.185);
+    b.box([0.5, 0.92, 0.05], 'Paint', { pos: [s * 0.95, 2.4, 1.775] });
+    // seats
+    b.box([0.56, 0.16, 0.52], 'Black', { pos: [s * 0.55, 1.62, 2.42] });
+    b.box([0.3, 0.16, 0.36], 'Chassis', { pos: [s * 0.55, 1.47, 2.4] });
+    b.box([0.54, 0.74, 0.12], 'Black', { pos: [s * 0.55, 2.0, 2.08], rot: [-0.12, 0, 0] });
+    b.box([0.28, 0.2, 0.1], 'Black', { pos: [s * 0.55, 2.5, 2.02] });
+  }
+  b.box([2.3, 0.02, 1.8], 'Chassis', { pos: [0, 1.41, 2.68] });
+  b.box([2.28, 0.34, 0.36], 'Black', { pos: [0, 1.88, 3.38] });
+  b.between([0.55, 1.6, 3.2], [0.55, 2.0, 2.98], 0.03, 0.03, 'Chassis', 6);
+  b.add(new THREE.TorusGeometry(0.22, 0.02, 6, 18), 'Black', { pos: [0.55, 2.02, 2.96], rot: [0.95, 0, 0] });
+  b.box([0.4, 0.03, 0.03], 'Black', { pos: [0.55, 2.02, 2.96] });
   b.box([2.3, 0.05, 1.45], 'PaintDark', { pos: [0, 2.975, 2.5] });
   // windshield on the slope (3.62,2.0)->(3.3,2.95)
   b.box([2.1, 0.86, 0.02], 'Glass', { pos: [0, 2.48, 3.472], rot: [-0.326, 0, 0] });
   b.box([2.36, 0.06, 0.28], 'Black', { pos: [0, 2.97, 3.36], rot: [0.15, 0, 0] });
   for (const s of [-1, 1]) {
-    b.box([0.02, 0.6, 1.0], 'Glass', { pos: [s * 1.205, 2.5, 2.6] });
-    b.box([0.02, 0.4, 0.3], 'Glass', { pos: [s * 1.205, 2.55, 3.28] });
-    for (const z of [1.98, 3.15]) b.box([0.012, 1.7, 0.025], 'Black', { pos: [s * 1.205, 2.0, z] });
-    b.box([0.03, 0.04, 0.18], 'Chrome', { pos: [s * 1.215, 1.95, 2.25] });
+    for (const z of [1.99, 3.14]) b.box([0.012, 1.05, 0.02], 'Black', { pos: [s * 1.202, 1.675, z] });
     // mirror
     b.between([s * 1.2, 2.45, 3.3], [s * 1.46, 2.58, 3.36], 0.02, 0.02, 'Black', 6);
     b.box([0.07, 0.42, 0.2], 'Black', { pos: [s * 1.48, 2.42, 3.36] });
@@ -275,7 +305,8 @@ function buildHoist() {
 export function buildTruck() {
   const truck = new THREE.Group();
   truck.name = 'Wywrotka';
-  truck.add(buildBody());
+  truck.add(buildBody(), buildDoor(1), buildDoor(-1));
+  const cabin = new THREE.Group(); cabin.name = 'Cabin'; cabin.position.set(0.55, 1.72, 2.4); truck.add(cabin); // driver's hips: the game sees that the cab has an interior
   for (const w of RIG.wheels) truck.add(buildWheel(w));
   truck.add(buildBed());
   truck.add(buildHoist());
