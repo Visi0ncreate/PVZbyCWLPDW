@@ -356,7 +356,7 @@ net.on('gameStart', async (m) => {
   setLoad(1, 'Gotowe!');
   setMusicMood(1);
   await new Promise((r) => setTimeout(r, 250));
-  if (no === loadNo) showLoading(false);
+  if (no === loadNo) { showLoading(false); app.game?.requestLock(); } // v64: przeglądarka czasem zgadza się od razu (świeże kliknięcie „Start”, druga połowa); jeśli nie, kursor i tak jest ukryty
 });
 gameMsg('s', (g, m) => g.onSnapshot(m));
 gameMsg('tp', (g, m) => g.onTeleport(m));

@@ -616,6 +616,15 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Wydajność:** 12 aut ma ok. 10–14 tys. trójkątów (wcześniej 10–12 tys.), Lancer i Fiesta ok. 12–13 tys. zamiast 20–23 tys. Lekkie wersje aut z daleka powstają same z nowych modeli.
 - Po zmianie nadwozia trzeba od nowa zmierzyć wysokość dachu (`CABINS.roof` w `shared/vehicles.js`). Podgląd aut: `/dev/auta.html`. Testy: `tests/v56.test.js`.
 
+### Nowości v64 – kursor, suwaki, cios i wsiadanie
+
+- **Kursor znika od razu po starcie rundy**, zanim przeglądarka pozwoli przechwycić mysz. Wraca przy oknach (sklep, mapa, menu, ustawienia).
+- **TEST2:** najdroższe auto drużyny (teraz Wicher) czeka od startu w garażu za darmo.
+- **Suwaki i przełączniki:** biały uchwyt jest ukośny, tak jak tło.
+- **Jeden cios zamiast dwóch:** własny cios nie zaczyna się drugi raz po odpowiedzi serwera, a ręka po ciosie spokojnie wraca do wymachu przy chodzeniu.
+- **Wsiadanie bez obiegania auta:** postać od razu otwiera drzwi swojego fotela i wsiada.
+- Testy: `tests/v64.test.js`.
+
 ### Nowości v62 – stopy na ziemi, a nie w ziemi
 
 - **Postacie nie toną już w chodnikach, asfalcie i placach.** Fizyka liczy wysokość gruntu, a nawierzchnie są rysowane 2–25 cm wyżej. Gra odczytuje teraz tę wysokość z narysowanych siatek i stawia na niej graczy, policję NPC, przechodniów, postacie od misji i Artura. Krawężnik pokonują płynnie.

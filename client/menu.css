@@ -153,7 +153,7 @@ body.settings-open #menu .panel, body.settings-open #lobby .panel { visibility: 
 .set-body { min-height: 300px; scrollbar-width: thin; scrollbar-color: #33487f transparent; }
 .set-row { grid-template-columns: 220px 1fr 64px; padding: 14px 6px; font-size: 16px; border-color: var(--line); } .set-check { grid-template-columns: 1fr auto; }
 .set-range { height: 7px; transform: none; background: linear-gradient(90deg, var(--blue), #7fb0ff) 0 0 / var(--p, 50%) 100% no-repeat, rgba(130, 156, 220, .24); }
-.set-range::-webkit-slider-thumb { width: 13px; height: 25px; background: #fff; box-shadow: 0 0 14px rgba(47, 123, 255, .9); clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%); } .set-range::-moz-range-thumb { width: 13px; height: 25px; background: #fff; box-shadow: 0 0 14px rgba(47, 123, 255, .9); }
+.set-range::-webkit-slider-thumb { width: 17px; height: 25px; background: #fff; box-shadow: none; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); } .set-range::-moz-range-thumb { width: 17px; height: 25px; background: #fff; box-shadow: none; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
 .set-val { font-family: var(--body); font-size: 16px; color: #fff; font-variant-numeric: tabular-nums; }
 .set-seg { clip-path: var(--chip); background: var(--field); } .set-seg button { font: 500 15px var(--body); text-transform: none; letter-spacing: 0; padding: 11px 6px; background: rgba(110, 140, 220, .15); clip-path: none !important; } .set-seg button.active { background: linear-gradient(180deg, #3a82ff, #1a50cf); font-weight: 700; }
 .set-check input:checked + .switch { background: var(--blue); }

@@ -9,8 +9,8 @@ const CHAT_BURST = 4, CHAT_PER_SEC = 0.7; // v34: ochrona czatu przed zalewaniem
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // bez 0/O/1/I
 const NAME_MAX = 16;
 // Sekretne kody testowe: wpisane jako „kod gry” tworzą prywatne lobby, w którym można zagrać samemu
-// (wystarczy 1 gracz w dowolnej drużynie). TEST2 dodatkowo daje 1 mln $ gotówki na start.
-export const TEST_CODES = { TEST1: { level: 1, startMoney: 0 }, TEST2: { level: 2, startMoney: 1_000_000 } };
+// (wystarczy 1 gracz w dowolnej drużynie). TEST2 dodatkowo daje 1 mln $ gotówki na start i najdroższe auto w garażu.
+export const TEST_CODES = { TEST1: { level: 1, startMoney: 0 }, TEST2: { level: 2, startMoney: 1_000_000, topCar: true } };
 
 export function makeCode(len = CONFIG.codeLength) {
   const bytes = randomBytes(len);
@@ -63,7 +63,7 @@ export class LobbyManager {
     if (conn.ctx) this.leave(conn);
     let code; do code = makeCode(); while (this.lobbies.has(code) || TEST_CODES[code]);
     const lobby = {
-      code, hostId: null, test: testCode ? TEST_CODES[testCode].level : 0, testMoney: testCode ? TEST_CODES[testCode].startMoney : 0, state: 'lobby', players: new Map(), game: null, loop: null, lastResult: null,
+      code, hostId: null, test: testCode ? TEST_CODES[testCode].level : 0, testMoney: testCode ? TEST_CODES[testCode].startMoney : 0, testCar: !!TEST_CODES[testCode]?.topCar, state: 'lobby', players: new Map(), game: null, loop: null, lastResult: null,
       match: null, settings: { mode: DEFAULT_MODE, crews: 2, lootThreshold: CONFIG.lootThreshold, roundMinutes: CONFIG.roundDurationSec / 60, allowMoneyTransfer: CONFIG.allowMoneyTransfer },
     };
     this.lobbies.set(code, lobby);
@@ -243,6 +243,7 @@ export class LobbyManager {
     const config = { ...this.configOverrides, ...round, allowMoneyTransfer: s.allowMoneyTransfer };
     if (lobby.test) {
       config.testMode = true; // bez walkowera, gdy brak drugiej drużyny
+      config.startTopCar = lobby.testCar;
       if (lobby.testMoney) config.startMoney = { [TEAMS.POLICE]: lobby.testMoney, [TEAMS.THIEVES]: lobby.testMoney };
     }
     lobby.game = new Game({
