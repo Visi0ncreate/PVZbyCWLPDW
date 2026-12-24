@@ -194,12 +194,12 @@ export class LysyClient {
       acc += L;
     }
     S.push({ x: pts[pts.length - 1][0], z: pts[pts.length - 1][1], d: acc });
-    const start = S.findIndex((q) => q.d > 6.5);
+    const start = S.findIndex((q) => q.d > 5);
     const pos = [], uv = [], idx = [];
     for (let k = start; k < S.length; k++) {
       const a = S[Math.max(start, k - 1)], b = S[Math.min(S.length - 1, k + 1)], q = S[k];
       let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-      const w = 3.1 + Math.sin(q.d * 0.37) * 0.35;
+      const w = 3.1 + Math.sin(q.d * 0.37) * 0.35 + 3.2 * Math.exp(-(q.d - S[start].d) / 2.6); // v65: wyjazd na szosę rozszerza się łukiem
       for (const s of [-1, 1]) {
         const x = q.x - dz * w * s, z = q.z + dx * w * s;
         pos.push(x, heightAt(map, x, z) + 0.07, z); uv.push(s < 0 ? 0 : 1, q.d / 6.5);

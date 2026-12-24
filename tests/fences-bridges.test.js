@@ -1,5 +1,6 @@
 // v45: ogrodzenia z kolizjami i furtkami, chodniki i barierki na mostach, pola z dala od szos, otoczenie latarni.
 import { test } from 'node:test';
+import { pointSegDist } from '../shared/geom.js';
 import assert from 'node:assert/strict';
 import { makeGame } from './helpers.js';
 import { generateMap, heightAt, resolveCircle, terrainAt, collidersInBox, ROAD_WIDTH, BRIDGE_W, BRIDGE_RAIL, WALK_LIFT } from '../shared/map.js';
@@ -65,6 +66,7 @@ test('v45: chodnik na moście jest pod nogami aż do barierki', () => {
   assert.ok(spans.length >= 10);
   for (const b of spans) for (const t of [0.05, 0.3, 0.5, 0.7, 0.95]) for (const s of [1, -1]) for (const o of [ROAD_WIDTH / 2 + 0.6, 8, BRIDGE_W / 2 - BRIDGE_RAIL - 0.1]) {
     const [x, z] = across(b, t, o * s), y = b.y0 + (b.y1 - b.y0) * t;
+    if (spans.some((q) => q !== b && pointSegDist(x, z, q.ax, q.az, q.bx, q.bz) <= ROAD_WIDTH / 2)) continue; // v65: na zakręcie mostu to już jezdnia drugiego przęsła
     assert.ok(heightAt(M, x, z) >= y + WALK_LIFT - 0.02, `most ${b.roadId}: ${(heightAt(M, x, z) - y).toFixed(2)}`);
   }
 });

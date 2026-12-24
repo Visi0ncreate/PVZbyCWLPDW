@@ -31,7 +31,8 @@ function buildLayout(map) {
   // --- sygnalizacja i znaki pierwszeństwa
   for (const n of T.nodes) for (const a of n.arms) {
     if (n.arms.length < 3) continue;
-    const st = a.e.street, [x, z, yaw] = by(n, a, a.stop + 0.3, st ? 0.6 : 1.9);
+    const st = a.e.street; let [x, z, yaw] = by(n, a, a.stop + 0.3, st ? 0.6 : 1.9);
+    if (st && nearHwy(x, z, 15) && !walk(x, z)) [x, z] = nearHwy(x, z, 10) ? by(n, a, a.stop + 7.5, 1.4) : by(n, a, a.stop + 0.3, 2.6); // v65: za łukiem, którym szosa rozszerza się w ulicę
     if (n.round) { sign(...by(n, a, a.stop + 1, 2), 'rondo', 'yield'); continue; } // v46
     if (n.sig) {
       if (nearHwy(x, z, 6.4) || inBuilding(x, z, 0.3)) continue;
@@ -71,7 +72,10 @@ function buildLayout(map) {
         rows.push({ name: g.name, d: best.d, dir: dot > 0.75 ? 0 : side > 0 ? 1 : -1 });
       });
       rows.sort((p, q) => p.d - q.d); const top = rows.slice(0, 3).sort((p, q) => [0, -1, 1].indexOf(p.dir) - [0, -1, 1].indexOf(q.dir));
-      if (top.length) board(...by(n, a, Math.min(a.stop + 42, a.e.len * 0.6), 3.6), { rows: top });
+      let d = Math.min(a.stop + 42, a.e.len * 0.6);
+      const byYard = () => { const [x, z] = by(n, a, d, 3.6); return map.flats.some((f) => f.paved && Math.abs(x - f.x) < f.hw + 14 && Math.abs(z - f.z) < f.hd + 14); };
+      while (d > a.stop + 12 && byYard()) d -= 3; // v65: nie na łuku wjazdu na plac (Orlen)
+      if (top.length) board(...by(n, a, d, 3.6), { rows: top });
     }
   }
 

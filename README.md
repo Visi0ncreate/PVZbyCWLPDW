@@ -626,6 +626,14 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Wydajność:** 12 aut ma ok. 10–14 tys. trójkątów (wcześniej 10–12 tys.), Lancer i Fiesta ok. 12–13 tys. zamiast 20–23 tys. Lekkie wersje aut z daleka powstają same z nowych modeli.
 - Po zmianie nadwozia trzeba od nowa zmierzyć wysokość dachu (`CABINS.roof` w `shared/vehicles.js`). Podgląd aut: `/dev/auta.html`. Testy: `tests/v56.test.js`.
 
+### Nowości v65 – drogi, góry i jeziora
+- **Mosty bez progu**: grunt przed każdym mostem sięga wysokości jezdni (przyczółki w `buildHeight`), więc na drodze na latarnię nie ma już uskoku ani pęknięcia.
+- **Zakończenia dróg** (`client/js/roadEnds.js`): szosa wchodząca do miasta albo na plac (Orlen, Rotex, parking przy kraterze) rozszerza się łukami, ślepa droga kończy się półkolem, a asfalt miast i placów ma zaokrąglone narożniki.
+- **Jeziora** (`LAKES` w `shared/island.js`): jedno na początku Dopływu Klonowego (zamiast skarpy pod Szerzynami jest zwykły stok), drugie w górach za Rotexem. Można w nich pływać, auto w wodzie ma zalany silnik.
+- **Góry za Rotexem** (`HILLS`): szczyty do ok. 110 m, niższe niż Tatry.
+- Na błotnistej drodze na Kopaninach nie rośnie trawa.
+- Podgląd wyspy bez uruchamiania rundy: `/dev/swiat.html`. Testy: `tests/drogi-jeziora.test.js`.
+
 ### Nowości v64 – kursor, suwaki, cios i wsiadanie
 
 - **Kursor znika od razu po starcie rundy**, zanim przeglądarka pozwoli przechwycić mysz. Wraca przy oknach (sklep, mapa, menu, ustawienia).

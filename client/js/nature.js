@@ -164,6 +164,8 @@ export function buildGrass(root, map) {
   for (const rl of map.roadLines) { x.lineWidth = 17.5 * k; x.beginPath(); rl.pts.forEach((p, i) => (i ? x.lineTo(P(p[0]), P(p[1])) : x.moveTo(P(p[0]), P(p[1])))); x.stroke(); }
   x.lineCap = 'butt'; for (const b of map.bridges) if (b.walk) { x.lineWidth = (b.w + 1) * k; x.beginPath(); x.moveTo(P(b.ax), P(b.az)); x.lineTo(P(b.bx), P(b.bz)); x.stroke(); } // v45: trawa nie przebija chodników na mostach
   x.lineCap = 'round'; { const L = map.pois.lighthouse; for (const line of LIGHT_PATHS) { x.lineWidth = 3.4 * k; x.beginPath(); line.forEach(([a, c], i) => (i ? x.lineTo(P(L.x + a), P(L.z + c)) : x.moveTo(P(L.x + a), P(L.z + c)))); x.stroke(); } }
+  if (map.lysy) { x.lineWidth = 9 * k; x.beginPath(); map.lysy.mud.forEach((p, i) => (i ? x.lineTo(P(p[0]), P(p[1])) : x.moveTo(P(p[0]), P(p[1])))); x.stroke(); } // v65: błotnista droga na Kopaninach
+  for (const ring of map._roadEnds || []) { x.lineWidth = 5 * k; x.beginPath(); ring.forEach((p, i) => (i ? x.lineTo(P(p[0]), P(p[1])) : x.moveTo(P(p[0]), P(p[1])))); x.closePath(); x.fill(); x.stroke(); }
   for (const q of map.roundabouts || []) { x.beginPath(); x.arc(P(q.x), P(q.z), (q.R + 2.5) * k, 0, 7); x.fill(); }
   for (const r of map.roads) if (r.kind === 'base') { x.lineWidth = (r.w + 5) * k; x.beginPath(); x.moveTo(P(r.ax), P(r.az)); x.lineTo(P(r.bx), P(r.bz)); x.stroke(); }
   if (map.volcano) { x.beginPath(); x.arc(P(map.volcano.x), P(map.volcano.z), (map.volcano.r + 150) * k, 0, 7); x.fill(); }
