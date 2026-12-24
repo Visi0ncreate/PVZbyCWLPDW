@@ -113,6 +113,8 @@ function buildMap() {
   map.coast = W(L.COAST);
   map.islets = L.ISLETS.map(W);
   map.rivers = L.RIVERS.map((r) => ({ name: r.name, w: r.w, pts: W(r.pts) }));
+  map.lakes = L.LAKES.map((q) => { const [x, z] = L.px(...q.c); return { name: q.name, x, z, rx: q.r[0], rz: q.r[1], rot: q.rot }; });
+  map.hills = L.HILLS.map(([x, y, h, r]) => { const [wx, wz] = L.px(x, y); return { x: wx, z: wz, h, r }; });
   map.mountains = { name: L.MOUNTAINS.name, area: W(L.MOUNTAINS.area), peaks: L.MOUNTAINS.peaks.map(([x, y, h, r]) => { const [wx, wz] = L.px(x, y); return { x: wx, z: wz, h, r: r * L.PX_SCALE }; }) };
   const [swx, swz] = L.px(...L.SWAMP.c);
   map.swamp = { name: L.SWAMP.name, x: swx, z: swz, rx: L.SWAMP.r[0] * L.PX_SCALE, rz: L.SWAMP.r[1] * L.PX_SCALE };
@@ -144,6 +146,7 @@ function buildMap() {
         h = lerp(h, cone, 1 - smoothstep(V.R * 0.5, V.R, dv));
       }
     }
+    h += hillsAt(map, x, z); // v65: góry za Rotexem
     // wzgórze pod Szerzynami
     { const d2 = (x - mapleC[0]) ** 2 + (z - mapleC[1]) ** 2; h += 30 * Math.exp(-d2 / (2 * 190 * 190)); }
     // Krosno (dawniej Park Jasło): niecka z płytkimi rozlewiskami
@@ -917,7 +920,7 @@ function buildMap() {
   map.areas.push({ kind: 'mountains', name: map.mountains.name, poly: map.mountains.area });
 
   const flatsHit0 = (x, z, m) => map.flats.some((f) => Math.abs(x - f.x) < f.hw + m && Math.abs(z - f.z) < f.hd + m);
-  const nearRiverW = (x, z, m) => map.rivers.some((r) => { for (let i = 0; i < r.pts.length - 1; i++) if (pointSegDist(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]) < r.w / 2 + m) return true; return false; });
+  const nearRiverW = (x, z, m) => nearLake(map, x, z, m) || map.rivers.some((r) => { for (let i = 0; i < r.pts.length - 1; i++) if (pointSegDist(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]) < r.w / 2 + m) return true; return false; });
   const forbiddenEarly = (x, z) => inAnyTown(x, z, 24) || map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + 20 && Math.abs(z - b.z) < b.halfD + 20) || flatsHit0(x, z, 8) || hitsHighway(x, z, 5) ||
     map.fields.some((f) => Math.abs(x - f.x) < f.w / 2 + 6 && Math.abs(z - f.z) < f.d / 2 + 6);
   const isl0 = bboxOf(map.coast);
@@ -935,7 +938,7 @@ function buildMap() {
           side = -side;
           const x = cx - dz * (r.w / 2 + 2.6) * side, z = cz + dx * (r.w / 2 + 2.6) * side;
           if (map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + 8 && Math.abs(z - b.z) < b.halfD + 8)) continue;
-          if (hitsHighway(x, z, 0.5) || flatsHit0(x, z, 2)) continue;
+          if (hitsHighway(x, z, 0.5) || flatsHit0(x, z, 2) || inAnyTown(x, z, 8)) continue; // v65: nie na łuku wjazdu do miasta
           map.props.push({ type: 'lamp', x, z, y: heightAt(map, x, z), rot: Math.atan2(dz * side, -dx * side) });
         }
         s0 += len;
@@ -1015,7 +1018,7 @@ function buildMap() {
   // ---------- 13. drzewa (stała formuła rozmieszczenia) ----------
   const flatsHit = (x, z, m) => map.flats.some((f) => Math.abs(x - f.x) < f.hw + m && Math.abs(z - f.z) < f.hd + m);
   const inField = (x, z) => map.fields.some((f) => Math.abs(x - f.x) < f.w / 2 + 5 && Math.abs(z - f.z) < f.d / 2 + 5) || dist(x, z, farm.x, farm.z) < 45;
-  const nearRiver = (x, z, m) => map.rivers.some((r) => { for (let i = 0; i < r.pts.length - 1; i++) if (pointSegDist(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]) < r.w / 2 + m) return true; return false; });
+  const nearRiver = (x, z, m) => nearLake(map, x, z, m) || map.rivers.some((r) => { for (let i = 0; i < r.pts.length - 1; i++) if (pointSegDist(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]) < r.w / 2 + m) return true; return false; });
   const forbidden = (x, z, m = 0) => {
     if (inAnyTown(x, z, 22 + m)) return true;
     for (const b of map.allBases) if (Math.abs(x - b.x) < b.halfW + 18 + m && Math.abs(z - b.z) < b.halfD + 18 + m) return true;
@@ -1039,12 +1042,13 @@ function buildMap() {
     const h = heightAt(map, x, z);
     if (h < 0.6) continue;
     let dens, type;
-    const inMount = signedPolyDist(x, z, map.mountains.area) > -60;
+    const inMount = signedPolyDist(x, z, map.mountains.area) > -60, hill = hillsAt(map, x, z) > 14; // v65: na górach za Rotexem świerki, rzadsze ku szczytom
     const e = Math.hypot((x - map.swamp.x) / map.swamp.rx, (z - map.swamp.z) / map.swamp.rz);
     if (thicket(x, z)) { dens = 1; type = hash01(i, j, 4) < 0.8 ? 'pine' : 'birch'; }
     else if (pointInPoly(x, z, map.forest.area)) { dens = 0.8; type = r < 0.85 * dens ? (hash01(i, j, 4) < 0.85 ? 'pine' : 'birch') : null; }
     else if (e < 1) { dens = 0.22; type = hash01(i, j, 4) < 0.55 ? 'dead' : 'oak'; }
     else if (inMount) { dens = h > 175 ? 0 : h > 120 ? 0.12 : 0.4; type = 'pine'; }
+    else if (hill) { dens = h > 75 ? 0.15 : 0.42; type = hash01(i, j, 4) < 0.85 ? 'pine' : 'birch'; }
     else if (pointInPoly(x, z, map.palms.area)) { dens = 0.2; type = hash01(i, j, 4) < 0.7 ? 'palm' : 'oak'; }
     else {
       const grove = smoothstep(0.0, 0.32, noise(x / 230 + 40, z / 230 - 12, 3));
@@ -1242,7 +1246,16 @@ function buildHeight(map) {
   }
   for (let k = 0; k < n * n; k++) if (dBest[k] < rBest[k]) data[k] = lerp(hBest[k], data[k], smoothstep(ROAD_WIDTH / 2 + 2, rBest[k], dBest[k]));
   applyFlats(true);
-  // 5. koryta rzek
+  // 5. v65: jeziora – misa z plażą; nisko położony brzeg jest podsypany, żeby woda się nie rozlewała
+  for (const q of map.lakes) {
+    const B = 75, M = Math.max(q.rx, q.rz) * 1.17 * (1 + B / Math.min(q.rx, q.rz)); // B – jak daleko od wody misa przechodzi w naturalny teren
+    forRect(q.x - M, q.x + M, q.z - M, q.z + M, (i, j, x, z) => {
+      const d = lakeDist(q, x, z), k = j * n + i; if (d >= B) return;
+      const y = d < 0 ? Math.max(-4.5, d * 0.24) : lerp(d * 0.13, data[k], smoothstep(6, B, d));
+      if (y < data[k]) data[k] = y; else if (d > 0 && d < 14) data[k] = Math.max(data[k], Math.min(d * 0.13, 1.6));
+    });
+  }
+  // 5a. koryta rzek
   for (const rv of map.rivers) {
     for (let s = 0; s < rv.pts.length - 1; s++) {
       const [ax, az] = rv.pts[s], [bx, bz] = rv.pts[s + 1];
@@ -1290,7 +1303,8 @@ function buildHeight(map) {
       if (x > isl.minX - 150 && x < isl.maxX + 150 && z > isl.minZ - 150 && z < isl.maxZ + 150) for (const p of polys) sd = Math.max(sd, signedPolyDist(x, z, p));
       else sd = -200;
       const mk = (x > mBox.minX - 200 && x < mBox.maxX + 200 && z > mBox.minZ - 200 && z < mBox.maxZ + 200) ? smoothstep(-120, 40, signedPolyDist(x, z, map.mountains.area)) : 0;
-      const cap = -0.8 + sd * lerp(0.11, 2.4, mk);
+      const mh = hillsAt(map, x, z) > 0 ? smoothstep(4, 22, hillsAt(map, x, z)) : 0; // v65: góry za Rotexem stoją blisko morza
+      const cap = -0.8 + sd * lerp(lerp(0.11, 0.75, mh), 2.4, mk);
       if (cap < data[k]) data[k] = cap;
       if (data[k] < -14) data[k] = -14;
     }
@@ -1327,7 +1341,42 @@ function buildHeight(map) {
     b.minZ = Math.min(b.az, b.bz) - m; b.maxZ = Math.max(b.az, b.bz) + m;
     b.len = dist(b.ax, b.az, b.bx, b.bz);
   }
+  // 8. v65: przyczółki – grunt przed mostem i pod jego początkiem sięga wysokości jezdni. Wcześniej opadający brzeg zostawiał
+  // próg na wjeździe (i pęknięcie w asfalcie, bo brzeg biegnie skosem do drogi).
+  for (const b of map.bridges) {
+    const r = map.roads[b.roadId], rl = map.roadLines[r.line], L0 = dist(r.ax, r.az, r.bx, r.bz), ux = (r.bx - r.ax) / L0, uz = (r.bz - r.az) / L0, base = rl.cum[rl.segs.indexOf(r)];
+    for (const [ex, ez, dir] of [[b.ax, b.az, -1], [b.bx, b.bz, 1]]) {
+      if (map.bridges.some((o) => { if (o === b) return false; const p = onDeck(o, ex, ez); return p && Math.abs(p.o) < o.w / 2; })) continue; // środek dłuższego mostu
+      const sE = base + (ex - r.ax) * ux + (ez - r.az) * uz;
+      for (const [si, q] of rl.segs.entries()) {
+        const len = dist(q.ax, q.az, q.bx, q.bz), vx = (q.bx - q.ax) / len, vz = (q.bz - q.az) / len, M = 34;
+        if (rl.cum[si] > sE + 50 || rl.cum[si] + len < sE - 50) continue;
+        forRect(ex - 50, ex + 50, ez - 50, ez + 50, (i, j, x, z) => {
+          const a = (x - q.ax) * vx + (z - q.az) * vz; if (a < -2 || a > len + 2) return;
+          const s = rl.cum[si] + clamp(a, 0, len), out = (s - sE) * dir; // out > 0 – przed mostem, < 0 – pod pomostem
+          if (out > M || out < -14) return;
+          const d = Math.abs((x - q.ax) * vz - (z - q.az) * vx), y = rl.profileAt(s) - (out < 0 ? 0.06 : 0) - Math.max(0, -out - 6) * 0.9 - Math.max(0, d - b.w / 2 - 1.5) * 0.55, k = j * n + i;
+          if (y > data[k]) data[k] = y;
+        });
+      }
+    }
+  }
 }
+
+// v65: góry za Rotexem – łagodne stożki połączone grzbietami
+function hillsAt(map, x, z) {
+  let m = 0;
+  for (const p of map.hills) { const d2 = (x - p.x) ** 2 + (z - p.z) ** 2; if (d2 < 9 * p.r * p.r) m = Math.max(m, p.h * Math.exp(-d2 / (0.72 * p.r * p.r))); }
+  if (m < 0.05) return 0;
+  const ridge = 1 - Math.abs(noise(x / 150 + 9, z / 150 - 2, 3));
+  return m * (0.62 + ridge * 0.45);
+}
+// v65: odległość od brzegu jeziora (m, ujemna = w wodzie); linia brzegowa lekko pofalowana
+export function lakeDist(q, x, z) {
+  const c = Math.cos(q.rot), s = Math.sin(q.rot), dx = x - q.x, dz = z - q.z, u = (dx * c + dz * s) / q.rx, v = (dz * c - dx * s) / q.rz, a = Math.atan2(v, u), e = Math.hypot(u, v);
+  return (e / (1 + 0.10 * Math.sin(a * 2 + 1) + 0.06 * Math.sin(a * 5)) - 1) * Math.min(q.rx, q.rz);
+}
+const nearLake = (map, x, z, m) => (map.lakes || []).some((q) => lakeDist(q, x, z) < m);
 
 // ------------------------------------------------------------------ droga na wulkan (v15)
 // Góry są strome (30–60%), więc sama droga z wygładzonym profilem przecinałaby zbocza głębokimi
@@ -1525,7 +1574,7 @@ export function heightAt(map, x, z, yHint) {
 export function groundAt(map, x, z, yHint) {
   let h = terrainAt(map, x, z);
   const low = yHint != null && yHint < -0.5 && h < DEEP_WATER; // v46: w wodzie – pod wysokim mostem i pomostem się przepływa
-  const br = map.bridges;
+  const br = map.bridges; let walkY = -99, onLane = false;
   if (br) for (let k = 0; k < br.length; k++) {
     const b = br[k];
     if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
@@ -1533,8 +1582,11 @@ export function groundAt(map, x, z, yHint) {
     const t = ((x - b.ax) * vx + (z - b.az) * vz) / (b.len * b.len);
     if (t < 0 || t > 1 || (low && lerp(b.y0, b.y1, t) > 2.8)) continue;
     const d = Math.hypot(x - (b.ax + vx * t), z - (b.az + vz * t));
-    if (d <= b.w / 2) { const y = lerp(b.y0, b.y1, t) + (b.walk && d > BRIDGE_WALK ? WALK_LIFT : 0); if (y > h) h = y; }
+    if (d > b.w / 2) continue;
+    const y = lerp(b.y0, b.y1, t);
+    if (b.walk && d > BRIDGE_WALK) { if (y + WALK_LIFT > walkY) walkY = y + WALK_LIFT; } else { if (d <= ROAD_WIDTH / 2) onLane = true; if (y > h) h = y; }
   }
+  if (!onLane && walkY > h) h = walkY; // v65: na zakręcie mostu chodnik jednego przęsła nie robi progu na jezdni drugiego
   const ro = map.roundabouts; // v46: podniesiona wyspa ronda
   if (ro) for (let k = 0; k < ro.length; k++) { const q = ro[k], dx = x - q.x, dz = z - q.z, d2 = dx * dx + dz * dz; if (d2 < q.r * q.r) h += q.lift * Math.min(1, (q.r - Math.sqrt(d2)) / 0.5); }
   const dk = map.decks;
@@ -1591,7 +1643,7 @@ export function deckAt(map, x, z, margin = 0) {
 
 // v20: morze – głęboka woda, która nie jest korytem rzeki (helikopter bez pilota w morzu wybucha). v46: pieszy pływa i w morzu, i w rzece.
 export function isSea(map, x, z) {
-  if (heightAt(map, x, z) >= DEEP_WATER) return false;
+  if (heightAt(map, x, z) >= DEEP_WATER || nearLake(map, x, z, 10)) return false;
   for (const r of map.rivers || []) {
     const P = r.pts;
     for (let i = 0; i < P.length - 1; i++) if (pointSegDist(x, z, P[i][0], P[i][1], P[i + 1][0], P[i + 1][1]) < r.w / 2 + 10) return !pointInPoly(x, z, map.coast);

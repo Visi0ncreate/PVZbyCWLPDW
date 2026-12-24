@@ -159,7 +159,10 @@ export function buildRoadside(root, map, add, cityAds = []) {
   const lines = new Geo(), lc = new THREE.Color(0xe6e4dc);
   for (const n of T.nodes) if (n.sig) for (const a of n.arms) {
     if (a.e.street || inTown(n.x + a.dx * a.stop, n.z + a.dz * a.stop, 4)) continue;
-    const p = (d, o) => { const x = n.x + a.dx * d + a.dz * o, z = n.z + a.dz * d - a.dx * o; return [x, H(x, z) + 0.15, z]; };
+    // v65: przy wjeździe obok osi ulicy linia leży na jezdni szosy (dawniej na trawie obok)
+    let cx = n.x + a.dx * a.stop, cz = n.z + a.dz * a.stop, dx = a.dx, dz = a.dz, bd = 20;
+    for (const l of map.roadLines) for (const r of l.segs) { const L = Math.hypot(r.bx - r.ax, r.bz - r.az), ux = (r.bx - r.ax) / L, uz = (r.bz - r.az) / L, t = Math.max(0, Math.min(L, (n.x + a.dx * a.stop - r.ax) * ux + (n.z + a.dz * a.stop - r.az) * uz)), x = r.ax + ux * t, z = r.az + uz * t, D = Math.hypot(x - n.x - a.dx * a.stop, z - n.z - a.dz * a.stop); if (D < bd) { const s = ux * a.dx + uz * a.dz < 0 ? -1 : 1; bd = D; cx = x; cz = z; dx = ux * s; dz = uz * s; } }
+    const p = (d, o) => { const x = cx + dx * (d - a.stop) + dz * o, z = cz + dz * (d - a.stop) - dx * o; return [x, H(x, z) + 0.15, z]; };
     for (let o = 0.3; o < 5.3; o += 1) lines.quad(p(a.stop + 0.4, o), p(a.stop + 0.4, o + 1), p(a.stop, o + 1), p(a.stop, o), [0, 1, 0], Z4, lc);
   }
 
