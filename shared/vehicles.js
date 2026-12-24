@@ -104,6 +104,11 @@ export function freeVehicleFor(team) {
   return VEHICLES.find((v) => v.team === team && v.price === 0);
 }
 
+// v64: najdroższe auto drużyny (bez motocykli i helikoptera)
+export function topCarFor(team) {
+  return VEHICLES.filter((v) => v.team === team && v.kind === 'car').reduce((a, b) => (b.price > a.price ? b : a));
+}
+
 // Promień kolizji / trafienia pojazdu (m) wg typu.
 // v27: strzelanie pasażera przez okno. Działa w zamkniętych pojazdach (auto, helikopter, łódź) – na motocyklu
 // i w traktorze bez kabiny pasażer i tak siedzi na wierzchu. Kierowca (miejsce 0) nie strzela.
