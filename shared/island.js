@@ -27,10 +27,18 @@ export const ISLETS = [
 // ---------------------------------------------------------------- rzeki (szerokość w metrach)
 export const RIVERS = [
   { name: 'Rzeka Srebrna', w: 24, pts: [[775, 30], [782, 120], [772, 200], [766, 270], [782, 318], [815, 358], [845, 405], [872, 452], [912, 485], [960, 522], [1000, 560], [1035, 602], [1062, 662], [1052, 722], [1030, 760], [1012, 800], [1004, 850]] },
-  { name: 'Dopływ Klonowy', w: 16, pts: [[782, 318], [740, 326], [690, 330], [620, 326], [560, 322], [532, 313]] }, // kończy się przed Szerzynami – dawniej koryto wcinało się w miasto (dziura w ziemi)
+  { name: 'Dopływ Klonowy', w: 16, pts: [[782, 318], [740, 326], [690, 330], [620, 324], [600, 319]] }, // v65: wypływa z jeziora między Szerzynami a Jasłem (dawniej koryto wcinało się w zbocze pod Szerzynami i zostawała skarpa)
+];
+
+// v65: jeziora: c = środek [px], r = półosie (m), rot = obrót (rad)
+export const LAKES = [
+  { name: 'Jezioro pod Szerzynami', c: [600, 318], r: [52, 34], rot: 0.08 }, // początek Dopływu Klonowego
+  { name: 'Jezioro za Rotexem', c: [619, 722], r: [44, 31], rot: -0.35 },
 ];
 
 // ---------------------------------------------------------------- strefy terenu
+// v65: góry za Rotexem – niższe od Tatr; [x, y, wysokość m, promień m]
+export const HILLS = [[500, 738, 82, 112], [542, 780, 104, 108], [462, 700, 46, 88], [628, 785, 72, 88], [688, 732, 84, 100], [566, 700, 50, 70]];
 export const MOUNTAINS = {
   name: 'Tatry',
   area: [[40, 120], [140, 40], [430, 28], [445, 118], [385, 190], [255, 232], [125, 300], [42, 250]],

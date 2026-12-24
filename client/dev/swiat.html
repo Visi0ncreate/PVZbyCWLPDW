@@ -1,0 +1,29 @@
+<!doctype html><html><body style="margin:0;background:#9ab">
+<script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three-addons/" } }</script>
+<script type="module">
+// Podgląd wyspy bez serwera gry: /dev/swiat.html, potem w konsoli shot({ from: [x, y nad ziemią, z], to: [x, y nad ziemią, z] })
+import * as THREE from 'three';
+import { loadAssets } from '/js/assets.js';
+import { buildWorld } from '/js/world.js';
+import { presetFor } from '/js/perf.js';
+import { SUN_DIR, HORIZON, makeEnvironment } from '/js/sky.js';
+import { LysyClient } from '/js/lysy.js';
+import { generateMap, terrainAt } from '/shared/map.js';
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+r.toneMapping = THREE.NeutralToneMapping; r.shadowMap.enabled = true;
+await loadAssets();
+const map = window.map = generateMap(), s = window.scene = new THREE.Scene(), w = window.world = buildWorld(map, 'thieves'); s.add(w.root);
+s.fog = new THREE.Fog(HORIZON, 420, 1500); s.environment = makeEnvironment(r).texture; s.environmentIntensity = 0.55;
+s.add(new THREE.HemisphereLight(0xc9ddf5, 0x77705a, 1.35));
+const sun = new THREE.DirectionalLight(0xffe6c0, 3.3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, far: 600 }); s.add(sun, sun.target);
+w.culler.setPreset(presetFor('high'));
+{ const l = Object.create(LysyClient.prototype); l.g = { map, scene: s }; l.LY = map.lysy; l.buildMud(); }
+window.shot = ({ from, to, fov = 62, abs = false, fog = true }) => {
+  const cam = new THREE.PerspectiveCamera(fov, innerWidth / innerHeight, 0.2, 4000), y = (q) => (abs ? 0 : Math.max(0, terrainAt(map, q[0], q[2]))) + q[1];
+  cam.position.set(from[0], y(from), from[2]); cam.lookAt(to[0], y(to), to[2]); cam.updateMatrixWorld(); w.culler.update(cam.position);
+  s.fog.near = fog ? 420 : 1e5; s.fog.far = fog ? 1500 : 1e6;
+  sun.target.position.set(to[0], y(to), to[2]); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 300); sun.target.updateMatrixWorld();
+  w.sky.position.copy(cam.position); r.render(s, cam);
+};
+window.done = true;
+</script></body></html>

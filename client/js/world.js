@@ -12,6 +12,7 @@ import { buildSky, SUN_DIR } from './sky.js';
 import { RAIN } from './rain.js';
 import { buildBuildings } from './buildings.js';
 import { buildStreets } from './street.js';
+import { pavedRects, roundedOutline, roadEnd } from './roadEnds.js';
 import { buildRoundabouts } from './roundabouts.js';
 import { buildFenceMeshes } from './fences.js';
 import { buildLightYardProps } from './lightyard.js';
@@ -579,12 +580,18 @@ function buildRoads(root, map, hAt) {
     const at = (i, j) => { const u = i / nu, v = j / nv, x = mix(Q, u, v, 0), z = mix(Q, u, v, 2); return [[x, hAt(x, z) + (typeof lift === 'number' ? lift : lift[0] * (1 - u) + lift[1] * u), z], [mix(uv, u, v, 0), mix(uv, u, v, 1)]]; };
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]; geo.quad(...q.map((e) => e[0]), [0, 1, 0], q.map((e) => e[1]), col); }
   };
-  const bridgeRuns = [];
+  const bridgeRuns = [], rects = pavedRects(map); map._roadEnds = []; // v65: obrysy zakończeń dróg (roadEnds.js) – także dla maski trawy
   for (const l of pieces) {
     const half = l.w / 2, path = filletPath(l.pts, Math.max(16, l.w * 1.4), 4);
     // końce wchodzące w skrzyżowanie są ucięte tam, gdzie zaczyna się łata skrzyżowania
     const trimA = l.trimA || 0, trimB = l.trimB || 0, total = path[path.length - 1].s;
-    const lo = trimA, hi = total - trimB;
+    let lo = trimA, hi = total - trimB;
+    if (l.hwy) for (const dir of [-1, 1]) {
+      const P = path[dir < 0 ? 0 : path.length - 1]; if ((dir < 0 ? trimA : trimB) || inBaseRect(P.x, P.z)) continue;
+      const e = roadEnd(path, half, dir, rects); if (!e) continue;
+      if (dir < 0) lo = e.cut; else hi = e.cut;
+      junctions.push(e.patch); map._roadEnds.push(e.patch.ring);
+    }
     if (hi - lo < 0.5) continue;
     // punkty ścieżki w [lo, hi] plus dokładne punkty cięcia na obu końcach
     const lerpP = (A, B, s0) => { const f = (s0 - A.s) / (B.s - A.s || 1); return { s: s0, x: A.x + (B.x - A.x) * f, z: A.z + (B.z - A.z) * f, nx: A.nx + (B.nx - A.nx) * f, nz: A.nz + (B.nz - A.nz) * f }; };
@@ -633,6 +640,7 @@ function buildRoads(root, map, hAt) {
   const junc = new Geo(), edge = new Geo();
   for (const j of junctions) {
     if (inTown(j.x, j.z, -2) || j.ring.length < 3) continue;
+    const K = j.k || (() => 1); // v65: łata schodzi do poziomu placu, na którym się kończy
     let tris = [];
     // triangulacja wielokąta (earcut) – działa też dla obrysów, które nie są gwiaździste względem środka
     const isle = map.roundabouts.find((q) => Math.hypot(q.x - j.x, q.z - j.z) < 3), hole = isle ? Array.from({ length: 40 }, (_, k) => [isle.x + Math.cos(k * Math.PI / 20) * (isle.r - 0.2), isle.z + Math.sin(k * Math.PI / 20) * (isle.r - 0.2)]) : []; // v46: otwór na wyspę ronda
@@ -641,7 +649,7 @@ function buildRoads(root, map, hAt) {
     tris = tris.length ? tris.map((t) => t.map((q) => all[q])) : j.ring.map((q, k) => [[j.x, j.z], j.ring[(k + 1) % j.ring.length], q]);
     // trójkąty dzielone w połowie najdłuższego boku, aż łata leży na gruncie (teren nie przebija asfaltu)
     const hJ = isle ? (x, z) => terrainAt(map, x, z) : hAt; // v46: asfalt ronda leży pod wyspą
-    const Y = ([x, z]) => [x, hJ(x, z) + 0.13, z];
+    const Y = ([x, z]) => [x, hJ(x, z) + 0.075 + 0.055 * K(x, z), z];
     const sub = (a, b, c) => {
       const ab = Math.hypot(a[0] - b[0], a[1] - b[1]), bc = Math.hypot(b[0] - c[0], b[1] - c[1]), ca = Math.hypot(c[0] - a[0], c[1] - a[1]), L = Math.max(ab, bc, ca);
       const A = Y(a), B = Y(b), C = Y(c);
@@ -661,18 +669,16 @@ function buildRoads(root, map, hAt) {
         const up = (A2[2] - A[2]) * (B[0] - A[0]) - (A2[0] - A[0]) * (B[2] - A[2]) > 0;
         if (up) drape(geo, A, A2, B2, B, [[u0, 0], [u1, 0], [u1, len], [u0, len]], col, [l0, l1]); else drape(geo, A2, A, B, B2, [[u1, 0], [u0, 0], [u0, len], [u1, len]], col, [l1, l0]);
       };
-      strip(shoulder, 0, 1.8, 0.12, 0.06, 0.3, 0, shoulderCol);
-      strip(edge, -0.72, -0.54, 0.15, 0.15, 0.047, 0.057, WHITE);
+      const kk = K((ax + bx) / 2, (az + bz) / 2);
+      strip(shoulder, 0, 1.8, 0.065 + 0.055 * kk, 0.06, 0.3, 0, shoulderCol);
+      strip(edge, -0.72, -0.54, 0.095 + 0.055 * kk, 0.095 + 0.055 * kk, 0.047, 0.057, WHITE);
     }
   }
   // Miasta: asfalt pod całą dzielnicą (ulice to przerwy między kwartałami), kwartały z krawężnikiem.
   const streetCol = new THREE.Color(0xf2f2f4);
-  for (const t of map.towns) {
-    for (const d of t.districts) {
-      const m = 6, y = t.plateau + 0.04;
-      const x0 = d.cx - d.hw - m, x1 = d.cx + d.hw + m, z0 = d.cz - d.hd - m, z1 = d.cz + d.hd + m;
-      streets.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], [[x0 / 9, z1 / 9], [x1 / 9, z1 / 9], [x1 / 9, z0 / 9], [x0 / 9, z0 / 9]], streetCol);
-    }
+  for (const q of rects) { // v65: miasta i utwardzone place (Orlen, Rotex) mają zaokrąglone narożniki
+    const o = roundedOutline(q, rects), P = ([x, z]) => [x, q.y, z], uv = ([x, z]) => [x / 9, z / 9];
+    for (let k = 1; k < o.length - 1; k++) streets.tri(P(o[0]), P(o[k]), P(o[k + 1]), [0, 1, 0], [uv(o[0]), uv(o[k]), uv(o[k + 1])], streetCol);
   }
   const highways = map.roads.filter((r) => r.kind === 'highway');
   const crossesHighway = (s) => highways.some((r) => { const m = r.w / 2 - 1; // v46: szosa dochodząca do narożnika kwartału nie zabiera mu chodnika i trawnika
@@ -701,12 +707,6 @@ function buildRoads(root, map, hAt) {
       const a0 = x0 + m, a1 = x1 - m, b0 = z0 + m, b1 = z1 - m, yy = y + 0.02;
       (type === 'industrial' ? paving : lawn).quad([a0, yy, b1], [a1, yy, b1], [a1, yy, b0], [a0, yy, b0], [0, 1, 0], uvq(a0, a1, b0, b1, type === 'industrial' ? 6 : 7), type === 'industrial' ? concrete : grass);
     }
-  }
-  // utwardzone place (Orlen, Rotex)
-  for (const f of map.flats) {
-    if (!f.paved) continue;
-    const x0 = f.x - f.hw, x1 = f.x + f.hw, z0 = f.z - f.hd, z1 = f.z + f.hd, y = f.y + 0.06;
-    streets.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], [[x0 / 9, z1 / 9], [x1 / 9, z1 / 9], [x1 / 9, z0 / 9], [x0 / 9, z0 / 9]], streetCol);
   }
   const add = (g, m) => { if (g.empty) return; const mesh = new THREE.Mesh(g.build(), m); mesh.receiveShadow = true; root.add(mesh); };
   const polyOff = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
