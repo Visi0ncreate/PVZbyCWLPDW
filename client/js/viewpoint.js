@@ -1,6 +1,7 @@
 // v46: parking i punkt widokowy na wulkanie (rozmieszczenie i kolizje: shared/viewpoint.js) – nowa nawierzchnia z oznakowaniem,
 // stanowisko zrzutu dla wywrotki z progiem i reflektorami, taras z barierką, lunety, ławki, wiata, budka z oscypkami.
 import * as THREE from 'three';
+import { shrub, blossom } from './shrubs.js';
 import { VIEW_PROPS, VIEW_FLAT, BAYS, TERRACE, DUMP, dumpSpot } from '/shared/viewpoint.js';
 import { box, cyl, mat, bake } from './models.js';
 import { Geo, WHITE as W1 } from './geo.js';
@@ -28,7 +29,7 @@ const M = {
   board: () => [...[-1.25, 1.25].map((x) => box(0.14, 2.3, 0.14, WOOD, x, 1.15, 0)), box(2.4, 1.35, 0.08, WOOD2, 0, 1.45, 0), ...[-1, 1].map((s) => rot(box(3.0, 0.07, 0.42, 0x5a3b26, 0, 2.36, s * 0.17), s * 0.5))],
   flag: () => [cyl(0.32, 0.4, 0.25, CONC, 0, 0.12, 0, 10), cyl(0.04, 0.07, 8, WHITE, 0, 4, 0, 8), ball(0.1, 0xd9b13b, 0, 8.05, 0), rot(box(1.8, 0.56, 0.03, WHITE, 0.93, 7.55, 0), 0, 0.08), rot(box(1.8, 0.56, 0.03, RED, 0.93, 6.99, 0), 0, 0.08)],
   bin: () => [cyl(0.27, 0.23, 0.85, 0x3f5a44, 0, 0.45, 0, 10), cyl(0.3, 0.3, 0.07, DARK, 0, 0.9, 0, 10)],
-  planter: () => [box(1.1, 0.5, 2.2, 0x7d4f2c, 0, 0.25, 0), box(0.94, 0.05, 2.04, 0x3b2b1e, 0, 0.51, 0), ...range(9).flatMap((i) => { const x = (i % 3 - 1) * 0.28, z = (Math.floor(i / 3) - 1) * 0.62; return [ball(0.22, 0x55763a, x, 0.62, z, 0), ball(0.1, [0x8a6fd1, WHITE, 0xf0c23c][i % 3], x, 0.85, z, 0)]; })],
+  planter: () => [box(1.1, 0.5, 2.2, 0x7d4f2c, 0, 0.25, 0), box(0.94, 0.05, 2.04, 0x3b2b1e, 0, 0.51, 0), ...range(3).flatMap((i) => shrub(0.32, i % 2 ? 0x55763a : 0x5f8440, (i % 2) * 0.16 - 0.08, 0.72, (i - 1) * 0.7, { seed: i + 1 })), ...range(6).flatMap((i) => blossom(0.1, [0x8a6fd1, WHITE, 0xf0c23c][i % 3], (i % 2 ? 0.26 : -0.26), 0.88, (i - 2.5) * 0.36, { seed: i }))],
   lamp: () => [cyl(0.15, 0.2, 0.5, DARK, 0, 0.25, 0, 8), cyl(0.05, 0.08, 4.6, DARK, 0, 2.3, 0, 8), box(0.34, 0.44, 0.34, 0xfff2cf, 0, 4.75, 0), box(0.46, 0.08, 0.46, DARK, 0, 5.0, 0), box(0.4, 0.06, 0.4, DARK, 0, 4.52, 0)],
   bollard: () => [cyl(0.1, 0.11, 0.9, DARK, 0, 0.45, 0, 10), cyl(0.112, 0.115, 0.13, WHITE, 0, 0.7, 0, 10)],
 };

@@ -1,11 +1,12 @@
 // v50: salon samochodowy w Jaśle z zewnątrz: ciemny pas z napisem, dach, daszek nad wejściem, serwis i plac (tablice z cenami,
-// pylon, maszty, latarnie, zieleń) oraz prawdziwe auta z gry. Układ i kolizje: shared/salon.js. Ściany i szyby: buildings.js.
+// pylon, zieleń) oraz prawdziwe auta z gry. Układ i kolizje: shared/salon.js. Ściany i szyby: buildings.js.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VEHICLE_BY_ID } from '/shared/vehicles.js';
 import { SHOW, SERV, BAYS, LIFT, PODIUM_H } from '/shared/salon.js';
 import { canvasTexture, FONT } from './interiorTextures.js';
 import { box, cyl, mat, bake, buildVehicle, vehicleDetail } from './models.js';
+import { shrub } from './shrubs.js';
 
 const PI = Math.PI, G = 0.18; // wierzch placu nad y0 (chodnik miejski ma 0,16)
 const DARK = 0x20242b, DARK2 = 0x2c323b, ROOF = 0xc4c9cd, LIGHT = 0xe3e6e8, GREY = 0x8d959d, CYAN = 0x35d6f5, YEL = 0xf5b81e, LEAF = 0x4f8a3c, LEAF2 = 0x3f7433, WOOD = 0x8a5a35, LINE = 0xe9e8e2;
@@ -45,36 +46,29 @@ function facade(g, glow) {
   g.add(box(4.5, 0.24, 1.7, DARK, SHOW.x, 3.12, front + 0.8), box(4.52, 0.06, 0.05, CYAN, SHOW.x, 3.05, front + 1.64, lit(CYAN)), box(4.1, 0.03, 1.3, 0xf4f8ff, SHOW.x, 2.985, front + 0.85, lit(0xf4f8ff, 0.8)));
   for (const s of [-1, 1]) g.add(box(0.2, 2.85, 0.3, DARK, SHOW.x + s * 1.86, G + 1.42, front + 0.1));
   g.add(box(3.2, 0.03, 1.5, 0x2a2d31, SHOW.x, G + 0.02, front + 1.0), box(2.9, 0.035, 1.2, 0x3b3f45, SHOW.x, G + 0.02, front + 1.0));
-  // dach: klimatyzatory i panele słoneczne
+  // dach: jeden klimatyzator (v64: bez paneli słonecznych i kominków)
   const ry = SHOW.h - 0.43;
-  for (const [x, z] of [[-1.5, -11.5], [2.2, -11.5]]) { g.add(box(1.9, 0.95, 1.5, 0xd6dadd, x, ry + 0.55, z), box(1.94, 0.1, 1.54, GREY, x, ry + 0.12, z), cyl(0.55, 0.55, 0.08, 0x3a4047, x, ry + 1.05, z, 18)); for (let i = 0; i < 3; i++) g.add(box(1.5, 0.06, 0.03, GREY, x, ry + 0.38 + i * 0.2, z + 0.77)); }
-  for (const x of [-14.2, -10.6, -7]) for (const z of [-12.4, -8.6]) { const p = new THREE.Group(); p.position.set(x, ry + 0.55, z); p.rotation.x = 0.32; p.add(box(3, 0.08, 1.9, 0x17325f), box(3.1, 0.05, 2, 0xb9c1c8, 0, -0.03, 0)); for (let i = 1; i < 6; i++) p.add(box(0.03, 0.02, 1.9, 0x8fa6c8, -1.5 + i * 0.5, 0.045, 0)); p.add(box(3, 0.02, 0.03, 0x8fa6c8, 0, 0.045, 0)); g.add(p); for (const s of [-1, 1]) g.add(box(0.07, 0.9, 0.07, GREY, x + s * 1.2, ry + 0.4, z - 0.7)); }
-  g.add(cyl(0.28, 0.28, 0.7, GREY, SERV.x + 3, SERV.h + 0.2, SERV.z - 2, 12), cyl(0.4, 0.4, 0.12, GREY, SERV.x + 3, SERV.h + 0.6, SERV.z - 2, 12), box(1.6, 0.8, 1.2, 0xd6dadd, SERV.x - 2.5, SERV.h + 0.35, SERV.z - 1.5));
+  for (const [x, z] of [[1, -11.5]]) { g.add(box(1.9, 0.95, 1.5, 0xd6dadd, x, ry + 0.55, z), box(1.94, 0.1, 1.54, GREY, x, ry + 0.12, z), cyl(0.55, 0.55, 0.08, 0x3a4047, x, ry + 1.05, z, 18)); for (let i = 0; i < 3; i++) g.add(box(1.5, 0.06, 0.03, GREY, x, ry + 0.38 + i * 0.2, z + 0.77)); }
   // serwis: ramy bram i żółto-czarne odbojniki
   for (const x of [BAYS.open, BAYS.closed]) { g.add(box(BAYS.w + 0.5, 0.26, 0.16, DARK2, x, BAYS.h + 0.13, sf + 0.08)); for (const s of [-1, 1]) { g.add(box(0.24, BAYS.h, 0.16, DARK2, x + s * (BAYS.w / 2 + 0.12), BAYS.h / 2, sf + 0.08)); for (let i = 0; i < 4; i++) g.add(box(0.26, 0.24, 0.2, i % 2 ? 0x1b1d21 : YEL, x + s * (BAYS.w / 2 + 0.12), G + 0.12 + i * 0.24, sf + 0.1)); } }
   g.add(cyl(0.13, 0.13, 0.2, 0xf29b1d, BAYS.open, BAYS.h + 0.42, sf + 0.2, 12, lit(0xf29b1d)));
-  for (const x of [BAYS.open, BAYS.closed]) g.add(box(0.5, 0.1, 0.24, 0xf4f8ff, x + 1.6, BAYS.h + 0.42, sf + 0.14, lit(0xf4f8ff, 0.8)));
   // napisy
   glow.push(sign('name', 17.5, 1.5, SHOW.x, (SHOW.ceil + SHOW.h) / 2 + 0.04, front + 0.36, letters('SALON SAMOCHODOWY', '#ffffff', 'rgba(120,225,255,.85)', 0.1), 2048));
   const side = sign('side', 7.6, 1.2, SHOW.x - SHOW.w / 2 - 0.36, (SHOW.ceil + SHOW.h) / 2 + 0.04, SHOW.z, letters('AUTO SALON', '#ffffff', 'rgba(120,225,255,.85)', 0.1)); side.rotation.y = -PI / 2; glow.push(side);
   glow.push(sign('serwis', 4, 0.72, SERV.x, (SERV.ceil + SERV.h + 0.38) / 2, sf + 0.18, letters('SERWIS', '#ffb52e', 'rgba(255,160,30,.8)', 0.14), 512));
 }
 
-function shrub(g, x, y, z, r, i = 0) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat(i % 2 ? LEAF : LEAF2)); m.position.set(x, y, z); m.rotation.set(i, i * 1.7, 0); m.scale.y = 0.95; g.add(m); }
+// krzew z liśćmi (shrubs.js)
+const bush = (g, x, y, z, r, i = 0, o = {}) => g.add(...shrub(r, i % 2 ? LEAF : LEAF2, x, y, z, { seed: i + 1, ...o }));
 
 function yard(g, map, glow) {
   const S = map.salon;
   for (const [x, z, w, d, h, kind] of S.yard) {
-    if (kind === 'bollard') g.add(cyl(0.12, 0.13, h, 0x747c85, x, G + h / 2, z, 12), cyl(0.125, 0.125, 0.12, CYAN, x, G + h - 0.12, z, 12, lit(CYAN)), cyl(0.05, 0.12, 0.06, 0x4b5159, x, G + h + 0.02, z, 12));
-    else if (kind === 'pot') { g.add(box(w, 0.6, d, DARK2, x, G + 0.3, z), box(w - 0.1, 0.04, d - 0.1, 0x3a2a1c, x, G + 0.6, z)); shrub(g, x, G + 1.0, z, 0.5, Math.round(x)); shrub(g, x + 0.14, G + 1.35, z, 0.3, 1); }
-    else if (kind === 'bin') g.add(cyl(0.27, 0.24, 0.9, 0x2f7d4a, x, G + 0.45, z, 14), cyl(0.3, 0.3, 0.1, DARK, x, G + 0.94, z, 14), box(0.3, 0.12, 0.02, 0x15181c, x, G + 0.76, z + 0.27));
-    else if (kind === 'planter') { g.add(box(w, 0.5, d, 0x9aa0a6, x, G + 0.25, z), box(w - 0.18, 0.04, d - 0.18, 0x3a2a1c, x, G + 0.5, z)); for (let i = 0; i < 9; i++) shrub(g, x + (i % 2 ? 0.08 : -0.08), G + 0.86, z - d / 2 + 0.65 + i * (d - 1.3) / 8, i % 3 ? 0.46 : 0.55, i); }
-    else if (kind === 'hedge') { g.add(box(w, h - 0.05, d, LEAF2, x, G + h / 2 - 0.03, z)); for (let i = 0, n = Math.round(w / 0.62); i < n; i++) shrub(g, x - w / 2 + (i + 0.5) * w / n, G + h - 0.12 + (i % 3) * 0.05, z, 0.36, i); for (let i = 0, n = Math.round(w / 3.2); i < n; i++) { const X = x - w / 2 + (i + 0.5) * w / n, H = 7.2 + (i % 3) * 1.1; g.add(cyl(0.09, 0.11, 1, 0x5b4330, X, G + 0.6, z, 6)); for (let k = 0; k < 3; k++) g.add(cyl(0.02, 0.62 - k * 0.14, H * 0.48, k % 2 ? LEAF2 : 0x35642d, X, G + H * (0.34 + k * 0.22), z, 8)); } }
+    if (kind === 'pot') { g.add(box(w, 0.6, d, DARK2, x, G + 0.3, z), box(w - 0.1, 0.04, d - 0.1, 0x3a2a1c, x, G + 0.6, z)); bush(g, x, G + 1.0, z, 0.52, 1, { sy: 1.05 }); }
+    else if (kind === 'planter') { g.add(box(w, 0.5, d, 0x9aa0a6, x, G + 0.25, z), box(w - 0.18, 0.04, d - 0.18, 0x3a2a1c, x, G + 0.5, z)); for (let i = 0; i < 4; i++) bush(g, x + (i % 2 ? 0.05 : -0.05), G + 0.86, z - d / 2 + 1.2 + i * (d - 2.4) / 3, i % 2 ? 0.55 : 0.66, i); }
+    else if (kind === 'hedge') { g.add(box(w, h - 0.3, d - 0.2, 0x35592b, x, G + (h - 0.3) / 2, z)); for (let i = 0, n = Math.round(w / 1.15); i < n; i++) bush(g, x - w / 2 + (i + 0.5) * w / n, G + h - 0.42, z, 0.5, i, { long: 1.25 }); }
     else if (kind === 'pylon') { g.add(box(w + 0.5, 0.3, d + 0.5, 0x9aa0a6, x, G + 0.15, z), box(w, h, d, DARK, x, G + h / 2, z), box(w + 0.04, 0.34, d + 0.04, CYAN, x, G + h - 0.35, z, lit(CYAN))); for (const s of [-1, 1]) g.add(box(0.07, h - 0.6, d + 0.04, CYAN, x + s * (w / 2 - 0.02), G + (h - 0.6) / 2, z, lit(CYAN, 0.8)));
       for (const s of [-1, 1]) { const p = sign('pylon', w - 0.3, 3.3, x, G + h - 2.45, z + s * (d / 2 + 0.015), (c, W, H) => { c.save(); c.scale(1, 1); letters('AUTO', '#ffffff', 'rgba(255,255,255,.7)', 0.02)(c, W, H * 0.42); c.translate(0, H * 0.34); letters('SALON', '#4fe0ff', 'rgba(79,224,255,.8)', 0.02)(c, W, H * 0.42); c.translate(0, H * 0.34); letters('OTWARTE 24 H', '#ffd257', 'rgba(255,190,40,.6)', 0.02)(c, W, H * 0.24); c.restore(); }, 512); if (s < 0) p.rotation.y = PI; glow.push(p); } }
-    else if (kind === 'flag') { const c = [0xd01f2e, 0xf4f5f6, 0x1f58b8][Math.round((x + 17.2) / 1.5)]; g.add(cyl(0.05, 0.075, h, 0xcfd5da, x, G + h / 2, z, 10), cyl(0.18, 0.2, 0.12, GREY, x, G + 0.06, z, 12)); const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.12, 1), mat(0xe0a81c)); b.position.set(x, G + h + 0.08, z); g.add(b);
-      const f = new THREE.PlaneGeometry(1.25, 2.6, 8, 4), P = f.attributes.position; for (let i = 0; i < P.count; i++) { const u = (P.getX(i) + 0.625) / 1.25; P.setZ(i, Math.sin(u * 5 + P.getY(i) * 0.8 + x) * 0.12 * u); } f.computeVertexNormals(); for (const s of [1, -1]) { const q = s > 0 ? f : f.clone(); if (s < 0) { const I = q.index.array; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } q.computeVertexNormals(); } const m = new THREE.Mesh(q, mat(c)); m.position.set(x + 0.68, G + h - 1.5, z); g.add(m); } }
-    else if (kind === 'lamp') { const s = Math.abs(x) > 14 ? -Math.sign(x) : 0, k = s ? [s, 0] : [0, -1]; g.add(cyl(0.06, 0.09, h, DARK2, x, G + h / 2, z, 10), cyl(0.17, 0.2, 0.25, DARK, x, G + 0.12, z, 10), box(k[0] ? 1.5 : 0.09, 0.09, k[1] ? 1.5 : 0.09, DARK2, x + k[0] * 0.65, G + h, z + k[1] * 0.65), box(k[0] ? 0.75 : 0.34, 0.11, k[1] ? 0.75 : 0.34, DARK, x + k[0] * 1.3, G + h - 0.02, z + k[1] * 1.3), box(k[0] ? 0.62 : 0.24, 0.03, k[1] ? 0.62 : 0.24, 0xfff3d4, x + k[0] * 1.3, G + h - 0.09, z + k[1] * 1.3, lit(0xfff3d4))); }
     else if (kind === 'price') g.add(cyl(0.035, 0.035, 1.2, 0x5b636c, x, G + 0.6, z, 8), box(0.5, 0.05, 0.36, 0x3a4047, x, G + 0.03, z), box(w, 0.66, 0.07, YEL, x, G + 1.42, z), box(w + 0.06, 0.72, 0.04, DARK, x, G + 1.42, z - 0.03));
   }
 }

@@ -69,5 +69,5 @@ export function busMaterial(kind) {
   const c = document.createElement('canvas'); c.width = ATLAS.w; c.height = ATLAS.h; const x = c.getContext('2d'); draw(x, kind);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.premultiplyAlpha = true; t.flipY = false; t.userData.shared = true;
   if (!document.fonts?.check(font(40), 'Ł')) document.fonts?.load(font(40), 'Łł').then(() => { draw(x, kind); t.needsUpdate = true; }, () => {});
-  return (mats[kind] = new THREE.MeshStandardMaterial({ name: 'Livery', map: t, transparent: true, premultipliedAlpha: true, depthWrite: false, roughness: 0.5, metalness: 0, envMapIntensity: 0.4 })); // słabsze odbicie nieba, żeby napisy nie bladły pod kątem
+  return (mats[kind] = new THREE.MeshStandardMaterial({ name: 'Livery', map: t, transparent: true, premultipliedAlpha: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, roughness: 0.5, metalness: 0, envMapIntensity: 0.4 })); // słabsze odbicie nieba, żeby napisy nie bladły pod kątem
 }

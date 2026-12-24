@@ -4,7 +4,7 @@ import { spawnSpot, nearStairs } from '../shared/bases.js';
 import { CONFIG, TEAMS, CREWS } from '../shared/config.js';
 import { gameMap, inBase, heightAt, groundAt, standAt, STAND_MAX, baseAt, basesOf, nearestBase, WATER_LEVEL, DEEP_WATER, deckAt } from '../shared/map.js';
 import { STARTER_ITEMS, starterOwned } from '../shared/items.js';
-import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
+import { VEHICLE_BY_ID, freeVehicleFor, vehicleSize } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
 import { packTune } from '../shared/tuning.js';
 import { randomUUID } from 'node:crypto';
@@ -335,7 +335,10 @@ export class Game {
   stepNpcs(dt, now) {
     const obs = [], viewers = [...this.players.values()].filter((q) => q.connected && !q.npc).concat(cctv.viewers(this));
     for (const q of this.players.values()) if (q.connected && !q.vehicleId && q.state !== 'jailed') obs.push({ x: q.x, z: q.z, r: 0.5 });
-    for (const v of this.vehicles.values()) obs.push({ x: v.x, z: v.z, r: VEHICLE_BY_ID[v.def].kind === 'moto' ? 1 : 2.2 });
+    for (const v of this.vehicles.values()) { // v64: auta mają kierunek i wymiary, bo NPC je omijają
+      const def = VEHICLE_BY_ID[v.def], car = def.kind === 'car' || def.kind === 'moto', { hl, hw } = vehicleSize(def);
+      obs.push(car ? { x: v.x, z: v.z, r: hl, car, yaw: v.yaw, v: v.speed || 0, hl, hw } : { x: v.x, z: v.z, r: 2.2 });
+    }
     this.npcs.step(dt, now, obs, { time: this.elapsed, viewers });
   }
 

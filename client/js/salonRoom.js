@@ -41,7 +41,7 @@ export function buildSalonRoom(r, b, F) {
   const FS = faces(b, F), zb = -r.hd, L = (x, z) => [x - SHOW.x, z - SHOW.z], police = false;
   r.floor('tiles', 0xf4f6f7); r.ceiling('plain', 0xe6e9ec); walls(r, FS, { wall: 'plaster', wallC: 0xeef0f1 }, { base: 0x9aa0a6, crown: INK });
   // listwy światła na suficie
-  for (const x of [-8.6, -3, 3, 8.6]) { r.box(0.12, 0.05, 11, 0xffffff, x, r.H - 0.055, 0, 'glow'); for (const z of [-3.6, 3.6]) r.lamp(x, r.H - 0.4, z, 0xf4f8ff, 0.32, 3.6); }
+  for (const x of [-9.6, 9.6, 0]) { r.box(0.12, 0.05, 11, 0xffffff, x, r.H - 0.055, 0, 'glow'); for (const z of [-3.6, 3.6]) r.lamp(x, r.H - 0.4, z, 0xf4f8ff, 0.42, 4.2); }
   for (const f of FS) if (!f.holes.length && f.plane < 0 && f.alongX) band(r, f, 0.02, 0.05, 0.02, CYAN, 'glow');
   // podesty z Wichrem i Iskrą
   TURNTABLES.forEach((t, i) => podium(r, ...L(...t), VEHICLE_BY_ID[['p_wicher', 'p_fiesta'][i]]));
@@ -67,7 +67,6 @@ export function buildSalonRoom(r, b, F) {
           r.at(-0.1, 0, -0.8, 0, () => P.officeChair(r, 0x1d2a3f)); for (const s of [-1, 1]) r.at(s * 0.42, 0, 0.82, PI + s * 0.15, () => P.chair(r, 0x24446e)); break;
         case 'sofa': P.sofa(r, f.w, f.d, 0x24446e); for (const s of [-1, 1]) r.rbox(0.42, 0.36, 0.14, s > 0 ? 0xf2b632 : 0xe9edf0, s * 0.62, 0.52, 0.02, 0.05, 'plain', [-0.2, 0, 0]); break;
         case 'roundtable': r.shade(0.8, 0.8); r.cyl(0.47, 0.47, 0.04, OAK, 0, f.h - 0.04, 0, 'gloss', null, 24); r.cyl(0.04, 0.04, f.h - 0.04, INK, 0, 0, 0, 'metal'); r.cyl(0.26, 0.28, 0.03, INK, 0, 0, 0, 'metal', null, 20); for (const [x, z] of [[-0.18, 0.1], [0.2, -0.08]]) { r.cyl(0.075, 0.06, 0.012, 0xffffff, x, f.h, z, 'gloss'); r.cyl(0.04, 0.03, 0.07, 0xffffff, x, f.h + 0.012, z, 'gloss'); r.cyl(0.034, 0.034, 0.004, 0x3a2213, x, f.h + 0.078, z); } r.item([1, 7], 0.21, 0.012, 0.29, 0, f.h, 0.22); break;
-        case 'coffee': r.shade(f.w, f.d); r.box(f.w, f.h, f.d, INK, 0, 0, 0, 'gloss'); r.box(f.w - 0.06, 0.03, f.d, OAK, 0, f.h, 0, 'gloss'); for (const s of [-1, 1]) r.box(0.02, 0.2, 0.02, STEEL, s * 0.06, f.h - 0.4, f.d / 2 + 0.01, 'metal'); r.box(0.42, 0.44, 0.38, 0x15181c, -0.35, f.h + 0.03, 0, 'gloss'); r.box(0.3, 0.1, 0.01, 0x35d6f5, -0.35, f.h + 0.33, 0.195, 'glow'); r.box(0.3, 0.03, 0.12, STEEL, -0.35, f.h + 0.06, 0.2, 'metal'); r.cyl(0.035, 0.03, 0.08, 0xffffff, -0.35, f.h + 0.09, 0.2, 'gloss'); for (let i = 0; i < 6; i++) r.cyl(0.035, 0.03, 0.08, 0xffffff, 0.15 + (i % 3) * 0.1, f.h + 0.03, i < 3 ? 0.05 : -0.08, 'gloss'); r.cyl(0.07, 0.07, 0.26, 0x8fc7e8, 0.55, f.h + 0.03, 0, 'gloss'); break;
         case 'autoInside': r.box(f.w + 0.5, 0.02, f.d + 0.5, 0x2a3038, 0, 0, 0, 'gloss'); r.shade(4.4, 1.7, 0, 0, 0.3); for (const s of [-1, 1]) r.box(f.w + 0.5, 0.012, 0.04, CYAN, 0, 0.018, s * (f.d / 2 + 0.23), 'glow'); break;
         case 'plant': P.plant(r, 1.35); break;
         default: break;
@@ -95,9 +94,7 @@ export function buildServiceRoom(r, b, F) {
       if (f.kind === 'workbench') { P.table(r, LL, D, f.h, 0x8a6a45); fill.tools(r, -LL / 2 + 0.2, LL / 2 - 0.2, f.h, D, 0.4); r.box(LL, 1.1, 0.05, 0x3b424b, 0, 1.15, -D / 2 - 0.02); for (let x = -LL / 2 + 0.25; x < LL / 2 - 0.1; x += 0.28) { const h = r.R(0.3, 0.6); r.box(0.05, h, 0.02, r.pick([STEEL, 0xb91c1c, 0x9aa3ad]), x, 2.15 - h, -D / 2 + 0.03, 'metal'); } }
       else if (f.kind === 'toolshelf') P.shelf(r, f.w, f.d, f.h, { body: 0x2f5fa8, back: 0x3b424b, levels: 4, fn: (q, a, c, y, d, h, k) => (k === 3 ? fill.cartons : fill.tools)(q, a, c, y, d, h), led: false });
       else if (f.kind === 'tires') P.tires(r, f.h > 1 ? 5 : 4);
-      else if (f.kind === 'toolcart') { r.shade(f.w, f.d); r.box(f.w, f.h - 0.15, f.d, 0xc81e2e, 0, 0.12, 0, 'gloss'); for (let i = 0; i < 4; i++) { r.box(f.w - 0.06, 0.015, 0.01, 0x15181c, 0, 0.28 + i * 0.17, f.d / 2 + 0.002); r.box(0.3, 0.02, 0.03, STEEL, 0, 0.35 + i * 0.17, f.d / 2 + 0.015, 'metal'); } for (const s of [-1, 1]) for (const q of [-1, 1]) r.cyl(0.05, 0.05, 0.04, BLACK, s * 0.27, 0.06, q * 0.18, 'plain', [0, 0, PI / 2]); fill.tools(r, -0.3, 0.3, f.h - 0.03, f.d, 0.3); }
     });
   }
   r.picture(IT.signTexture('SERWIS', { bg: '#20242b', edge: '#ffb52e', fg: '#ffb52e' }), 2.6, 0.65, 2.7, 3.35, zb + 0.07); r.frame(IT.posterTexture('car'), 0.8, 1.18, -0.3, 2.35, zb + 0.06, 0, BLACK);
-  for (let i = 0; i < 2; i++) r.at(4.4 - i * 0.7, 0, zb + 2.0, 0, () => {});
 }

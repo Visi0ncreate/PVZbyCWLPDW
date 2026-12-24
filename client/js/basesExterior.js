@@ -1,6 +1,7 @@
 // v40: baza z zewnątrz – elewacja komendy i trzech kryjówek, taras, dach, podwórko, ogrodzenie i brama.
 // Wszystko w układzie bazy (x w prawo, +z do bramy, jak w shared/bases.js); cała baza to kilka scalonych siatek.
 import * as THREE from 'three';
+import { leafGeo, flowerGeo, leafMaterial } from './shrubs.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as TX from './textures.js';
 import { Geo } from './geo.js';
@@ -15,7 +16,7 @@ const FLOWERS = [0xd94f5c, 0xf2c14e, 0xf4f1ea, 0xc77dd6];
 
 // zbieracz brył: m – materiał matowy, glow – świecący, glass – szkło
 class Kit {
-  constructor() { this.parts = { m: [], glow: [], glass: [] }; this.pics = []; this.stack = [new THREE.Matrix4()]; this.seed = 7; }
+  constructor() { this.parts = { m: [], glow: [], glass: [], leaf: [] }; this.pics = []; this.stack = [new THREE.Matrix4()]; this.seed = 7; }
   rnd(a = 0, b = 1) { this.seed = (this.seed * 16807) % 2147483647; return a + (this.seed / 2147483647) * (b - a); }
   put(g, c, x, y, z, k = 'm', rot = null) {
     g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv');
@@ -28,6 +29,8 @@ class Kit {
   box(w, h, d, c, x, y, z, k, rot) { this.put(new THREE.BoxGeometry(w, h, d), c, x, y + h / 2, z, k, rot); }
   cyl(a, b, h, c, x, y, z, k, rot, seg = 12) { this.put(new THREE.CylinderGeometry(a, b, h, seg), c, x, rot ? y : y + h / 2, z, k, rot); }
   ball(r, c, x, y, z, k, sy = 1) { const g = new THREE.IcosahedronGeometry(r, 1); g.scale(1, sy, 1); this.put(g, c, x, y, z, k); }
+  bush(r, c, x, y, z, o = {}) { for (const g of leafGeo(r, c, x, y, z, { seed: this.parts.leaf.length % 97, ...o })) this.parts.leaf.push(g.applyMatrix4(this.stack.at(-1))); } // v64: krzew z liśćmi
+  blossom(r, c, x, y, z) { for (const g of flowerGeo(r, c, x, y, z, { seed: this.parts.leaf.length % 7 })) this.parts.leaf.push(g.applyMatrix4(this.stack.at(-1))); }
   ring(r, t, c, x, y, z, k, rot, a = 6, b = 18) { this.put(new THREE.TorusGeometry(r, t, a, b), c, x, y, z, k, rot); }
   bar(p, q, t, c, k) { const a = new THREE.Vector3(...p), b = new THREE.Vector3(...q), d = b.clone().sub(a), g = new THREE.CylinderGeometry(t, t, d.length(), 6); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); this.put(g, c, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, k); }
   at(x, y, z, ry, fn) { this.stack.push(this.stack.at(-1).clone().multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z))); fn(); this.stack.pop(); }
@@ -37,8 +40,8 @@ class Kit {
     m.applyMatrix4(this.stack.at(-1).clone().multiply(new THREE.Matrix4().makeRotationX(rx).setPosition(x, y, z))); this.pics.push(m);
   }
   build(root) {
-    const mats = { m: MAT.m ||= new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), glow: MAT.glow ||= new THREE.MeshBasicMaterial({ vertexColors: true }), glass: MAT.glass ||= new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }) };
-    for (const [k, L] of Object.entries(this.parts)) { if (!L.length) continue; const o = new THREE.Mesh(mergeGeometries(L, false), mats[k]); o.castShadow = k === 'm'; o.receiveShadow = k === 'm'; root.add(o); }
+    const mats = { m: MAT.m ||= new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), glow: MAT.glow ||= new THREE.MeshBasicMaterial({ vertexColors: true }), glass: MAT.glass ||= new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }), leaf: leafMaterial() };
+    for (const [k, L] of Object.entries(this.parts)) { if (!L.length) continue; const o = new THREE.Mesh(mergeGeometries(L, false), mats[k]); o.castShadow = o.receiveShadow = k === 'm' || k === 'leaf'; root.add(o); }
     for (const o of this.pics) { const g = o.geometry.parameters; if (g.width * g.height < 6) o.userData.cull = 'detail'; } // małe napisy i plakaty znikają z daleka
     root.add(...this.pics);
   }
@@ -69,7 +72,7 @@ const helipadTex = () => canvasTexture('helipad2', 512, 512, (x) => { x.fillStyl
 
 // ------------------------------------------------------------------ wspólne elementy
 function flower(K, w, d, y, n, bush = true) { // krzewy i kwiaty w donicy / rabacie
-  for (let i = 0; i < n; i++) { const x = K.rnd(-w / 2, w / 2), z = K.rnd(-d / 2, d / 2); if (bush && i % 3 === 0) K.ball(K.rnd(0.2, 0.3), i % 2 ? LEAF : 0x628a43, x, y + 0.1, z, 'm', 0.85); else { K.cyl(0.015, 0.015, 0.22, 0x4b7237, x, y, z, 'm', null, 4); K.ball(0.07, FLOWERS[i % 4], x, y + 0.25, z); } }
+  for (let i = 0; i < n; i++) { const x = K.rnd(-w / 2, w / 2), z = K.rnd(-d / 2, d / 2); if (bush && i % 5 === 0) K.bush(K.rnd(0.27, 0.36), i % 2 ? LEAF : 0x628a43, x, y + 0.14, z); else if (i % 5 < 4) { K.cyl(0.015, 0.015, 0.22, 0x4b7237, x, y, z, 'm', null, 4); K.blossom(0.1, FLOWERS[i % 4], x, y + 0.25, z); } }
 }
 function rail(K, x0, z0, x1, z1, y, h, c, glassC) { // balustrada tarasu
   const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 1.8)), alongX = Math.abs(x1 - x0) > 0.1;
@@ -182,7 +185,7 @@ function thiefHouse(K, P, b, S) {
   K.at(W, 0, zB + 12.6, PI / 2, () => { K.box(4.8, 0.08, 1.2, IRON, 0, F + 0.3, 0.7); rail(K, -2.35, 1.25, -2.1, 1.25, F + 0.35, 0.95, IRON); rail(K, -1.3, 1.25, 2.35, 1.25, F + 0.35, 0.95, IRON); rail(K, -2.35, 0.1, -2.35, 1.25, F + 0.35, 0.95, IRON); for (const s of [-1, 1]) { K.bar([s * 2, F + 0.3, 1.2], [s * 2, F - 0.9, 0.1], 0.04, IRON); K.box(0.06, top - F + 0.6, 0.06, IRON, 1.7 + s * 0.26, F + 0.35, 0.22); K.box(0.06, F + 0.3, 0.06, IRON, -1.7 + s * 0.26, 0, 1.0); } for (let y = F + 0.6; y < top + 0.6; y += 0.32) K.box(0.5, 0.04, 0.04, IRON, 1.7, y, 0.22); for (let y = 0.3; y < F + 0.2; y += 0.32) K.box(0.5, 0.04, 0.04, IRON, -1.7, y, 1.0); });
   for (const [x, z, h] of [[u1 + 0.1, zB + 0.8, top], [-W - 0.1, zF - 0.8, F], [u0 - 0.1, zB + 0.9, top]]) { if (h === top && x < 0) K.cyl(0.07, 0.07, top - F, 0x5d4a3c, x, F, z, 'm', null, 8); else K.cyl(0.07, 0.07, h, 0x5d4a3c, x, 0, z, 'm', null, 8); }
   // bluszcz
-  for (let i = 0; i < 46; i++) { const t = K.rnd(), y = K.rnd(0.2, 3.9) * (1 - t * 0.5); K.ball(K.rnd(0.16, 0.34), i % 3 ? 0x456b35 : 0x5c8443, W - 0.5 - t * 1.3, y, zF + 0.1, 'm', 0.9); }
+  for (let i = 0; i < 24; i++) { const t = K.rnd(), y = K.rnd(0.2, 3.9) * (1 - t * 0.5); K.bush(K.rnd(0.24, 0.38), i % 3 ? 0x456b35 : 0x5c8443, W - 0.5 - t * 1.3, y, zF + 0.08); }
   // taras: kanapa, grill, skrzynki, parasol
   const y = F + 0.2, x0 = -W + 0.14, z0 = zB + 0.14, z1 = zF - 0.14;
   for (const [a, bb, c, d] of [[x0, z0, u0 - 0.1, z0], [x0, z1, u0 - 0.1, z1], [x0, z0, x0, z1]]) rail(K, a, bb, c, d, y, 1.05, IRON);
@@ -213,7 +216,14 @@ const YARD_KIT = {
   lampPost: (K, w, d, h, i, pol) => { K.cyl(0.18, 0.24, 0.5, DARK, 0, 0, 0); K.cyl(0.06, 0.1, h, pol ? 0x59626e : 0x3a332e, 0, 0, 0); const s = K.lampSide || 1; K.box(1.5, 0.08, 0.08, pol ? 0x59626e : 0x3a332e, s * 0.7, h - 0.08, 0); K.box(0.7, 0.12, 0.3, DARK, s * 1.3, h - 0.06, 0); K.box(0.6, 0.04, 0.24, pol ? 0xeaf4ff : 0xffd08a, s * 1.3, h - 0.1, 0, 'glow'); },
   container: (K, w, d, h, i) => { K.at(0, 0, 0, w > d ? PI / 2 : 0, () => { const L = Math.max(w, d), q = Math.min(w, d), c = [0x9a3b2c, 0x2f5f7a][i % 2], c2 = new THREE.Color(c).multiplyScalar(0.8); K.box(q - 0.1, h - 0.2, L - 0.1, c2, 0, 0.1, 0); for (let z = -L / 2 + 0.25; z < L / 2 - 0.1; z += 0.34) for (const s of [-1, 1]) K.box(0.08, h - 0.34, 0.18, c, s * (q / 2 - 0.05), 0.17, z); for (const a of [-1, 1]) for (const b of [-1, 1]) K.box(0.16, h, 0.16, c, a * (q / 2 - 0.08), 0, b * (L / 2 - 0.08)); K.box(q, 0.12, L, c, 0, h - 0.12, 0); for (const s of [-0.7, -0.25, 0.25, 0.7]) K.cyl(0.03, 0.03, h - 0.3, STEEL, s, 0.15, L / 2, 'm', null, 6); K.at(q / 2, 0, 0, PI / 2, () => K.pic(graffiti(['BUM', 'HEJ'][i % 2], ['#facc15', '#ff5d8f'][i % 2], ['#38bdf8', '#a78bfa'][i % 2]), 3.6, 1.5, 0, 1.35, 0.03, { lit: true, alpha: true })); K.at(-q / 2, 0, 0, -PI / 2, () => K.pic(graffiti('LEWY', '#39d98a', '#facc15'), 3.6, 1.5, 0, 1.35, 0.03, { lit: true, alpha: true })); }); },
   tower: (K, w, d, h) => { const c = 0x6b4d33, y = h - 2.2; for (const a of [-1, 1]) for (const b of [-1, 1]) K.bar([a * w * 0.5, 0, b * d * 0.5], [a * w * 0.4, y + 2.1, b * d * 0.4], 0.11, c); for (const s of [-1, 1]) { K.bar([-w / 2, 0.4, s * d / 2], [w * 0.42, y, s * d * 0.42], 0.06, c); K.bar([w / 2, 0.4, s * d / 2], [-w * 0.42, y, s * d * 0.42], 0.06, c); K.bar([s * w / 2, 0.4, -d / 2], [s * w * 0.42, y, d * 0.42], 0.06, c); } K.box(w + 0.3, 0.14, d + 0.3, 0x7d5833, 0, y, 0); for (const s of [-1, 1]) { K.box(w + 0.3, 0.8, 0.08, 0x7d5833, 0, y + 0.14, s * (d / 2 + 0.1)); K.box(0.08, 0.8, d + 0.3, 0x7d5833, s * (w / 2 + 0.1), y + 0.14, 0); } K.cyl(0.05, w * 0.92, 1, 0x7f3b2a, 0, y + 2.1, 0, 'm', [0, PI / 4, 0], 4); for (let q = 0.4; q < y; q += 0.4) K.box(0.7, 0.06, 0.08, c, 0, q, d / 2 + 0.12); for (const s of [-1, 1]) K.box(0.08, y, 0.08, c, s * 0.38, 0, d / 2 + 0.12); K.at(-0.8, y + 1.05, d / 2 + 0.1, 0.5, () => { K.cyl(0.22, 0.26, 0.4, DARK, 0, 0, 0, 'm', [PI / 2, 0, 0]); K.cyl(0.21, 0.21, 0.05, 0xfff0c2, 0, 0, 0.22, 'glow', [PI / 2, 0, 0]); }); },
-  wreck: (K) => { const c = 0x8a5a3c; K.box(1.8, 0.5, 4.3, c, 0, 0.42, 0); K.box(1.55, 0.5, 1.9, 0x7a4b30, 0, 0.92, -0.2); K.box(1.45, 0.4, 1.7, 0x1a1c1f, 0, 0.94, -0.2); K.box(1.6, 0.06, 1.2, 0xa06a45, 0, 0.98, 1.5, 'm', [-0.7, 0, 0]); K.box(0.9, 0.3, 0.7, 0x3b424b, 0, 0.75, 1.5); for (const a of [-1, 1]) for (const b of [-1, 1]) K.box(0.4, 0.42, 0.5, 0x8d8172, a * 0.62, 0, b * 1.35); tire(K, 1.5, 0.12, 1.6); tire(K, 1.4, 0.34, 1.7, [PI / 2, 0.2, 0]); K.box(0.1, 0.14, 0.3, STEEL, 0.6, 0.6, 2.17); },
+  // v64: samo auto to model z gry (wreck.js); tu plama oleju, pustaki pod osiami, zdjęte koła, oparta maska i skrzynka z narzędziami
+  wreck: (K) => {
+    const BLOCK = 0x8d8a84; K.cyl(0.95, 0.95, 0.012, 0x17181a, 0.1, 0.03, 1.5, 'm', null, 16); K.cyl(0.4, 0.4, 0.012, 0x1d1e20, 0.9, 0.03, 0.7, 'm', null, 12);
+    for (const [x, z, n] of [[0.62, 1.42, 2], [0.62, -1.42, 2], [-0.62, -1.42, 2]]) for (let i = 0; i < n; i++) { K.box(0.46, 0.17, 0.24, BLOCK, x, i * 0.18, z, 'm', [0, i ? 0.25 : -0.1, 0]); for (const s of [-1, 1]) K.box(0.13, 0.174, 0.12, 0x4a4844, x + s * 0.1, i * 0.18, z, 'm', [0, i ? 0.25 : -0.1, 0]); }
+    const w = (x, y, z, rot) => { tire(K, x, y, z, rot); K.cyl(0.2, 0.2, 0.1, 0x8b9299, x, y, z, 'm', [rot[0] - PI / 2, rot[1], rot[2]], 14); };
+    w(1.62, 0.13, -1.0, [PI / 2, 0, 0]); w(1.55, 0.38, -0.95, [PI / 2, 0.12, 0]); w(1.75, 0.42, 1.25, [0.25, PI / 2, 0]);
+    K.box(0.55, 0.22, 0.28, 0xb3261e, -1.55, 0, 1.9, 'm', [0, 0.4, 0]); K.box(0.3, 0.04, 0.04, 0x2b2f35, -1.55, 0.27, 1.9, 'm', [0, 0.4, 0]); for (const [x, z, a] of [[-1.35, 1.35, 0.6], [-1.6, 1.25, -0.4]]) K.box(0.05, 0.03, 0.34, STEEL, x, 0.02, z, 'm', [0, a, 0]);
+  },
   fireBarrel: (K) => { K.cyl(0.32, 0.32, 0.95, 0x6b3d26, 0, 0, 0, 'm', null, 14); for (const y of [0.3, 0.62]) K.cyl(0.335, 0.335, 0.04, 0x4a2a1a, 0, y, 0, 'm', null, 14); K.cyl(0.27, 0.27, 0.05, 0xff6a1a, 0, 0.93, 0, 'glow', null, 14); for (let i = 0; i < 7; i++) K.put(new THREE.ConeGeometry(K.rnd(0.07, 0.13), K.rnd(0.35, 0.75), 5), i % 2 ? 0xffb02e : 0xff7a1e, Math.sin(i * 2.4) * 0.15, 1.15, Math.cos(i * 2.4) * 0.15, 'glow'); for (let i = 0; i < 5; i++) K.box(0.05, 0.05, 0.06, 0xff8a2e, 0, 0.12 + i * 0.03, 0.31, 'glow'); },
   yardSofa: (K, w, d, h, i, pol, S) => { sofa(K, 0, 0, 0, PI, S.sofa); crate(K, 0.2, 0, -1.5, 0.9, 0.4, 0.6, 0.2); for (let q = 0; q < 3; q++) K.cyl(0.04, 0.04, 0.2, q % 2 ? 0x2f6b4f : 0x7a4b22, -0.1 + q * 0.2, 0.4, -1.5); },
   tireStack: (K) => { for (const [x, z, n] of [[-0.4, -0.4, 5], [0.42, -0.2, 4], [-0.1, 0.45, 3]]) for (let i = 0; i < n; i++) tire(K, x + K.rnd(-0.04, 0.04), 0.13 + i * 0.24, z); },
@@ -232,11 +242,11 @@ function yard(K, b, P, S) {
   for (const [px, pz] of PADS) { for (const s of [-1, 1]) flat(0.14, 6.6, 0xf4f4f0, px + s * 2.9, pz, y + 0.012); flat(5.9, 0.14, 0xf4f4f0, px, pz - 3.3, y + 0.012); K.box(2.2, 0.14, 0.22, 0xf2b41a, px, 0.06, pz - 2.9); }
   K.pic(helipadTex(), 14, 14, HELIPAD[0], 0.11, HELIPAD[1], { lit: true, alpha: true, rx: -PI / 2 }); for (let i = 0; i < 12; i++) K.ball(0.1, i % 2 ? 0x7dffb0 : 0xffffff, HELIPAD[0] + Math.sin(i * PI / 6) * 7.2, 0.14, HELIPAD[1] + Math.cos(i * PI / 6) * 7.2, 'glow');
   // zieleń przy ścianach ogrodzenia i budynku
-  const hedge = (x0, x1, z0, z1) => { const alongX = x1 - x0 > z1 - z0, L = alongX ? x1 - x0 : z1 - z0; K.box(x1 - x0, 0.12, z1 - z0, 0x5a4a34, (x0 + x1) / 2, 0.02, (z0 + z1) / 2); if (pol) { K.box(x1 - x0 - 0.2, 0.75, z1 - z0 - 0.25, LEAF, (x0 + x1) / 2, 0.1, (z0 + z1) / 2); for (let i = 0; i < L * 1.6; i++) { const t = K.rnd(0.2, L - 0.2); K.ball(K.rnd(0.22, 0.34), i % 2 ? 0x5b8842 : 0x466f34, alongX ? x0 + t : (x0 + x1) / 2 + K.rnd(-0.1, 0.1), 0.8, alongX ? (z0 + z1) / 2 + K.rnd(-0.1, 0.1) : z0 + t, 'm', 0.7); } } else for (let i = 0; i < L * 1.4; i++) { const t = K.rnd(0.1, L - 0.1), h = K.rnd(0.25, 0.7); K.put(new THREE.ConeGeometry(0.12, h, 4), i % 3 ? 0x7d8a45 : 0x9a8f4e, alongX ? x0 + t : K.rnd(x0, x1), 0.1 + h / 2, alongX ? K.rnd(z0, z1) : z0 + t); } };
+  const hedge = (x0, x1, z0, z1) => { const alongX = x1 - x0 > z1 - z0, L = alongX ? x1 - x0 : z1 - z0; K.box(x1 - x0, 0.12, z1 - z0, 0x5a4a34, (x0 + x1) / 2, 0.02, (z0 + z1) / 2); if (pol) { K.box(x1 - x0 - 0.2, 0.75, z1 - z0 - 0.4, 0x3d5f2e, (x0 + x1) / 2, 0.1, (z0 + z1) / 2); for (let i = 0, n = Math.round(L / 0.95); i < n; i++) { const t = (i + 0.5) * L / n; K.bush(K.rnd(0.42, 0.5), i % 2 ? 0x5b8842 : 0x466f34, alongX ? x0 + t : (x0 + x1) / 2 + K.rnd(-0.1, 0.1), 0.8, alongX ? (z0 + z1) / 2 + K.rnd(-0.1, 0.1) : z0 + t, { sy: 0.8 }); } } else for (let i = 0; i < L * 1.4; i++) { const t = K.rnd(0.1, L - 0.1), h = K.rnd(0.25, 0.7); K.put(new THREE.ConeGeometry(0.12, h, 4), i % 3 ? 0x7d8a45 : 0x9a8f4e, alongX ? x0 + t : K.rnd(x0, x1), 0.1 + h / 2, alongX ? K.rnd(z0, z1) : z0 + t); } };
   hedge(-hw + 0.5, -hw + 1.4, -25, 14); hedge(hw - 1.4, hw - 0.5, -6, 26); hedge(-20, 20, -hd + 0.5, -hd + 1.25); hedge(15, hw - 1.6, hd - 1.4, hd - 0.5);
   hedge(9.6, P.W / 2 - 0.4, zF + 0.25, zF + 1.05);
   // drzewka w donicach przy wejściu
-  for (const s of [-1, 1]) K.at(P.door.x + s * (pol ? 6.3 : 4.4), 0.05, zF + (pol ? 3.6 : 0.9), 0, () => { K.cyl(0.42, 0.32, 0.6, pol ? 0xe6e2d8 : 0x8a4a38, 0, 0, 0); K.cyl(0.05, 0.06, 1, 0x6b4d33, 0, 0.6, 0); for (const [r, y0] of [[0.55, 1.65], [0.4, 2.2]]) K.ball(r, y0 > 2 ? 0x5b8842 : LEAF, 0, y0, 0); });
+  for (const s of [-1, 1]) K.at(P.door.x + s * (pol ? 6.3 : 4.4), 0.05, zF + (pol ? 3.6 : 0.9), 0, () => { K.cyl(0.42, 0.32, 0.6, pol ? 0xe6e2d8 : 0x8a4a38, 0, 0, 0); K.cyl(0.05, 0.06, 1, 0x6b4d33, 0, 0.6, 0); for (const [r, y0] of [[0.55, 1.65], [0.4, 2.2]]) K.bush(r, y0 > 2 ? 0x5b8842 : LEAF, 0, y0, 0); });
   fence(K, pol, S, b, hw, hd, g);
 }
 function fence(K, pol, S, b, hw, hd, g) {

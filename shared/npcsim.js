@@ -3,10 +3,11 @@
 // (wygładza ruch między snapshotami) i zgłasza potrącenia / zderzenia swojego pojazdu.
 //  • przechodnie chodzą po chodnikach wokół kwartałów, uciekają po strzałach, przewracają się potrąceni,
 //  • cywilne auta jeżdżą szosami i ulicami miast prawym pasem, stają na czerwonym, ustępują pierwszeństwa,
-//    hamują przed przeszkodami, autobusy zatrzymują się na przystankach. Po zderzeniu stają
+//    hamują przed ludźmi, a stojące auta omijają (v64, shared/overtake.js), autobusy zatrzymują się na przystankach. Po zderzeniu stają
 //    (światła awaryjne), a mocno rozbite wybuchają i po chwili pojawiają się gdzie indziej. Autobusy się nie psują (v57).
 //    Graf dróg, światła i tory jazdy: shared/traffic.js.
 import { wrapAngle } from './geom.js';
+import { plan, slide } from './overtake.js';
 import { trafficOf, laneOf, laneExits, turnOf, turnPose, roundBlocks, civType, signalState } from './traffic.js';
 
 export const NPC_PED_RANGE = 190;   // przechodnie wysyłani graczowi w tym promieniu (m)
@@ -16,6 +17,9 @@ export const CIV_CAR_MASS = 1.1;
 export const PED = { STAND: 0, WALK: 1, RUN: 2, DOWN: 3, WAVE: 4 };
 
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+// czy coś stoi tuż za autem (przed cofaniem)
+const behind = (c, o, fx, fz) => { const rx = o.x - c.x, rz = o.z - c.z, a = rx * fx + rz * fz; return a < 0 && a > -(c.half + o.hl + 2) && Math.abs(rx * fz - rz * fx) < 2.2; };
 
 export class NpcSim {
   constructor(map, { pedestrians = 70, cars = 18, seed } = {}) {
@@ -82,7 +86,8 @@ export class NpcSim {
     for (let i = 0; i < n; i++) {
       const type = civType(i);
       const c = { i, type, half: type.len / 2, lane: null, next: null, turn: null, s: 0, style: 0.85 + this.rand() * 0.3, speed: 0, x: 0, z: 0, yaw: 0,
-        waitUntil: 0, hitUntil: 0, hp: 100, wreckUntil: 0, ox: 0, oz: 0, kvx: 0, kvz: 0, spin: 0, dyaw: 0, stuck: 0, hold: null, stopUntil: 0, stopDone: -1 };
+        waitUntil: 0, hitUntil: 0, hp: 100, wreckUntil: 0, ox: 0, oz: 0, kvx: 0, kvz: 0, spin: 0, dyaw: 0, stuck: 0, hold: null, stopUntil: 0, stopDone: -1,
+        lat: 0, latT: 0, latYaw: 0 }; // v64: zjazd w bok przy omijaniu
       this.spawnCar(c, []); this.cars.push(c);
     }
   }
@@ -97,7 +102,7 @@ export class NpcSim {
       if (this.cars.every((o) => o === c || Math.hypot(o.x - x, o.z - z) > 14) && (k > 20 || viewers.every((v) => Math.hypot(v.x - x, v.z - z) > 160))) break;
     }
     c.turn = null; c.speed = Math.min(8, c.lane.limit); c.yaw = c.lane.yaw; c.stuck = 0; c.stopUntil = 0; c.stopDone = -1;
-    c.ox = c.oz = c.kvx = c.kvz = c.spin = c.dyaw = 0; this.chooseNext(c);
+    c.ox = c.oz = c.kvx = c.kvz = c.spin = c.dyaw = c.lat = c.latT = c.latYaw = 0; this.chooseNext(c);
   }
   chooseNext(c) {
     const ex = laneExits(this.traffic, c.lane);
@@ -139,7 +144,7 @@ export class NpcSim {
     const sp = Math.hypot(vx, vz) || 1, push = Math.min(impact, 25) * 0.6;
     c.kvx += (vx / sp) * push; c.kvz += (vz / sp) * push;
     c.spin += (this.rand() - 0.5) * Math.min(impact, 25) * 0.12;
-    c.speed = 0; c.waitUntil = now + 3.5;
+    c.speed = 0; c.waitUntil = now + (impact < 8 ? 0.6 : 2); // v64: po stłuczce nie stoi, tylko zaraz omija
     if (c.type.bus) return { wrecked: false }; // v57: autobus się nie psuje – staje na chwilę i jedzie dalej
     c.hitUntil = now + 8;
     c.hp -= Math.max(0, impact - 3) * 4.5;
@@ -147,7 +152,8 @@ export class NpcSim {
     return { wrecked: false };
   }
 
-  // obstacles: [{x, z, r}] – piesi gracze i pojazdy graczy (auta NPC przed nimi hamują);
+  // obstacles: [{x, z, r}] – piesi gracze (auta NPC przed nimi hamują); pojazdy graczy mają też car: true, yaw, v, hl, hw
+  // (kierunek, prędkość, połowa długości i szerokości): stojące auto NPC omijają, za jadącym zwalniają;
   // time – czas rundy (światła), viewers – gracze (auta nie pojawiają się tuż przy nich)
   step(dt, now, obstacles = [], { time = now, viewers = [] } = {}) {
     this._now = now;
@@ -178,11 +184,15 @@ export class NpcSim {
       p.st = down ? PED.DOWN : speed > 3 ? PED.RUN : speed > 0 ? PED.WALK : p.waveUntil > now ? PED.WAVE : PED.STAND;
     }
     // --- auta
+    const cars = obstacles.filter((o) => o.car).map((o) => ({ ...o, v: Math.abs(o.v), yaw: o.v < 0 ? o.yaw + Math.PI : o.yaw, still: Math.abs(o.v) < 2.5 })), people = obstacles.filter((o) => !o.car);
+    for (const o of this.cars) if (!(o.wreckUntil > now)) { // omijać wolno tylko auta, które stoją po stłuczce albo na przystanku – kolejki na światłach nie
+      cars.push({ x: o.x, z: o.z, yaw: o.yaw, v: Math.max(0, o.speed), hl: o.half, hw: o.type.wid / 2, npc: o, still: o.speed < 0.5 && (o.waitUntil > now || o.stopUntil > 0 || o.stuck > 4 && !o.queue) });
+    }
     for (const c of this.cars) {
       if (c.wreckUntil > now) { this.release(c); continue; }
       if (c.wreckUntil) { c.wreckUntil = 0; c.hp = 100; this.spawnCar(c, viewers); } // wrak znika, auto pojawia się w innym miejscu
       if (c.stuck > 40 && viewers.every((v) => Math.hypot(v.x - c.x, v.z - c.z) > 130)) this.spawnCar(c, viewers); // utknęło za czyimś autem
-      const L = c.lane, fx = Math.sin(c.yaw - c.dyaw), fz = Math.cos(c.yaw - c.dyaw);
+      const L = c.lane, fx = Math.sin(c.yaw - c.dyaw - c.latYaw), fz = Math.cos(c.yaw - c.dyaw - c.latYaw);
       let v = L.limit * c.style * (c.type.slow || 1) * (c.hp < 50 ? 0.6 : 1), held = false;
       const stopIn = (d) => { v = Math.min(v, d <= 0.15 ? 0 : Math.sqrt(9 * d)); }; // hamowanie 4,5 m/s² tak, żeby stanąć za d metrów
       if (c.waitUntil > now) v = 0;
@@ -204,24 +214,30 @@ export class NpcSim {
       }
       const look = Math.max(9, c.speed * c.speed / 9 + 5) + c.half;
       let jam = false;
-      for (const o of obstacles) {
+      for (const o of people) {
         const rx = o.x - c.x, rz = o.z - c.z; if (Math.abs(rx) > 60 || Math.abs(rz) > 60) continue;
         const ahead = rx * fx + rz * fz, side = Math.abs(rx * fz - rz * fx), r = o.r || 0;
         if (ahead > 0 && ahead < look + r && side < 1.2 + r * 0.7) { stopIn(ahead - c.half - r - 1.5); jam = true; }
       }
-      for (const o of this.cars) {
-        if (o === c || o.wreckUntil > now) continue;
+      const pass = plan(c, cars.filter((o) => o.npc !== c && Math.abs(o.x - c.x) < 95 && Math.abs(o.z - c.z) < 95));
+      let queue = held || pass.wait; if (pass.wait || pass.back) jam = true; v = Math.min(v, pass.v);
+      for (const q of cars) { // jadące przed nami (także auto gracza) – trzymamy odstęp
+        const o = q.npc || q; if (o === c || q.still) continue;
         const rx = o.x - c.x, rz = o.z - c.z; if (Math.abs(rx) > 60 || Math.abs(rz) > 60) continue;
         const ahead = rx * fx + rz * fz, side = Math.abs(rx * fz - rz * fx);
-        if (ahead <= 0 || ahead > look + o.half || side > 2.1 || Math.cos(o.yaw - c.yaw) < 0.25) continue;
-        const gap = ahead - c.half - o.half - 2; v = Math.min(v, gap <= 0.2 ? 0 : Math.sqrt(o.speed * o.speed + 9 * gap)); jam = true;
+        if (ahead <= 0 || ahead > look + q.hl || side > 2.1) continue;
+        const same = Math.cos(q.yaw - c.yaw); if (q.npc && same < 0.25) continue; // NPC z naprzeciwka i z poprzecznej: pierwszeństwo i światła; auto gracza liczy się zawsze
+        const gap = ahead - c.half - q.hl - 2; v = Math.min(v, gap <= 0.2 ? 0 : Math.sqrt((q.v * Math.max(0, same)) ** 2 + 9 * gap)); jam = true; if (q.npc?.queue) queue = true;
       }
+      if (pass.back && c.waitUntil <= now && !c.turn && c.s > 1 && !cars.some((o) => o.npc !== c && behind(c, o, fx, fz))) v = -1.6; // za ciasno, żeby wykręcić – cofa kawałek
+      c.queue = queue; // stoi w kolejce (światła, pierwszeństwo, czekanie na wolny pas) – takich aut się nie omija
       c.stuck = c.speed < 0.3 && jam && !held && c.waitUntil <= now ? c.stuck + dt : 0;
-      c.speed = Math.max(0, c.speed + Math.max(-12 * dt, Math.min(3.2 * dt, v - c.speed)));
+      c.speed = Math.max(Math.min(0, v), c.speed + Math.max(-12 * dt, Math.min(3.2 * dt, v - c.speed)));
       c.s += c.speed * dt;
       if (!c.turn && c.s >= L.len) { c.s -= L.len; c.turn = turnOf(L, c.next); }
       if (c.turn && c.s >= c.turn.len) { c.s -= c.turn.len; c.turn = null; c.lane = c.next; c.stopDone = -1; c.stopUntil = 0; this.chooseNext(c); }
       if (c.hold && !c.turn && c.lane.from === c.hold && c.s > c.half) this.release(c);
+      const ly = slide(c, dt); c.latYaw += (ly - c.latYaw) * Math.min(1, dt * 5);
       const pose = c.turn ? turnPose(c.turn, c.s) : { x: c.lane.x0 + c.lane.dx * c.s, z: c.lane.z0 + c.lane.dz * c.s, yaw: c.lane.yaw };
       // odepchnięcie po zderzeniu: przesunięcie i obrót, które powoli wracają do pasa w czasie jazdy
       if (c.kvx || c.kvz || c.spin) {
@@ -230,8 +246,8 @@ export class NpcSim {
         if (Math.abs(c.kvx) + Math.abs(c.kvz) + Math.abs(c.spin) < 0.03) { c.kvx = c.kvz = c.spin = 0; }
       }
       if (c.speed > 1 && (c.ox || c.oz || c.dyaw)) { const f = Math.exp(-dt * 0.6); c.ox *= f; c.oz *= f; c.dyaw *= f; }
-      c.x = pose.x + c.ox; c.z = pose.z + c.oz;
-      c.yaw += wrapAngle(pose.yaw + c.dyaw - c.yaw) * Math.min(1, dt * 8);
+      c.x = pose.x + c.ox - Math.cos(pose.yaw) * c.lat; c.z = pose.z + c.oz + Math.sin(pose.yaw) * c.lat;
+      c.yaw += wrapAngle(pose.yaw + c.dyaw + c.latYaw - c.yaw) * Math.min(1, dt * 8);
     }
   }
 

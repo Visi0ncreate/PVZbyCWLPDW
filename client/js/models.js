@@ -107,9 +107,10 @@ function castShadows(obj) { obj.traverse((o) => { if (o.isMesh && !o.material.tr
 const accMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 export function bake(group) {
   group.updateMatrixWorld(true);
-  const parts = [], other = [];
+  const parts = [], other = [], leaves = []; let leafMat = null;
   group.traverse((o) => {
     if (!o.isMesh || o === group) return;
+    if (o.userData.leaf) { leafMat = o.material; leaves.push(o.geometry.clone().applyMatrix4(o.matrixWorld)); return; } // v64: krzewy z liśćmi (shrubs.js) – jedna siatka
     if (o.material.map) { other.push(o); return; }
     const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
@@ -121,6 +122,7 @@ export function bake(group) {
   });
   const out = new THREE.Group();
   if (parts.length) out.add(new THREE.Mesh(mergeGeometries(parts, false), accMat));
+  if (leaves.length) out.add(new THREE.Mesh(mergeGeometries(leaves, false), leafMat));
   for (const o of other) { o.removeFromParent(); o.matrixWorld.decompose(o.position, o.quaternion, o.scale); out.add(o); } // v46: z przesunięciem wszystkich grup po drodze (plakaty billboardów lądowały w środku mapy)
   return out;
 }
@@ -226,12 +228,14 @@ const THIEF_PAINT = {
   t_rusty: 0x8a5a33, t_getaway: 0x334155, t_muscle: 0x7f1d1d, t_armored: 0x3f4f24, t_fiesta: 0x0e1013, t_wicher: 0x5a22b8, p_wicher: 0x5a22b8, t_taran: 0x4d626b, t_heli: 0x18181b,
 };
 const paintCache = new Map();
-function paintFor(def, base) {
-  const key = def.id + ':' + (def.paint ?? ''); // v25: lakier z tuningu
+function paintFor(def, base, back = false) { // back – lakier w buforze głębi trochę dalej, żeby szyby na nim nie migotały (v64: autobus z daleka)
+  const key = def.id + ':' + (def.paint ?? '') + (back ? ':back' : ''); // v25: lakier z tuningu
   if (!paintCache.has(key)) {
-    const m = carPaint(base.clone(), def.id === 't_rusty' && def.paint == null); // clone() nie kopiuje shadera
+    const m = carPaint(base.clone(), def.wreck ? 2 : def.id === 't_rusty' && def.paint == null); // clone() nie kopiuje shadera
     m.color.setHex(def.paint ?? THIEF_PAINT[def.id] ?? (def.team === 'police' ? 0xf4f6f8 : 0x666666));
     if (def.id === 't_rusty' && def.paint == null) { m.metalness = 0.15; m.roughness = 0.6; m.clearcoat = 0.35; } // po przemalowaniu błyszczy jak inne
+    if (def.wreck) { m.metalness = 0.05; m.roughness = 0.8; m.clearcoat = 0.05; }
+    if (back) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 4 });
     paintCache.set(key, m);
   }
   return paintCache.get(key);
@@ -255,7 +259,7 @@ export function buildVehicle(def) {
   if (def.body === 'ursus') return buildUrsus(def); // v17: traktor z misji Łysego – model z brył
   if (def.kind === 'boat') return buildSpeedboat(def); // v19: misja Ślusarza
   if (def.kind === 'plane') return buildPlane(def);
-  const src = (def.team === 'civ' && def.id !== 'civwreck' && ASSETS.vehiclesFlat[def.body]) || ASSETS.vehicles[def.body];
+  const src = (def.team === 'civ' && def.id !== 'civwreck' && !def.wreck && ASSETS.vehiclesFlat[def.body]) || ASSETS.vehicles[def.body];
   if (!src) return buildVehicleBox(def);
   const g = new THREE.Group();
   const body = src.clone(true);
@@ -297,7 +301,7 @@ export function buildVehicle(def) {
   const far = def.kind === 'car' && !def.tipper && ASSETS.vehiclesFar[def.body]; // v52: uproszczone nadwozie z daleka (koguty i napisy zostają)
   if (far) {
     u.nearParts = []; body.traverse((o) => { if (o.isMesh && /^(merged_|CarGlass)/.test(o.name) && o.name !== 'merged_Cabin') u.nearParts.push(o); });
-    u.far = far.clone(); for (const o of u.far.children) if (o.name === 'merged_Paint') o.material = paintFor(def, o.material); u.far.visible = false; body.add(u.far);
+    u.far = far.clone(); for (const o of u.far.children) if (o.name === 'merged_Paint') o.material = paintFor(def, o.material, !!def.type?.bus); u.far.visible = false; body.add(u.far);
   }
   const sz = new THREE.Box3().setFromObject(body).getSize(new THREE.Vector3());
   u.shadow = blobShadow(sz.x * 1.5, sz.z * 1.25); g.add(u.shadow);
