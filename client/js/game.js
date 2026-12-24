@@ -480,7 +480,7 @@ export class GameClient {
   onShot(m) {
     const p = this.players.get(m.by);
     const w = WEAPON_BY_ID[m.w];
-    if (p) { if (w.melee) p.melee = 1; else p.recoil = 1; }
+    if (p && m.by !== this.myId) { if (w.melee) p.melee = 1; else p.recoil = 1; } // v64: własny cios i odrzut ruszają od razu w tryShoot; echo z serwera zaczynało je drugi raz
     const mz = m.by !== this.myId && !w.melee ? this.muzzleOf(p) : null, from = mz ? [mz.x, mz.y, mz.z] : m.o;
     if (m.by !== this.myId && !w.melee) for (const e of m.e) this.addTracer(from, e);
     const d = dist(this.me.x, this.me.z, m.o[0], m.o[2]);
@@ -1267,7 +1267,7 @@ export class GameClient {
       const crouch = !veh && (isMe ? !!this.me.crouch : !!p.cr);
       p.animAcc += dt;
       if (!inDark && isMe || (p.obj.visible && !inDark && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
-        animateCharacter(p.obj, p.animAcc, { climb, speed: bp?.walk ? 5 : bp?.swim ? bp.swim : veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh && !lean && (!bp || !!bp.sit), noAim: stn || inside,
+        animateCharacter(p.obj, p.animAcc, { climb, speed: bp?.swim ? bp.swim : veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh && !lean && (!bp || !!bp.sit), noAim: stn || inside,
           car: inside && (!bp || bp.sit) ? (seatI ? 'ride' : 'drive') : null, steer: isMe && !seatI && inside ? (this.local?.st ?? inp.steer ?? 0) : 0, recline: 0.12, low: inside ? seatLow(vdef, seatI) : 0,
           driver: !!veh && veh.drv === p.id, crouch: crouch || !!bp?.crouch, air: air && !swim || !!bp?.air, turn: veh ? 0 : turn, fly: gl ? (hang ? 'hang' : 'para') : swim && p.st === 'alive' || bp?.swim ? 'swim' : null, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0, aim: isMe && this.aiming || lean, carry: !veh && (this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id)) });
         p.animAcc = 0;
@@ -1377,6 +1377,7 @@ export class GameClient {
     this.hintText = ctx ? ctx.text : '';
     const locked = document.pointerLockElement === this.renderer.domElement;
     $('clickToPlay').classList.toggle('hidden', locked || this.freeLook || this.menuOpen() || settingsOpen());
+    document.body.classList.toggle('no-cursor', this.freeLook && !locked && !this.menuOpen() && !settingsOpen()); // v64: mysz jeszcze nieprzechwycona, ale gra już trwa
     // muzyka: akcja w pościgu, przy napadzie i przy odbijaniu z aresztu
     const mmS = this.snap.me;
     setMusicMood(mmS.ch || (this.snap.h || []).some((hh) => hh.by === this.myId) ? 2 : 1);
@@ -1691,7 +1692,7 @@ export class GameClient {
     window.removeEventListener('blur', this.h.blur);
     document.removeEventListener('pointerlockchange', this.h.lock); document.removeEventListener('settings-esc', this.h.setEsc);
     window.removeEventListener('resize', this.onResize);
-    document.exitPointerLock?.();
+    document.exitPointerLock?.(); document.body.classList.remove('no-cursor');
     this.shop.dispose(); this.inv.dispose(); this.hud.bigMap.dispose();
     $('shop').classList.add('hidden'); $('invPanel').classList.add('hidden'); $('bailModal').classList.add('hidden'); $('missionModal').classList.add('hidden'); $('bigmap').classList.add('hidden'); $('scoreboard').classList.add('hidden');
     this.fx.dispose();

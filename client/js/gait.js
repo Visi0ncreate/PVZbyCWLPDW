@@ -203,12 +203,14 @@ export function solveGait(S, G, dt, a, hold, yaw) {
   G.hot = rec > 0.05 || a.aim ? 0.9 : Math.max(0, G.hot - dt);
   G.low = damp(G.low, G.hot > 0 || a.aim || a.busy ? 0 : lerp(0.34, 0.62, sprint) * (1 - 0.6 * cr), G.hot > 0 ? 22 : 5, dt); // broń opuszczona, dopóki nie strzela / nie celuje
   G.up = damp(G.up, a.aim && !a.busy ? 1 : 0, 14, dt); // celowanie: broń wyżej, bliżej oka
+  // v64: po ciosie prawa ręka spokojnie wraca do wymachu; od razu wracała do przodu i przy chodzeniu wyglądało to na drugi cios
+  G.mel = a.melee > 0 ? 1 : Math.max(0, (G.mel || 0) - dt / 0.7);
   const swA = lerp(lerp(0.34, 0.6, run), 0.88, sprint) * Math.min(1, v / 1.3) * move * (0.45 + 0.55 * Math.abs(dz)) * (1 - 0.55 * cr) * (1 - air);
   eul(_u1, cpitch * 0.45, cyaw, croll);
   for (const s of SIDES) {
     const k = s === 'L' ? 1 : -1, i = ARM[s]; joint(i);
     if (gun < 0.995) {
-      const c = Math.cos(TAU * (p - 0.05)) * k * (dz < -0.3 ? -1 : 1), wob = Math.sin(G.t * 1.05 + k) * 0.02 * idle, fl = Math.sin(G.t * 9 + k) * sstep(0.95, 1.4, G.airT) * air;
+      const c = Math.cos(TAU * (p - 0.05)) * k * (dz < -0.3 ? -1 : 1) * (k < 0 ? 1 - sstep(0, 1, G.mel) : 1), wob = Math.sin(G.t * 1.05 + k) * 0.02 * idle, fl = Math.sin(G.t * 9 + k) * sstep(0.95, 1.4, G.airT) * air;
       let sw = c * swA + lerp(-0.02, 0.1, run) * move + wob - 0.04 * idle, el = lerp(-0.2 - 0.02 * br, lerp(-0.3, -1.45, run), move) + c * lerp(0.13, 0.32, run) * move, out = lerp(0.045, 0.13, run * move) + 0.02 * Math.abs(shift);
       sw = lerp(sw, -0.2 + c * swA * 0.7, cr); el = lerp(el, -0.85, cr); out = lerp(out, 0.16, cr);
       const lead = (p < 0.5) === (s === 'R'), m = Math.min(1, v / 4);
