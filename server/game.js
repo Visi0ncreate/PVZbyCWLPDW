@@ -4,7 +4,7 @@ import { spawnSpot, nearStairs } from '../shared/bases.js';
 import { CONFIG, TEAMS, CREWS } from '../shared/config.js';
 import { gameMap, inBase, heightAt, groundAt, standAt, STAND_MAX, baseAt, basesOf, nearestBase, WATER_LEVEL, DEEP_WATER, deckAt } from '../shared/map.js';
 import { STARTER_ITEMS, starterOwned } from '../shared/items.js';
-import { VEHICLE_BY_ID, freeVehicleFor } from '../shared/vehicles.js';
+import { VEHICLE_BY_ID, freeVehicleFor, topCarFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
 import { packTune } from '../shared/tuning.js';
 import { randomUUID } from 'node:crypto';
@@ -131,7 +131,8 @@ export class Game {
       inv: inventory.emptyInventory(), prefSlots: {}, weapons: {},
       owned: new Set(starterOwned(team)), issued: new Set(), // v13: broń kupiona w tej rundzie / już wydana z bazy
       cur: null, stunnedUntil: 0, reloadUntil: 0, lastShot: -99,
-      garage: new Set([free.id]), tuning: {}, tuneSpent: 0, activeVehicle: null, vehicleReadyAt: 0,
+      garage: new Set(this.cfg.startTopCar ? [free.id, topCarFor(team).id] : [free.id]), // v64: TEST2 – najdroższe auto za darmo
+      tuning: {}, tuneSpent: 0, activeVehicle: null, vehicleReadyAt: 0,
       lastMoveAt: this.now, tpSeq: 0,
       chaseUntil: 0, spottedUntil: 0, flaggedUntil: 0,
       lastRam: new Map(),

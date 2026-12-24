@@ -130,6 +130,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin: 0 2px; b
 #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(0,0,0,.25), rgba(0,0,0,.7));
   font-size: 40px; font-weight: 900; letter-spacing: 4px; text-align: center; color: #fff; text-shadow: 0 2px 10px #000; }
 #overlay .sm { font-size: 17px; font-weight: 500; letter-spacing: 0; margin-top: 10px; }
+body.no-cursor, body.no-cursor * { cursor: none !important; }
 #clickToPlay { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); background: rgba(10,14,22,.72); padding: 8px 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,.15); color: #f1f5f9; }
 /* v51: duża mapa */
 #bigmap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(96vw, 142vh); height: 92vh; border-radius: 14px; overflow: hidden; background: #1c5f93; border: 2px solid var(--team, #5b9bff); box-shadow: 0 0 0 5px rgba(8,11,18,.7), 0 24px 70px rgba(0,0,0,.65); user-select: none; }
@@ -414,9 +415,9 @@ kbd { font-family: var(--disp); font-size: 15px; border-radius: 4px; }
 .set-check { cursor: pointer; grid-template-columns: 1fr auto; }
 .set-check input { display: none; }
 .switch { width: 52px; height: 26px; background: rgba(148,163,184,.3); position: relative; transition: background .2s; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
-.switch::after { content: ''; position: absolute; left: 4px; top: 4px; width: 20px; height: 18px; background: #f8fafc; transition: transform .2s; }
+.switch::after { content: ''; position: absolute; left: 4px; top: 4px; width: 20px; height: 18px; background: #f8fafc; transition: transform .2s; clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); }
 .set-check input:checked + .switch { background: #3b82f6; }
-.set-check input:checked + .switch::after { transform: translateX(24px); }
+.set-check input:checked + .switch::after { transform: translateX(22px); }
 .set-seg { grid-column: 2 / 4; display: flex; }
 .set-seg button { flex: 1; padding: 8px; background: rgba(148,163,184,.12); color: #cbd5e1; border: 0; font: 700 16px var(--disp); letter-spacing: 1px; text-transform: uppercase; cursor: pointer; transition: background .15s; }
 .set-seg button + button { margin-left: 2px; }

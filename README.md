@@ -624,6 +624,15 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - Na błotnistej drodze na Kopaninach nie rośnie trawa.
 - Podgląd wyspy bez uruchamiania rundy: `/dev/swiat.html`. Testy: `tests/drogi-jeziora.test.js`.
 
+### Nowości v64 – kursor, suwaki, cios i wsiadanie
+
+- **Kursor znika od razu po starcie rundy**, zanim przeglądarka pozwoli przechwycić mysz. Wraca przy oknach (sklep, mapa, menu, ustawienia).
+- **TEST2:** najdroższe auto drużyny (teraz Wicher) czeka od startu w garażu za darmo.
+- **Suwaki i przełączniki:** biały uchwyt jest ukośny, tak jak tło.
+- **Jeden cios zamiast dwóch:** własny cios nie zaczyna się drugi raz po odpowiedzi serwera, a ręka po ciosie spokojnie wraca do wymachu przy chodzeniu.
+- **Wsiadanie bez obiegania auta:** postać od razu otwiera drzwi swojego fotela i wsiada.
+- Testy: `tests/v64.test.js`.
+
 ### Nowości v62 – stopy na ziemi, a nie w ziemi
 
 - **Postacie nie toną już w chodnikach, asfalcie i placach.** Fizyka liczy wysokość gruntu, a nawierzchnie są rysowane 2–25 cm wyżej. Gra odczytuje teraz tę wysokość z narysowanych siatek i stawia na niej graczy, policję NPC, przechodniów, postacie od misji i Artura. Krawężnik pokonują płynnie.

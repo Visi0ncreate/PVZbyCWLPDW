@@ -116,8 +116,8 @@ export function animateRig(ch, dt, a) {
   }
   if (key !== 'foot') { G.vx = G.vz = 0; G.airT = 0; G.air = 0; G.step = -1; G.lag.L = G.lag.R = 0; }
   // ręce: przeładowanie, cios, kajdanki, salut – wchodzą i schodzą płynnie
-  const o = u.ov, arm = (n, on, time, rate = 14) => { o[n] = approach(o[n] || 0, on ? 1 : 0, dt * rate); if (on) o[n + 'T'] = time; if (!down) overlayClip(u, C[n + ':arms'], o[n + 'T'] || 0, o[n] > 0.98 ? 1 : o[n]); };
-  arm('Reload', rel, clamp01(a.reload) * (C.Reload?.duration || 1)); arm('Melee', a.melee > 0, (1 - clamp01(a.melee)) * (C.Melee?.duration || 1) * 0.999, 30);
+  const o = u.ov, arm = (n, on, time, rate = 14, out = rate) => { o[n] = approach(o[n] || 0, on ? 1 : 0, dt * (on ? rate : out)); if (on) o[n + 'T'] = time; if (!down) overlayClip(u, C[n + ':arms'], o[n + 'T'] || 0, o[n] > 0.98 ? 1 : o[n]); };
+  arm('Reload', rel, clamp01(a.reload) * (C.Reload?.duration || 1)); arm('Melee', a.melee > 0, (1 - clamp01(a.melee)) * (C.Melee?.duration || 1) * 0.999, 30, 9);
   arm('Cuffed', a.jailed, G.t); arm('Salute', a.salute && !rel && !(a.melee > 0), o.sal = a.salute ? Math.min((o.sal || 0) + dt, C.Salute?.duration || 0) : 0);
   // odrzut i błysk
   if (u.weapon) {
