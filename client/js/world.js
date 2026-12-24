@@ -834,7 +834,7 @@ function buildProps(root0, map) {
       g.add(box(p.w, 0.25, p.d, 0x8b6b4a, 0, 0.6, 0));
       for (let x = -p.w / 2 + 1; x < p.w / 2; x += 4) for (const sz of [-1, 1]) g.add(box(0.25, 2.4, 0.25, 0x5c4033, x, -0.5, sz * (p.d / 2 - 0.2)));
       g.position.set(p.x, p.y, p.z); root.add(g);
-    } else if (p.type === 'combine') { buildCombine(root, p); // v64: farm.js
+    } else if (p.type === 'combine') { buildCombine(root0, p); // v64: farm.js, już scalone – drugi bake() zgubiłby kolory
     } else if (p.type === 'bale') { // okrągła bela siana
       const g = new THREE.Group();
       const b = cyl(0.78, 0.78, 1.25, 0xe2c26a, 0, 0.78, 0, 10); b.rotation.z = Math.PI / 2; g.add(b);
@@ -844,7 +844,7 @@ function buildProps(root0, map) {
       const g = new THREE.Group();
       for (let l = 0; l < 3; l++) for (let k = 0; k < 4 - l; k++) for (const zz of [-0.7, 0.7]) g.add(box(1.15, 0.55, 1.3, l % 2 ? 0xd9b45a : 0xe3c26e, (k - (3 - l) / 2) * 1.22, 0.28 + l * 0.56, zz));
       g.rotation.y = p.rot || 0; g.position.set(p.x, p.y, p.z); root.add(g);
-    } else if (p.type === 'tractor') { buildTractor(root, p);
+    } else if (p.type === 'tractor') { buildTractor(root0, p);
     } else if (p.type === 'gravelPile') { // v15: hałda żwiru przy garażu wywrotki
       const m = new THREE.Mesh(new THREE.ConeGeometry(4.2 * p.s, 2.4 * p.s, 9, 1), mat(0x8a7b66));
       m.position.set(p.x, p.y + 1.2 * p.s, p.z); m.rotation.y = 0.4; root.add(m);
