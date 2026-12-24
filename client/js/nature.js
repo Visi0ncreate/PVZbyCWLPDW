@@ -45,8 +45,9 @@ function leafAtlas() {
     for (const d of [-1, 1]) { const v = 105 + s * 55 + R(-14, 24); x.strokeStyle = srgb(v, v, v * 0.92); x.lineWidth = 9 - s * 1.5; x.beginPath(); x.moveTo(768, y); x.lineTo(768 + d * len, y + 50 * (1 - u) * R(0.7, 1.5) - 26); x.stroke(); }
   }
   x.fillStyle = '#fff'; x.fillRect(984, 472, 40, 40);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.userData.shared = true; return t;
 }
+let ATLAS = null; export const leafTexture = () => (ATLAS ||= leafAtlas()); // wspólny atlas liści drzew i krzewów (shrubs.js)
 const WHITE_UV = [0.985, 0.03];
 function finish(g, color, { top = 1, bottom = 0.55, y0 = null, y1 = null, normalC = null } = {}) {
   g = g.index ? g.toNonIndexed() : g; g.computeBoundingBox(); const b = g.boundingBox, lo = y0 ?? b.min.y, hi = y1 ?? b.max.y, p = g.attributes.position, n = p.count, col = new Float32Array(n * 3), c = new THREE.Color(color), v = new THREE.Vector3();
@@ -57,6 +58,9 @@ function finish(g, color, { top = 1, bottom = 0.55, y0 = null, y1 = null, normal
   return g;
 }
 function card(w, h, pine) { const g = new THREE.PlaneGeometry(w, h).toNonIndexed(), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 0.5 + (pine ? 0.5 : 0)); if (pine) for (let i = 0; i < uv.count; i++) { uv.setX(i, 0.5 + 0.04 + (uv.getX(i) - 0.5) * 0.84); uv.setY(i, 0.04 + uv.getY(i) * 0.95); } g.userData.keepUv = true; return g; }
+// dla shrubs.js: karta liści i kolorowanie; zostają tylko atrybuty potrzebne do scalania
+export const leafCard = (w, h) => card(w, h, false);
+export function tint(g, color, o) { const q = finish(g, color, o); for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) q.deleteAttribute(k); return q; }
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), O = new THREE.Vector3(1, 1, 1), UPV = new THREE.Vector3(0, 0, 1);
 const TRUNK = { birch: 0xd9d6cc, pine: 0x5c4433, palm: 0x8c6d4a, dead: 0x5f554a, oak: 0x54402f };
 const TH = { birch: 6.2, pine: 7.4, palm: 7.2, dead: 4.6, oak: 4.6 }, TR = { birch: 0.16, pine: 0.26, palm: 0.2, dead: 0.22, oak: 0.34 };
@@ -120,7 +124,7 @@ function farGeo(type) {
 }
 
 export function buildTrees(root, map) {
-  const byType = { oak: [], birch: [], pine: [], palm: [], dead: [] }, atlas = leafAtlas();
+  const byType = { oak: [], birch: [], pine: [], palm: [], dead: [] }, atlas = leafTexture();
   for (const t of map.trees) (byType[t.type] || byType.oak).push(t);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
   for (const [type, list] of Object.entries(byType)) {

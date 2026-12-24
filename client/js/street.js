@@ -7,6 +7,7 @@ import { Geo, WHITE, Z4 } from './geo.js';
 import { lam } from './materials.js';
 import { streetClearance } from '/shared/traffic.js';
 import { streetPropsOf } from '/shared/street.js';
+import { leafGeo, flowerGeo, leafMaterial } from './shrubs.js';
 import { buildRoadside } from './roadside.js';
 
 const C = (h) => new THREE.Color(h);
@@ -44,7 +45,7 @@ const MODELS = {
   bin: () => M([P(Cy(0.24, 0.2, 0.75, 10), 0x2f4a3d, 0, 0.42, 0), P(Cy(0.27, 0.27, 0.08, 10), IRON, 0, 0.83, 0), P(Cy(0.12, 0.12, 0.05, 8), 0x111111, 0, 0.88, 0)]),
   hydrant: () => M([P(Cy(0.13, 0.15, 0.6, 9), 0xb3261e, 0, 0.3, 0), P(new THREE.SphereGeometry(0.14, 9, 5, 0, 6.3, 0, 1.6), 0xb3261e, 0, 0.6, 0), P(Cy(0.06, 0.06, 0.42, 7), 0xd9d9d9, 0, 0.42, 0, 0, 0, 1.57), P(Cy(0.18, 0.18, 0.06, 9), 0x7d1a14, 0, 0.03, 0)]),
   bollard: () => M([P(Cy(0.07, 0.08, 0.9, 8), IRON, 0, 0.45, 0), P(Cy(0.075, 0.075, 0.1, 8), 0xe8e8e8, 0, 0.74, 0), P(new THREE.SphereGeometry(0.08, 8, 5), IRON, 0, 0.92, 0)]),
-  planter: () => M([P(B(1.5, 0.5, 0.6), 0x8f8a80, 0, 0.25, 0), P(B(1.36, 0.06, 0.46), 0x3b2b1e, 0, 0.5, 0), ...[-0.5, -0.17, 0.17, 0.5].map((x, i) => P(new THREE.IcosahedronGeometry(0.24, 1), [0x4f7a34, 0x5f8a3c, 0x46702f, 0x5a8238][i], x, 0.66, 0)), ...[-0.55, -0.3, 0, 0.28, 0.52].map((x, i) => P(new THREE.IcosahedronGeometry(0.07, 0), [0xd9485f, 0xf0c23c, 0xd9485f, 0xf2efe6, 0xf0c23c][i], x, 0.88, (i % 2) * 0.16 - 0.08))]),
+  planter: () => M([P(B(1.5, 0.5, 0.6), 0x8f8a80, 0, 0.25, 0), P(B(1.36, 0.06, 0.46), 0x3b2b1e, 0, 0.5, 0)]), // rośliny: LEAFY niżej
   // sygnalizator: słup z głowicą i wysięgnik z drugą głowicą nad pasem (soczewki: roadside.js), przód = +Z, jezdnia po stronie −X
   signal: () => signalParts(3.35), signalHw: () => signalParts(4.9),
   post: () => M([P(Cy(0.035, 0.035, 3, 6), STEEL, 0, 1.5, 0)]),
@@ -66,17 +67,17 @@ const MODELS = {
 // v45: elementy przy latarniach. Pierwsza grupa wisi na słupie (przód = +Z, oś słupa w zerze), druga stoi obok niego na poboczu
 // (ulica po stronie +Z, więc wszystko jest z boku albo z tyłu). Hitboxy: shared/street.js.
 const tuft = (x, z, k = 1) => [0, 1, 2, 3, 4].map((i) => P(new THREE.ConeGeometry(0.035 * k, (0.35 + (i % 3) * 0.12) * k, 4), [0x6f8f3f, 0x86a04c, 0x5c7d35][i % 3], x + Math.cos(i * 2.4) * 0.11 * k, 0.18 * k, z + Math.sin(i * 2.4) * 0.11 * k, Math.sin(i * 3) * 0.3, 0, Math.cos(i * 3) * 0.3));
-const basket = (x) => [P(B(0.6, 0.04, 0.04), IRON, x / 2, 3.35, 0), P(new THREE.SphereGeometry(0.27, 7, 3, 0, 6.3, 1.5, 1.6), 0x5a3d26, x, 2.98, 0), ...Array.from({ length: 11 }, (_, i) => P(new THREE.OctahedronGeometry(i % 2 ? 0.13 : 0.08, 0), i % 2 ? 0x4f7a34 : [0xd9485f, 0xf0c23c, 0xb75bd0][i % 3], x + Math.cos(i * 2.4) * 0.24, 3.05 - (i % 4) * 0.07 + (i % 2 ? 0 : 0.12), Math.sin(i * 2.4) * 0.24))];
+const basket = (x) => [P(B(0.6, 0.04, 0.04), IRON, x / 2, 3.35, 0), P(new THREE.SphereGeometry(0.27, 7, 3, 0, 6.3, 1.5, 1.6), 0x5a3d26, x, 2.98, 0)];
 const banner = (c) => M([P(B(0.8, 0.04, 0.04), IRON, 0.42, 4.85, 0), P(B(0.8, 0.04, 0.04), IRON, 0.42, 3.35, 0), P(B(0.66, 1.42, 0.02), c, 0.46, 4.1, 0), P(B(0.66, 0.3, 0.03), 0xf2f2ee, 0.46, 4.1, 0), P(Cy(0.17, 0.17, 0.035, 14), 0xe9b41c, 0.46, 4.1, 0, 1.57)]);
 const notice = (y, a, c, w = 0.24, h = 0.32) => { const s = Math.sin(a), k = Math.cos(a), r = 0.105; return [P(B(w, h, 0.012), 0xf5f2e8, s * r, y, k * r, 0, a), P(B(w * 0.8, h * 0.22, 0.014), c, s * (r + 0.004), y + h * 0.3, k * (r + 0.004), 0, a), ...[0, 1, 2].map((i) => P(B(w * 0.75, 0.014, 0.014), 0x6b7280, s * (r + 0.004), y - 0.01 - i * 0.045, k * (r + 0.004), 0, a))]; };
 Object.assign(MODELS, {
   poleBaskets: () => M([...basket(0.5), ...basket(-0.5)]), poleBannerR: () => banner(0xb3261e), poleBannerB: () => banner(0x1f5fa8), poleBannerG: () => banner(0x2f7a45),
   poleNotices: () => M([...notice(1.55, 0.2, 0xc0392b), ...notice(1.2, 0.9, 0x1f6fb5), ...notice(1.62, 1.9, 0xf2c230, 0.2, 0.26), ...notice(1.3, -1.2, 0x2f8f4e), ...notice(1.68, -2.3, 0xc0392b, 0.2, 0.28), P(Cy(0.1, 0.1, 0.03, 8), STEEL, 0, 1.86, 0)]),
   poleBin: () => M([P(Cy(0.19, 0.16, 0.55, 10), 0x3f7a52, 0.3, 0.95, 0), P(Cy(0.21, 0.21, 0.05, 10), IRON, 0.3, 1.24, 0), P(B(0.16, 0.06, 0.06), IRON, 0.12, 1.05, 0), P(B(0.1, 0.1, 0.01), 0xf2f2ee, 0.3, 1, 0.185)]),
-  poleFlowers: () => M([P(Cy(0.55, 0.6, 0.34, 12), 0x9a958c, 0, 0.17, 0), P(Cy(0.48, 0.48, 0.05, 12), 0x3b2b1e, 0, 0.34, 0), ...Array.from({ length: 14 }, (_, i) => P(new THREE.OctahedronGeometry(i % 2 ? 0.13 : 0.075, 0), i % 2 ? 0x55803a : [0xf2efe6, 0xd9485f, 0xf0c23c][i % 3], Math.cos(i * 2.4) * (0.28 + (i % 3) * 0.06), i % 2 ? 0.42 : 0.53, Math.sin(i * 2.4) * (0.28 + (i % 3) * 0.06)))]),
+  poleFlowers: () => M([P(Cy(0.55, 0.6, 0.34, 12), 0x9a958c, 0, 0.17, 0), P(Cy(0.48, 0.48, 0.05, 12), 0x3b2b1e, 0, 0.34, 0)]),
   roadFoot: () => M([P(B(0.62, 0.3, 0.62), 0xa5a197, 0, 0.02, 0), P(B(0.17, 0.42, 0.02), 0x15181b, 0, 0.95, 0.085), P(B(0.13, 0.1, 0.025), 0xf2c230, 0, 1.05, 0.088), ...tuft(0.45, 0.2), ...tuft(-0.42, -0.3, 1.2), ...tuft(0.2, -0.5)]),
   roadBench: () => M([...[-0.18, 0, 0.18].map((z) => P(B(1.7, 0.05, 0.14), 0x8a5a34, 1.7, 0.45, z - 0.5)), ...[0.62, 0.8].map((y) => P(B(1.7, 0.13, 0.04), 0x8a5a34, 1.7, y, -0.78)), ...[1, 2.4].flatMap((x) => [P(B(0.07, 0.9, 0.07), IRON, x, 0.42, -0.76), P(B(0.07, 0.45, 0.07), IRON, x, 0.2, -0.32)]), P(B(2.3, 0.05, 1.2), 0xa5a197, 1.7, 0.02, -0.5), P(Cy(0.22, 0.18, 0.7, 10), 0x2f4a3d, 3.05, 0.35, -0.5), P(Cy(0.24, 0.24, 0.06, 10), IRON, 3.05, 0.73, -0.5), ...tuft(0.6, -1.1, 1.2), ...tuft(3.4, -0.9)]),
-  roadBushes: () => M([[1.3, -0.7, 0.55], [2.05, -1.0, 0.42], [-1.2, -0.8, 0.48], [0.5, -1.4, 0.38]].flatMap(([x, z, r], i) => [0, 1, 2, 3, 4, 5].map((k) => P(new THREE.IcosahedronGeometry(r * (0.5 + (k % 3) * 0.1), 0), [0x5c7a3c, 0x6b8a48, 0x4f6d33, 0x76934f][(i + k) % 4], x + Math.cos(k * 1.05 + i) * r * 0.5, r * (0.45 + (k % 2) * 0.35), z + Math.sin(k * 1.05 + i) * r * 0.45, k * 1.3, k * 2.1)).concat([0, 1, 2, 3, 4].map((k) => P(new THREE.OctahedronGeometry(0.06, 0), [0xf2efe6, 0xe58aa8][i % 2], x + Math.cos(k * 1.9 + i) * r * 0.8, r * (0.9 + (k % 3) * 0.2), z + Math.sin(k * 1.9 + i) * r * 0.8)))).concat(tuft(-0.6, -1.3, 1.4))),
+  roadBushes: () => M(tuft(-0.6, -1.3, 1.4)),
   // przydrożna kapliczka: murowany słup z wnęką, daszek z krzyżem, kwiaty i płotek
   roadShrine: () => M([P(B(0.95, 0.3, 0.95), 0x9a958c, 2, 0.15, -1), P(B(0.7, 1.5, 0.7), 0xf1ece0, 2, 1.0, -1), P(B(0.42, 0.62, 0.03), 0x2b4a66, 2, 1.32, -0.64), P(Cy(0.05, 0.12, 0.42, 8), 0x7fb2d9, 2, 1.26, -0.6), P(new THREE.SphereGeometry(0.06, 8, 6), 0xf1c7a5, 2, 1.52, -0.6), P(B(0.86, 0.08, 0.86), 0xd8d2c2, 2, 1.78, -1), P(new THREE.ConeGeometry(0.66, 0.5, 4), 0x9c3b27, 2, 2.07, -1, 0, 0.785), P(B(0.05, 0.48, 0.05), IRON, 2, 2.5, -1), P(B(0.28, 0.05, 0.05), IRON, 2, 2.58, -1), ...[-0.3, 0, 0.3].flatMap((x, i) => [P(Cy(0.07, 0.05, 0.16, 8), 0xb5533a, 2 + x, 0.38, -0.6), P(new THREE.OctahedronGeometry(0.11, 0), [0xd9485f, 0xf2efe6, 0xf0c23c][i], 2 + x, 0.53, -0.6)]), ...[1.1, 1.4, 2.6, 2.9].map((x) => P(B(0.07, 0.6, 0.04), 0xf2f2ee, x, 0.3, -0.35)), ...[1.25, 2.75].map((x) => P(B(0.45, 0.05, 0.04), 0xf2f2ee, x, 0.42, -0.36)), ...tuft(0.8, -1)]),
   roadCabinet: () => M([P(B(1, 1.2, 0.4), 0xb9bdb8, 1.3, 0.7, -0.5), P(B(1.08, 0.12, 0.48), 0x8f948f, 1.3, 0.06, -0.5), P(B(0.02, 1.05, 0.02), 0x6f746f, 1.3, 0.7, -0.295), P(B(0.2, 0.17, 0.02), 0xf2c230, 1.05, 1.0, -0.295), P(Cy(0.035, 0.035, 1.6, 6), IRON, 0.62, 0.7, -0.5), P(B(0.6, 0.05, 0.05), IRON, 0.35, 1.45, -0.3, 0, 0.7), ...tuft(1.95, -0.5, 1.3), ...tuft(0.4, -0.8)]),
@@ -86,6 +87,15 @@ Object.assign(MODELS, {
   roadStone: () => M([P(B(0.36, 0.75, 0.22), 0xe8e5db, 1.0, 0.36, -0.2), P(B(0.37, 0.16, 0.23), 0xc8281e, 1.0, 0.68, -0.2), P(B(0.2, 0.05, 0.24), 0x15181b, 1.0, 0.42, -0.2), ...[[1.9, -0.9, 0.42], [2.5, -0.6, 0.27], [-0.9, -0.8, 0.34]].map(([x, z, r]) => P(new THREE.IcosahedronGeometry(r, 0), 0x8d8a84, x, r * 0.35, z, r * 3, r * 9)), ...tuft(1.5, -0.5, 1.3), ...tuft(2.2, -1.2), ...tuft(-0.5, -0.9, 1.2)]),
   roadBike: () => M([...[-0.52, 0.52].map((x) => P(new THREE.TorusGeometry(0.33, 0.025, 5, 18), 0x15181b, x, 0.34, -0.22, -0.2)), P(B(0.62, 0.035, 0.035), 0xc0392b, 0.02, 0.78, -0.13), P(B(0.035, 0.6, 0.035), 0xc0392b, -0.22, 0.6, -0.17, -0.2, 0, 0.25), P(B(0.035, 0.72, 0.035), 0xc0392b, 0.08, 0.58, -0.17, -0.2, 0, -0.62), P(B(0.035, 0.7, 0.035), 0xc0392b, 0.42, 0.64, -0.16, -0.2, 0, 0.25), P(B(0.24, 0.05, 0.12), 0x15181b, -0.3, 0.92, -0.1), P(B(0.035, 0.035, 0.5), 0x15181b, 0.33, 0.98, -0.1), ...tuft(0.9, -0.5, 1.2), ...tuft(-0.9, -0.4)]),
 });
+
+// v64: rośliny z liśćmi jak na drzewach (shrubs.js) – osobna siatka obok donicy, kosza i słupa; low – wersja z daleka.
+const PETAL = [0xd9485f, 0xf0c23c, 0xf2efe6, 0xb75bd0];
+const LEAFY = {
+  planter: (low) => [[-0.42, 0.27, 0x5f8a3c], [0.36, 0.31, 0x4f7a34]].flatMap(([x, r, c], i) => leafGeo(r, c, x, 0.7, 0, { seed: i + 1, low })).concat([[-0.6, 0.16], [-0.32, -0.2], [-0.02, 0.13], [0.2, -0.2], [0.6, 0.17]].flatMap(([x, z], i) => flowerGeo(0.075, PETAL[i % 3], x, i === 2 ? 0.72 : 0.8, z, { seed: i, low }))),
+  poleBaskets: (low) => [0.5, -0.5].flatMap((x) => leafGeo(0.27, 0x55803a, x, 3.08, 0, { sy: 0.7, seed: x + 2, low }).concat([0, 1, 2, 3].flatMap((i) => flowerGeo(0.075, PETAL[(i + (x > 0)) % 4], x + Math.cos(i * 1.7) * 0.22, 3.2, Math.sin(i * 1.7) * 0.22, { seed: i, low })))),
+  poleFlowers: (low) => [0, 1, 2].flatMap((i) => leafGeo(0.2, 0x55803a, Math.cos(i * 2.1) * 0.33, 0.45, Math.sin(i * 2.1) * 0.33, { sy: 0.8, seed: i + 3, low })).concat([0, 1, 2, 3, 4].flatMap((i) => flowerGeo(0.07, PETAL[i % 3], Math.cos(i * 1.26 + 0.6) * 0.37, 0.56, Math.sin(i * 1.26 + 0.6) * 0.37, { seed: i, low }))),
+  roadBushes: (low) => [[1.45, -0.8, 0.62, 0x5c7a3c], [-1.2, -0.8, 0.5, 0x6b8a48], [0.45, -1.5, 0.4, 0x4f6d33]].flatMap(([x, z, r, c], i) => leafGeo(r, c, x, r * 0.72, z, { seed: i + 5, low }).concat([0, 1, 2].flatMap((k) => flowerGeo(0.07, [0xf2efe6, 0xe58aa8][i % 2], x + Math.cos(k * 2.1 + i) * r * 0.75, r * 1.2, z + Math.sin(k * 2.1 + i) * r * 0.75, { seed: k, low })))),
+};
 
 export function buildStreets(root, map) {
   const { put: placed, ads } = streetPropsOf(map), put = Object.fromEntries(Object.entries(placed).map(([k, a]) => [k, a.slice()])), ids = {}; const add = (k, x, y, z, yaw = 0, id = null) => { (put[k] ||= []).push(x, y, z, yaw); if (id != null) (ids[k] ||= []).push(id); };
@@ -107,9 +117,9 @@ export function buildStreets(root, map) {
   if (!marks.empty) { const mm = new THREE.Mesh(marks.build(), lam({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); mm.receiveShadow = true; mm.userData.noAO = true; root.add(mm); }
   MODELS.roadLamp = () => lampParts(7.6, 2.2);
   const mtl = lam(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
-  for (const [k, a] of Object.entries(put)) {
-    LOW = true; const far = MODELS[k](); LOW = false;
-    const im = new THREE.InstancedMesh(MODELS[k](), mtl, a.length / 4); im.userData.far = far; im.userData.farShadow = /lamp|signal|stop|column|parcel|billboard/i.test(k);
+  for (const [k, a, leaf] of Object.entries(put).flatMap(([k, a]) => (LEAFY[k] ? [[k, a], [k, a, LEAFY[k]]] : [[k, a]]))) {
+    LOW = true; const far = leaf ? M(leaf(true)) : MODELS[k](); LOW = false;
+    const im = new THREE.InstancedMesh(leaf ? M(leaf(false)) : MODELS[k](), leaf ? leafMaterial() : mtl, a.length / 4); im.userData.far = far; im.userData.farShadow = /lamp|signal|stop|column|parcel|billboard/i.test(k);
     for (let i = 0; i < a.length / 4; i++) im.setMatrixAt(i, m4.compose(v.set(a[i * 4], a[i * 4 + 1], a[i * 4 + 2]), q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, a[i * 4 + 3]), one));
     im.castShadow = !/^pole(Not|Flo|Bin)|^roadFoot/.test(k); im.receiveShadow = true; im.userData.cull = /board/i.test(k) ? 'prop' : 'detail'; if (ids[k]) im.userData.ids = ids[k]; im.computeBoundingSphere(); root.add(im);
   }

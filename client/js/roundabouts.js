@@ -3,14 +3,14 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bake, box, cyl, mat } from './models.js';
 import { lam } from './materials.js';
+import { shrub, blossom } from './shrubs.js';
 
 const TAU = Math.PI * 2, STONE = 0xb8b2a6, STEEL = 0xc3cbd4, GOLD = 0xe0a81c;
 const at = (r, a) => [Math.cos(a) * r, Math.sin(a) * r];
-const ball = (r, c, x, y, z) => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat(c)); m.position.set(x, y, z); return m; };
 const flat = (r0, r1, y, c, a0 = 0, len = TAU) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, Math.max(2, Math.ceil(len * 9)), 1, a0, len).rotateX(-Math.PI / 2), mat(c)); m.position.y = y; return m; };
 function flowers(g, r, n, colors, y) { // rabata: kępki zieleni i kwiaty w kole
   g.add(flat(r - 0.6, r + 0.6, y + 0.02, 0x4a3526));
-  for (let i = 0; i < n; i++) { const [x, z] = at(r + (i % 3 - 1) * 0.32, i / n * TAU); g.add(i % 2 ? ball(0.26, 0x55803a, x, y + 0.16, z) : ball(0.17, colors[(i / 2) % colors.length], x, y + 0.32, z)); }
+  for (let i = 0; i < n; i++) { const [x, z] = at(r + (i % 3 - 1) * 0.32, i / n * TAU); g.add(...(i % 2 ? shrub(0.34, i % 4 > 1 ? 0x55803a : 0x4b7434, x, y + 0.2, z, { seed: i }) : [-0.16, 0.14].flatMap((d, k) => blossom(0.12, colors[(i / 2) % colors.length], x + d, y + 0.3 + k * 0.07, z - d, { seed: i + k })))); }
 }
 const DECO = {
   cuffs(g) { // dwie bransolety kajdanek spięte łańcuchem
@@ -55,7 +55,7 @@ export function buildRoundabouts(root, map) {
     for (let i = 0; i < 40; i++) { const a = i / 40 * TAU, [x, z] = at(q.r - 0.15, a), b = box(0.3, q.lift, q.r * TAU / 40, i % 2 ? 0xc8281e : 0xf2f2ee, x, q.lift / 2 + 0.03, z); b.rotation.y = -a; g.add(b); }
     g.add(flat(q.r - 1.5, q.r - 0.25, top, 0xc9c2b4), flat(0, q.r - 1.5, top, 0x5f9a3f));
     const D = new THREE.Group(), colors = DECO[q.deco](D); D.position.y = q.lift; g.add(D);
-    flowers(g, q.core + 1.7, 56, colors, top);
+    flowers(g, q.core + 1.7, 36, colors, top);
     const baked = bake(g); baked.position.set(q.x, q.y, q.z);
     baked.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); root.add(baked);
   }

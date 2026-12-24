@@ -24,6 +24,7 @@ import { buildSpeedCamera, buildCctvMast } from './speedcam.js';
 import { cctvOf } from '/shared/cctv.js';
 import { buildSeaAirport } from './seaAirport.js';
 import { buildSalonExterior } from './salon.js';
+import { buildCombine, buildTractor } from './farm.js';
 import { buildViewpointProps } from './viewpoint.js';
 import { waterGeometry, waveUniforms, WAVE_VERT, WAVE_FRAG } from './water.js';
 import { terrainMaterial, buildBoulders, TERRAIN_Q } from './terrainMat.js';
@@ -833,19 +834,7 @@ function buildProps(root0, map) {
       g.add(box(p.w, 0.25, p.d, 0x8b6b4a, 0, 0.6, 0));
       for (let x = -p.w / 2 + 1; x < p.w / 2; x += 4) for (const sz of [-1, 1]) g.add(box(0.25, 2.4, 0.25, 0x5c4033, x, -0.5, sz * (p.d / 2 - 0.2)));
       g.position.set(p.x, p.y, p.z); root.add(g);
-    } else if (p.type === 'combine') { // kombajn zbożowy
-      const g = new THREE.Group(), G = 0x2f8f3a, Y = 0xe0a91b;
-      g.add(box(3, 2.2, 6.4, G, 0, 2.3, -0.4)); g.add(box(2.7, 1.3, 2.8, 0x267a30, 0, 4.05, -1.1));
-      g.add(box(2.1, 1.7, 2, 0xbfe3f2, 0, 4.1, 1.9)); g.add(box(2.4, 0.18, 2.3, 0xf1f1f1, 0, 5.05, 1.9));
-      g.add(box(7, 0.7, 1.6, Y, 0, 0.9, 4.4)); g.add(box(7, 0.15, 0.4, 0x9ca3af, 0, 0.55, 5.2));
-      const reel = cyl(0.55, 0.55, 6.6, Y, 0, 1.7, 4.7, 8); reel.rotation.z = Math.PI / 2; g.add(reel);
-      for (const sx of [-1, 1]) {
-        const wf = cyl(1.05, 1.05, 0.7, 0x1f2937, sx * 1.65, 1.05, 1.3, 10); wf.rotation.z = Math.PI / 2; g.add(wf);
-        const wr = cyl(0.65, 0.65, 0.5, 0x1f2937, sx * 1.45, 0.65, -2.8, 10); wr.rotation.z = Math.PI / 2; g.add(wr);
-      }
-      const aug = cyl(0.18, 0.18, 4.4, G, 2.6, 4.4, -1.2, 6); aug.rotation.z = Math.PI / 2 - 0.25; g.add(aug);
-      g.add(cyl(0.1, 0.12, 1.4, 0x374151, -0.9, 5.2, -2.2, 6));
-      g.rotation.y = p.rot || 0; g.position.set(p.x, p.y, p.z); root.add(g);
+    } else if (p.type === 'combine') { buildCombine(root0, p); // v64: farm.js, już scalone – drugi bake() zgubiłby kolory
     } else if (p.type === 'bale') { // okrągła bela siana
       const g = new THREE.Group();
       const b = cyl(0.78, 0.78, 1.25, 0xe2c26a, 0, 0.78, 0, 10); b.rotation.z = Math.PI / 2; g.add(b);
@@ -855,19 +844,7 @@ function buildProps(root0, map) {
       const g = new THREE.Group();
       for (let l = 0; l < 3; l++) for (let k = 0; k < 4 - l; k++) for (const zz of [-0.7, 0.7]) g.add(box(1.15, 0.55, 1.3, l % 2 ? 0xd9b45a : 0xe3c26e, (k - (3 - l) / 2) * 1.22, 0.28 + l * 0.56, zz));
       g.rotation.y = p.rot || 0; g.position.set(p.x, p.y, p.z); root.add(g);
-    } else if (p.type === 'tractor') { // ciągnik z przyczepą bel
-      const g = new THREE.Group(), RD = 0xc0392b;
-      g.add(box(1.2, 1.1, 2.2, RD, 0, 1.35, 1.3)); g.add(box(1.5, 0.5, 1.6, RD, 0, 1.0, -0.4));
-      g.add(box(1.4, 1.5, 1.3, 0xbfe3f2, 0, 2.0, -0.5)); g.add(box(1.6, 0.14, 1.5, 0x1f2937, 0, 2.8, -0.5));
-      g.add(cyl(0.07, 0.07, 1, 0x374151, 0.35, 2.3, 1.9, 6));
-      for (const sx of [-1, 1]) {
-        const wr = cyl(0.9, 0.9, 0.55, 0x1f2937, sx * 0.95, 0.9, -0.6, 10); wr.rotation.z = Math.PI / 2; g.add(wr);
-        const wf = cyl(0.5, 0.5, 0.35, 0x1f2937, sx * 0.75, 0.5, 1.7, 10); wf.rotation.z = Math.PI / 2; g.add(wf);
-        const tw = cyl(0.45, 0.45, 0.3, 0x1f2937, sx * 1.05, 0.45, -4.6, 10); tw.rotation.z = Math.PI / 2; g.add(tw);
-      }
-      g.add(box(2.3, 0.25, 4.2, 0x8d6e4f, 0, 0.95, -4.6)); g.add(box(0.15, 0.2, 1.4, 0x374151, 0, 0.8, -2.1));
-      for (const zz of [-3.5, -4.9]) { const b = cyl(0.62, 0.62, 1.0, 0xe2c26a, 0, 1.7, zz, 10); b.rotation.z = Math.PI / 2; g.add(b); }
-      g.rotation.y = p.rot || 0; g.position.set(p.x, p.y, p.z); root.add(g);
+    } else if (p.type === 'tractor') { buildTractor(root0, p);
     } else if (p.type === 'gravelPile') { // v15: hałda żwiru przy garażu wywrotki
       const m = new THREE.Mesh(new THREE.ConeGeometry(4.2 * p.s, 2.4 * p.s, 9, 1), mat(0x8a7b66));
       m.position.set(p.x, p.y + 1.2 * p.s, p.z); m.rotation.y = 0.4; root.add(m);

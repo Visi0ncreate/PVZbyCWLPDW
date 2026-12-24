@@ -593,6 +593,16 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Policja NPC** (`server/systems/npcPolice.js`): 4 radiowozy przy 2 ekipach i 6 przy 3, po dwóch policjantów. Dostaje te same zgłoszenia co gracze-policjanci: alarmy napadów, misje i fotoradary. Jedzie ulicami na sygnale, ściga, wysiada i strzela. Policjantów i radiowozy można zniszczyć; nowy patrol wyjeżdża z komendy po 45 s (`npcPoliceRespawnSec`). Trop gubi po 15 s bez kontaktu albo gdy złodziej wjedzie do swojej bazy.
 - Modele: `client/models/thief_skory.glb` i `thief_dresy.glb` z `tools/characters/real/crews.py`. Testy: `tests/v48.test.js`.
 
+### Nowości v64 – auta, salon i roślinki
+
+- **Auta NPC omijają przeszkody** (`shared/overtake.js`, `shared/npcsim.js`): stojące auto objeżdżają drugim pasem, gdy nic nie jedzie z naprzeciwka. Przed pieszymi nadal hamują, a kolejki na światłach nie wyprzedzają. Po stłuczce ruszają po 0,6–2 s.
+- **Przód autobusu** nie miga z daleka: w modelu z daleka lakier jest cofnięty o 11 cm (`inset` w `client/js/assets.js`), bo wcześniej przebijał przez szybę.
+- **Krzewy, żywopłoty i donice** mają liście takie jak drzewa (`client/js/shrubs.js`) i jest ich mniej. Kwiaty mają łodygi.
+- **Salon samochodowy**: bez własnych latarni, flag, słupków, kosza i części mebli. Światło dają latarnie miejskie.
+- **Wrak w bazie złodziei** (`client/js/wreck.js`) to prawdziwy model auta: rdza, jedno koło, pustaki, otwarte drzwi, wybite szyby.
+- **Farma** (`client/js/farm.js`): nowy kombajn i nowy traktor z przyczepą.
+- Testy: `tests/v64-omijanie.test.js`, `tests/v64-wyglad.test.js`.
+
 ### Nowości v51 – ładniejsza mapa pod M i minimapa
 
 - **Nowy wygląd** obu map: rzeźba terenu z cieniem, plaże i płycizny, warstwice, drzewa, pola, drogi z pasami, mosty, ronda, bloki i dachy budynków. Rysunek powstaje z danych świata (`shared/map.js`), więc zmianę miejsca budynku od razu widać na mapie.

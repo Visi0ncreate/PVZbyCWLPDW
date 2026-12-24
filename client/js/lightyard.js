@@ -1,5 +1,6 @@
 // v45: otoczenie latarni morskiej (rozmieszczenie i kolizje: shared/lightyard.js) – kotwica, łódź na stojaku, sieci, beczki, boje, luneta…
 import * as THREE from 'three';
+import { shrub, blossom } from './shrubs.js';
 import { LIGHT_PATHS } from '/shared/lightyard.js';
 import { box, cyl, mat, bake } from './models.js';
 
@@ -21,7 +22,7 @@ const M = {
   board: () => [...[-0.85, 0.85].map((x) => box(0.1, 2.1, 0.1, WOOD, x, 1.05, 0)), box(1.7, 1.05, 0.07, 0x1f5f78, 0, 1.4, 0), box(1.5, 0.16, 0.02, WHITE, 0, 1.75, 0.045), box(0.6, 0.55, 0.02, 0xbfe0ea, -0.42, 1.32, 0.045), cyl(0.05, 0.08, 0.42, RED, -0.42, 1.3, 0.05, 6), ...[0, 1, 2, 3].map((i) => box(0.62, 0.05, 0.02, WHITE, 0.4, 1.52 - i * 0.13, 0.045)), box(2.0, 0.08, 0.4, WOOD, 0, 2.12, 0)],
   bench: () => [...[-0.16, 0.02, 0.2].map((z) => box(1.8, 0.05, 0.15, WOOD, 0, 0.46, z)), ...[0.66, 0.84].map((y) => box(1.8, 0.13, 0.04, WOOD, 0, y, -0.28)), ...[-0.75, 0.75].map((x) => box(0.07, 0.9, 0.5, DARK, x, 0.45, -0.05))],
   scope: () => [cyl(0.2, 0.26, 0.12, DARK, 0, 0.06, 0, 10), cyl(0.06, 0.08, 1.1, STEEL, 0, 0.6, 0, 8), rot(cyl(0.11, 0.09, 0.62, 0x1f5f78, 0, 1.28, 0.08, 10), Math.PI / 2 - 0.12), box(0.2, 0.16, 0.16, STEEL, 0, 1.24, -0.18)],
-  flowers: () => [cyl(1.2, 1.25, 0.22, 0xb8b2a6, 0, 0.11, 0, 14), cyl(1.05, 1.05, 0.06, 0x3b2b1e, 0, 0.23, 0, 14), ...Array.from({ length: 16 }, (_, i) => { const a = i * 2.4, r = Math.sqrt(i / 16) * 0.92; return [ball(0.17, 0x4f7a34, Math.cos(a) * r, 0.3, Math.sin(a) * r, 0), ball(0.085, [RED, 0xf0c23c, WHITE][i % 3], Math.cos(a) * r, 0.47, Math.sin(a) * r, 0)]; }).flat()],
+  flowers: () => [cyl(1.2, 1.25, 0.22, 0xb8b2a6, 0, 0.11, 0, 14), cyl(1.05, 1.05, 0.06, 0x3b2b1e, 0, 0.23, 0, 14), ...[0, 1, 2, 3, 4].flatMap((i) => shrub(0.3, i % 2 ? 0x4f7a34 : 0x5c863c, i ? Math.cos(i * 1.57) * 0.62 : 0, 0.42, i ? Math.sin(i * 1.57) * 0.62 : 0, { seed: i + 1 })), ...Array.from({ length: 9 }, (_, i) => blossom(0.1, [RED, 0xf0c23c, WHITE][i % 3], Math.cos(i * 2.4) * Math.sqrt(i / 9) * 0.9, 0.62, Math.sin(i * 2.4) * Math.sqrt(i / 9) * 0.9, { seed: i })).flat()],
   lantern: () => [cyl(0.14, 0.18, 0.5, DARK, 0, 0.25, 0, 8), cyl(0.05, 0.07, 3, DARK, 0, 1.5, 0, 8), box(0.3, 0.42, 0.3, 0xfff2cf, 0, 3.15, 0), box(0.4, 0.08, 0.4, DARK, 0, 3.4, 0), box(0.36, 0.06, 0.36, DARK, 0, 2.93, 0)],
   rocks: () => [ball(0.9, 0x8d8a84, 0, 0.25, 0), ball(0.55, 0x7d7a74, 0.8, 0.15, 0.5), ball(0.45, 0x97948d, -0.6, 0.12, 0.7), ...[0, 1, 2].map((i) => rot(cyl(0.01, 0.05, 0.7, 0x7f9c48, -0.95 + i * 0.12, 0.35, -0.4 + i * 0.1, 4), 0.2 * i, 0, 0.2))],
 };

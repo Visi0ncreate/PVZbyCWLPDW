@@ -58,13 +58,13 @@ float cNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 *
 float cFade(float k) { return clamp(1.4 - k * length(fwidth(vCp)), 0.0, 1.0); }`;
 const cPos = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCp = position;'); };
 // Lakier: rust = zardzewiały grat (Rusty Hatch w fabrycznym kolorze)
-export function carPaint(m, rust = false) {
+export function carPaint(m, rust = false) { // rust: true – trochę rdzy (Rusty Hatch), 2 – wrak
   m.onBeforeCompile = (sh) => {
     cPos(sh);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GRAIN).replace('#include <color_fragment>', `#include <color_fragment>
       float cFl = cHash(floor(vCp * 260.0)) * cFade(260.0), cDust = smoothstep(0.62, 0.2, vCp.y) * (0.25 + 0.75 * cNoise(vCp * 7.0)), cRust = 0.0;
       diffuseColor.rgb *= 0.95 + 0.22 * cFl * cFl;
-      ${rust ? `float rn = cNoise(vCp * 3.1) * 0.55 + cNoise(vCp * 9.0) * 0.3 + cNoise(vCp * 31.0) * 0.15; cRust = smoothstep(0.60, 0.68, rn + smoothstep(0.55, 0.2, vCp.y) * 0.13);
+      ${rust ? `float rn = cNoise(vCp * 3.1) * 0.55 + cNoise(vCp * 9.0) * 0.3 + cNoise(vCp * 31.0) * 0.15; cRust = smoothstep(${rust === 2 ? '0.47, 0.57' : '0.60, 0.68'}, rn + smoothstep(0.55, 0.2, vCp.y) * 0.13);
       diffuseColor.rgb = mix(diffuseColor.rgb * (0.86 + 0.2 * cNoise(vCp * 5.0)), mix(vec3(0.10, 0.035, 0.015), vec3(0.30, 0.11, 0.035), cNoise(vCp * 45.0)), cRust);` : ''}
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.135, 0.105), cDust * 0.3);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor - 0.1 * cFl, 0.9, max(cDust * 0.45, cRust));')
@@ -116,10 +116,18 @@ export function glassWithout(g, mask) { // wspólne dla wszystkich aut tego mode
   }
   return m.get(mask);
 }
-// v52: auto z daleka – dwie siatki (lakier i reszta) ok. 2400 trójkątów razem, dla każdego modelu tyle samo (autobus 3800).
+// v64: szyby, pasy i lampy autobusu leżą 1–2 cm nad lakierem, a uproszczony lakier odkształca się bardziej i z daleka przebijał
+// przez przednią szybę. Dlatego w modelu z daleka lakier boków, przodu i tyłu jest cofnięty do środka o tyle metrów (dach zostaje).
+const FAR_INSET = { mks: 0.11, pgzk: 0.11 };
+export function inset(geo, d) {
+  const g = geo.clone(), p = g.attributes.position.clone(), n = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) { const k = d * (1 - Math.max(0, n.getY(i))); p.setXYZ(i, p.getX(i) - n.getX(i) * k, p.getY(i), p.getZ(i) - n.getZ(i) * k); }
+  g.setAttribute('position', p); return g;
+}
+// v52: auto z daleka – dwie siatki (lakier i reszta) ok. 2400 trójkątów razem, dla każdego modelu tyle samo (autobus ok. 7000 – szyba leży 8 mm nad ramą, więc ramy i szyby upraszczamy ostrożniej).
 async function farVehicle(k) {
   await lodReady; const g = new THREE.Group(); g.name = 'FarBody';
-  ASSETS.vehiclesFlat[k].traverse((o) => { if (o.isMesh && /^merged_/.test(o.name)) { const m = new THREE.Mesh(simplify(o.geometry, (o.name === 'merged_Paint' ? 900 : 1500) * (/^(mks|pgzk)$/.test(k) ? 1.6 : 1), 0.03), o.material); m.name = o.name; g.add(m); } });
+  ASSETS.vehiclesFlat[k].traverse((o) => { if (o.isMesh && /^merged_/.test(o.name)) { const m = new THREE.Mesh(o.name !== 'merged_Paint' && FAR_INSET[k] ? simplify(o.geometry, 3600, 0.0012) : simplify(o.geometry, (o.name === 'merged_Paint' ? 900 : 1500) * (FAR_INSET[k] ? 1.6 : 1), 0.03), o.material); m.name = o.name; if (o.name === 'merged_Paint' && FAR_INSET[k]) m.geometry = inset(m.geometry, FAR_INSET[k]); g.add(m); } });
   if (g.children.length) ASSETS.vehiclesFar[k] = g;
 }
 
