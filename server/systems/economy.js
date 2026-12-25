@@ -54,6 +54,7 @@ export function priceFor(g, p, base) { const d = discountFor(g, p); return d ? M
 // Kupno w sklepie z bronią. Broń → zapisana na rundę (odbiór w bazie); apteczka / wytrych → od razu do ekwipunku.
 export function buyItem(g, p, id) {
   const def = ITEM_BY_ID[id];
+  if (def?.kind === 'armor') return buyArmor(g, p, def);
   if (!def || !stockFor(p.team).includes(id)) return g.notifyPlayer(p, { kind: 'error', text: 'Tego tu nie sprzedają.' });
   if (!nearShop(g, p, 'weapon')) return g.notifyPlayer(p, { kind: 'error', text: `Broń kupisz w sklepie z bronią w ${g.map.cityShops.weapons.town}.` });
   if (def.kind === 'weapon') {
@@ -69,6 +70,16 @@ export function buyItem(g, p, id) {
   if (!pay(g, p, price)) return g.notifyPlayer(p, { kind: 'error', text: `Za mało gotówki (${fmt(price)}).${p.team === TEAMS.THIEVES ? ' Wypłać pieniądze z sejfu drużyny.' : ''}` });
   inv.addItem(p, id);
   g.notifyPlayer(p, { kind: 'buy', text: `Kupiono: ${def.name}${price ? ` (−${fmt(price)})` : ''}` });
+  return true;
+}
+// v67: pancerz (+50 HP) – obie drużyny, u NPC w swojej bazie; zakłada się od razu, a zużyty uzupełnia do pełna.
+function buyArmor(g, p, def) {
+  if (!nearNpc(g, p)) return g.notifyPlayer(p, { kind: 'error', text: `Pancerz kupisz ${HOME_NPC(p)}.` });
+  if (p.armor >= def.armor) return g.notifyPlayer(p, { kind: 'error', text: 'Masz już pełny pancerz.' });
+  const price = priceFor(g, p, def.price);
+  if (!pay(g, p, price)) return g.notifyPlayer(p, { kind: 'error', text: `Za mało gotówki (${fmt(price)}).${p.team === TEAMS.THIEVES ? ' Wypłać pieniądze z sejfu drużyny.' : ''}` });
+  p.armor = def.armor;
+  g.notifyPlayer(p, { kind: 'buy', text: `Pancerz założony: +${def.armor} HP (−${fmt(price)}).` });
   return true;
 }
 // zgodność wsteczna: stara wiadomość 'buyWeapon'

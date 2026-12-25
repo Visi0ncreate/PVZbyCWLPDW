@@ -9,6 +9,7 @@ import { ITEM_BY_ID, POLICE_FREE_GEAR, GUN_SHOP_STOCK } from '/shared/items.js';
 import { vehiclesForTeam, VEHICLE_BY_ID, LIMITED_VEHICLES, freeVehicleFor } from '/shared/vehicles.js';
 import { vehicleIcon, itemIcon, Preview } from './icons.js';
 import { tunedDef, normTune, isTuned, tunePrice, tunable, ENGINE_LEVELS, ARMOR_LEVELS, PAINTS, MAX_LEVEL } from '/shared/tuning.js';
+import { CONFIG } from '/shared/config.js';
 import { money, esc } from './hud.js';
 
 const $ = (id) => document.getElementById(id);
@@ -54,7 +55,7 @@ export class Shop {
     const team = this.g.team;
     if (this.mode === 'guns') return GUN_SHOP_STOCK[team] || [];
     const ws = weaponsForTeam(team).map((w) => w.id);
-    return team === 'police' ? [...ws, ...Object.keys(POLICE_FREE_GEAR)] : ws;
+    return [...ws, ...(team === 'police' ? Object.keys(POLICE_FREE_GEAR) : []), 'vest']; // v67: pancerz w bazie obu drużyn
   }
   owns(me, id) { return (me.own || []).includes(id); }
   // v15: zniżka drużyny złodziei po misji z wulkanem (serwer liczy tak samo – economy.priceFor)
@@ -72,9 +73,10 @@ export class Shop {
       const police = g.team === 'police', shop = this.mode === 'guns';
       $('shopList').innerHTML = this.npcList().map((id) => {
         const it = ITEM_BY_ID[id], n = this.count(me, id), free = police && POLICE_FREE_GEAR[id], weapon = it.kind === 'weapon', own = weapon && this.owns(me, id);
-        const pr = shop ? (own ? 'kupiona' : money(this.pr(it.price))) : free ? 'przydział' : weapon ? (own ? (n ? 'przy sobie' : 'do odbioru') : 'nie kupiona') : '';
-        const tag = n ? `✓ masz${n > 1 ? ' ×' + n : ''}` : own ? (shop ? '✓ w bazie' : 'odbierz') : '';
-        return `<div class="card ${id === this.sel ? 'sel' : ''} ${n || own ? 'owned' : ''} ${!shop && weapon && !own ? 'locked' : ''}" data-id="${id}">
+        const vest = it.kind === 'armor', ar = vest ? Math.ceil(me.ar || 0) : 0;
+        const pr = vest ? money(this.pr(it.price)) : shop ? (own ? 'kupiona' : money(this.pr(it.price))) : free ? 'przydział' : weapon ? (own ? (n ? 'przy sobie' : 'do odbioru') : 'nie kupiona') : '';
+        const tag = ar ? `✓ ${ar}/${it.armor}` : n ? `✓ masz${n > 1 ? ' ×' + n : ''}` : own ? (shop ? '✓ w bazie' : 'odbierz') : '';
+        return `<div class="card ${id === this.sel ? 'sel' : ''} ${n || own || ar ? 'owned' : ''} ${!shop && weapon && !own ? 'locked' : ''}" data-id="${id}">
         <img src="${itemIcon(id)}" alt=""><div class="nm">${esc(it.name)}</div>
         <div class="pr">${pr}</div>${tag ? `<div class="own">${tag}</div>` : ''}</div>`;
       }).join('');
@@ -103,6 +105,13 @@ export class Shop {
     const w = WEAPON_BY_ID[it.id];
     if (w) return this.renderWeapon(w, me);
     this.preview.show('weapon', { id: it.id, model: it.model });
+    if (it.kind === 'armor') { // v67
+      const ar = Math.ceil(me.ar || 0), full = ar >= it.armor, pr = this.pr(it.price);
+      $('shopInfo').innerHTML = `<h3>${esc(it.name)}</h3><p class="muted">${esc(it.desc)}</p><p>Masz: <b>${ar}</b> / ${it.armor}</p>
+        <div class="row"><button class="btn green" id="buyBtn" ${full || me.money < pr ? 'disabled' : ''}>${full ? 'Pancerz pełny' : `${ar ? 'Uzupełnij' : 'Kup'} za ${money(pr)}`}</button></div>`;
+      $('buyBtn').onclick = () => this.g.net.send({ t: 'buyItem', id: it.id });
+      return;
+    }
     const max = free ? POLICE_FREE_GEAR[it.id] : it.stack;
     $('shopInfo').innerHTML = `<h3>${esc(it.name)}</h3><p class="muted">${esc(it.desc)}</p>
       <p>Masz: <b>${n}</b>${it.stack > 1 ? ` (do ${it.stack} w jednym miejscu)` : ''}</p>
@@ -127,6 +136,7 @@ export class Shop {
     const mp = this.pr(magPrice(w)), mp5 = this.pr(magPrice(w) * 5);
     $('shopInfo').innerHTML = `<h3>${esc(w.name)}</h3><p class="muted">${esc(w.desc)}</p>
       ${stat('Obrażenia', w.damage * w.pellets, 90, w.pellets > 1 ? `${w.pellets}×${w.damage}` : w.damage)}
+      ${w.melee ? '' : `<p class="muted">Głowa ×${CONFIG.hitZones.head}, tułów ×${CONFIG.hitZones.torso}, ręce i nogi ×${String(CONFIG.hitZones.limb).replace('.', ',')}.</p>`}
       ${stat('Szybkostrzelność', rpm, 860, `${rpm}/min`)}
       ${stat('Zasięg', w.range, 250, `${w.range} m`)}
       ${stat('Magazynek', w.mag, 32, w.melee ? '—' : w.mag)}

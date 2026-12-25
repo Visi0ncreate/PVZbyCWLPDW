@@ -81,7 +81,7 @@ export function arrest(g, thief, cop) {
   const unlimited = !!g.cfg.jailUnlimited;
   const sentence = sentenceFor(g, s.seized);
   thief.state = 'jailed'; thief.jailedAt = g.now; thief.jailUntil = unlimited ? 0 : g.now + sentence;
-  thief.hp = g.cfg.playerHp; thief.reloadUntil = 0; thief.stunnedUntil = 0; thief.downedBy = null;
+  thief.hp = g.cfg.playerHp; thief.armor = 0; thief.reloadUntil = 0; thief.stunnedUntil = 0; thief.downedBy = null;
   g.stats.arrests++;
   g._kombajn?.onArrest(g, thief, cop); // v44
   g._rotex?.onArrest(g, thief, cop); // v37: cała ekipa złapana = dostawa z Rotexu przepada

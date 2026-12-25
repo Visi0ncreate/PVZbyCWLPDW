@@ -47,11 +47,12 @@ export function weaponIcon(w) {
   if (cache.has(key)) return cache.get(key);
   setup();
   const obj = buildWeapon(w.model);
-  obj.rotation.y = -Math.PI / 2 + 0.25; obj.rotation.z = 0.1;
+  const vest = w.model === 'vest'; // v67: kamizelka przodem do kamery (broń – bokiem)
+  obj.rotation.y = vest ? 0.35 : -Math.PI / 2 + 0.25; obj.rotation.z = vest ? 0 : 0.1;
   scene.add(obj); frame(obj);
   camera.position.set(camera.position.x * 0.2, camera.position.y, camera.position.z);
   const c = new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3()); camera.lookAt(c);
-  camera.position.lerp(c, 0.14); rim.visible = true; scene.environmentIntensity = 2.2;
+  camera.position.lerp(c, vest ? -0.35 : 0.14); rim.visible = true; scene.environmentIntensity = 2.2;
   renderer.render(scene, camera);
   rim.visible = false; scene.environmentIntensity = 0.8;
   const url = renderer.domElement.toDataURL();
