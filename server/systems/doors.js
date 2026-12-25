@@ -5,11 +5,12 @@ import { baseDoorNear } from '../../shared/map.js';
 
 const DOOR_COOLDOWN = 0.5; // s – podwójne naciśnięcie nie wraca od razu na drugą stronę
 
-export function use(g, p) {
+// out – dokąd chce przejść klient (true: na zewnątrz); gdy gracz już tam jest, nic się nie dzieje
+export function use(g, p, out) {
   if (p.state !== 'alive' || p.vehicleId || p.climb || p.perch != null || p.pallet != null || p.haul != null) return;
   if ((p.doorAt || 0) > g.now - DOOR_COOLDOWN) return;
   const n = baseDoorNear(g.map, p.x, p.z, p.y);
-  if (!n) return;
+  if (!n || (out != null && !!out !== n.inside)) return;
   if (!n.inside && !g.isOwnBase(p, n.b) && !g.canEnterBase(p, n.b)) return g.notifyPlayer(p, { kind: 'error', text: g.baseDeniedText(p) });
   p.doorAt = g.now;
   const to = n.inside ? n.b.door.out : n.b.door.in;

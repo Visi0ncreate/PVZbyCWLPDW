@@ -351,6 +351,7 @@ net.on('gameStart', async (m) => {
     try { await g.interiors.prebuild(async (k) => { if (performance.now() - t < 80) return; setLoad(0.85 + 0.12 * k, 'Urządzanie wnętrz'); await new Promise((r) => setTimeout(r)); t = performance.now(); }); if (no === loadNo && g.alive) g.fx.compile(); } catch (e) { console.warn(e); }
     if (no !== loadNo) return; }
   { const q = pending || []; pending = null; for (const [fn, msg] of q) if (app.game) try { fn(app.game, msg); } catch (e) { console.error(e); } }
+  try { if (app.game?.alive) app.game.warmUp(); } catch (e) { console.warn(e); }
   setLoad(1, 'Gotowe!');
   setMusicMood(1);
   await new Promise((r) => setTimeout(r, 250));

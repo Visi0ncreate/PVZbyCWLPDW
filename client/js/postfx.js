@@ -29,7 +29,7 @@ const FinalShader = {
     }
     #endif
     void main(){
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      vec3 c = clean(texture2D(tDiffuse, vUv).rgb);
       #ifdef USE_AO
       c *= aoAt();
       #endif
@@ -44,9 +44,12 @@ const FinalShader = {
     }`,
 };
 const AO_SCALE = 0.5;
+// Pojedynczy piksel bez wartości (NaN, zależnie od karty) albo bardzo jasny odblask poświata rozlewała na pół ekranu – stąd jednoklatkowe błyski.
+const CLEAN = 'vec3 clean(vec3 c){ return vec3(c.r > 0.0 ? min(c.r, 16.0) : 0.0, c.g > 0.0 ? min(c.g, 16.0) : 0.0, c.b > 0.0 ? min(c.b, 16.0) : 0.0); }\n';
 
 // Poświata bez doklejania do obrazu sceny (dodaje ją końcowy przebieg).
 class Bloom extends UnrealBloomPass {
+  constructor(...a) { super(...a); const m = this.materialHighPassFilter; m.fragmentShader = CLEAN + m.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = vec4( clean( texture2D( tDiffuse, vUv ).rgb ), 1.0 );'); }
   draw(r, material, target) { this._fsQuad.material = material; r.setRenderTarget(target); this._fsQuad.render(r); }
   run(r, texture) {
     this.highPassUniforms.tDiffuse.value = texture; this.highPassUniforms.luminosityThreshold.value = this.threshold;
@@ -84,7 +87,7 @@ export class PostFX {
     this.free();
     if (F.postfx && (P.ao || P.grade)) {
       this.target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: P.samples });
-      const defines = {}; this.final = new THREE.ShaderMaterial({ ...FinalShader, uniforms: THREE.UniformsUtils.clone(FinalShader.uniforms), defines, depthTest: false, depthWrite: false, toneMapped: false });
+      const defines = {}; this.final = new THREE.ShaderMaterial({ ...FinalShader, uniforms: THREE.UniformsUtils.clone(FinalShader.uniforms), fragmentShader: CLEAN + FinalShader.fragmentShader, defines, depthTest: false, depthWrite: false, toneMapped: false });
       if (P.ao) {
         defines.USE_AO = 1; this.target.depthTexture = new THREE.DepthTexture(1, 1); // normalne odtwarzane z głębi – bez drugiego rysowania sceny
         this.ao = new GTAOPass(this.scene, this.camera, 1, 1, { depthTexture: this.target.depthTexture });

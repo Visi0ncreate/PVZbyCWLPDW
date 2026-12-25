@@ -282,8 +282,9 @@ input:focus, select:focus { outline: none; border-color: #60a5fa; box-shadow: 0 
 .panel { border-radius: 0; clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px); }
 
 /* ---------- HUD: wspólne panele ---------- */
-#hud .glass { border-radius: 0; border: 0; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-  background: linear-gradient(135deg, rgba(15,20,32,.82) 0%, rgba(8,11,18,.66) 100%),
+/* bez rozmycia tła: przeglądarka liczyła je od nowa w każdej klatce gry, a na części kart takie panele migają nad obrazem 3D */
+#hud .glass { border-radius: 0; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none;
+  background: linear-gradient(135deg, rgba(15,20,32,.88) 0%, rgba(8,11,18,.76) 100%),
               repeating-linear-gradient(135deg, rgba(255,255,255,.025) 0 2px, transparent 2px 7px);
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 10px 30px rgba(0,0,0,.35);
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }

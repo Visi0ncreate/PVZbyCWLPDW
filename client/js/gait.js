@@ -107,7 +107,7 @@ export function stride(v, cr = 0) {
   return { f, duty, len: v * duty / f, run: r };
 }
 
-const SMALL = V().set(-0.14, 0.2, 0.68), SMALL_AIM = V().set(-0.09, 0.26, 0.66); // v70: lekka broń – położenie względem klatki: ręka prosto przed siebie
+const SMALL = V().set(0, 0.17, 0.57), SMALL_AIM = V().set(0, 0.25, 0.57); // lekka broń – położenie względem klatki: obie ręce wyciągnięte przed siebie, broń na środku
 const GUN_POLE = { L: V().set(0.35, -0.7, 0), R: V().set(-0.45, -0.6, -0.1) }, SHOULDER = V().set(0, 0.12, 0.02);
 const _W = V(), _Wq = Q(), _belt = V(), _gp = V(), _gq = Q();
 const foot = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0 }, _R = Q(), _u1 = Q(), _u2 = Q(), _u3 = Q(), _pole = V(), _t = V();
@@ -203,7 +203,6 @@ export function solveGait(S, G, dt, a, hold, yaw) {
 
   // --- ręce: swobodny wymach (przeciwny do nogi) i/lub chwyt broni
   const rl = a.reload >= 0 ? clamp(a.reload, 0, 1) : -1, rk = rl < 0 ? 0 : sstep(0, 0.16, rl) * (1 - sstep(0.86, 1, rl)); // v70: przeładowanie
-  G.two = damp(G.two ?? 1, a.small ? 0 : 1, 12, dt); // ciężka broń: druga ręka pod łożem
   G.hot = rec > 0.05 || a.aim ? 0.9 : Math.max(0, G.hot - dt);
   G.low = damp(G.low, G.hot > 0 || a.aim || rl >= 0 ? 0 : a.small ? 0.05 + 0.3 * sprint : lerp(0.34, 0.62, sprint) * (1 - 0.6 * cr), G.hot > 0 ? 22 : 5, dt); // broń opuszczona, dopóki nie strzela / nie celuje
   G.up = damp(G.up, a.aim && rl < 0 ? 1 : 0, 14, dt); // celowanie: broń wyżej, bliżej oka
@@ -218,7 +217,7 @@ export function solveGait(S, G, dt, a, hold, yaw) {
     _W.z -= (0.035 + 0.025 * sm) * rec; _W.y += 0.006 * bob + 0.003 * br;
   }
   for (const s of SIDES) {
-    const k = s === 'L' ? 1 : -1, i = ARM[s], gun = G.gun * (k > 0 ? Math.max(G.two, rk) : 1); joint(i);
+    const k = s === 'L' ? 1 : -1, i = ARM[s], gun = G.gun; joint(i);
     if (gun < 0.995) {
       const c = Math.cos(TAU * (p - 0.05)) * k * (dz < -0.3 ? -1 : 1) * (k < 0 ? 1 - sstep(0, 1, G.mel) : 1), wob = Math.sin(G.t * 1.05 + k) * 0.02 * idle, fl = Math.sin(G.t * 9 + k) * sstep(0.95, 1.4, G.airT) * air;
       let sw = c * swA + lerp(-0.02, 0.1, run) * move + wob - 0.04 * idle, el = lerp(-0.2 - 0.02 * br, lerp(-0.3, -1.45, run), move) + c * lerp(0.13, 0.32, run) * move, out = lerp(0.045, 0.13, run * move) + 0.02 * Math.abs(shift);
@@ -226,7 +225,6 @@ export function solveGait(S, G, dt, a, hold, yaw) {
       const lead = (p < 0.5) === (s === 'R'), m = Math.min(1, v / 4);
       sw = lerp(sw, lerp(-0.35, lead ? 0.55 : -0.95, m) + fl * 0.6, air); el = lerp(el, -0.75, air); out = lerp(out, 0.42 + 0.35 * Math.abs(fl), air) + 0.3 * land;
       sw = lerp(sw, -0.62 + 0.04 * c * move, G.carry); el = lerp(el, -0.85, G.carry); out = lerp(out, 0.02, G.carry);
-      if (a.sit) { sw = -0.42; el = -0.75; out = 0.12; } // pasażer: wolna ręka na udzie
       D[i].copy(_u1).multiply(eul(_u2, 0, 0, k * out)).multiply(eul(_u3, sw, 0, 0));
       D[i + 1].copy(D[i]).multiply(eul(_u3, el, 0, 0)).multiply(eul(_u2, 0, 0, -k * lerp(0.05, 0.3, run * move)));
       D[i + 2].copy(D[i + 1]).multiply(eul(_u3, -0.08 + 0.12 * c * move, 0, 0)).multiply(S.al[i + 1]); D[i + 1].multiply(S.al[i + 1]); D[i].multiply(S.al[i]);

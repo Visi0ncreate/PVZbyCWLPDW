@@ -279,10 +279,7 @@ export class KombajnClient {
 
   // ---------------------------------------------------------------- [E]
   send(a, o = {}) { this.g.net.send({ t: 'kombajn', a, ...o }); }
-  useDoor() {
-    const now = performance.now(); if (now - (this.doorSent || 0) < 600) return; this.doorSent = now; this.send('door');
-    const el = $('doorFade'); if (el) { el.classList.add('on'); clearTimeout(this.doorT); this.doorT = setTimeout(() => el.classList.remove('on'), 260); }
-  }
+  useDoor() { this.g.passDoor(() => this.send('door')); }
   context() {
     if (!this.M) return null;
     const g = this.g, me = g.me, m = this.me || {}, kc = this.kc || {}, thief = g.team === 'thieves', H = this.home, inside = this.inside();
