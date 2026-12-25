@@ -26,7 +26,7 @@
   <link rel="modulepreload" href="/js/interp.js">
   <link rel="modulepreload" href="/shared/geom.js">
   <link rel="modulepreload" href="/shared/slowmo.js">
-  <link rel="modulepreload" href="/js/settings.js">
+  <link rel="modulepreload" href="/js/settings.js"><link rel="modulepreload" href="/js/keys.js">
   <link rel="modulepreload" href="/js/settingsUI.js">
   <link rel="modulepreload" href="/js/audio.js">
   <link rel="modulepreload" href="/js/music.js">
@@ -321,7 +321,7 @@
         <div class="shop-head"><h2>Ekwipunek</h2><div id="invMoney"></div><button class="btn small ghost" data-close>Zamknij [Tab]</button></div>
         <div class="inv-body">
           <div>
-            <div class="inv-label">Pasek szybkiego dostępu (1–5)</div>
+            <div class="inv-label">Pasek szybkiego dostępu (‹slots›)</div>
             <div id="invGrid" class="inv-grid"></div>
             <div id="invDrop" class="inv-drop">Upuść tutaj, żeby wyrzucić przedmiot na ziemię</div>
           </div>
@@ -391,31 +391,9 @@
     </div>
   </div>
   <template id="controlsTpl">
+        <h4>Na stałe</h4>
         <table>
-          <tr><td>WASD</td><td>ruch / jazda</td></tr>
-          <tr><td>F8</td><td>zmiana jakości grafiki w trakcie gry</td></tr>
-          <tr><td>F3</td><td>licznik FPS, czasu klatki i draw calli</td></tr>
-          <tr><td>Mysz</td><td>rozglądanie, LPM – strzał / cios, PPM – celowanie z przybliżeniem</td></tr>
-          <tr><td>Shift</td><td>sprint i szybkie pływanie (zużywają staminę) · w helikopterze i samolocie: wznoszenie (też Spacja)</td></tr>
-          <tr><td>Shift + W na motorze</td><td>jazda na jednym kole: trzymaj, żeby unieść przód, puszczaj na chwilę, żeby złapać równowagę (za wysoko = wywrotka)</td></tr>
-          <tr><td>Spacja</td><td>skok (pieszo) · hamulec ręczny (drift) · heli: w górę</td></tr>
-          <tr><td>C</td><td>kucanie (pieszo, przełącznik) · heli i samolot: w dół (Ctrl też działa, ale Ctrl+W zamyka kartę przeglądarki!)</td></tr>
-          <tr><td>Q</td><td>przewrót w stronę, w którą idziesz (pieszo, zużywa staminę)</td></tr>
-          <tr><td>Q / E w heli</td><td>boczny ruch helikoptera</td></tr>
-          <tr><td>1–5</td><td>pasek szybkiego dostępu (broń, kajdanki, apteczka…)</td></tr>
-          <tr><td>Tab</td><td>ekwipunek: przeciąganie, zamiana miejsc, wyrzucanie</td></tr>
-          <tr><td>R</td><td>przeładowanie</td></tr>
-          <tr><td>E</td><td>wsiądź / wysiądź z pojazdu (F też działa) · akcja: napad / kajdanki / rozmowa z NPC / sejf / podnieś przedmiot / odbij z aresztu / garaż</td></tr>
-          <tr><td>H</td><td>syrena (policja)</td></tr>
-          <tr><td>G</td><td>klakson</td></tr>
-          <tr><td>U</td><td>kluczyki: zamknij / otwórz swój pojazd (do 40 m)</td></tr>
-          <tr><td>Y</td><td>wywrotka: podnieś / opuść pakę (kierowca, na postoju)</td></tr>
-          <tr><td>B</td><td>kaucja (złodzieje)</td></tr>
-          <tr><td>M</td><td>duża mapa: kółko myszy przybliża, przeciąganie (albo strzałki) przesuwa</td></tr>
-          <tr><td>+ / −</td><td>zasięg minimapy (przy otwartej dużej mapie: przybliżenie)</td></tr>
-          <tr><td>Enter / T</td><td>czat: do wszystkich / tylko do swojej drużyny</td></tr>
-          <tr><td>V / X</td><td>czat głosowy (przytrzymaj): do drużyny z każdej odległości / do wszystkich w pobliżu, także przeciwników</td></tr>
-          <tr><td>P</td><td>tabela graczy (przytrzymaj)</td></tr>
+          <tr><td>Mysz</td><td>rozglądanie; na dużej mapie: kółko przybliża, przeciąganie (albo strzałki) przesuwa</td></tr>
           <tr><td>Esc</td><td>zamyka otwarte okno; w grze – menu gry: ustawienia, sterowanie, wyjście z gry</td></tr>
         </table>
   </template>

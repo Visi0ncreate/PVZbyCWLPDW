@@ -1,12 +1,14 @@
 // v14: okno Ustawień (menu główne i w grze): dźwięk, sterowanie, obraz, lista klawiszy.
 import { settings, setSetting, resetSettings, onSettings } from './settings.js';
+import { GROUPS, ACTIONS, bindsOf, assign, resetBinds, keyName, capture, capturing, cancelCapture } from './keys.js';
+import { tr } from './tr.js';
 import { LANGS, lang, setLang } from './i18n.js';
 import { applyVolumes, initAudio } from './audio.js';
 import { voice } from './voice.js';
 import { getQuality, getQualityMode, setQualityMode, QUALITY_PL, gfxFlags, setGfxFlag, PRESETS } from './perf.js';
 
 const $ = (id) => document.getElementById(id);
-let tab = 'audio';
+let tab = 'audio', shown = '';
 let onQuality = null; // ustawiane przez grę, żeby zmiana jakości działała od razu
 
 export function setQualityHook(f) { onQuality = f; }
@@ -54,7 +56,7 @@ function voiceHtml(s) {
       : '<button class="btn small" id="voiceAllow">Zezwól na mikrofon</button>'}</div></div>` +
     (ready ? '<div class="set-row"><span class="set-label">Powiedz coś</span><div class="set-meter"><i id="voiceMeter"></i></div></div>' : '') +
     SLIDERS.voice.map(slider).join('') +
-    `<p class="muted set-note">${s.voiceMode === 'open' ? 'Mikrofon nadaje cały czas na wybranym kanale. Klawisz przełącza kanał, dopóki go trzymasz: ' : 'Przytrzymaj i mów: '}<kbd>V</kbd> drużyna, z każdej odległości · <kbd>X</kbd> wszyscy w pobliżu, także przeciwnicy.</p>` +
+    `<p class="muted set-note">${s.voiceMode === 'open' ? 'Mikrofon nadaje cały czas na wybranym kanale. Klawisz przełącza kanał, dopóki go trzymasz: ' : 'Przytrzymaj i mów: '}<kbd>‹voiceTeam›</kbd> drużyna, z każdej odległości · <kbd>‹voiceNear›</kbd> wszyscy w pobliżu, także przeciwnicy.</p>` +
     '<p class="muted set-note" id="voiceStatus"></p>';
 }
 const inBody = (id) => $('setBody').querySelector('#' + id);
@@ -71,6 +73,31 @@ function bindVoice() {
 function meter() {
   const el = tab === 'voice' && settingsOpen() ? inBody('voiceMeter') : null;
   if (el) el.style.width = Math.round(Math.min(1, voice.level * 5) * 100) + '%';
+}
+
+// Zakładka „Klawisze”: przy każdej czynności dwa pola – kliknięcie czeka na nowy klawisz albo przycisk myszy
+const HELP = 'Kliknij pole i naciśnij nowy klawisz albo przycisk myszy. Esc – anuluj, Delete – usuń klawisz.';
+let keyNote = '', keyWarn = false;
+function keysHtml() {
+  const btn = (id, i) => { const c = bindsOf(id)[i], lost = !bindsOf(id).some(Boolean); return `<button class="key-btn${c ? '' : ' none'}${lost ? ' lost' : ''}" data-act="${id}" data-i="${i}" translate="no">${escAttr(keyName(c))}</button>`; };
+  return `<p class="muted set-note key-help${keyWarn ? ' warn' : ''}" id="keyNote" aria-live="polite">${keyNote || HELP}</p>` +
+    GROUPS.map(([name, list]) => `<h4>${name}</h4>` + list.map(([id, label]) => `<div class="key-row"><span>${label}</span>${btn(id, 0)}${btn(id, 1)}</div>`).join('')).join('') +
+    `<div class="keys-list">${$('controlsTpl').innerHTML}</div>` +
+    '<p class="muted set-note">Uwaga na Ctrl: Ctrl+W zamyka kartę przeglądarki i gra nie może tego zablokować.</p>';
+}
+function bindKeys() {
+  for (const b of $('setBody').querySelectorAll('.key-btn')) b.onclick = () => {
+    const id = b.dataset.act, i = +b.dataset.i, note = $('setBody').querySelector('#keyNote');
+    b.classList.add('wait'); b.textContent = tr('Naciśnij klawisz…'); note.textContent = HELP; note.classList.remove('warn');
+    capture(b, (code) => {
+      if (code === undefined) { b.classList.remove('wait'); b.textContent = keyName(bindsOf(id)[i]); note.classList.remove('warn'); note.textContent = HELP; return; } // bez przerysowania, żeby zadziałało kliknięcie obok
+      keyNote = ''; keyWarn = false;
+      for (const m of assign(id, i, code)) {
+        keyWarn ||= !m.code; keyNote += `<span>${m.code ? 'Zamiana klawiszy:' : 'Klawisz przejęty, przypisz nowy:'}</span> <b>${ACTIONS.get(m.id).name}</b>${m.code ? ` <kbd translate="no">${escAttr(keyName(m.code))}</kbd>` : ''} `;
+      }
+      if (settingsOpen() && tab === 'keys') render();
+    }, () => { note.textContent = 'Tego klawisza nie można przypisać. Wybierz inny.'; note.classList.add('warn'); });
+  };
 }
 
 function render() {
@@ -103,9 +130,9 @@ function render() {
       SLIDERS.video.map(slider).join('') +
       '<p class="muted set-note">Jakość grafiki zmienisz też w grze klawiszem <kbd>F8</kbd>. Niska = bez cieni i efektów, krótszy zasięg widzenia (dla słabszych komputerów).</p>';
   } else {
-    html = `<div class="keys-list">${$('controlsTpl').innerHTML}</div>`;
+    html = keysHtml();
   }
-  $('setBody').innerHTML = html;
+  const top = $('setBody').scrollTop; $('setBody').innerHTML = html; $('setBody').scrollTop = tab === shown ? top : 0; shown = tab;
   for (const r of $('setBody').querySelectorAll('.set-range')) {
     r.oninput = () => {
       const def = Object.values(SLIDERS).flat().find((d) => d[0] === r.dataset.key);
@@ -117,6 +144,7 @@ function render() {
   }
   for (const c of $('setBody').querySelectorAll('input[type=checkbox][data-key]')) c.onchange = () => setSetting(c.dataset.key, c.checked);
   if (tab === 'voice') bindVoice();
+  if (tab === 'keys') bindKeys();
   for (const b of $('setBody').querySelectorAll('[data-q]')) b.onclick = () => { setQualityMode(b.dataset.q); onQuality?.(b.dataset.q); render(); };
   for (const b of $('setBody').querySelectorAll('[data-lang]')) b.onclick = () => { setLang(b.dataset.lang); render(); };
   for (const c of $('setBody').querySelectorAll('[data-gfx]')) c.onchange = () => { setGfxFlag(c.dataset.gfx, c.checked); onQuality?.(c.dataset.gfx === 'fps' ? 'fps' : getQualityMode()); };
@@ -130,20 +158,21 @@ function render() {
 export function openSettings(which) {
   initAudio();
   if (which) tab = which;
+  keyNote = ''; keyWarn = false;
   document.exitPointerLock?.();
   clearInterval(meterTimer); meterTimer = setInterval(meter, 60);
   $('settingsModal').classList.remove('hidden'); document.body.classList.add('settings-open');
   render();
 }
-export function closeSettings() { clearInterval(meterTimer); voice.testMic(false); $('settingsModal').classList.add('hidden'); document.body.classList.remove('settings-open'); }
+export function closeSettings() { cancelCapture(); clearInterval(meterTimer); voice.testMic(false); $('settingsModal').classList.add('hidden'); document.body.classList.remove('settings-open'); }
 export const settingsOpen = () => !$('settingsModal').classList.contains('hidden');
 
 export function initSettingsUI() {
   for (const b of document.querySelectorAll('#setTabs button')) b.onclick = () => { tab = b.dataset.tab; render(); };
   $('setClose').onclick = $('setDone').onclick = closeSettings;
-  $('setReset').onclick = () => { resetSettings(); render(); };
+  $('setReset').onclick = () => { if (tab === 'keys') { keyNote = ''; keyWarn = false; resetBinds(); } else resetSettings(); render(); }; // klawisze wracają osobno, tylko w swojej zakładce
   $('settingsModal').addEventListener('mousedown', (e) => { if (e.target.id === 'settingsModal') closeSettings(); });
-  document.addEventListener('keydown', (e) => { if (e.code === 'Escape' && settingsOpen()) { e.stopPropagation(); closeSettings(); document.dispatchEvent(new Event('settings-esc')); } }, true);
+  document.addEventListener('keydown', (e) => { if (e.code === 'Escape' && settingsOpen() && !capturing()) { e.stopPropagation(); closeSettings(); document.dispatchEvent(new Event('settings-esc')); } }, true);
   voice.onChange = (full) => { if (tab !== 'voice' || !settingsOpen()) return; if (full) render(); else voiceStatus(); };
   applyVolumes(settings());
   onSettings((s) => applyVolumes(s));

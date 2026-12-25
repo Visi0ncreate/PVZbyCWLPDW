@@ -41,6 +41,8 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 3. Host przypisuje każdego do 🚓 POLICJI lub 💰 ZŁODZIEI (może zmieniać przed startem), ustawia tryb gry, czas rundy i przelewy. Mapa jest zawsze ta sama. **Start** jest aktywny, gdy w każdej drużynie jest ≥1 gracz i nikt nie jest nieprzypisany.
 4. Po rundzie: ekran podsumowania, host klika **Powrót do lobby** (drużyny zostają).
 
+Klawisze domyślne – każdy gracz może je zmienić w **Ustawienia → Klawisze** (także na przyciski myszy).
+
 | Klawisz | Akcja |
 |---|---|
 | WASD | ruch / jazda |
@@ -479,6 +481,12 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Przewrót [Q]:** 0,75 s w stronę ruchu (z miejsca do przodu, przy S w tył), z niską sylwetką. W trakcie nie da się strzelać, bić ani skakać. Nie działa w wodzie, w powietrzu, na drabinie ani z ładunkiem. W domku przy misji Kombajn hałasuje jak skok.
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
+
+### Nowości v71 – własne klawisze
+- **Ustawienia → Klawisze:** każda czynność ma dwa pola. Kliknięcie pola czeka na klawisz albo przycisk myszy (lewy: kliknij to samo pole drugi raz), Esc anuluje, Delete usuwa. „Przywróć domyślne” w tej zakładce cofa tylko klawisze.
+- Ten sam klawisz może robić co innego pieszo, w aucie i w powietrzu. Gdy jest zajęty w tym samym miejscu, czynności zamieniają się klawiszami, a jeśli się nie da – pole starej czynności zostaje puste (czerwona ramka).
+- Kod: `client/js/keys.js` (lista czynności, zapis w `pvz_settings.binds`). Gra pyta o czynność (`is('jump')`, `isHeld(keys, 'fwd')`), nie o klawisz. W tekstach `[E]`, `[M]`… podmieniają się same, a `‹brake›` / `‹up*›` wstawia klawisz (wszystkie klawisze) czynności.
+- Na stałe: Esc, ruch myszy, strzałki na dużej mapie, cyfry i strzałki przy kamerach miejskich. Napisy wymalowane na obiektach w świecie zmieniają się od następnej gry. Testy: `tests/v71-klawisze.test.js`.
 
 ### Nowości v70 – broń w dłoni i powalanie
 

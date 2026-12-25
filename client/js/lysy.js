@@ -344,7 +344,7 @@ export class LysyClient {
   context() {
     const g = this.g, LY = this.LY; if (!LY) return null;
     const lc = this.lc || {}, me = g.me, thief = g.team === 'thieves';
-    if (me.ladder) return { text: 'Drabina: do przodu – w górę, do tyłu – w dół, spacja – zeskocz' };
+    if (me.ladder) return { text: 'Drabina: do przodu – w górę, do tyłu – w dół, ‹jump› – zeskocz' };
     if (me.perch) {
       const b = me.perch;
       const hg = (lc.hg || []).find((h) => h.b === b.i);

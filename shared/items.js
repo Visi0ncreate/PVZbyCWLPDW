@@ -14,7 +14,7 @@ export const ITEMS = [
   I({ id: 'cuffs', kind: 'tool', name: 'Kajdanki', team: 'police', price: 0, model: 'cuffs',
       desc: 'Bez kajdanek nie zatrzymasz złodzieja. Podejdź do sparaliżowanego, powalonego lub osłabionego złodzieja i naciśnij [E].' }),
   I({ id: 'medkit', kind: 'consumable', name: 'Apteczka', price: 600, stack: 3, heal: 50, model: 'medkit',
-      desc: 'Leczy 50 HP. Wybierz ją na pasku (1–5) i kliknij LPM. Do 3 sztuk w jednym miejscu.' }),
+      desc: 'Leczy 50 HP. Wybierz ją na pasku (‹slots›) i naciśnij ‹fire›. Do 3 sztuk w jednym miejscu.' }),
   // v67: kamizelka – nie zajmuje miejsca w ekwipunku, zakłada się od razu przy zakupie u NPC w bazie
   I({ id: 'vest', kind: 'armor', name: 'Pancerz', price: 2000, armor: 50, droppable: false, model: 'vest',
       desc: 'Dodaje 50 HP ponad pełne zdrowie. Obrażenia najpierw zabiera pancerz, dopiero potem zdrowie. Działa do zużycia; przepada po powaleniu, śmierci i w areszcie.' }),
@@ -29,10 +29,10 @@ export const ITEMS = [
   // v19: nagroda z misji Ślusarza – paralotnia. Leży w ekwipunku (nie trzeba jej trzymać w ręku):
   // zejście z krawędzi dachu wieżowca otwiera ją samo i można bezpiecznie sfrunąć na ziemię.
   I({ id: 'paraglider', kind: 'tool', name: 'Paralotnia', team: 'thieves', price: 0, model: 'paraglider',
-      desc: 'Nagroda od Rybaka. Mając ją w ekwipunku, zejdź z krawędzi dachu wieżowca – paralotnia otworzy się sama. Kierunek – myszką albo A/D (zakręt), W: nurkuj i rozpędź się, S: wyrównaj i zwolnij.' }),
+      desc: 'Nagroda od Rybaka. Mając ją w ekwipunku, zejdź z krawędzi dachu wieżowca – paralotnia otworzy się sama. Kierunek – myszką albo ‹left›/‹right› (zakręt), ‹fwd›: nurkuj i rozpędź się, ‹back›: wyrównaj i zwolnij.' }),
   // v20: nagroda za przejście całego wieżowca jubilera – jednorazowa lotnia (znika po wylądowaniu).
   I({ id: 'hangglider', kind: 'tool', name: 'Lotnia', team: 'thieves', price: 0, model: 'hangglider',
-      desc: 'Jednorazowa lotnia z dachu jubilera. Mając ją w ekwipunku, zejdź z krawędzi dachu wieżowca – rozłoży się sama. Szybsza od paralotni. Kierunek – myszką albo A/D (zakręt), W: nurkuj i rozpędź się, S: wyrównaj i wznieś się z rozpędu. Po wylądowaniu znika. Bez lotni skok z wieżowca to śmierć!' }),
+      desc: 'Jednorazowa lotnia z dachu jubilera. Mając ją w ekwipunku, zejdź z krawędzi dachu wieżowca – rozłoży się sama. Szybsza od paralotni. Kierunek – myszką albo ‹left›/‹right› (zakręt), ‹fwd›: nurkuj i rozpędź się, ‹back›: wyrównaj i wznieś się z rozpędu. Po wylądowaniu znika. Bez lotni skok z wieżowca to śmierć!' }),
   // v42: łup z gablot jubilera – układa się w stosy, zamienia się na gotówkę dopiero w lombardzie.
   ...CRATE_KINDS.map((k) => I({ id: k.id, kind: 'jewel', name: k.item, team: 'thieves', stack: 99, model: 'jw_' + k.id,
     desc: 'Łup od jubilera. Sprzedasz go w dowolnym lombardzie: podejdź do lady i naciśnij [E]. Uważaj – policja odbierze ci go przy zatrzymaniu.' })),

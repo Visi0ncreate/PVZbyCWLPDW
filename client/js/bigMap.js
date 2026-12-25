@@ -1,5 +1,6 @@
 // v51: duża mapa pod [M] – okno, przybliżanie kółkiem, przesuwanie przeciąganiem, przyciski i legenda.
 // Sam rysunek robi Hud.drawMap (ikony, trasy, gracze) na kafelkach z mapBase.js.
+import { actionsOf, mouseKey } from './keys.js';
 import { MapView, ZOOM_STEP, niceScale } from './mapView.js';
 import { islandBounds } from './mapBase.js';
 
@@ -29,7 +30,7 @@ export class BigMap {
     on(this.el, 'mousedown', (e) => e.preventDefault()); // przyciski nie przejmują klawiatury (Spacja to hamulec i skok)
     on($('bmIn'), 'click', () => this.zoom(ZOOM_STEP ** 2)); on($('bmOut'), 'click', () => this.zoom(ZOOM_STEP ** -2));
     on($('bmMe'), 'click', () => this.toMe()); on($('bmAll'), 'click', () => this.whole()); on($('bmClose'), 'click', () => this.toggle(false));
-    on(document, 'keydown', (e) => this.onKey(e)); on(document, 'keyup', (e) => this.held.delete(e.code)); on(window, 'blur', () => this.held.clear());
+    on(document, 'keydown', (e) => this.onKey(e)); on(document, 'mousedown', (e) => this.onKey(mouseKey(e))); on(document, 'keyup', (e) => this.held.delete(e.code)); on(window, 'blur', () => this.held.clear());
   }
 
   get open() { return !this.el.classList.contains('hidden'); }
@@ -45,10 +46,10 @@ export class BigMap {
 
   onKey(e) {
     if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'SELECT' || e.ctrlKey || e.metaKey) return;
-    const dir = e.code === 'Equal' || e.code === 'NumpadAdd' ? 1 : e.code === 'Minus' || e.code === 'NumpadSubtract' ? -1 : 0;
+    const acts = actionsOf(e.code), dir = acts.includes('zoomIn') ? 1 : acts.includes('zoomOut') ? -1 : 0;
     if (!this.open) { if (dir && !e.repeat) this.hud.zoomMini(dir); return; } // przy zamkniętej mapie te klawisze zmieniają zasięg minimapy
     if (dir) this.zoom(ZOOM_STEP ** (dir * 1.5));
-    else if (PANS[e.code]) { e.preventDefault(); this.goal = null; this.held.add(e.code); }
+    else if (PANS[e.code] && !acts.includes('map')) { e.preventDefault(); this.goal = null; this.held.add(e.code); }
   }
 
   // Płynne dojście do nowego kadru: cel liczymy od razu, a widok goni go w update().
