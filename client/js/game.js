@@ -66,7 +66,7 @@ const $ = (id) => document.getElementById(id);
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _s = { x: 0, y: 0, z: 0, yaw: 0 };
 const _s3 = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(); // v27: wychylenie przez okno
 const TRACERS = 24;
-const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'], DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb']; // jak w server/game.js
+const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'], DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb', 'wl']; // jak w server/game.js
 // Animacja postaci i pojazdów rzadziej z daleka: [odległość, odstęp między aktualizacjami w s]
 const ANIM_LOD = [[30, 0], [70, 1 / 30], [120, 1 / 15], [Infinity, 1 / 8]];
 const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; return 1 / 8; };
@@ -362,7 +362,7 @@ export class GameClient {
       <li>Samolot: <b>10 uderzeń łomem</b> w zamek (policja dostaje zgłoszenie) · W/S gaz/hamulec, A/D skręt, Spacja ↑, Ctrl/C ↓ · start od ${MISSION_PLANE.stall} km/h</li>
       <li>Przeleć nad dachem <b>wyższego</b> wieżowca w Jastrzębim Mieście, a samolot sam na nim zaparkuje – <b>Wieży Zachodniej</b> (zielony słup, na mapie). Niższa wieża się nie liczy.</li>
       <li>Uderzenie w budynek, w wodę albo zbyt twarde przyziemienie = wybuch: giniesz i odradzasz się w losowej kryjówce, robota przepada${(S.planeCrashShare || 0) > 0 ? ` (odszkodowanie ${fmtM((S.lootThreshold || 100000) * S.planeCrashShare)})` : ''}</li>
-      <li>Nagroda: <b>${fmtM(reward)}</b> gotówki dla załogi samolotu, po równo (${S.half ? '' : `${Math.round((S.missionRewardShare ?? 0.35) * 100)}% celu, ale `}nie do sejfu) + <b>paralotnia</b> – zejdź z krawędzi dachu i leć · przerwa między zleceniami ${S.missionCooldownSec ?? 200} s</li></ul>
+      <li>Nagroda: <b>${fmtM(reward)}</b> gotówki dla załogi samolotu, po równo (nie do sejfu) + <b>paralotnia</b> – zejdź z krawędzi dachu i leć · przerwa między zleceniami ${S.missionCooldownSec ?? 200} s</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
     const btn = $('missionAccept'); btn.disabled = !can;
     btn.onclick = () => { this.net.send({ t: 'mission', a: 'start' }); this.closeMission(); };

@@ -188,7 +188,6 @@
       <div id="modes" class="modes" role="radiogroup" aria-label="Tryb gry"></div>
       <div id="settings" class="settings">
         <label class="opt"><span class="cap"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Czas rundy</span><span class="stepper"><button type="button" data-step="-1" data-for="setMin" aria-label="Krócej"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button><input id="setMin" type="number" min="1" max="120" value="30" title="Od 1 do 120 minut"><em>min</em><button type="button" data-step="1" data-for="setMin" aria-label="Dłużej"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></span></label>
-        <label class="opt" id="lootLabel"><span class="cap"><svg class="ic" aria-hidden="true"><use href="#i-bag"/></svg>Próg łupu</span><span class="stepper"><button type="button" data-step="-1" data-for="setLoot" aria-label="Mniej"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button><input id="setLoot" type="number" min="1000" step="any" value="100000"><em>$</em><button type="button" data-step="1" data-for="setLoot" aria-label="Więcej"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></span></label>
         <div id="halfInfo" class="opt-note hidden"></div>
         <div id="crewPick" class="opt hidden"><span class="cap"><svg class="ic" aria-hidden="true"><use href="#i-mask"/></svg>Liczba ekip</span><span class="seg" role="radiogroup" aria-label="Liczba ekip"><button type="button" data-crews="2" role="radio" title="1 vs 1">2 ekipy</button><button type="button" data-crews="3" role="radio" title="1 vs 1 vs 1">3 ekipy</button></span></div>
         <label class="chk"><input id="setTransfer" type="checkbox"><span class="switch"></span>Przelewy w drużynie</label>
@@ -230,7 +229,10 @@
         <div id="rainChip" class="hidden"></div>
       </div>
       <!-- prawy górny róg: okrągła minimapa z kompasem -->
-      <div id="minimapWrap"><canvas id="minimap" width="440" height="440"></canvas><div id="zoneName"></div></div>
+      <div id="minimapWrap"><canvas id="minimap" width="440" height="440"></canvas>
+        <!-- v69: obława, pod mapą – tylko złodzieje -->
+        <div id="heatBox" class="hidden" role="img"><span class="ht-t">Obława</span><div class="ht-bar"><i></i><i></i><i></i><i></i><i></i></div><span class="ht-n" id="heatLv">0</span></div>
+      </div>
       <div id="feed"></div>
       <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><b></b></div>
       <div id="doorFade"></div>

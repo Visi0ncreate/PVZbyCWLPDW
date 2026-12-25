@@ -13,6 +13,7 @@ import { MISSION_TRUCK, VEHICLE_BY_ID } from '../../shared/vehicles.js';
 import { dist } from '../../shared/geom.js';
 import { heightAt } from '../../shared/map.js';
 import { payStopper } from './mission.js';
+import * as heat from './heat.js'; // v69
 
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
 export const OWNER_R = 3.2;      // rozmowa z właścicielem
@@ -129,6 +130,7 @@ export function take(g, p) {
     g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Sąsiad zadzwonił na policję – policja zna trasę do wulkanu!' });
     g.notifyPlayer(p, { kind: 'mission', text: `Masz Artura! Połóż go na pace wywrotki ([E] przy tylnej klapie) i jedź na parking przy wulkanie (${Math.round(B.length / 100) / 10} km).`, ttl: 12 });
     p.flaggedUntil = Math.max(p.flaggedUntil || 0, g.now + 8);
+    heat.add(g, p, g.cfg.heat.missionAlert);
   } else g.notifyPlayer(p, { kind: 'info', text: 'Niesiesz Artura. [E] przy tyle wywrotki – na pakę.' });
   return true;
 }
@@ -194,6 +196,7 @@ function succeed(g, v, from) {
   g.thiefDiscount = Math.max(g.thiefDiscount || 0, g.cfg.volcanoDiscount);
   const drv = v.driver && g.players.get(v.driver);
   if (drv) drv.missions = (drv.missions || 0) + 1;
+  heat.addAll(g, v.occupants, g.cfg.heat.missionDone);
   const pc = Math.round(g.cfg.volcanoDiscount * 100);
   g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Artur wpadł do wulkanu! ${fmt(reward)} trafia do sejfu, a wszystkie zakupy złodziei są tańsze o ${pc}% do końca rundy.`, ttl: 14 });
   g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'volcano', text: 'Artur zniknął w kraterze wulkanu – złodzieje dostali zniżkę na wszystko!' });

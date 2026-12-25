@@ -31,11 +31,13 @@ const TIPS = [
   'Motocykl: Shift + W stawia go na tylnym kole. Puszczaj Shift na chwilę, żeby złapać równowagę.',
   'Pick-up z przyczepką: przy cofaniu przyczepka skręca w drugą stronę. Złożyła się? Podjedź kawałek do przodu.',
   'Prawy przycisk myszy przybliża celownik i zmniejsza rozrzut.',
-  'Rybak w porcie ma robotę: bus, łódź, samolot i lądowanie na wieżowcu w Jastrzębim Mieście (35% celu + paralotnia).',
+  'Rybak w porcie ma robotę: bus, łódź, samolot i lądowanie na wieżowcu w Jastrzębim Mieście (35 000 $ + paralotnia).',
   'Koledzy mogą odbić cię z aresztu przy drzwiach w budynku Policji.',
   'M otwiera dużą mapę, Tab ekwipunek, Esc – menu gry i ustawienia.',
   'Policja: w pokoju monitoringu na piętrze komendy [E] włącza kamery miejskie na żywo.',
   'Fotoradarów nie ma na mapie – uprzedza o nich niebieski znak „Kontrola prędkości” z obu stron drogi.',
+  'Złodzieje: im wyższa obława, tym częściej i dokładniej policja widzi cię na mapie. Na poziomie 5 widzi cię cały czas.',
+  'Złodzieje: zgub pościg, a pasek obławy zacznie spadać. Przy zerze nie ma cię na mapie policji.',
   'Złodzieje: za szybka jazda obok fotoradaru zdradza policji twoją pozycję.',
 ];
 // v48: podpowiedzi do trybu z ekipami
@@ -45,7 +47,8 @@ const CREW_TIPS = [
   'Powal rywala i dobij go, a dostaniesz część gotówki, którą miał przy sobie.',
   'Zlecenie należy do ekipy, która wzięła je pierwsza. Reszta może jej tylko przeszkodzić.',
   'Policją steruje komputer. Dostaje te same zgłoszenia o napadach i strzela, ale da się ją zgubić i zastrzelić.',
-  'Fotoradary i strzały ściągają patrol. Policja odpuszcza, gdy przez 15 s cię nie widzi.',
+  'Napady, misje i zabójstwa podnoszą twoją obławę. Im wyższa, tym więcej patroli cię ściga i tym później odpuszczają.',
+  'Przy obławie 0 policja cię nie zaczepia. Pasek spada, gdy zgubisz pościg.',
   ...TIPS.filter((t) => !/Policj|aresztu/.test(t) && !t.startsWith('Złodzieje')),
 ];
 let tipTimer = null;
@@ -155,11 +158,11 @@ function endGame() {
 }
 function toMenu(text) { endGame(); chat.clear(); app.code = null; app.lobby = null; voice.onLobby(); show('menu'); if (text) toast(text, 6000); }
 $('startBtn').onclick = () => net.send({ t: 'start' });
-const sendSettings = () => net.send({ t: 'settings', settings: { lootThreshold: +$('setLoot').value, roundMinutes: +$('setMin').value, allowMoneyTransfer: $('setTransfer').checked } });
-for (const id of ['setLoot', 'setMin', 'setTransfer']) $(id).addEventListener('change', sendSettings);
-// v49: strzałki przy czasie i progu; seria kliknięć idzie na serwer raz, a jego odpowiedź nie cofa wartości w trakcie
+const sendSettings = () => net.send({ t: 'settings', settings: { roundMinutes: +$('setMin').value, allowMoneyTransfer: $('setTransfer').checked } });
+for (const id of ['setMin', 'setTransfer']) $(id).addEventListener('change', sendSettings);
+// v49: strzałki przy czasie; seria kliknięć idzie na serwer raz, a jego odpowiedź nie cofa wartości w trakcie
 let stepTimer = null;
-const STEPS = { setMin: (v, d) => (v + d < 5 || (v <= 5 && d < 0) ? v + d : snap(v, d, 5)), setLoot: (v, d) => snap(v, d, 5000) };
+const STEPS = { setMin: (v, d) => (v + d < 5 || (v <= 5 && d < 0) ? v + d : snap(v, d, 5)) };
 const snap = (v, d, s) => (d > 0 ? Math.floor(v / s) + 1 : Math.ceil(v / s) - 1) * s;
 for (const b of document.querySelectorAll('[data-step]')) b.onclick = () => {
   const el = $(b.dataset.for), v = STEPS[el.id](+el.value || 0, +b.dataset.step);
@@ -168,7 +171,7 @@ for (const b of document.querySelectorAll('[data-step]')) b.onclick = () => {
 };
 
 // v47: tryb gry – karty, wybiera host
-const MODE_ICON = { halves: 'swap', crews: 'mask', classic: 'shield' };
+const MODE_ICON = { halves: 'swap', crews: 'mask' };
 $('modes').innerHTML = MODES.map((m) => `<button type="button" class="mode-card" role="radio" data-mode="${m.id}"><span class="mode-no">Tryb ${m.no}</span>${icon(MODE_ICON[m.id])}<b>${m.name}</b><span class="mode-desc">${m.desc}</span></button>`).join('');
 for (const b of $('modes').children) b.onclick = () => net.send({ t: 'settings', settings: { mode: b.dataset.mode } });
 for (const b of $('crewPick').querySelectorAll('button')) b.onclick = () => net.send({ t: 'settings', settings: { crews: +b.dataset.crews } });
@@ -182,7 +185,6 @@ function renderModes(s, isHost) {
   const halves = s.mode === 'halves', crews = s.mode === 'crews';
   $('crewPick').classList.toggle('hidden', !crews); // v48
   for (const b of $('crewPick').querySelectorAll('button')) { const on = +b.dataset.crews === s.crews; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.disabled = !isHost; }
-  $('lootLabel').classList.toggle('hidden', halves || crews); // w tym trybie nie ma stałego progu
   $('halfInfo').classList.toggle('hidden', !halves);
   $('halfInfo').textContent = `2 połowy po ${minSec(s.roundMinutes * 30)} min`;
 }
@@ -209,7 +211,7 @@ function renderLobby(l) {
   document.querySelectorAll('[data-as]').forEach((b) => b.onclick = () => net.send({ t: 'assign', pid: b.dataset.pid, ...(crews ? { crew: b.dataset.as === '' ? null : +b.dataset.as } : { team: b.dataset.as || null }) }));
   document.querySelectorAll('[data-kick]').forEach((b) => b.onclick = () => net.send({ t: 'kick', pid: b.dataset.kick }));
   const s = l.settings;
-  for (const [id, val] of [['setLoot', s.lootThreshold], ['setMin', s.roundMinutes]]) if (document.activeElement !== $(id) && !stepTimer) $(id).value = val;
+  if (document.activeElement !== $('setMin') && !stepTimer) $('setMin').value = s.roundMinutes;
   renderModes(s, isHost);
   $('setTransfer').checked = s.allowMoneyTransfer;
   for (const el of $('settings').querySelectorAll('input,[data-step]')) el.disabled = !isHost;
@@ -258,20 +260,11 @@ function renderCrewsHead(r) {
 function renderSummary(r) {
   const match = r.mode === 'halves', crews = r.mode === 'crews';
   $('sumMatch').classList.toggle('hidden', !match && !crews); $('sumMatch').classList.toggle('n3', crews && r.crews === 3);
-  if (match) renderMatchHead(r);
-  else if (crews) renderCrewsHead(r);
-  else renderWinner(r);
-  const bank = r.earned ?? r.totalLoot;
+  if (crews) renderCrewsHead(r); else renderMatchHead(r);
   const mm = Math.floor(r.durationSec / 60), ss = String(r.durationSec % 60).padStart(2, '0');
-  $('sumStats').innerHTML = `<div><b>${money(match || crews ? r.totalLoot : bank)}</b>${crews ? `ukradziono łącznie (przepadło ${money(r.lostLoot || 0)})` : match ? `ukradziono łącznie (przejęła policja ${money(r.lostLoot || 0)})` : `zarobili złodzieje (${r.spent ? `w tym zakupy ${money(r.spent)}, ` : ''}ukradziono ${money(r.totalLoot)}, przejęła policja ${money(r.lostLoot || 0)})`}</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)${r.missions ? ` · ${r.missions} ${plural(r.missions, 'zlecenie', 'zlecenia', 'zleceń')}` : ''}</div>${crews ? `<div><b>${r.players.reduce((a, p) => a + p.downs, 0)}</b>powaleń policjantów i rywali</div>` : `<div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji, ${r.breakouts || 0} odbić, ${r.eliminations || 0} eliminacji)</div>`}<div><b>${mm}:${ss}</b>czas ${match ? 'obu połów' : 'rundy'} · ${r.cameraFlashes} fotoradarów</div>`;
+  $('sumStats').innerHTML = `<div><b>${money(r.totalLoot)}</b>${crews ? `ukradziono łącznie (przepadło ${money(r.lostLoot || 0)})` : `ukradziono łącznie (przejęła policja ${money(r.lostLoot || 0)})`}</div><div><b>${r.heists}</b>udane napady (${r.heistsFailed} przerwanych)${r.missions ? ` · ${r.missions} ${plural(r.missions, 'zlecenie', 'zlecenia', 'zleceń')}` : ''}</div>${crews ? `<div><b>${r.players.reduce((a, p) => a + p.downs, 0)}</b>powaleń policjantów i rywali</div>` : `<div><b>${r.arrests}</b>zatrzymania (${r.bails} kaucji, ${r.breakouts || 0} odbić, ${r.eliminations || 0} eliminacji)</div>`}<div><b>${mm}:${ss}</b>czas ${match ? 'obu połów' : 'rundy'} · ${r.cameraFlashes} fotoradarów</div>`;
   renderRanking(r);
   show('summary');
-}
-function renderWinner(r) {
-  const thievesWin = r.winner === 'thieves';
-  $('winner').innerHTML = thievesWin ? '<span class="thf">WYGRYWAJĄ ZŁODZIEJE</span>' : '<span class="pol">WYGRYWA POLICJA</span>';
-  const bank = r.earned ?? r.totalLoot;
-  $('reason').textContent = REASONS[r.reason] + (r.reason === 'time' ? ` Złodzieje zarobili ${money(bank)} ${bank >= r.threshold ? '≥' : '<'} próg ${money(r.threshold)}.` : '');
 }
 
 // v25: ranking po rundzie – MVP, MVP drużyn, wyróżnienia i tabela z miejscami.

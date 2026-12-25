@@ -53,7 +53,7 @@ test('pościg: patrole NPC stają za sobą, a nie jeden w drugim', () => {
       Object.assign(u, { lane: l, s: s - 60 - 14 * i, turn: null, free: null, lat: 0, route: [], uturn: null, stopS: null, goal: null, inc: null, speed: 15, jam: 0, ghostUntil: 0, planAt: 0, target: p.id, seenAt: g.now, seenX: p.x, seenZ: p.z, mode: 'chase' });
     });
     for (let k = 0; k < 20 * 9; k++) {
-      Object.assign(p, { hp: 1e6, state: 'alive', x: l.x0 + l.dx * s, z: l.z0 + l.dz * s, flaggedUntil: g.now + 99 }); for (const u of units) u.seenAt = g.now;
+      Object.assign(p, { heat: 5, hp: 1e6, state: 'alive', x: l.x0 + l.dx * s, z: l.z0 + l.dz * s, flaggedUntil: g.now + 99 }); for (const u of units) u.seenAt = g.now;
       advance(0.05, 0.05); if (k < 2) continue;
       const cars = units.map((u) => g.vehicles.get(u.vid));
       for (let i = 0; i < cars.length; i++) for (let j = 0; j < i; j++) assert.ok(!overlap(box(cars[i]), box(cars[j])), `patrole ${j + 1} i ${i + 1} po ${(k / 20).toFixed(1)} s`);

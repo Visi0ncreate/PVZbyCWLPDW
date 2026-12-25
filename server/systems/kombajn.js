@@ -15,6 +15,7 @@ import { heightAt, areaAt, townAt, resolveCircle } from '../../shared/map.js';
 import * as K from '../../shared/kombajn.js';
 import { placeTrailer, clampBend } from '../../shared/trailer.js';
 import { payStopper, noteStop } from './mission.js';
+import * as heat from './heat.js'; // v69
 import * as jeweler from './jeweler.js';
 
 const { ITEMS, SEARCH, NOISE } = K;
@@ -125,6 +126,7 @@ function leave(g, p) {
 }
 function alert(g, text) {
   const M = g.kombajn, H = g.map.home;
+  if (!M.alerted) heat.addAll(g, M.crew, g.cfg.heat.missionAlert);
   M.alerted = true;
   g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'kombajn', text, x: H.outside.x, z: H.outside.z, ttl: 40 });
 }
@@ -262,6 +264,7 @@ export function sell(g, p) {
     g.notifyPlayer(q, { kind: 'loot', text: `Twoja część za łup z domku: +${fmt(got)}. Zanieś gotówkę do sejfu!`, ttl: 10 });
   }
   g.stats.totalLoot += S.value; g.stats.missions = (g.stats.missions || 0) + 1;
+  heat.addAll(g, crew.map((q) => q.id), g.cfg.heat.missionDone);
   g.fx({ k: 'kbSold', x: S.t.x, z: S.t.z });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Lombard kupił ${S.list.length} rzeczy z domku za ${fmt(S.value)}${crew.length > 1 ? `, po ${fmt(share)} na głowę` : ''}. Włamywacz: „I to ja rozumiem!”`, ttl: 14 });
   if (M.alerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'kombajn', text: 'Łup z okradzionego domu trafił do lombardu. Sprawcy uciekli.' });

@@ -21,10 +21,10 @@ test('głos: „W pobliżu” cichnie z odległością i milknie za granicą zas
 });
 
 test('głos: drużyna słyszy tylko swoich, w trybie ekip liczy się ekipa', () => {
-  assert.ok(teamHears({ team: 'police' }, { team: 'police' }, 'classic'));
-  assert.ok(!teamHears({ team: 'police' }, { team: 'thieves' }, 'classic'));
-  assert.ok(!teamHears({ team: 'police' }, { team: null }, 'classic'));
-  assert.ok(teamHears({ team: null }, { team: 'thieves' }, 'classic'));
+  assert.ok(teamHears({ team: 'police' }, { team: 'police' }, 'halves'));
+  assert.ok(!teamHears({ team: 'police' }, { team: 'thieves' }, 'halves'));
+  assert.ok(!teamHears({ team: 'police' }, { team: null }, 'halves'));
+  assert.ok(teamHears({ team: null }, { team: 'thieves' }, 'halves'));
   assert.ok(!teamHears({ crew: 0, team: 'thieves' }, { crew: 1, team: 'thieves' }, 'crews'));
   assert.ok(teamHears({ crew: 0 }, { crew: 0 }, 'crews'));
 });

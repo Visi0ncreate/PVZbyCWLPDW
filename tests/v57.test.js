@@ -8,7 +8,7 @@ import { NpcSim } from '../shared/npcsim.js';
 import { generateMap } from '../shared/map.js';
 
 test('lobby: czas gry od 1 do 120 minut we wszystkich trybach', () => {
-  for (const mode of ['classic', 'halves', 'crews']) {
+  for (const mode of ['halves', 'crews']) {
     const mgr = new LobbyManager({ autoTick: false, configOverrides: { npcPedestrians: 0, npcCars: 0 } }), msgs = [];
     const conn = { send: (m) => msgs.push(m), close() {} }, lobby = mgr.create(conn, 'Host', 'TEST1');
     const set = (roundMinutes) => { mgr.handle(conn, { t: 'settings', settings: { mode, roundMinutes } }); return lobby.settings.roundMinutes; };

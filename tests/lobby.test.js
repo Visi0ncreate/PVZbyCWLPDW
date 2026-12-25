@@ -56,12 +56,12 @@ test('lobby: kod, dołączanie, przypisanie drużyn, walidacja i start', async (
     host.send({ t: 'assign', pid: wa.pid, team: 'thieves' });
     host.send({ t: 'assign', pid: wb.pid, team: 'police' });
     host.send({ t: 'assign', pid: wb.pid, team: 'thieves' }); // zmiana przypisania
-    host.send({ t: 'settings', settings: { townCount: 7, lootThreshold: 50000 } }); // townCount jest już ignorowane – mapa jest stała
-    await host.wait((m) => m.t === 'lobby' && m.errors.length === 0 && m.settings.lootThreshold === 50000 && m.settings.townCount === undefined);
+    host.send({ t: 'settings', settings: { townCount: 7, lootThreshold: 50000, roundMinutes: 20 } }); // townCount i lootThreshold są ignorowane – mapa jest stała, a progu łupu już nie ma (v69)
+    await host.wait((m) => m.t === 'lobby' && m.errors.length === 0 && m.settings.roundMinutes === 20 && m.settings.lootThreshold === undefined && m.settings.townCount === undefined);
     host.send({ t: 'start' });
     const gs = await a.wait((m) => m.t === 'gameStart');
     assert.equal(gs.setup.townCount, undefined);
-    assert.equal(gs.setup.lootThreshold, 50000);
+    assert.equal(gs.setup.lootThreshold, 100000); assert.equal(gs.setup.half.n, 1);
     assert.equal(gs.setup.players.filter((p) => p.team === 'thieves').length, 2);
     const snap = await a.wait((m) => m.t === 's');
     assert.equal(snap.p.length, 3);
@@ -80,7 +80,7 @@ test('lobby: kod, dołączanie, przypisanie drużyn, walidacja i start', async (
     // koniec gry: host się rozłącza na stałe -> drużyna policji pusta -> walkower
     host.send({ t: 'leave' });
     const end = await a.wait((m) => m.t === 'end', 3000);
-    assert.equal(end.result.winner, 'thieves');
+    assert.equal(end.result.winner, 'A'); assert.equal(end.result.reason, 'forfeit');
     const lob = await a.wait((m) => m.t === 'lobby' && m.state === 'summary');
     // nowy host może wrócić do lobby
     const newHost = lob.hostId === wa.pid ? a : b2;

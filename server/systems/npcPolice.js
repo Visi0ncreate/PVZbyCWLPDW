@@ -9,6 +9,7 @@ import { heightAt, resolveCircle, DEEP_WATER } from '../../shared/map.js';
 import { WEAPON_BY_ID } from '../../shared/weapons.js';
 import { TEAMS } from '../../shared/config.js';
 import { dist } from '../../shared/geom.js';
+import { level } from './heat.js';
 
 const CARS = ['p_sedan', 'p_compact', 'p_suv', 'p_sedan', 'p_coupe', 'p_compact'];
 const NAMES = ['Kowalik', 'Mazur', 'Wrona', 'Dudek', 'Zając', 'Pawlik', 'Sikora', 'Baran', 'Lis', 'Kozioł', 'Gil', 'Kruk'];
@@ -16,7 +17,6 @@ const GUN = 'glock';
 const RUN = 5.4, WALK = 1.6;          // m/s – bieg w pościgu, spokojny chód
 const SIREN = { street: 17, road: 31 }, ACC = 6.5, BRAKE = 9, BRAKE_MAX = 16; // m/s, m/s²
 const DISMOUNT = 32, REMOUNT = 60;    // m – kiedy policjanci wysiadają i kiedy wracają do auta
-const GIVE_UP = 15;                   // s bez kontaktu – patrol traci trop
 const AIM_ARC = 1.85;                 // policjant wychyla się z okna także w przód (gracz: WINDOW_ARC)
 const BODY_SEC = 9, WRECK_SEC = 25;
 const angle = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -98,23 +98,21 @@ export function onReport(g, ev) {
   if (!g.npcPolice || !Number.isFinite(ev.x)) return;
   if (ev.kind === 'heistAlert') dispatch(g, { x: ev.x, z: ev.z, sec: (ev.ttl || 40) + 30, tg: ev.tg }, ev.tg ? 1 : 2);
   else if (ev.kind === 'missionAlert') dispatch(g, { x: ev.x, z: ev.z, sec: (ev.ttl || 40) + 30 }, 2);
-  else if (ev.kind === 'camera') dispatch(g, { x: ev.x, z: ev.z, sec: 30 }, 1, 800);
+  else if (ev.kind === 'camera' && [...g.players.values()].some((q) => level(q) && dist(q.x, q.z, ev.x, ev.z) < 60)) dispatch(g, { x: ev.x, z: ev.z, sec: 30 }, 1, 800);
 }
-function dispatch(g, { x, z, sec }, count, maxD = Infinity) {
+// who – do tego złodzieja (jadących już do niego nie liczy drugi raz), force – odwołuje patrol także z innego zgłoszenia
+function dispatch(g, { x, z, sec, who }, count, maxD = Infinity, force = false) {
   const list = g.npcPolice.units.map((u) => ({ u, v: g.vehicles.get(u.vid) }))
-    .filter(({ u, v }) => v && !u.target && alive(g, u).length && (!u.inc || dist(u.inc.x, u.inc.z, x, z) < 60))
+    .filter(({ u, v }) => v && !u.target && alive(g, u).length && (!who || u.inc?.who !== who) && (force || !u.inc || dist(u.inc.x, u.inc.z, x, z) < 60))
     .map((o) => ({ ...o, d: dist(o.v.x, o.v.z, x, z) })).filter((o) => o.d < maxD).sort((a, b) => a.d - b.d).slice(0, count);
-  for (const { u } of list) { u.inc = { x, z, until: g.now + sec + 60, onSite: sec, seen: 0 }; u.mode = 'respond'; u.route = []; u.planAt = 0; }
+  for (const { u } of list) { u.inc = { x, z, who, until: g.now + sec + 60, onSite: sec, seen: 0 }; u.mode = 'respond'; u.route = []; u.planAt = 0; }
 }
 
 // ---------------------------------------------------------------- cel pościgu
-// Ścigany: goniony, po strzałach, błysku fotoradaru albo podczas zgłoszonego napadu / misji.
-function wanted(g, p) {
-  if (p.chaseUntil > g.now || p.flaggedUntil > g.now) return true;
-  for (const h of g.heists.values()) if (h.thiefId === p.id && h.alerted) return true;
-  const v = p.vehicleId && g.vehicles.get(p.vehicleId), key = v && v.mission && g._mission.missionKeyOfVehicle(v);
-  return !!(key && (g[key]?.alerted || g[key]?.planeAlerted));
-}
+// v69: o tym, kogo i jak zawzięcie goni patrol, decyduje poziom obławy (heatPolice w shared/config.js). Poziom 0 = spokój.
+const manners = (g, p) => g.cfg.heatPolice[level(p)];
+const hunters = (g, p) => g.npcPolice.units.filter((o) => o.target === p.id).length;
+const engaged = (g, p) => g.npcPolice.units.filter((o) => o.target === p.id || o.inc?.who === p.id).length; // ścigają albo już do niego jadą
 function fair(g, p) { return p && p.team === TEAMS.THIEVES && p.connected && p.state === 'alive' && !g.isInBase(p); }
 function hunt(g, u, p) { u.target = p.id; u.seenAt = g.now; u.seenX = p.x; u.seenZ = p.z; u.mode = 'chase'; u.planAt = 0; for (const c of copsOf(g, u)) { c.hunt = p.id; c.aimFrom = g.now + 0.8 + g.random() * 0.5; } }
 function lose(g, u) {
@@ -132,21 +130,22 @@ function look(g, u, eyes) {
   const now = g.now, p = u.target && g.players.get(u.target);
   if (p) {
     const d = dist(eyes[0].x, eyes[0].z, p.x, p.z);
-    if (!fair(g, p) || d > g.cfg.npcPoliceChaseMax) return lose(g, u);
-    u.sight = eyes.some((c) => dist(c.x, c.z, p.x, p.z) < g.cfg.npcPoliceSight * 1.4 && sees(g, c, p));
-    if (now > (u.radioAt || 0)) { // przez radio: najbliższy wolny patrol dołącza (najwyżej trzy na jednego)
+    const H = manners(g, p);
+    if (!H || !fair(g, p) || d > g.cfg.npcPoliceChaseMax * H.far) return lose(g, u);
+    u.sight = eyes.some((c) => dist(c.x, c.z, p.x, p.z) < g.cfg.npcPoliceSight * H.sight * 1.4 && sees(g, c, p));
+    if (now > (u.radioAt || 0)) { // przez radio: najbliższy wolny patrol dołącza (im wyższa obława, tym więcej patroli)
       u.radioAt = now + 20;
-      if (g.npcPolice.units.filter((o) => o.target === p.id).length < 3) dispatch(g, { x: p.x, z: p.z, sec: 20 }, 1, 900);
+      if (engaged(g, p) < H.units) dispatch(g, { x: p.x, z: p.z, sec: 20, who: p.id }, 1, 900);
     }
-    if (u.sight || d < 25) { u.seenAt = now; u.seenX = p.x; u.seenZ = p.z; } else if (now - u.seenAt > GIVE_UP) return lose(g, u);
+    if (u.sight || d < 25) { u.seenAt = now; u.seenX = p.x; u.seenZ = p.z; } else if (now - u.seenAt > H.giveUp) return lose(g, u);
     return;
   }
   let best = null;
   for (const q of g.players.values()) {
-    if (q.npc || !fair(g, q)) continue;
-    const d = Math.min(...eyes.map((c) => dist(c.x, c.z, q.x, q.z)));
-    const suspect = wanted(g, q) || (u.inc && dist(q.x, q.z, u.inc.x, u.inc.z) < 22 && dist(eyes[0].x, eyes[0].z, u.inc.x, u.inc.z) < 60);
-    if (d < g.cfg.npcPoliceSight && suspect && (!best || d < best.d) && eyes.some((c) => sees(g, c, q))) best = { q, d };
+    const H = manners(g, q);
+    if (q.npc || !H || !fair(g, q) || hunters(g, q) >= H.units) continue;
+    const d = Math.min(...eyes.map((c) => dist(c.x, c.z, q.x, q.z))), w = d / level(q); // z dwóch bliskich ważniejszy ten z wyższą obławą
+    if (d < g.cfg.npcPoliceSight * H.sight && (!best || w < best.w) && eyes.some((c) => sees(g, c, q))) best = { q, w };
   }
   if (best) hunt(g, u, best.q);
 }
@@ -366,9 +365,9 @@ function fire(g, c, p, v) {
   if (v) { const def = VEHICLE_BY_ID[v.def], seat = v.occupants.indexOf(c.id); if (!canWindowShoot(def, seat) || !windowAimOk(v, windowSeat(def, seat).side, p.x - v.x, p.z - v.z, AIM_ARC)) return; o = windowPos(v, def, seat); o.y += 0.2; c.windowUntil = now + 1.5; }
   const pv = p.vehicleId && g.vehicles.get(p.vehicleId), ty = pv ? pv.y + 0.9 : p.y + (p.crouch ? 0.5 : 1);
   const d = Math.hypot(p.x - o.x, ty - o.y, p.z - o.z); if (d > WEAPON_BY_ID[GUN].range * 0.9) return;
-  const err = g.cfg.npcPoliceSpread * (1 + Math.min(1, (p.speed || 0) / 9) * 0.8 + (v ? 0.6 : 0)), gs = () => (g.random() + g.random() + g.random() - 1.5) * 2 * err;
+  const H = manners(g, p) || g.cfg.heatPolice[1], err = g.cfg.npcPoliceSpread * H.spread * (1 + Math.min(1, (p.speed || 0) / 9) * 0.8 + (v ? 0.6 : 0)), gs = () => (g.random() + g.random() + g.random() - 1.5) * 2 * err;
   const yaw = Math.atan2(p.x - o.x, p.z - o.z) + gs(), pit = Math.asin(clamp((ty - o.y) / d, -1, 1)) + gs() * 0.6;
-  c.yaw = yaw; c.nextShot = now + 0.95 + g.random() * 0.7;
+  c.yaw = yaw; c.nextShot = now + (0.95 + g.random() * 0.7) * H.pause;
   g._combat.shoot(g, c, { ox: o.x, oy: o.y, oz: o.z, dx: Math.sin(yaw) * Math.cos(pit), dy: Math.sin(pit), dz: Math.cos(yaw) * Math.cos(pit) });
 }
 
@@ -378,6 +377,14 @@ function dismount(g, u, v) { u.speed = 0; v.speed = 0; for (const c of alive(g, 
 export function update(g, now, dt) {
   if (!g.npcPolice || dt <= 0) return;
   for (const u of g.npcPolice.units) stepUnit(g, u, now, dt);
+  // v69: poziom 4 i 5 – centrala sama szuka złodzieja i wysyła wolny patrol tam, gdzie on teraz jest
+  for (const p of g.players.values()) {
+    const H = !p.npc && fair(g, p) && manners(g, p);
+    if (!H || !H.search || now < (p.searchAt || 0)) continue;
+    p.searchAt = now + H.search;
+    for (const u of g.npcPolice.units) if (u.inc?.who === p.id) Object.assign(u.inc, { x: p.x, z: p.z, until: now + 80, seen: 0 }); // świeża pozycja przez radio
+    if (engaged(g, p) < H.units) dispatch(g, { x: p.x, z: p.z, sec: 20, who: p.id }, 1, Infinity, level(p) === 5);
+  }
 }
 function stepUnit(g, u, now, dt) {
   for (const c of copsOf(g, u)) if (c.state === 'downed' && now - c.downedAt > BODY_SEC) { dropCop(g, c); u.cops = u.cops.filter((id) => id !== c.id); }

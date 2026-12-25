@@ -62,7 +62,7 @@ test('zakupy policji, tuning, przelewy i kaucja nie podnoszą zarobionych pieni�
   assert.equal(g.teamEarned, 0);
 });
 
-test('tryb klasyczny: sejf + zakupy ≥ próg = wygrana złodziei; o dolara mniej = policja', () => {
+test('pojedyncza runda (bez lobby): sejf + zakupy ≥ próg = wygrana złodziei; o dolara mniej = policja', () => {
   for (const [miss, winner] of [[0, 'thieves'], [1, 'police']]) {
     const c = makeGame({ config: quiet }), g = c.game, p = at(c, 't0', 'vehicles');
     p.money = car.price; g.handle('t0', { t: 'buyVehicle', id: car.id });
