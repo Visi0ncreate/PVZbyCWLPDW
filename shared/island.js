@@ -113,7 +113,7 @@ export const ROADS = [
   // Jasło ↔ komenda (most na rzece)
   [[760, 412], [850, 412], [1010, 410]],
   // Jasło ↔ Rotex / południe
-  [[690, 545], [690, 598]],
+  [[690, 556.46], [690, 598]], // v66: kończy się na skrajnej ulicy (wcześniej wchodziła w kwartał, który przez to był pustym placem asfaltu)
   // droga pod Szerzynami: zachód → Jasło
   [[205, 396], [330, 388], [380, 387], [440, 386], [546, 386], [580, 420]],
   [[546, 386], [550, 560], [546, 604]],

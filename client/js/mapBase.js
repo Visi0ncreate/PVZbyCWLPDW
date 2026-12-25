@@ -2,6 +2,8 @@
 // teren i linia brzegowa z siatki wysokości, drogi, mosty, bloki, budynki i drzewa – więc gdy coś zmieni miejsce, mapa zmieni się sama.
 // Obraz jest dzielony na kafelki w kilku skalach (rysowane przy pierwszym użyciu), dzięki czemu przybliżenie pozostaje ostre.
 
+import { LOT, BAY, ROWS, DRIVES, ISLAND } from '../../shared/parking.js'; // względna, żeby test wczytał ten plik w Node
+
 const TILE = 512;                    // bok kafelka w pikselach
 const LEVELS = 4;                    // skale: poziom 0 = cała wyspa w 2048 px, każdy następny 2× dokładniejszy
 const CACHE = 72;                    // ile kafelków dokładniejszych poziomów trzymać w pamięci
@@ -264,7 +266,10 @@ export class MapBase {
       if (!seesBox(w.x0, w.x1, w.z0, w.z1)) continue;
       const x = (w.x0 + w.x1) / 2, z = (w.z0 + w.z1) / 2, t = m.towns[w.town], d = t?.districts.find((q) => Math.abs(x - q.cx) < q.hw && Math.abs(z - q.cz) < q.hd);
       rect(x, z, w.x1 - w.x0, w.z1 - w.z0, 3, PAVE);
-      if (d) rect(x, z, w.x1 - w.x0 - 6, w.z1 - w.z0 - 6, 2, d.type === 'residential' ? '#92b765' : d.type === 'industrial' ? '#b1aea6' : '#c3bcac');
+      if (w.parking) { // v66: parking – asfalt z miejscami i wysepką
+        rect(x, z, LOT * 2, LOT * 2, 1, '#686e79'); for (const D of DRIVES) rect(x + D.x, z + D.side * 19, D.w, 3.6, 0, '#686e79'); rect(x, z, ISLAND.w, ISLAND.d + 0.6, 0.6, '#92b765');
+        if (lvl) for (const r of ROWS) for (let i = 0; i <= r.n; i++) rect(x + r.x0 + i * BAY, z + r.z, 0.3, r.dep, 0, 'rgba(255,255,255,.7)');
+      } else if (d) rect(x, z, w.x1 - w.x0 - 6, w.z1 - w.z0 - 6, 2, d.type === 'residential' ? '#92b765' : d.type === 'industrial' ? '#b1aea6' : '#c3bcac');
     }
     if (lvl) { ctx.setLineDash([3, 4.5]); ctx.lineCap = 'butt'; ctx.beginPath(); for (const r of m.roads) if (r.kind === 'street' && seesBox(Math.min(r.ax, r.bx), Math.max(r.ax, r.bx), Math.min(r.az, r.bz), Math.max(r.az, r.bz))) { const l = Math.hypot(r.bx - r.ax, r.bz - r.az), ux = ((r.bx - r.ax) / l) * 7, uz = ((r.bz - r.az) / l) * 7; ctx.moveTo(r.ax + ux, r.az + uz); ctx.lineTo(r.bx - ux, r.bz - uz); } line(null, 'rgba(255,255,255,.6)', Math.max(0.35, px(0.7))); ctx.setLineDash([]); ctx.lineCap = 'round'; }
 

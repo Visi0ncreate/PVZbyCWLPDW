@@ -16,12 +16,13 @@ function buildLayout(map) {
   const inBuilding = (x, z, m) => map.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + m && Math.abs(z - b.z) < b.d / 2 + m);
   const inTown = (x, z, m = 12) => map.towns.some((t) => x > t.minX - m && x < t.maxX + m && z > t.minZ - m && z < t.maxZ + m), inBase = (x, z, m = 10) => map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + m && Math.abs(z - b.z) < b.halfD + m);
   const onBridge = (x, z, m = 6) => map.bridges.some((b) => x > b.minX - m && x < b.maxX + m && z > b.minZ - m && z < b.maxZ + m);
+  const TG = map.volcanoMission.garage, byTruckGate = (x, z) => Math.abs(x - TG.x) < TG.w / 2 + 1 && z < TG.doorZ + 1 && z > TG.doorZ - 9; // v66: wyjazd wywrotki bez znaków
   const put = (kind, x, y, z, yaw, extra) => {
     const c = Math.cos(yaw), s = Math.sin(yaw), legs = (kind === 'boardPosts' ? [-1.2, 0, 1.2] : [0]).map((a) => [x + c * a, z - s * a]);
     items.push({ i: items.length, kind, x, y, z, yaw, legs, ...extra });
   };
   const sign = (x, z, yaw, ...signs) => { // słupek ze znakami jeden pod drugim, przodem do kierowcy
-    if (nearHwy(x, z, 6.4) || inBuilding(x, z, 0.4) || onBridge(x, z, 0) || items.some((q) => Math.hypot(q.x - x, q.z - z) < 1.6)) return;
+    if (nearHwy(x, z, 6.4) || inBuilding(x, z, 0.4) || onBridge(x, z, 0) || byTruckGate(x, z) || items.some((q) => Math.hypot(q.x - x, q.z - z) < 1.6)) return;
     put('post', x, ground(x, z), z, yaw, { signs });
   };
   // miejsce przy ramieniu skrzyżowania: d – odległość od środka, o – od krawędzi jezdni na zewnątrz, side 1 = prawa strona nadjeżdżającego
@@ -97,6 +98,8 @@ function buildLayout(map) {
 
   // --- słupki przystanków
   for (const s of T.stops) { const c = Math.cos(s.yaw), n = Math.sin(s.yaw); put('post', s.x - c * 2.3 + n * 0.65, ground(s.x, s.z), s.z + n * 2.3 + c * 0.65, s.yaw + Math.PI / 2, { bus: true }); }
+
+  for (const s of map.parking.signs) sign(...s, 'parking'); // v66
 
   const grid = new Map();
   for (const q of items) for (const [x, z] of q.legs) { const k = `${Math.floor(x / CELL)}:${Math.floor(z / CELL)}`; if (!grid.has(k)) grid.set(k, new Set()); grid.get(k).add(q); }
