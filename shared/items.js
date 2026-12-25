@@ -29,7 +29,7 @@ export const ITEMS = [
   // v19: nagroda z misji Ślusarza – paralotnia. Leży w ekwipunku (nie trzeba jej trzymać w ręku):
   // zejście z krawędzi dachu wieżowca otwiera ją samo i można bezpiecznie sfrunąć na ziemię.
   I({ id: 'paraglider', kind: 'tool', name: 'Paralotnia', team: 'thieves', price: 0, model: 'paraglider',
-      desc: 'Nagroda od Ślusarza. Mając ją w ekwipunku, zejdź z krawędzi dachu wieżowca – paralotnia otworzy się sama. Kierunek – myszką albo A/D (zakręt), W: nurkuj i rozpędź się, S: wyrównaj i zwolnij.' }),
+      desc: 'Nagroda od Rybaka. Mając ją w ekwipunku, zejdź z krawędzi dachu wieżowca – paralotnia otworzy się sama. Kierunek – myszką albo A/D (zakręt), W: nurkuj i rozpędź się, S: wyrównaj i zwolnij.' }),
   // v20: nagroda za przejście całego wieżowca jubilera – jednorazowa lotnia (znika po wylądowaniu).
   I({ id: 'hangglider', kind: 'tool', name: 'Lotnia', team: 'thieves', price: 0, model: 'hangglider',
       desc: 'Jednorazowa lotnia z dachu jubilera. Mając ją w ekwipunku, zejdź z krawędzi dachu wieżowca – rozłoży się sama. Szybsza od paralotni. Kierunek – myszką albo A/D (zakręt), W: nurkuj i rozpędź się, S: wyrównaj i wznieś się z rozpędu. Po wylądowaniu znika. Bez lotni skok z wieżowca to śmierć!' }),

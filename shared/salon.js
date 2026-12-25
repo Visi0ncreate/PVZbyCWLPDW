@@ -4,7 +4,7 @@
 //
 // Układ lokalny placu: +lz w stronę ulicy (front), +lx w prawo dla kogoś, kto patrzy na salon z ulicy. Środek kwartału = (0, 0),
 // działka to ±18 m, dookoła jest chodnik.
-export const SALON_AT = { town: 'Jasło', x: 130, z: -78, face: [1, 0] };
+export const SALON_AT = { town: 'Jastrzębie Miasto', x: 130, z: -78, face: [1, 0] };
 export const SHOW = { x: -6, z: -9.6, w: 23, d: 14, h: 6.4, ceil: 4.7 };       // hala salonu
 export const SERV = { x: 11.4, z: -11.1, w: 11.8, d: 11, h: 5, ceil: 4.6 };    // serwis obok
 export const PODIUM_R = 2.75, PODIUM_H = 0.34;

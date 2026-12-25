@@ -9,7 +9,7 @@ import { WEAPON_BY_ID, magPrice } from '../shared/weapons.js';
 
 const map = generateMap();
 
-test('droga w Tatry: łagodna, bez mostów, teren zgodny z drogą, kończy się na parkingu przy kraterze', () => {
+test('droga w Gorące Szczyty: łagodna, bez mostów, teren zgodny z drogą, kończy się na parkingu przy kraterze', () => {
   const rl = map.roadLines.find((r) => r.mountain);
   assert.ok(rl, 'jest droga górska');
   const V = map.volcano, park = V.park;

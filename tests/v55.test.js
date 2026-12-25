@@ -46,7 +46,7 @@ test('do łodzi z przeciwnikiem w środku się nie wsiada; kolega może', () => 
   assert.equal(P('t0').vehicleId, v.id); assert.equal(P('c0').vehicleId, null); assert.equal(P('t1').vehicleId, v.id);
 });
 
-test('kłódkę łodzi Ślusarza da się rozbić łomem z wody; innej broni w wodzie nie ma', () => {
+test('kłódkę łodzi Rybaka da się rozbić łomem z wody; innej broni w wodzie nie ma', () => {
   const ctx = makeGame(), { game } = ctx, M = game.mission, at = game.map.mission.boat;
   const v = { id: 900, def: 'm_boat', team: 'thieves', owner: null, mission: true, x: at.x, y: 0, z: at.z, yaw: at.yaw, speed: 0, hp: 260, driver: null, occupants: [null, null, null, null], locked: true, lockHits: 0 };
   game.vehicles.set(900, v); Object.assign(M, { state: 'active', stage: 'sea', boatId: 900, by: 't0' });

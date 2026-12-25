@@ -10,7 +10,7 @@ import { stepFoot, stepGround, maxPlausibleSpeed } from '../shared/physics.js';
 const map = generateMap();
 const LY = map.lysy;
 
-test('mapa: willa w gąszczu Kopanin, błotna droga, billboardy na placach 5 miast', () => {
+test('mapa: willa w gąszczu Cichej Kniei, błotna droga, billboardy na placach 5 miast', () => {
   assert.ok(LY, 'jest misja Łysego');
   const V = LY.villa;
   assert.equal(townAt(map, V.x, V.z), null);
@@ -27,7 +27,7 @@ test('mapa: willa w gąszczu Kopanin, błotna droga, billboardy na placach 5 mia
   assert.ok(LY.treePosters.length >= 8 && LY.signs.length >= 5);
   assert.ok(isOnRoad(map, V.x, V.z + 10), 'podjazd utwardzony');
   // billboardy
-  assert.deepEqual(LY.boards.map((b) => b.town).sort(), ['Gamrat', 'Jasło', 'Skołyszyn', 'Szerzyny', 'Święcany']);
+  assert.deepEqual(LY.boards.map((b) => b.town).sort(), ['Ciche Wzgórza', 'Jastrzębie Miasto', 'Strefa Przemysłowa', 'Słoneczna Dolina', 'Zielone Pola']);
   for (const b of LY.boards) {
     assert.equal(townAt(map, b.x, b.z)?.name, b.town);
     const f = footPoint(b);

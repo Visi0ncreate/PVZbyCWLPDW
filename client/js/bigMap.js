@@ -6,7 +6,7 @@ import { islandBounds } from './mapBase.js';
 const $ = (id) => document.getElementById(id);
 const PANS = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 const LEGEND = [
-  ['policja', 'Komenda policji'], ['baza', 'Baza złodziei'], ['misja', 'Misja', 'thieves'], ['jubiler', 'Jubiler'], ['sredni-napad', 'Lombard, Orlen'], ['maly-napad', 'Sklep do okradzenia'],
+  ['policja', 'Komenda policji'], ['baza', 'Baza złodziei'], ['misja', 'Misja', 'thieves'], ['jubiler', 'Jubiler'], ['sredni-napad', 'Lombard, Stacja Paliw'], ['maly-napad', 'Sklep do okradzenia'],
   ['salon', 'Salon pojazdów'], ['sklep-bron', 'Sklep z bronią'], ['garaz', 'Garaż miejski'],
 ];
 

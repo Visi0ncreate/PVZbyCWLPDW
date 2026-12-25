@@ -177,7 +177,7 @@ export class VolcanoClient {
     if (vc.at === 'bed' && atRear && vc.st === 1) return thief ? { text: '[E] Zdejmij Artura z paki', action: () => g.net.send({ t: 'volcano', a: 'take' }) } : { text: '[E] Uwolnij Artura z paki', action: () => g.net.send({ t: 'volcano', a: 'take' }) };
     if ((vc.at === 'shed' || vc.at === 'ground') && d(vc) < ARTUR_R) {
       if (!thief) return vc.at === 'ground' && vc.st === 1 ? { text: '[E] Pomóż Arturowi – odprowadź go do domu', action: () => g.net.send({ t: 'volcano', a: 'take' }) } : { text: 'Artur: „Dzień dobry panie władzo!”' };
-      if (vc.st !== 1) return { text: vc.st === 2 ? 'Tu już nikogo nie ma…' : 'Artur: „Czego? Najpierw pogadaj z właścicielem wywrotki w Święcanach”.' };
+      if (vc.st !== 1) return { text: vc.st === 2 ? 'Tu już nikogo nie ma…' : 'Artur: „Czego? Najpierw pogadaj z właścicielem wywrotki w Zielonych Polach”.' };
       return { text: '[E] Zagadaj do Artura – weź go do ekwipunku', action: () => g.net.send({ t: 'volcano', a: 'take' }) };
     }
     return null;
@@ -205,9 +205,9 @@ export class VolcanoClient {
     else if (vm.cd > 0) status = `Właściciel szuka kluczyków – wróć za ${fmtWait(vm.cd)}.`;
     else { status = 'Wywrotka czeka. Bierzesz?'; can = true; }
     const km = ((VM.a.length + VM.b.length) / 1000).toFixed(1);
-    $('missionBody').innerHTML = `<p class="mission-quote">„Artur z Bieździadki znowu mi zalazł za skórę. Weź moją wywrotkę, zgarnij go spod szopy, połóż na pace i zawieź w Tatry, nad sam krater. Stań tyłem do wulkanu i podnieś pakę – resztę załatwi grawitacja.”</p>
+    $('missionBody').innerHTML = `<p class="mission-quote">„Artur z Leśnej Osady znowu mi zalazł za skórę. Weź moją wywrotkę, zgarnij go spod szopy, połóż na pace i zawieź w Gorące Szczyty, nad sam krater. Stań tyłem do wulkanu i podnieś pakę – resztę załatwi grawitacja.”</p>
       <ul class="mission-list"><li>Wywrotka: maks. 85 km/h, ciężka · <b>[Y]</b> podnosi i opuszcza pakę (tylko na postoju)</li>
-      <li>Trasa: Święcany → szopa w Bieździadce → droga w Tatry (ok. ${km} km, fioletowa linia na mapie [M])</li>
+      <li>Trasa: Zielone Pola → szopa w Leśnej Osadzie → droga w Gorące Szczyty (ok. ${km} km, fioletowa linia na mapie [M])</li>
       <li>Artur jest 2× większy od ciebie – [E] przy nim bierze go do ekwipunku, [E] przy tylnej klapie kładzie na pakę</li>
       <li>Gdy tylko zabierzesz Artura, sąsiad dzwoni na policję – zobaczą trasę do wulkanu</li>
       <li>Nagroda: <b>${fmtM(S.volcanoReward ?? 25000)}</b> do sejfu i <b>−${Math.round((S.volcanoDiscount ?? 0.2) * 100)}%</b> na wszystkie zakupy drużyny do końca rundy</li></ul>

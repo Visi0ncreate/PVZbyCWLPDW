@@ -12,6 +12,6 @@ test('Iskra (dawna Fiesta) jest w obu drużynach z identycznymi statystykami', (
   for (const k of STATS) assert.equal(a[k], b[k], k);
 });
 
-test('v28: bagna nazywają się Krosno', () => {
-  assert.equal(SWAMP.name, 'Krosno');
+test('v28: bagna nazywają się Mokradła', () => {
+  assert.equal(SWAMP.name, 'Mokradła');
 });

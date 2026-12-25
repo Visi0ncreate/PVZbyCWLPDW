@@ -61,17 +61,17 @@ export const MISSION_VAN = V({ id: 'm_van', team: 'thieves', kind: 'car', name: 
   maxSpeed: 90, accel: 3.4, handling: 0.4, hp: 380, seats: 2, mass: 2.6, offroad: 0.5, body: 'van', paint: 0x5b6b4e, desc: 'Bus z tajnym towarem z portu rybackiego.' });
 
 // v29: dostawczak z misji „Dostawa z Rotexu” – stoi za sklepem przy rampie, otwiera się po rozmowie z T. Fnęgiem.
-export const MISSION_ROTEX_VAN = V({ id: 'm_rotex', team: 'thieves', kind: 'car', name: 'Dostawczak z Rotexu', price: null, mission: true,
-  maxSpeed: 100, accel: 3.8, handling: 0.45, hp: 400, seats: 2, mass: 2.6, offroad: 0.5, body: 'van', paint: 0xf8fafc, desc: 'Dostawczak z rampy Rotexu – 10 palet do Simona w Gamracie.' });
+export const MISSION_ROTEX_VAN = V({ id: 'm_rotex', team: 'thieves', kind: 'car', name: 'Dostawczak z Cichego Sklepu', price: null, mission: true,
+  maxSpeed: 100, accel: 3.8, handling: 0.45, hp: 400, seats: 2, mass: 2.6, offroad: 0.5, body: 'van', paint: 0xf8fafc, desc: 'Dostawczak z rampy Cichego Sklepu – 10 palet do Kierownika Sprzedaży w Strefie Przemysłowej.' });
 
 // v44: pick-up Kombajna (misja „Skok na domek”) – stoi z przyczepką na rynku w Szerzynach, otwiera się po przyjęciu zlecenia.
-export const MISSION_PICKUP = V({ id: 'm_pickup', team: 'thieves', kind: 'car', name: 'Pick-up Kombajna', price: null, mission: true,
+export const MISSION_PICKUP = V({ id: 'm_pickup', team: 'thieves', kind: 'car', name: 'Pick-up Włamywacza', price: null, mission: true,
   maxSpeed: 105, accel: 4.2, handling: 0.5, hp: 420, seats: 2, mass: 2.4, offroad: 0.75, body: 'pickup', paint: 0x7f1d1d, desc: 'Pick-up z przyczepką – na łupy z domku.' });
 
 // v15: wywrotka z misji „Artur do wulkanu” (model od Patryka, tools/wywrotka). Stoi zamknięta w garażu
 // w Święcanach – otwiera się po rozmowie z właścicielem. [Y] podnosi / opuszcza pakę.
 export const MISSION_TRUCK = V({ id: 'm_truck', team: 'thieves', kind: 'car', name: 'Wywrotka', price: null, mission: true, tipper: true, paint: 0xf2b705,
-  maxSpeed: 85, accel: 3.0, handling: 0.4, hp: 450, seats: 2, mass: 3.2, offroad: 0.65, body: 'wywrotka', desc: 'Wywrotka z garażu w Święcanach. [Y] – wywrot paki.' });
+  maxSpeed: 85, accel: 3.0, handling: 0.4, hp: 450, seats: 2, mass: 3.2, offroad: 0.65, body: 'wywrotka', desc: 'Wywrotka z garażu w Zielonych Polach. [Y] – wywrot paki.' });
 
 // v17: nagroda z misji „Na kopaninach” – limitowany traktor Ursus C-330 (Łysy obiecywał „furę marzeń”…).
 // Nie ma go w salonie: dostaje go do garażu złodziej, który odbierze nagrodę u Łysego. v57: 120 km/h na drodze, 145 w terenie (onroad = część maxSpeed na asfalcie).
@@ -91,7 +91,7 @@ export const MISSION_BOAT = V({ id: 'm_boat', team: 'thieves', kind: 'boat', nam
 // v55: zwykłe łodzie dla każdego (obie drużyny, bez kluczyków) – miejsca: map.freeBoats, serwer: systems/boats.js
 export const FREE_BOAT = V({ id: 'w_boat', team: 'free', kind: 'boat', name: 'Łódka', price: null, free: true, paint: 0x2563eb,
   maxSpeed: 110, accel: 8.5, handling: 0.75, hp: 220, seats: 4, mass: 1.5, offroad: 1, body: 'speedboat', desc: 'Łódka z rzeki albo z portu. Kto pierwszy, ten płynie.' });
-export const MISSION_PLANE = V({ id: 'm_plane', team: 'thieves', kind: 'plane', name: 'Samolot Ślusarza', price: null, mission: true, lockHits: 10, paint: 0xf1f5f9,
+export const MISSION_PLANE = V({ id: 'm_plane', team: 'thieves', kind: 'plane', name: 'Samolot Rybaka', price: null, mission: true, lockHits: 10, paint: 0xf1f5f9,
   maxSpeed: 230, accel: 7.5, handling: 0.7, hp: 220, seats: 2, mass: 1.4, offroad: 1, stall: 70, body: 'plane', desc: 'Mały samolot z pasa startowego na morzu.' });
 
 export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, MISSION_VAN, MISSION_ROTEX_VAN, MISSION_PICKUP, MISSION_TRUCK, MISSION_BOAT, FREE_BOAT, MISSION_PLANE, ...LIMITED_VEHICLES].map((v) => [v.id, v]));

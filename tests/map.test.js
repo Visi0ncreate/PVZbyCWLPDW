@@ -18,11 +18,11 @@ test('mapa: stała, identyczna przy każdym wywołaniu i bez parametrów losowyc
 
 test('mapa: wszystkie lokacje z obrazka', () => {
   const names = M.towns.map((t) => t.name);
-  for (const n of ['Skołyszyn', 'Jasło', 'Szerzyny', 'Święcany']) assert.ok(names.includes(n), n);
+  for (const n of ['Słoneczna Dolina', 'Jastrzębie Miasto', 'Ciche Wzgórza', 'Zielone Pola']) assert.ok(names.includes(n), n);
   assert.equal(M.towns.filter((t) => t.size === 'city').length, 3, 'trzy duże strefy miejskie');
   const areas = M.areas.map((a) => a.name);
-  for (const n of ['Policja', 'Baza #1', 'Baza #2', 'Baza #3', 'Orlen', 'Rotex',
-    'Bieździadka', 'Krosno', 'Kopaniny', 'Tatry']) assert.ok(areas.includes(n), n);
+  for (const n of ['Policja', 'Baza #1', 'Baza #2', 'Baza #3', 'Stacja Paliw', 'Cichy Sklep',
+    'Leśna Osada', 'Mokradła', 'Cicha Knieja', 'Gorące Szczyty']) assert.ok(areas.includes(n), n);
   assert.ok(M.pois.lighthouse, 'latarnia');
   assert.ok(M.rivers.length >= 2, 'rzeki');
   assert.ok(M.bridges.length >= 5, `mosty: ${M.bridges.length}`);
@@ -43,7 +43,7 @@ test('mapa: drogi tworzą jedną spójną sieć i dochodzą do miast, baz i napa
   for (const c of M.cameras) assert.equal(M.roads[c.roadId].kind, 'highway');
 });
 
-test('mapa: cele napadów (lombardy, sklepy, Orlen; v29: Rotex już nie)', () => {
+test('mapa: cele napadów (lombardy, sklepy, Stacja Paliw; v29: Cichy Sklep już nie)', () => {
   for (const t of M.towns) {
     const tg = t.targets.map((id) => M.targets[id]);
     assert.equal(tg.filter((x) => x.type === 'pawn').length, 1, t.name);

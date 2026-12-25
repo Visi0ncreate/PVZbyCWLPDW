@@ -58,7 +58,7 @@ test('resync: klient bez poprzedniego snapshotu dostaje pełny stan', () => {
   for (const k of ['garage', 'inv']) assert.ok(k in s.me, `pełny snapshot: me.${k}`);
 });
 
-test('Ślusarz: policjant, który zniszczył bus misji, dostaje $15 000; zwykła porażka bez policji – nikt', () => {
+test('Rybak: policjant, który zniszczył bus misji, dostaje $15 000; zwykła porażka bez policji – nikt', () => {
   const ctx = makeGame({ thieves: 1, police: 1 });
   const { game, P, advance } = ctx, M = game.map.mission, p = P('t0');
   const start = () => { p.x = M.npc.x + 1; p.z = M.npc.z; p.y = heightAt(game.map, p.x, p.z); game.mission.readyAt = 0; game.handle('t0', { t: 'mission', a: 'start' }); return game.vehicles.get(game.mission.vanId); };

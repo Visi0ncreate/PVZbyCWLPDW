@@ -13,8 +13,8 @@ const R = map.rotex, SPOTS = palletSpots(R, 1);
 function put(game, pid, x, y, z, yaw = 0) { const p = game.players.get(pid); Object.assign(p, { x, y, z, yaw }); return p; }
 const quiet = { rotexDetectSec: 1e9 }; // ochroniarz „ślepy” – test drogi bez alarmu
 
-test('mapa: Rotex nie jest celem napadu, ma piwnicę pod sklepem i zaplecze', () => {
-  assert.ok(!map.targets.some((t) => t.name === 'Rotex'));
+test('mapa: Cichy Sklep nie jest celem napadu, ma piwnicę pod sklepem i zaplecze', () => {
+  assert.ok(!map.targets.some((t) => t.name === 'Cichy Sklep'));
   const P = SPOTS[0];
   assert.equal(heightAt(map, P.x, P.z, R.cy + 0.1), R.cy, 'w piwnicy podłoga piwnicy');
   assert.equal(heightAt(map, P.x, P.z, R.y), R.y, 'w sklepie posadzka sklepu');
@@ -39,10 +39,10 @@ test('mapa: ochroniarz cały czas w piwnicy, widoczny, nie wchodzi w ściany', (
   assert.ok(store === 0 && cellar > 100, `${store} / ${cellar}`);
 });
 
-test('mapa: trasa dostawy biegnie przez Święcany i kończy się u Simona w Gamracie', () => {
+test('mapa: trasa dostawy biegnie przez Zielone Pola i kończy się u Kierownika Sprzedaży w Strefie Przemysłowej', () => {
   const pts = R.route.route;
-  assert.ok(pts.some(([x, z]) => townAt(map, x, z)?.name === 'Święcany'));
-  assert.equal(townAt(map, R.drop.x, R.drop.z)?.name, 'Gamrat');
+  assert.ok(pts.some(([x, z]) => townAt(map, x, z)?.name === 'Zielone Pola'));
+  assert.equal(townAt(map, R.drop.x, R.drop.z)?.name, 'Strefa Przemysłowa');
   const end = pts[pts.length - 1];
   assert.ok(Math.hypot(end[0] - R.drop.x, end[1] - R.drop.z) < 1);
   for (let i = 0; i < pts.length - 1; i++) {
@@ -101,7 +101,7 @@ function unpackAll({ game, advance, P }) {
   for (let i = 0; i < PALLETS; i++) { game.handle('t0', { t: 'rotex', a: 'unpack' }); advance(game.cfg.rotexUnpackSec + 0.2); }
 }
 
-test('dostawa: zlecenie od T. Fnęga, piwnica, 10 palet windą do dostawczaka, przez Święcany do Simona – cicho = +50%', () => {
+test('dostawa: zlecenie od właściciela sklepu, piwnica, 10 palet windą do dostawczaka, przez Zielone Pola do Kierownika Sprzedaży – cicho = +50%', () => {
   const ctx = makeGame({ config: quiet });
   const { game, advance, evs, P } = ctx;
   const v0 = game.vehicles.get(game.rotex.vanId);
@@ -135,8 +135,8 @@ test('dostawa: zlecenie od T. Fnęga, piwnica, 10 palet windą do dostawczaka, p
   put(game, 't0', v.x + 1.5, R.y, v.z); game.handle('t0', { t: 'enter', id: v.id });
   assert.equal(P('t0').vehicleId, v.id);
   Object.assign(v, { x: R.drop.x, z: R.drop.z, speed: 0 }); advance(0.2);
-  assert.equal(game.rotex.state, 'active', 'bez przejazdu przez Święcany nie ma odbioru');
-  const sw = map.towns.find((t) => t.name === 'Święcany');
+  assert.equal(game.rotex.state, 'active', 'bez przejazdu przez Zielone Pola nie ma odbioru');
+  const sw = map.towns.find((t) => t.name === 'Zielone Pola');
   Object.assign(v, { x: (sw.minX + sw.maxX) / 2, z: (sw.minZ + sw.maxZ) / 2 }); advance(0.2);
   assert.equal(game.rotex.via, true);
   const bank = game.teamBank;
@@ -156,7 +156,7 @@ test('dostawa: im więcej szkód na aucie, tym mniej kasy; alarm zabiera premię
   const v = game.vehicles.get(game.rotex.vanId);
   v.hp = v.hp / 2;
   put(game, 't0', v.x + 1.5, R.y, v.z); game.handle('t0', { t: 'enter', id: v.id });
-  const sw = map.towns.find((t) => t.name === 'Święcany');
+  const sw = map.towns.find((t) => t.name === 'Zielone Pola');
   Object.assign(v, { x: (sw.minX + sw.maxX) / 2, z: (sw.minZ + sw.maxZ) / 2 }); advance(0.2);
   const bank = game.teamBank;
   Object.assign(v, { x: R.drop.x, z: R.drop.z, speed: 0 }); advance(0.2);
@@ -175,7 +175,7 @@ test('ochroniarz: złodziej w świetle latarki włącza alarm – policja od raz
     advance(0.1);
   }
   assert.equal(game.rotex.alarm, true);
-  assert.ok(evs('c0', 'missionAlert').some((e) => /ALARM W ROTEXIE/.test(e.text)));
+  assert.ok(evs('c0', 'missionAlert').some((e) => /ALARM W CICHYM SKLEPIE/.test(e.text)));
 });
 
 test('porażka: policjant zabezpiecza odstawioną paletę → nagroda za udaremnienie; zniszczony dostawczak – koniec zlecenia', () => {

@@ -10,13 +10,13 @@ import { stepPlane, stepBoat, stepFoot, PLANE_CRASH } from '../shared/physics.js
 const map = generateMap();
 const PLANE = VEHICLE_BY_ID.m_plane, BOAT = VEHICLE_BY_ID.m_boat;
 
-test('mapa: dwa najwyższe wieżowce w Jaśle z dachami do lądowania, pomost przy latarni, pas startowy na morzu', () => {
-  const jaslo = map.towns.find((t) => t.name === 'Jasło');
+test('mapa: dwa najwyższe wieżowce w Jastrzębim Mieście z dachami do lądowania, pomost przy latarni, pas startowy na morzu', () => {
+  const jaslo = map.towns.find((t) => t.name === 'Jastrzębie Miasto');
   assert.equal(map.towers.length, 2);
   const others = map.buildings.filter((b) => b.kind !== 'tower').map((b) => b.h);
   for (const t of map.towers) {
     const b = map.buildings[t.buildingId];
-    assert.equal(b.townId, jaslo.id, `${t.name} stoi w Jaśle`);
+    assert.equal(b.townId, jaslo.id, `${t.name} stoi w Jastrzębim Mieście`);
     assert.ok(b.h > Math.max(...others) * 2, `${t.name} (${b.h} m) jest dużo wyższa od reszty`);
     assert.ok(b.w >= 30 && b.d >= 30, 'duża podstawa');
     assert.equal(heightAt(map, t.x, t.z), t.y, 'dach to podłoże (deck)');
@@ -28,7 +28,7 @@ test('mapa: dwa najwyższe wieżowce w Jaśle z dachami do lądowania, pomost pr
   assert.ok(heightAt(map, (R.x0 + R.x1) / 2, R.z + R.w) < -5, 'wokół pasa jest morze');
   assert.ok(R.x1 - R.x0 >= 400, 'pas jest długi');
   const M = map.mission;
-  assert.equal(M.name, 'Robota dla Ślusarza');
+  assert.equal(M.name, 'Robota dla Rybaka');
   assert.ok(heightAt(map, M.boat.x, M.boat.z) < -1.5, 'łódź na wodzie');
   assert.ok(heightAt(map, M.jetty.x, M.jetty.head.z) > 1, 'po pomoście da się chodzić');
   assert.ok(Math.hypot(M.boat.x - map.pois.lighthouse.x, M.boat.z - map.pois.lighthouse.z) < 120, 'łódź przy latarni');

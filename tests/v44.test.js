@@ -17,9 +17,9 @@ test('20 przedmiotów po 1000 $, razem dokładnie 20 000 $', () => {
   for (const it of K.ITEMS) if (it.big) assert.ok(K.SLOTS[it.id], it.id);
 });
 
-test('Kombajn, stragany i pick-up z przyczepką mieszczą się na rynku w Szerzynach', () => {
+test('Włamywacz, stragany i pick-up z przyczepką mieszczą się na rynku w Cichych Wzgórzach', () => {
   const k = M.kombajn;
-  assert.equal(townAt(M, k.npc.x, k.npc.z).name, 'Szerzyny');
+  assert.equal(townAt(M, k.npc.x, k.npc.z).name, 'Ciche Wzgórza');
   const tr = K.stepTrailer({ x: 1e6, z: 1e6, yaw: 0 }, k.pickup);
   for (const [x, z, r] of [[k.npc.x, k.npc.z, 0.6], [k.pickup.x + 1.6, k.pickup.z, 1], [k.pickup.x - 1.6, k.pickup.z, 1], [tr.x, tr.z, 1.2]]) {
     assert.equal(resolveCircle(M, x, z, r).hit, false); assert.equal(heightAt(M, x, z), k.y);

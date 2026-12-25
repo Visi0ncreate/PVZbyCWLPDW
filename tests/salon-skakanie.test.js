@@ -11,8 +11,8 @@ const start = (x, z) => ({ x, z, y: heightAt(M, x, z), vx: 0, vz: 0, jh: 0, vy: 
 const go = (s, tx, tz, n, jumpAt = -1, stop = 0.15) => { for (let i = 0; i < n; i++) { const d = Math.hypot(tx - s.x, tz - s.z); stepFoot(s, { f: d > stop ? 1 : 0, r: 0, yaw: Math.atan2(tx - s.x, tz - s.z), jump: i === jumpAt }, 1 / 60, M); } return s; };
 const lot = () => M.colliders.filter((c) => c.kind === 'autoLot');
 
-test('salon: stoi w Jaśle, sprzedaje auta, a pracownik i podesty są dostępne', () => {
-  const shop = M.cityShops.vehicles, b = M.buildings[S.buildingId], j = M.towns.find((t) => t.name === 'Jasło');
+test('salon: stoi w Jastrzębim Mieście, sprzedaje auta, a pracownik i podesty są dostępne', () => {
+  const shop = M.cityShops.vehicles, b = M.buildings[S.buildingId], j = M.towns.find((t) => t.name === 'Jastrzębie Miasto');
   assert.equal(shop.buildingId, S.buildingId); assert.equal(shop.displays.length, 2);
   assert.ok(b.x > j.minX && b.x < j.maxX && b.z > j.minZ && b.z < j.maxZ);
   assert.ok(!resolveCircle(M, shop.zone.x, shop.zone.z, PLAYER_RADIUS, shop.zone.y).hit);

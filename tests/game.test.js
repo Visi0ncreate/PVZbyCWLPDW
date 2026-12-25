@@ -464,7 +464,7 @@ test('apteczka leczy 50 HP i znika z ekwipunku', () => {
   assert.equal(game._inventory.hasItem(th, 'medkit'), false);
 });
 
-test('napad na Orlen daje łup z jego zakresu (v29: Rotex to już misja, nie napad)', () => {
+test('napad na Stację Paliw daje łup z jego zakresu (v29: Cichy Sklep to już misja, nie napad)', () => {
   const { game, advance, place, P } = makeGame();
   assert.equal(game.map.targets.some((x) => x.type === 'store'), false);
   for (const [type, range] of [['fuel', game.cfg.lootFuel]]) {

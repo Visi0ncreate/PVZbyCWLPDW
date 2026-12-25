@@ -7,6 +7,7 @@ import { heightAt } from '/shared/map.js';
 import { dist } from '/shared/geom.js';
 import { fmtWait } from '/shared/config.js';
 import * as SH from '/shared/lysy.js';
+import { TOWN_LOC } from '/shared/island.js';
 import { textSprite } from './world.js';
 import { buildCharacter, setCharacterWeapon, blobShadow, buildVehicle, box, cyl, mat, bake } from './models.js';
 import * as sfx from './audio.js';
@@ -15,7 +16,7 @@ import { pin, MISSION_PIN } from './mapIcons.js';
 const $ = (id) => document.getElementById(id);
 const NPC_R = 3.2; // jak w server/systems/lysy.js
 const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
-const LOC = { 'Jasło': 'Jaśle', 'Święcany': 'Święcanach', 'Gamrat': 'Gamracie', 'Szerzyny': 'Szerzynach', 'Skołyszyn': 'Skołyszynie' };
+
 
 // ---------------------------------------------------------------- tekstury
 function canvasTex(w, h, draw, repeat = false) {
@@ -40,7 +41,7 @@ const voteTex = () => canvasTex(512, 724, (x, w, h) => {
   x.fillStyle = '#fff'; x.font = 'bold 64px system-ui, sans-serif'; x.textAlign = 'center'; x.fillText('GŁOSUJ NA', w / 2, 100);
   baldHead(x, w / 2, 330, 150);
   x.fillStyle = '#111827'; x.font = 'bold 110px system-ui, sans-serif'; x.fillText('ŁYSEGO', w / 2, 600);
-  x.fillStyle = '#b91c1c'; x.font = 'bold 34px system-ui, sans-serif'; x.fillText('Nr 1 na liście · Kopaniny', w / 2, 660);
+  x.fillStyle = '#b91c1c'; x.font = 'bold 34px system-ui, sans-serif'; x.fillText('Nr 1 na liście · Cicha Knieja', w / 2, 660);
 });
 const blankTex = () => canvasTex(512, 724, (x, w, h) => {
   x.fillStyle = '#e7e5e4'; x.fillRect(0, 0, w, h);
@@ -350,7 +351,7 @@ export class LysyClient {
       const on = this.posted(b.i);
       if (thief) {
         if (on) return { text: `Plakat Łysego wisi (${b.town}) · zejście: wejdź na drabinę tyłem do tablicy` };
-        if (lc.st !== 1) return { text: lc.st === 0 ? 'Najpierw weź plakaty od Łysego (willa w lesie Kopaniny)' : 'Plakat? Misja Łysego jest już zakończona' };
+        if (lc.st !== 1) return { text: lc.st === 0 ? 'Najpierw weź plakaty od Łysego (willa w lesie Cicha Knieja)' : 'Plakat? Misja Łysego jest już zakończona' };
         return { text: `[E] Powieś plakat Łysego (${g.setup.lysyHangSec ?? 10} s)`, action: () => g.net.send({ t: 'lysy', a: 'hang' }) };
       }
       if (on && lc.st !== 3) return { text: `[E] Zerwij plakat Łysego (${g.setup.lysyTearSec ?? 4} s)`, action: () => g.net.send({ t: 'lysy', a: 'hang' }) };
@@ -362,7 +363,7 @@ export class LysyClient {
         : { text: 'Łysy: „Panie władzo, ja tu tylko podpisy pod kandydaturą zbieram”.' };
       if (lc.st === 2) return { text: '[E] Łysy – odbierz nagrodę i „furę marzeń”', action: () => g.net.send({ t: 'lysy', a: 'accept' }) };
       if (lc.st === 3) return { text: `Łysy: „Jak tam traktorek? Następna kampania za ${fmtWait(lc.cd || 0)}”.` };
-      return { text: '[E] Łysy – zlecenie „Na kopaninach”', action: () => this.open() };
+      return { text: '[E] Łysy – zlecenie „W Cichej Kniei”', action: () => this.open() };
     }
     return null;
   }
@@ -375,7 +376,7 @@ export class LysyClient {
   }
   render() {
     const g = this.g, lc = this.lc || {}, S = g.setup;
-    $('missionModal').querySelector('h2').textContent = 'Na kopaninach';
+    $('missionModal').querySelector('h2').textContent = 'W Cichej Kniei';
     let status, can = false;
     if (lc.st === 3) status = `Plakaty wiszą, nagroda wydana. Następne zlecenie za ${fmtWait(lc.cd || 0)}.`;
     else if (lc.st === 2) status = 'Wszystko wisi! Zamknij okno i odbierz nagrodę [E].';
@@ -383,7 +384,7 @@ export class LysyClient {
     else if (lc.cd > 0) status = `Łysy czeka na nowe plakaty z drukarni – wróć za ${fmtWait(lc.cd)}.`;
     else { status = 'Łysy czeka na odpowiedź. Bierzesz?'; can = true; }
     $('missionBody').innerHTML = `<p class="mission-quote">„Słuchaj, wybory za pasem, a ja potrzebuję, żeby cały powiat zobaczył moją łysinę. Rozwieś mi plakaty w pięciu miastach. Zrobisz to porządnie – dostaniesz furę, o jakiej ci się nie śniło. Czerwona jak Ferrari, 140 na liczniku, limitowana, a w całym powiecie drugiej takiej nie ma. Słowo Łysego!”</p>
-      <ul class="mission-list"><li>Billboardy: <b>Jasło, Święcany, Gamrat, Szerzyny, Skołyszyn</b> – na placu w każdym mieście (zielone promienie, mapa [M])</li>
+      <ul class="mission-list"><li>Billboardy: <b>Jastrzębie Miasto, Zielone Pola, Strefa Przemysłowa, Ciche Wzgórza, Słoneczna Dolina</b> – na placu w każdym mieście (zielone promienie, mapa [M])</li>
       <li>Idź prosto na drabinę – sam się po niej wspinasz, <b>[E]</b> przy tablicy – wieszanie plakatu (${S.lysyHangSec ?? 10} s, nie schodź z pomostu)</li>
       <li>Policja dostaje cynk, gdy wjedziesz do miasta z billboardem, i przy każdym wieszaniu – może wejść na pomost i zerwać plakat</li>
       <li>Nagroda: <b>${fmtM(S.lysyReward ?? 25000)}</b> do sejfu i <b>limitowana fura</b> do twojego garażu</li></ul>
@@ -399,8 +400,8 @@ export class LysyClient {
     const n = [...(lc.b || '')].filter((c) => c === '1').length, pol = g.team === 'police';
     const list = this.LY.boards.map((b) => `${this.posted(b.i) ? '<b class="ok">✓</b>' : '–'} ${b.town}`).join(' · ');
     if (pol) return { title: '{alarm} PLAKATY ŁYSEGO', pct: n / 5, html: `Ludzie Łysego oklejają billboardy (${n}/5 wisi). Cynki pokażą, gdzie są – wejdź na pomost i zerwij plakat [E].<br>${list}` };
-    if (lc.st === 2) return { title: 'NA KOPANINACH', pct: 1, html: 'Wszystkie plakaty wiszą! <b>Wracaj do Łysego</b> do willi w lesie Kopaniny po nagrodę.' };
-    return { title: 'NA KOPANINACH', pct: n / 5, html: `Plakaty: ${n}/5 · ${list}<br>Policja dostaje cynk po twoim wjeździe do miasta i przy wieszaniu.` };
+    if (lc.st === 2) return { title: 'W CICHEJ KNIEI', pct: 1, html: 'Wszystkie plakaty wiszą! <b>Wracaj do Łysego</b> do willi w lesie Cicha Knieja po nagrodę.' };
+    return { title: 'W CICHEJ KNIEI', pct: n / 5, html: `Plakaty: ${n}/5 · ${list}<br>Policja dostaje cynk po twoim wjeździe do miasta i przy wieszaniu.` };
   }
   // pasek wieszania / zrywania (moje): { title, pr, text } albo null
   bar() {

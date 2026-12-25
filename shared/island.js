@@ -32,15 +32,15 @@ export const RIVERS = [
 
 // v65: jeziora: c = środek [px], r = półosie (m), rot = obrót (rad)
 export const LAKES = [
-  { name: 'Jezioro pod Szerzynami', c: [600, 318], r: [52, 34], rot: 0.08 }, // początek Dopływu Klonowego
-  { name: 'Jezioro za Rotexem', c: [619, 722], r: [44, 31], rot: -0.35 },
+  { name: 'Jezioro pod Cichymi Wzgórzami', c: [600, 318], r: [52, 34], rot: 0.08 }, // początek Dopływu Klonowego
+  { name: 'Jezioro za Cichym Sklepem', c: [619, 722], r: [44, 31], rot: -0.35 },
 ];
 
 // ---------------------------------------------------------------- strefy terenu
 // v65: góry za Rotexem – niższe od Tatr; [x, y, wysokość m, promień m]
 export const HILLS = [[500, 738, 82, 112], [542, 780, 104, 108], [462, 700, 46, 88], [628, 785, 72, 88], [688, 732, 84, 100], [566, 700, 50, 70]];
 export const MOUNTAINS = {
-  name: 'Tatry',
+  name: 'Gorące Szczyty',
   area: [[40, 120], [140, 40], [430, 28], [445, 118], [385, 190], [255, 232], [125, 300], [42, 250]],
   // [x, y, wysokość m, promień px]
   peaks: [[165, 95, 235, 62], [245, 48, 255, 55], [325, 52, 215, 50], [110, 185, 175, 55], [385, 78, 165, 45], [205, 150, 195, 55], [80, 255, 115, 45], [300, 130, 150, 50]],
@@ -49,27 +49,27 @@ export const MOUNTAINS = {
 // rim = wysokość krawędzi krateru (m), lava = poziom jeziora lawy, r = promień krateru (m), R = promień stożka (m),
 // slope = nachylenie zboczy stożka (spadek m na m).
 export const VOLCANO = { name: 'Wulkan', c: [176, 108], rim: 166, lava: 140, r: 32, R: 215, slope: 0.6 };
-export const SWAMP = { name: 'Krosno', c: [330, 508], r: [165, 84] };
-export const FOREST = { name: 'Kopaniny', area: [[792, 52], [1050, 52], [1062, 175], [940, 182], [805, 182]] };
+export const SWAMP = { name: 'Mokradła', c: [330, 508], r: [165, 84] };
+export const FOREST = { name: 'Cicha Knieja', area: [[792, 52], [1050, 52], [1062, 175], [940, 182], [805, 182]] };
 export const PALMS = { area: [[1150, 470], [1290, 470], [1300, 640], [1240, 690], [1180, 640]] }; // palmy na południowym wschodzie
 
 // ---------------------------------------------------------------- miasta (dzielnice w px)
 // v18: Jasło i Skołyszyn zamieniły się zabudową (wieżowce ↔ cegła), Szerzyny ↔ Skołyszyn – nazwy
 // type: downtown = zwarta zabudowa, residential = domy z ogrodami, industrial = hale
 export const TOWNS = [
-  { name: 'Skołyszyn', size: 'city', style: 'brick', palette: [0x9c4a3c, 0x8a4030, 0xb0624f, 0x7d5a4e, 0xa8705a], ground: 0x8a8274, hMin: 10, hMax: 28, trees: 0.12,
+  { name: 'Słoneczna Dolina', size: 'city', style: 'brick', palette: [0x9c4a3c, 0x8a4030, 0xb0624f, 0x7d5a4e, 0xa8705a], ground: 0x8a8274, hMin: 10, hMax: 28, trees: 0.12,
     character: 'Duże miasto z cegły na północy wyspy',
     districts: [{ type: 'downtown', r: [520, 52, 652, 180] }, { type: 'residential', r: [470, 78, 520, 180] }, { type: 'industrial', r: [652, 78, 702, 180] }] },
-  { name: 'Jasło', size: 'city', style: 'office', palette: [0x8d99ae, 0x6c7a90, 0xadb5bd, 0x5b6575, 0x9fb3c8], ground: 0x8e8e8e, hMin: 18, hMax: 46, trees: 0.06,
+  { name: 'Jastrzębie Miasto', size: 'city', style: 'office', palette: [0x8d99ae, 0x6c7a90, 0xadb5bd, 0x5b6575, 0x9fb3c8], ground: 0x8e8e8e, hMin: 18, hMax: 46, trees: 0.06,
     character: 'Wielkie miasto z wieżowcami w samym środku wyspy',
     districts: [{ type: 'downtown', r: [606, 372, 760, 500] }, { type: 'residential', r: [580, 352, 606, 545] }, { type: 'residential', r: [606, 500, 760, 545] }, { type: 'downtown', r: [606, 352, 760, 372] }] },
-  { name: 'Gamrat', size: 'city', style: 'plaster', palette: [0xd8d2c4, 0xc9b79c, 0xe3d5b8, 0xb8c4cc], ground: 0x8f8c84, hMin: 8, hMax: 20, trees: 0.12,
+  { name: 'Strefa Przemysłowa', size: 'city', style: 'plaster', palette: [0xd8d2c4, 0xc9b79c, 0xe3d5b8, 0xb8c4cc], ground: 0x8f8c84, hMin: 8, hMax: 20, trees: 0.12,
     character: 'Trzecia strefa miejska: dzielnica przy komendzie policji',
     districts: [{ type: 'downtown', r: [1062, 462, 1162, 540] }, { type: 'industrial', r: [1162, 462, 1236, 540] }, { type: 'residential', r: [1062, 540, 1236, 592] }] },
-  { name: 'Szerzyny', size: 'town', style: 'wood', palette: [0x6f4e37, 0x8b5e3c, 0x5c4033, 0xa0785a, 0xb5651d], ground: 0x6d7f52, hMin: 5, hMax: 9, trees: 0.45, hill: true,
+  { name: 'Ciche Wzgórza', size: 'town', style: 'wood', palette: [0x6f4e37, 0x8b5e3c, 0x5c4033, 0xa0785a, 0xb5651d], ground: 0x6d7f52, hMin: 5, hMax: 9, trees: 0.45, hill: true,
     character: 'Drewniane miasteczko na wzgórzu pod górami',
     districts: [{ type: 'residential', r: [286, 248, 440, 352] }, { type: 'downtown', r: [440, 270, 492, 352] }] },
-  { name: 'Święcany', size: 'town', style: 'plaster', palette: [0xf2e3c6, 0x4f86c6, 0xe07a5f, 0xf2cc8f, 0x81b29a], ground: 0x9fbf7f, hMin: 5, hMax: 10, trees: 0.3,
+  { name: 'Zielone Pola', size: 'town', style: 'plaster', palette: [0xf2e3c6, 0x4f86c6, 0xe07a5f, 0xf2cc8f, 0x81b29a], ground: 0x9fbf7f, hMin: 5, hMax: 10, trees: 0.3,
     character: 'Kolorowe miasteczko nad rzeką',
     districts: [{ type: 'residential', r: [790, 598, 940, 690] }, { type: 'downtown', r: [940, 610, 990, 690] }] },
 ];
@@ -87,9 +87,9 @@ export const BASES = {
 
 // ---------------------------------------------------------------- punkty specjalne
 export const POIS = {
-  fuel: { name: 'Orlen', c: [648, 270], face: [0, 1] },
-  store: { name: 'Rotex', c: [528, 640], face: [0, -1] },
-  farm: { name: 'Bieździadka', c: [905, 262] },
+  fuel: { name: 'Stacja Paliw', c: [648, 270], face: [0, 1] },
+  store: { name: 'Cichy Sklep', c: [528, 640], face: [0, -1] },
+  farm: { name: 'Leśna Osada', c: [905, 262] },
   lighthouse: { name: 'Latarnia morska', c: [1276, 180] },
   swampHut: { c: [262, 548] },
   port: { name: 'Port rybacki', c: [337, 718] }, // v11: opuszczony port na południowo-zachodnim wybrzeżu, przy Rotex
@@ -186,7 +186,7 @@ export const ROUNDABOUTS = [
   { c: [690, 598], y: 5.1, deco: 'fountain' }, // południowy wjazd do Jasła: fontanna
   { c: [590, 194], y: 7.5, deco: 'loot' },     // wjazd do Skołyszyna: worek z łupem i sztabki złota
 ];
-export const ROTEX_VIA = 'Święcany';
+export const ROTEX_VIA = 'Zielone Pola';
 
 // v17: misja „Na kopaninach”. Willa Łysego stoi w środku lasu Kopaniny (zarośniętego tak, że z obwodnicy
 // jej nie widać), dojazd błotnistą, krętą drogą od północnej obwodnicy. Podwórko jest skierowane na południe.
@@ -196,11 +196,11 @@ export const LYSY_MUD_ROAD = [[938, 195], [936, 186], [929, 175], [928, 163], [9
 // dostaje mały plac z billboardem (kwartały wybrane tak, żeby nie było w nich celów napadów ani sklepów).
 // face = strona, w którą patrzy plakat (domyślnie na południe).
 export const LYSY_BOARDS = [
-  { town: 'Jasło', block: [669, 442] },
-  { town: 'Święcany', block: [847, 645], face: [0, -1] },
-  { town: 'Gamrat', block: [1075, 493], face: [-1, 0] },
-  { town: 'Szerzyny', block: [466, 315] },
-  { town: 'Skołyszyn', block: [593, 163] },
+  { town: 'Jastrzębie Miasto', block: [669, 442] },
+  { town: 'Zielone Pola', block: [847, 645], face: [0, -1] },
+  { town: 'Strefa Przemysłowa', block: [1075, 493], face: [-1, 0] },
+  { town: 'Ciche Wzgórza', block: [466, 315] },
+  { town: 'Słoneczna Dolina', block: [593, 163] },
 ];
 
 // v19: misja Ślusarza. Dwa największe i najwyższe wieżowce na zachodnim skraju śródmieścia Jasła
@@ -211,3 +211,9 @@ export const JASLO_TOWERS = [
   // v20: w niższej wieży jest jubiler (hol + 4 piętra: skrzynki i lasery), na dachu – lotnie do ucieczki
   { name: 'Wieża Wschodnia', block: [644, 493], h: 112, size: 34, color: 0x7d8ca3, jeweler: true },
 ];
+
+// Miejscownik nazw miast do zdań „w …” (serwer i klient).
+export const TOWN_LOC = {
+  'Jastrzębie Miasto': 'Jastrzębim Mieście', 'Zielone Pola': 'Zielonych Polach', 'Strefa Przemysłowa': 'Strefie Przemysłowej',
+  'Ciche Wzgórza': 'Cichych Wzgórzach', 'Słoneczna Dolina': 'Słonecznej Dolinie',
+};

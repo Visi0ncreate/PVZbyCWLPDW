@@ -49,8 +49,8 @@ export function buildSalonRoom(r, b, F) {
   { const [x] = L(INSIDE_CAR.x, 0); r.box(5.4, 3.3, 0.06, 0x3a2a1c, x, 0, zb + 0.05); for (let i = 0; i < 27; i++) r.box(0.12, 3.3, 0.09, i % 2 ? OAK : OAK2, x - 2.6 + i * 0.2, 0, zb + 0.12); r.box(5.4, 0.05, 0.16, INK, x, 3.3, zb + 0.12, 'gloss'); r.box(5.3, 0.03, 0.05, 0xffe9c4, x, 3.27, zb + 0.22, 'glow'); r.lamp(x, 3.1, zb + 0.9, 0xffe2b8, 0.5, 2.6); r.lamp(x, r.H - 0.5, zb + 2.2, 0xffffff, 0.4, 3); }
   const [cx, cz] = L(-2.4, -13.3);
   for (const s of [-1, 1]) { r.box(0.9, 3.3, 0.07, OAK, cx + s * 3.05, 0, zb + 0.06, 'gloss'); for (let i = 1; i < 4; i++) r.box(0.9, 0.012, 0.075, 0x6b4a2c, cx + s * 3.05, i * 0.82, zb + 0.062); }
-  r.picture(wallText('AUTO SALON', 'JASŁO'), 4.8, 1.2, cx, 3.2, zb + 0.06, { alpha: true }); r.box(5, 0.03, 0.04, CYAN, cx, 2.5, zb + 0.05, 'glow'); r.lamp(cx, 3.2, zb + 1.2, 0xffffff, 0.35, 2.6);
-  for (const s of [-1, 1]) for (let i = 0; i < 1; i++) r.frame(IT.posterTexture(s > 0 ? 'city' : 'car'), 0.8, 1.18, 7.9 + s * 0.75, 2.2, zb + 0.06, 0, 0x2b2f35);
+  r.picture(wallText('AUTO SALON', 'JASTRZĘBIE MIASTO'), 4.8, 1.2, cx, 3.2, zb + 0.06, { alpha: true }); r.box(5, 0.03, 0.04, CYAN, cx, 2.5, zb + 0.05, 'glow'); r.lamp(cx, 3.2, zb + 1.2, 0xffffff, 0.35, 2.6);
+  r.frame(IT.posterTexture('city'), 0.8, 1.18, 7.9, 2.2, zb + 0.06, 0, 0x2b2f35);
   // telewizor nad sofą
   { const [x] = L(-9, 0); r.box(2.5, 1.44, 0.07, BLACK, x, 1.75, zb + 0.06, 'gloss'); r.picture(tvTexture(), 2.38, 1.34, x, 2.47, zb + 0.1, { glow: true }); r.lamp(x, 2.4, zb + 0.8, 0x8fd0ff, 0.2, 2); }
   for (const f0 of b.furn) {
@@ -96,5 +96,5 @@ export function buildServiceRoom(r, b, F) {
       else if (f.kind === 'tires') P.tires(r, f.h > 1 ? 5 : 4);
     });
   }
-  r.picture(IT.signTexture('SERWIS', { bg: '#20242b', edge: '#ffb52e', fg: '#ffb52e' }), 2.6, 0.65, 2.7, 3.35, zb + 0.07); r.frame(IT.posterTexture('car'), 0.8, 1.18, -0.3, 2.35, zb + 0.06, 0, BLACK);
+  r.picture(IT.signTexture('SERWIS', { bg: '#20242b', edge: '#ffb52e', fg: '#ffb52e' }), 2.6, 0.65, 2.7, 3.35, zb + 0.07);
 }
