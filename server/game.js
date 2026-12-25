@@ -2,7 +2,7 @@
 // i zegar, dzięki czemu cała rozgrywka jest testowalna w node:test.
 import { spawnSpot, nearStairs } from '../shared/bases.js';
 import { CONFIG, TEAMS, CREWS } from '../shared/config.js';
-import { gameMap, inBase, heightAt, groundAt, standAt, STAND_MAX, baseAt, basesOf, nearestBase, WATER_LEVEL, DEEP_WATER, deckAt } from '../shared/map.js';
+import { gameMap, inBase, heightAt, groundAt, standAt, STAND_MAX, baseAt, basesOf, nearestBase, DEEP_WATER, deckAt } from '../shared/map.js';
 import { STARTER_ITEMS, starterOwned } from '../shared/items.js';
 import { VEHICLE_BY_ID, freeVehicleFor, vehicleSize, topCarFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
@@ -255,7 +255,7 @@ export class Game {
       // v43: wyżej niż pułap nad terenem tylko wtedy, gdy teren opadł pod maszyną (wtedy nie da się już wznosić)
       p.y = def.kind === 'heli' ? Math.max(ground, Math.min(Math.max(ground + 125, veh.y), m.y))
         : def.kind === 'plane' ? Math.max(ground, Math.min(PLANE_MAX_ALT, m.y))
-        : def.kind === 'boat' ? WATER_LEVEL : vehicles.groundVehicleY(this, veh, ground, m.y); // v38: auta i motocykle skaczą
+        : def.kind === 'boat' ? vehicles.boatY(this, veh, m.y) : vehicles.groundVehicleY(this, veh, ground, m.y); // v38: auta i motocykle skaczą
       Object.assign(veh, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, speed: p.speed,
         lean: +m.lean || 0, pitch: +m.pitch || 0, roll: +m.roll || 0,
         wheelie: def.kind === 'moto' && m.wl > 0 ? Math.min(WHEELIE_MAX, +m.wl) : 0 }); // v50: jazda na tylnym kole
