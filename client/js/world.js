@@ -176,7 +176,7 @@ const center = (poly) => [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly
 // Paleta low-poly: kilka płaskich kolorów z wąskimi przejściami i drobną losową różnicą
 // jasności na wierzchołek (daje "fasetki" zamiast szumu).
 const PAL = { // v31: naturalne, stonowane barwy; detal (źdźbła, skały, piasek) dokłada shader terenu
-  grass: [0.44, 0.52, 0.28], forest: [0.30, 0.37, 0.22], swamp: [0.34, 0.37, 0.21], dry: [0.53, 0.54, 0.31],
+  grass: [0.41, 0.49, 0.27], forest: [0.31, 0.36, 0.22], swamp: [0.34, 0.37, 0.21], dry: [0.53, 0.54, 0.31],
   sand: [0.84, 0.76, 0.56], seabed: [0.36, 0.44, 0.40], rock: [0.50, 0.48, 0.46], snow: [0.93, 0.95, 0.98],
   basalt: [0.24, 0.225, 0.22], ash: [0.37, 0.345, 0.33], scorch: [0.33, 0.17, 0.11], // v15: wulkan
 };
@@ -621,11 +621,11 @@ function buildRoads(root, map, hAt) {
         SL: [SL[0], hA(...SL) + 0.06, SL[1]], SR: [SR[0], hA(...SR) + 0.06, SR[1]],
       };
       if (prev) {
-        const v0 = prev.d / 12, v1 = cur.d / 12;
+        const v0 = prev.d / 12, v1 = cur.d / 12, g0 = prev.d / 6, g1 = cur.d / 6; // żwir ma kafel 6 m
         drape(hw, prev.L, prev.R, cur.R, cur.L, [[0, v0], [1, v0], [1, v1], [0, v1]], WHITE, 0.12);
         if (prev.flat && cur.flat) { prev = cur; continue; } // na moście zamiast pobocza jest chodnik (buildBridges)
-        drape(shoulder, prev.SL, prev.L, cur.L, cur.SL, [[0, v0], [0.3, v0], [0.3, v1], [0, v1]], shoulderCol, [0.06, 0.12]);
-        drape(shoulder, prev.R, prev.SR, cur.SR, cur.R, [[0, v0], [0.3, v0], [0.3, v1], [0, v1]], shoulderCol, [0.12, 0.06]);
+        drape(shoulder, prev.SL, prev.L, cur.L, cur.SL, [[0, g0], [0.3, g0], [0.3, g1], [0, g1]], shoulderCol, [0.06, 0.12]);
+        drape(shoulder, prev.R, prev.SR, cur.SR, cur.R, [[0.3, g0], [0, g0], [0, g1], [0.3, g1]], shoulderCol, [0.12, 0.06]);
       }
       prev = cur;
     }
@@ -685,7 +685,7 @@ function buildRoads(root, map, hAt) {
   });
   const districtOf = (x, z) => { for (const t of map.towns) for (const d of t.districts) if (Math.abs(x - d.cx) <= d.hw && Math.abs(z - d.cz) <= d.hd) return d.type; return 'downtown'; };
   const pave = new THREE.Color(0xffffff), curbCol = new THREE.Color(0xb8b5ae);
-  const grass = new THREE.Color().setRGB(0.48, 0.56, 0.32, THREE.SRGBColorSpace), concrete = new THREE.Color(0xb4b2ac);
+  const grass = new THREE.Color().setRGB(0.45, 0.53, 0.31, THREE.SRGBColorSpace), concrete = new THREE.Color(0xb4b2ac);
   for (const s of map.sidewalks) {
     if (crossesHighway(s)) continue;
     const y = s.y + 0.16, yb = s.y + 0.03;
@@ -708,7 +708,7 @@ function buildRoads(root, map, hAt) {
   add(hw, worldNoise(lam({ map: TX.highwayTexture(), ...polyOff, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), { amp: 0.22, wet: true }));
   add(junc, worldNoise(lam({ map: TX.highwayTexture(true), ...polyOff, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), { amp: 0.22, wet: true }));
   add(edge, lam({ map: TX.highwayTexture(), ...polyOff, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
-  add(shoulder, worldNoise(lam({ map: TX.gravelTexture(), ...polyOff }), { amp: 0.3 }));
+  add(shoulder, worldNoise(lam({ map: TX.gravelTexture(), ...polyOff }), { amp: 0.3, ragged: 0.3 }));
   add(streets, worldNoise(lam({ map: TX.asphaltTexture() }), { amp: 0.25, wet: true }));
   add(paving, worldNoise(lam({ map: TX.pavingTexture() }), { amp: 0.2, wet: true }));
   add(lawn, worldNoise(lam({ map: TX.grassTexture() }), { amp: 0.5, scale: 23 }));
@@ -853,8 +853,11 @@ function buildProps(root0, map) {
   // obracające się / świecące elementy osobno
   for (const p of map.props) {
     if (p.type === 'lighthouse') {
-      const lamp = new THREE.Mesh(new THREE.ConeGeometry(14, 160, 16, 1, true).translate(0, -80, 0).rotateZ(Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      const cone = new THREE.ConeGeometry(14, 160, 20, 8, true).translate(0, -80, 0), cp = cone.attributes.position, fade = new Float32Array(cp.count * 4).fill(1);
+      for (let i = 0; i < cp.count; i++) fade[i * 4 + 3] = (1 + cp.getY(i) / 160) ** 1.6; // v75: snop gaśnie z odległością zamiast kończyć się krążkiem
+      cone.setAttribute('color', new THREE.BufferAttribute(fade, 4));
+      const lamp = new THREE.Mesh(cone.rotateZ(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xfff3b0, vertexColors: true, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, fog: false }));
       lamp.position.set(p.x, p.y + p.h + 1.6, p.z); lamp.userData.spin = 0.6; root0.add(lamp);
     } else if (p.type === 'windmill') {
       const rotor = windRotor();

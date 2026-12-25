@@ -79,7 +79,12 @@ export function terrainMaterial(map) {
       float green = smoothstep(0.02, 0.09, diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.93);
       vec3 vtx = diffuseColor.rgb;
       diffuseColor.rgb *= 0.62 + 0.30 * big + 0.26 * mid + 0.22 * fine;
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.32, 1.04, 0.72), green * smoothstep(0.45, 0.8, mid * 0.6 + big * 0.4)); // suchsze, żółtawe łaty
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.20, 1.02, 0.80), green * 0.8 * smoothstep(0.40, 0.95, mid * 0.6 + big * 0.4)); // suchsze łaty
+      { // v75: łąka – ciemniejsze kępy koniczyny i jaśniejsze, wyschnięte źdźbła w małej skali, żeby trawa nie była jednolitą plamą
+        float clo = texture2D(uNoise, vTp.xz / 17.0 + 0.31).b, dryG = texture2D(uNoise, vTp.xz / 3.7).r;
+        diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.74, 0.84, 0.72), vec3(1.14, 1.10, 1.02), smoothstep(0.30, 0.70, clo)), green / (1.0 + td * td * 0.00008));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.26, 0.13), green * 0.30 * smoothstep(0.62, 0.86, dryG) * nearK);
+      }
       diffuseColor.rgb *= 1.0 + (blade - 0.5) * (0.35 + 0.55 * green) * nearK;
       // gdzie skała: strome zbocza (z postrzępioną granicą trawy) i wierzchołki
       vec2 vd = vTp.xz - uVol.xy; float dv = length(vd);

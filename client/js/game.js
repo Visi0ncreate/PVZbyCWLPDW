@@ -76,8 +76,8 @@ const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'], DELTA_M
 const ANIM_LOD = [[30, 0], [70, 1 / 30], [120, 1 / 15], [Infinity, 1 / 8]];
 const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; return 1 / 8; };
 
-const SUN_I = 3.3, ENV_I = 0.55, FOG_DRY = new THREE.Color(HORIZON), FOG_RAIN = new THREE.Color(RAIN_HORIZON); // v36: pogoda
-const HEMI = 1.35; // światło nieba (we wnętrzach trochę mocniejsze – słońce tam nie dochodzi)
+const SUN_I = 3.9, ENV_I = 0.6, FOG_DRY = new THREE.Color(HORIZON), FOG_RAIN = new THREE.Color(RAIN_HORIZON); // v36: pogoda
+const HEMI = 1.22; // światło nieba (we wnętrzach trochę mocniejsze – słońce tam nie dochodzi)
 // klawisze, które przeglądarka bierze dla siebie (szukanie, menu, przewijanie) – przypisane do gry nie robią tam nic
 const BROWSER_KEYS = /^(F\d+|Slash|Quote|Backspace|Alt\w+|Arrow\w+|Page\w+|Home|End)$/;
 export class GameClient {
@@ -155,9 +155,9 @@ export class GameClient {
     scene.background = new THREE.Color(HORIZON);
     scene.fog = new THREE.Fog(HORIZON, 420, 1500);
     // Proste oświetlenie: światło nieba (niebieskie z góry, zielonkawe od ziemi) + słońce z cieniami.
-    scene.add(this.hemi = new THREE.HemisphereLight(0xc9ddf5, 0x77705a, HEMI));
+    scene.add(this.hemi = new THREE.HemisphereLight(0xdce3ec, 0x8a7c5e, HEMI));
     this.envRT = makeEnvironment(r); scene.environment = this.envRT.texture; scene.environmentIntensity = ENV_I; // odbicia nieba na szybach, lakierze i metalu
-    const sun = this.sun = new THREE.DirectionalLight(0xffe6c0, SUN_I);
+    const sun = this.sun = new THREE.DirectionalLight(0xffdcae, SUN_I);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 1200 });

@@ -337,7 +337,16 @@ export function pavingTexture() { // kostka brukowa / płyty chodnikowe (3 × 3 
   });
 }
 export function gravelTexture() { // pobocze: żwir z kępkami trawy
-  return memo('gravel', () => { const [c, x] = canvas(256); x.fillStyle = '#c9c0ae'; x.fillRect(0, 0, 256, 256); grain(x, 256, 256, 7000, 50, 255, 4, 0.12, 0.45); for (let k = 0; k < 160; k++) { x.fillStyle = `rgba(${RI(70, 110)},${RI(105, 140)},${RI(45, 70)},0.4)`; x.fillRect(R(0, 256), R(0, 256), R(2, 9), R(2, 6)); } return toTex(c, { aniso: 4 }); });
+  return memo('gravel', () => {
+    const [c, x] = canvas(512); x.fillStyle = '#b3aa96'; x.fillRect(0, 0, 512, 512); grain(x, 512, 512, 9000, 40, 200, 3, 0.10, 0.35);
+    for (let k = 0; k < 5200; k++) { // v75: kamyki – cień pod spodem, jaśniejszy wierzch
+      const r = R(1.2, 1.2 + 5.2 * rnd() * rnd()), px = R(0, 512), py = R(0, 512), v = RI(150, 240), w = RI(-10, 12), a = R(0, 3);
+      x.fillStyle = 'rgba(40,34,26,0.5)'; x.beginPath(); x.ellipse(px + r * 0.25, py + r * 0.35, r * 1.08, r * 0.8, a, 0, 7); x.fill();
+      x.fillStyle = `rgb(${v + w},${v},${v - w - 8})`; x.beginPath(); x.ellipse(px, py, r, r * 0.72, a, 0, 7); x.fill();
+      if (r > 2.6) { x.fillStyle = 'rgba(255,250,238,0.28)'; x.beginPath(); x.ellipse(px - r * 0.2, py - r * 0.22, r * 0.5, r * 0.3, a, 0, 7); x.fill(); }
+    }
+    return toTex(c, { aniso: 8 });
+  });
 }
 export function grassTexture() { // trawniki w miastach (kafel 7 m)
   return memo('grass', () => {
