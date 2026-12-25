@@ -482,6 +482,11 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowa muzyka w menu
+
+- W menu i lobby gra nowy utwór „Nocny pościg” (synthwave, 100 BPM, 2:34, bez słyszalnego szwu na pętli) zamiast „Rulona”: `client/audio/nocny-poscig.mp3`. W trakcie rundy muzyka jest dalej generowana na żywo.
+- Utwór powstaje w całości ze skryptu `tools/music/menu_theme.py` (bez sampli i cudzych nagrań). Zmiana tempa lub długości w skrypcie wymaga poprawienia `MENU_LOOP_SEC` w `client/js/music.js`. Testy: `tests/muzyka-menu.test.js`.
+
 ### Nowości v71 – własne klawisze
 - **Ustawienia → Klawisze:** każda czynność ma dwa pola. Kliknięcie pola czeka na klawisz albo przycisk myszy (lewy: kliknij to samo pole drugi raz), Esc anuluje, Delete usuwa. „Przywróć domyślne” w tej zakładce cofa tylko klawisze.
 - Ten sam klawisz może robić co innego pieszo, w aucie i w powietrzu. Gdy jest zajęty w tym samym miejscu, czynności zamieniają się klawiszami, a jeśli się nie da – pole starej czynności zostaje puste (czerwona ramka).
