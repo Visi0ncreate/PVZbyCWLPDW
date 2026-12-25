@@ -10,6 +10,7 @@ import { pin, waypoint, MISSION_PIN } from './mapIcons.js';
 import { mapBase, SEA_COLOR } from './mapBase.js';
 import { BigMap } from './bigMap.js';
 import { settings, setSetting } from './settings.js';
+import { STAMINA } from '/shared/stamina.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => '$' + Math.round(n).toLocaleString('pl-PL');
@@ -381,11 +382,15 @@ export class Hud {
     this.html('hudTeam', [...g.players.values()].filter((p) => g.same(p)).map((p) =>
       `<div class="${p.st === 'jailed' ? 'jail' : p.st === 'downed' ? 'down' : p.stn ? 'stun' : ''}">${esc(g.names.get(p.id) || '?')}${p.id === g.myId ? ' (ty)' : ''}${p.st === 'jailed' ? ` – ARESZT ${left.get(p.id) > 0 ? left.get(p.id) + ' s' : ''}` : p.st === 'downed' ? ' – powalony' : p.stn ? ' – taser' : ''}</div>`).join(''));
     // HP
-    this.css('hpFill', 'width', Math.max(0, mm.hp) + '%');
+    const hp = Math.max(0, Math.min(1, mm.hp / 100)); this.css('hpFill', 'transform', `scaleX(${hp})`); this.css('hpGhost', 'transform', `scaleX(${hp})`); // v68: jasny ślad pokazuje, ile właśnie ubyło
     const ar = Math.ceil(mm.ar || 0); // v67: pancerz – niebieski pasek i dopisek przy zdrowiu
-    this.html('hpText', `${Math.round(mm.hp)}${ar ? `<small>+${ar}</small>` : ''}`);
-    this.cls('arBar', 'hidden', !ar); this.css('arFill', 'width', Math.min(100, (ar / ITEM_BY_ID.vest.armor) * 100) + '%');
-    this.cls('hpBox', 'low', mm.hp > 0 && mm.hp < 30);
+    this.text('hpText', String(Math.round(mm.hp)));
+    this.cls('arBar', 'hidden', !ar); this.css('arFill', 'transform', `scaleX(${Math.min(1, ar / ITEM_BY_ID.vest.armor)})`); this.text('arText', String(ar));
+    this.cls('hpBox', 'low', mm.hp < 30); this.cls('hpBox', 'mid', mm.hp >= 30 && mm.hp < 60);
+    { // v68: stamina
+      const M = g.me, k = (M.sta ?? STAMINA.max) / STAMINA.max, t = performance.now(); if (M.noSta) { M.noSta = false; this.noStaT = t + 700; }
+      this.css('stFill', 'transform', `scaleX(${k.toFixed(3)})`); this.cls('stBar', 'full', k >= 1); this.cls('stBar', 'tired', !!M.tired); this.cls('stBar', 'no', t < (this.noStaT || 0));
+    }
     if (mm.hp + ar < this.lastHp - 0.5) { const v = $('vignette'); v.classList.add('on'); clearTimeout(this._vg); this._vg = setTimeout(() => v.classList.remove('on'), 60); }
     this.lastHp = mm.hp + ar;
     const stun = mm.stun > 0 && mm.st === 'alive';

@@ -154,13 +154,14 @@ export function solveGait(S, G, dt, a, hold, yaw) {
   const lean = (lerp(0.025, 0.09, run) + 0.1 * sprint) * move * dz + clamp(G.az * 0.011, -0.13, 0.13) * (1 - air), bank = clamp(-G.ax * 0.009, -0.13, 0.13) * (1 - air) - dx * 0.05 * run;
   const rec = a.recoil || 0, mel = a.melee > 0 ? 1 - a.melee : -1, hit = mel < 0 ? 0 : mel < 0.3 ? -mel / 0.3 : mel < 0.62 ? lerp(-1, 1, (mel - 0.3) / 0.32) : (1 - mel) / 0.38;
   const pel = P[HIPS].copy(S.pelvis);
-  pel.x += 0.022 * side * (1 - 0.6 * run) + 0.022 * shift; pel.z += -0.05 * cr + 0.02 * lean;
-  pel.y += -0.014 - 0.02 * gun * idle - lerp(0.022, 0.062, run) * move * (1 - cr) - 0.35 * cr + lerp(0.016, -0.034, run) * bob * (1 - 0.6 * cr) - 0.17 * land - 0.004 * Math.abs(shift) - 0.03 * Math.abs(hit);
+  pel.x += (0.022 + 0.016 * cr) * side * (1 - 0.6 * run) + 0.022 * shift; pel.z += -lerp(0.03, 0.08, move) * cr + 0.02 * lean;
+  pel.y += -0.014 - 0.02 * gun * idle - lerp(0.022, 0.062, run) * move * (1 - cr) - lerp(0.5, 0.42, move) * cr + lerp(0.016, -0.034, run) * bob * (1 - 0.6 * cr) - 0.17 * land - 0.004 * Math.abs(shift) - 0.03 * Math.abs(hit);
   const pyaw = ly * 0.5 + lagM * 0.55 - lerp(0.075, 0.11, run) * reach * (1 - 0.35 * gun), proll = lerp(0.045, 0.055, run) * side + 0.03 * shift + bank * 0.6;
   const cyaw = (ly * 0.1 + 0.05 * reach * (1 + 0.5 * run)) * (1 - gun) + 0.24 * hit, croll = -0.022 * side + bank - 0.016 * shift;
-  const cpitch = lean + 0.03 * gun + 0.42 * cr + 0.16 * land + G.pitch * 0.5 + 0.012 * br * (1 - 0.6 * move) - 0.03 * rec + 0.05 * air + 0.1 * Math.max(0, hit) + (a.jailed ? 0.07 : 0);
-  eul(D[HIPS], lean * 0.7 + 0.2 * cr + 0.08 * land + G.pitch * 0.08, pyaw, proll);
-  eul(D[SPINE], lerp(lean * 0.7 + 0.2 * cr, cpitch, 0.55), lerp(pyaw, cyaw, 0.55), lerp(proll, croll, 0.55));
+  const crl = lerp(0.24, 0.5, move) * cr; // v68: w miejscu klęk z prostszymi plecami, w ruchu nisko pochylony
+  const cpitch = lean + 0.03 * gun + crl + 0.16 * land + G.pitch * 0.5 + (0.012 + 0.012 * cr) * br * (1 - 0.6 * move) - 0.03 * rec + 0.05 * air + 0.1 * Math.max(0, hit) + (a.jailed ? 0.07 : 0);
+  eul(D[HIPS], lean * 0.7 + 0.5 * crl + 0.08 * land + G.pitch * 0.08, pyaw, proll);
+  eul(D[SPINE], lerp(lean * 0.7 + 0.5 * crl, cpitch, 0.55), lerp(pyaw, cyaw, 0.55), lerp(proll, croll, 0.55));
   eul(D[CHEST], cpitch, cyaw, croll);
   G.look = damp(G.look || 0, clamp(a.look || 0, -1.05, 1.05), 4, dt); // v66: przechodzień odwraca głowę za graczem
   const look = G.look + (1 - Math.min(1, Math.abs(G.look) * 3)) * Math.sin(G.t * 0.41) * Math.sin(G.t * 0.17 + 1) * 0.13 * idle * (1 - gun), hp = lean * 0.25 + 0.06 * cr + G.pitch * 0.85 + 0.05 * land - 0.006 * br + (a.jailed ? 0.3 : 0);
@@ -168,7 +169,7 @@ export function solveGait(S, G, dt, a, hold, yaw) {
   for (const i of [SPINE, CHEST, NECK, HEAD]) joint(i);
 
   // --- nogi
-  const half = st.len / 2, front = lerp(0.5, 0.43, run), lift = lerp(lerp(0.075, 0.24 + 0.022 * v, run), 0.09, cr) * Math.min(1, v / 1.1) * lerp(0.45, 1, fw);
+  const half = st.len / 2, front = lerp(0.5, 0.43, run), lift = lerp(lerp(0.075, 0.24 + 0.022 * v, run), 0.13, cr) * Math.min(1, v / 1.1) * lerp(0.45, 1, fw);
   for (const s of SIDES) {
     const k = s === 'L' ? 1 : -1, i = LEG[s], q = (p + (s === 'L' ? 0 : 0.5)) % 1; joint(i);
     const z1 = st.len * front, z0 = z1 - st.len; let z, h = 0, pf, pb;
@@ -183,7 +184,7 @@ export function solveGait(S, G, dt, a, hold, yaw) {
       pf = lerp(off, lerp(0.35, 1.05, run), sstep(0, 0.25, t)) * (1 - sstep(0.25, 0.8, t)) - strike * sstep(0.55, 1, t); pb = -0.18 * (1 - t) + 0.35 * sstep(0.4, 1, t);
     }
     // wersja „stoi”: nogi lekko rozstawione, przy broni wykrok, w kucki tylna pięta w górze
-    const sz = lerp(k * 0.035, k * 0.11, gun) + cr * (k > 0 ? 0.1 : -0.16), sw = S.w + 0.022 + 0.03 * gun + 0.03 * cr, sPitch = cr * (k > 0 ? 0 : 0.6);
+    const sz = lerp(k * 0.035, k * 0.11, gun) + cr * (k > 0 ? 0.2 : -0.24), sw = S.w + 0.022 + 0.03 * gun + 0.03 * cr, sPitch = cr * (k > 0 ? 0 : 0.95);
     const w = lerp(S.w * lerp(0.92, 0.72, run), S.w + 0.03, cr), stYaw = k * 0.16 + G.lag[s], ca = Math.cos(stYaw - k * 0.16), sa = Math.sin(stYaw - k * 0.16), cl = Math.cos(ly), sl = Math.sin(ly);
     foot.x = lerp(k * sw * ca + sz * sa, k * w * cl + dx * z, move); foot.z = lerp(-k * sw * sa + sz * ca, -k * w * sl + dz * z, move);
     foot.y = h * move + up[s] * 0.07 * (1 - move); foot.yaw = lerp(stYaw, ly + k * 0.07, move); foot.pitch = lerp(sPitch + up[s] * 0.3, lerp(pb, pf, fw), move);
@@ -213,13 +214,18 @@ export function solveGait(S, G, dt, a, hold, yaw) {
     if (gun < 0.995) {
       const c = Math.cos(TAU * (p - 0.05)) * k * (dz < -0.3 ? -1 : 1) * (k < 0 ? 1 - sstep(0, 1, G.mel) : 1), wob = Math.sin(G.t * 1.05 + k) * 0.02 * idle, fl = Math.sin(G.t * 9 + k) * sstep(0.95, 1.4, G.airT) * air;
       let sw = c * swA + lerp(-0.02, 0.1, run) * move + wob - 0.04 * idle, el = lerp(-0.2 - 0.02 * br, lerp(-0.3, -1.45, run), move) + c * lerp(0.13, 0.32, run) * move, out = lerp(0.045, 0.13, run * move) + 0.02 * Math.abs(shift);
-      sw = lerp(sw, -0.2 + c * swA * 0.7, cr); el = lerp(el, -0.85, cr); out = lerp(out, 0.16, cr);
+      sw = lerp(sw, -0.2 + c * swA * 0.7, cr); el = lerp(el, -1.05, cr); out = lerp(out, 0.16, cr);
       const lead = (p < 0.5) === (s === 'R'), m = Math.min(1, v / 4);
       sw = lerp(sw, lerp(-0.35, lead ? 0.55 : -0.95, m) + fl * 0.6, air); el = lerp(el, -0.75, air); out = lerp(out, 0.42 + 0.35 * Math.abs(fl), air) + 0.3 * land;
       sw = lerp(sw, -0.62 + 0.04 * c * move, G.carry); el = lerp(el, -0.85, G.carry); out = lerp(out, 0.02, G.carry);
       D[i].copy(_u1).multiply(eul(_u2, 0, 0, k * out)).multiply(eul(_u3, sw, 0, 0));
       D[i + 1].copy(D[i]).multiply(eul(_u3, el, 0, 0)).multiply(eul(_u2, 0, 0, -k * lerp(0.05, 0.3, run * move)));
       D[i + 2].copy(D[i + 1]).multiply(eul(_u3, -0.08 + 0.12 * c * move, 0, 0)).multiply(S.al[i + 1]); D[i + 1].multiply(S.al[i + 1]); D[i].multiply(S.al[i]);
+      const kn = cr * (1 - move) * (1 - air) * (1 - G.carry) * (k < 0 ? 1 - sstep(0, 1, G.mel) : 1); // v68: w klęku ręce opierają się na udach
+      if (kn > 0.01) {
+        const l = LEG[s]; joint(l + 1); _T.copy(P[l + 1]).lerp(P[l], k > 0 ? 0.12 : 0.42); _T.y += 0.1; _T.x += k * 0.02; _T.z += k > 0 ? -0.03 : 0.02;
+        ik(i, _T, _pole.set(k * 0.9, -0.5, -0.45), true); D[i].slerp(_q, kn); D[i + 1].slerp(_q2, kn); D[i + 2].slerp(_u3.copy(_q2).multiply(eul(_u2, -0.35, 0, 0)), kn);
+      }
     }
     if (gun > 0.005) { // dłonie prowadzi kierunek lufy, nie tułów – broń nie buja się na boki razem z krokiem
       eul(_R, G.pitch + G.low - 0.07 * rec, G.low * 0.5, 0);
@@ -265,6 +271,91 @@ export function solveClimb(S, G, dt, c) {
     D[i + 2].copy(eul(_u1, -2.2, 0, 0)).multiply(eul(_u2, 0, k * GRIP_TWIST, 0)).multiply(S.al[i + 1]);
   }
   applyPose(S);
+}
+// ---------------------------------------------------------------- v68: pływanie i przewrót
+// Pozę liczymy jak dla stojącej postaci, a potem obracamy całe ciało (R) wokół bioder, które trafiają w punkt at.
+function turnBody(R, at) {
+  const c = _pv.copy(P[HIPS]);
+  for (let i = 0; i < SLOTS.length; i++) { P[i].sub(c).applyQuaternion(R).add(at); D[i].premultiply(R); }
+}
+// Klatki kluczowe [czas 0..1, x, y, z] w pętli, z płynnym przejściem między nimi.
+function keys(out, K, t) {
+  t -= Math.floor(t); let i = 0; while (i < K.length - 1 && K[i + 1][0] <= t) i++;
+  const a = K[i], b = K[(i + 1) % K.length], len = (b[0] - a[0] + 1) % 1 || 1, u = sstep(0, 1, (t - a[0]) / len);
+  return out.set(lerp(a[1], b[1], u), lerp(a[2], b[2], u), lerp(a[3], b[3], u));
+}
+// Żabka: dłonie względem barku, stopy względem biodra, w długościach ręki / nogi. x – na zewnątrz, y – w stronę głowy, z – brzuch (w dół).
+const FROG_HAND = [[0, -0.12, 0.96, 0.12], [0.14, -0.1, 0.96, 0.14], [0.36, 0.72, 0.42, 0.34], [0.52, 0.1, -0.12, 0.62], [0.62, -0.18, 0.12, 0.55], [0.8, -0.14, 0.84, 0.22]];
+const FROG_FOOT = [[0, 0, -0.98, 0], [0.42, 0.02, -0.97, -0.02], [0.66, 0.1, -0.5, -0.2], [0.76, 0.4, -0.56, -0.08], [0.88, 0.22, -0.9, 0], [0.96, 0, -0.985, 0]];
+const FROG_SEC = 1.45, CRAWL_SEC = 1.15, _H = V(), _F = V(), _B = Q(), _at = V();
+// sp – prędkość: 0 = utrzymuje się w miejscu, zwykła = żabka, z Shiftem = kraul. Lustro wody jest 1,2 m nad stopami postaci.
+export function solveSwim(S, G, dt, sp) {
+  S0 = S; dt = clamp(dt, 0, 0.25); G.t += dt;
+  const W = G.sw ||= { k: 0, c: 0, frog: 0.8, crawl: 0 };
+  W.k = damp(W.k, sstep(0.3, 1.3, sp), 4.5, dt); W.c = damp(W.c, sstep(2.7, 3.4, sp), 3.5, dt);
+  W.frog = (W.frog + dt / FROG_SEC) % 1; W.crawl = (W.crawl + dt / CRAWL_SEC) % 2; // 2 cykle, bo oddech bierze co drugi
+  const k = W.k, c = W.c, t = G.t, mix = (tread, frog, crawl) => lerp(tread, lerp(frog, crawl, c), k);
+  const arm = (s) => { const p = TAU * (W.crawl + (s === 'L' ? 0 : 0.5)); return p - 0.38 * Math.sin(p); }; // przy sięganiu do przodu ręka chwilę „jedzie”
+  const aR = arm('R'), roll = Math.sin(aR) * 0.52 * k * c, pull = Math.exp(-(((W.frog - 0.5) / 0.15) ** 2)); // pull – głowa i barki wychodzą nad wodę
+  const breath = W.crawl % 2 > 1 ? Math.max(0, -Math.sin(aR)) ** 1.5 * k * c : 0, sway = Math.sin(t * 1.3) * 0.03 * (1 - k);
+  P[HIPS].copy(S.pelvis);
+  eul(D[HIPS], mix(-0.04, 0.05 - 0.07 * pull, 0), roll * 0.55, sway); eul(D[SPINE], mix(0.02, -0.03 - 0.1 * pull, -0.03), roll * 0.8, sway * 0.5); eul(D[CHEST], mix(0.06, -0.08 - 0.14 * pull, -0.05), roll, 0);
+  const look = -1.05 * breath, hx = mix(-0.02, -0.62 - 0.22 * pull, -0.42 + 0.12 * breath);
+  eul(D[NECK], hx * 0.55, roll * 0.45 + look * 0.5, 0); eul(D[HEAD], hx, roll * 0.1 + look, 0);
+  for (const i of [SPINE, CHEST, NECK, HEAD]) joint(i);
+  for (const s of SIDES) {
+    const q = s === 'L' ? 1 : -1; let i = LEG[s]; joint(i);
+    const ll = S.len[i] + S.len[i + 1], al = S.len[ARM[s]] + S.len[ARM[s] + 1], e = t * 4.6 + (q > 0 ? 0 : PI);
+    // nogi: w miejscu „rowerek” na boki, żabka, w kraulu szybkie kopnięcia
+    keys(_F, FROG_FOOT, W.frog); const kick = Math.sin(TAU * W.crawl * 3 + (q > 0 ? 0 : PI));
+    _F.lerp(_a.set(0.01, -0.965, 0.02 + 0.13 * kick), c);
+    _b.set(0.2 + 0.09 * Math.cos(e), -0.78 + 0.09 * Math.sin(e), 0.06 + 0.13 * Math.sin(e)).lerp(_F, k);
+    _T.copy(P[i]); _T.x += q * _b.x * ll; _T.y += _b.y * ll; _T.z += _b.z * ll;
+    const bend = sstep(0.95, 0.6, -_b.y); // im bardziej zgięta noga, tym bardziej kolano ucieka w bok
+    ik(i, _T, _pole.set(q * (0.12 + 0.75 * bend), 0, 1), false); D[i].copy(_q); D[i + 1].copy(_q2);
+    D[i + 2].copy(_q2).multiply(eul(_u1, mix(0.45, lerp(1.05, -0.1, sstep(0.75, 0.5, -_F.y)), 0.95 - 0.2 * kick), 0, 0));
+    // ręce: w miejscu ósemki tuż pod powierzchnią, żabka, w kraulu pełny obrót z wysokim łokciem nad wodą
+    i = ARM[s]; joint(i);
+    keys(_H, FROG_HAND, W.frog);
+    const a = arm(s), under = Math.sin(a), r = under > 0 ? 0.97 - 0.2 * under : 0.97 - 0.36 * -under;
+    _H.lerp(_a.set(under > 0 ? -0.1 * under : 0.3 * -under, r * Math.cos(a), r * under), c);
+    const w = t * 2.5; _b.set(0.42 + 0.24 * Math.sin(w), -0.36 + 0.06 * Math.sin(w * 2 + q), 0.52 - 0.1 * Math.sin(w)).lerp(_H, k);
+    if (c * k > 0.01) _b.applyQuaternion(eul(_B, 0, roll * 0.6 * q, 0)); // ręka idzie za obrotem barków (x jest „na zewnątrz”, stąd q)
+    _T.copy(P[i]); _T.x += q * _b.x * al; _T.y += _b.y * al; _T.z += _b.z * al;
+    ik(i, _T, _pole.set(q * mix(0.8, 0.9, 0.6), mix(-0.6, -0.1, 0), mix(-0.3, -0.5, -0.8)), true); D[i].copy(_q); D[i + 1].copy(_q2);
+    D[i + 2].copy(_q2).multiply(eul(_u1, mix(-0.25, 0.1, 0.05), 0, 0));
+  }
+  // zmiana stylu w połowie ruchu: ręka przechodzi do nowego toru płynnie, a nie przeskokiem
+  if (!W.q || G.t - W.at > 0.5) W.q = D.map((q) => q.clone()); else for (let i = ARM.L; i < LEG.L; i++) D[i].copy(W.q[i].rotateTowards(D[i], 15 * dt));
+  W.at = G.t;
+  const tilt = mix(0.14, 1.36 - 0.1 * pull, 1.45), bob = Math.sin(t * 1.7) * 0.03 * (1 - k) + 0.035 * pull * k * (1 - c) + 0.012 * Math.sin(2 * aR) * k * c;
+  turnBody(eul(_B, tilt, 0, 0), _at.set(0, mix(0.68, 1.07, 1.11) + bob, mix(0.02, 0.05, 0.05)));
+  applyPose(S);
+}
+
+const GROUND_R = [0.13, 0.13, 0.14, 0.1, 0.1, 0.07, 0.06, 0.04, 0.07, 0.06, 0.04, 0.09, 0.07, 0, 0.09, 0.07, 0]; // grubość ciała przy stawach (stopy: wysokość kostki)
+// u 0..1 – postęp, turn – kierunek względem przodu postaci. Do tyłu – przewrót w tył, bez obracania się.
+export function solveRoll(S, G, dt, u, turn) {
+  S0 = S; G.t += clamp(dt, 0, 0.25); u = clamp(u, 0, 1);
+  if (G.rollBack == null || u < (G.rollU ?? 1)) G.rollBack = Math.abs(turn) > 2; G.rollU = u;
+  const back = G.rollBack, yaw = (back ? wrap(turn - PI) : turn) * sstep(0, 0.16, u) * (1 - sstep(0.84, 1, u));
+  const x = clamp((u - 0.06) / 0.84, 0, 1), ang = TAU * lerp(x, sstep(0, 1, x), 0.6) * (back ? -1 : 1), tuck = sstep(0, 0.24, u) * (1 - sstep(0.76, 1, u)), reach = back ? 0 : (1 - sstep(0.2, 0.36, u)) * sstep(0, 0.12, u);
+  P[HIPS].copy(S.pelvis);
+  eul(D[HIPS], 0.25 * (1 - tuck), 0, 0); eul(D[SPINE], lerp(0.4, 0.55, tuck), 0.06 * tuck, 0); eul(D[CHEST], lerp(0.5, 1.05, tuck), 0.12 * tuck, 0); eul(D[NECK], lerp(0.3, 1.5, tuck), 0.1 * tuck, 0); eul(D[HEAD], lerp(0.1, 1.95, tuck), 0.1 * tuck, 0);
+  for (const i of [SPINE, CHEST, NECK, HEAD]) joint(i);
+  for (const s of SIDES) {
+    const k = s === 'L' ? 1 : -1; let i = LEG[s]; joint(i); const ll = S.len[i] + S.len[i + 1], al = S.len[ARM[s]] + S.len[ARM[s] + 1];
+    _T.copy(P[i]); _T.x += k * 0.03; _T.y -= ll * lerp(0.62, 0.44 + (k > 0 ? 0 : 0.05), tuck); _T.z += ll * lerp(k > 0 ? 0.2 : -0.2, k > 0 ? 0.2 : 0.14, tuck);
+    ik(i, _T, _pole.set(k * 0.22, 0.35 * tuck, 1), false); D[i].copy(_q); D[i + 1].copy(_q2); eul(D[i + 2], lerp(k > 0 ? 0 : 0.6, 0.5, tuck), 0, 0);
+    i = ARM[s]; joint(i);
+    _a.set(k * 0.02, -0.55, 0.45); _b.set(-k * 0.02, -0.5, 0.62); _a.lerp(_b, tuck).lerp(_c.set(k * 0.02, -0.22, 0.85), reach);
+    _T.copy(P[i]).addScaledVector(_a, al); ik(i, _T, _pole.set(k, -0.3, -0.4), true); D[i].copy(_q); D[i + 1].copy(_q2); D[i + 2].copy(_q2).multiply(eul(_u1, -0.5 * reach, 0, 0));
+  }
+  // przez bark, nie przez czubek głowy; najniższy punkt ciała dotyka ziemi
+  eul(_B, 0, yaw, 0).multiply(eul(_u1, ang, 0, 0)).multiply(eul(_u2, 0, 0, 0.42 * Math.sin(Math.abs(ang) / 2) * tuck));
+  turnBody(_B, _at.set(0, 0, 0)); let low = Infinity;
+  for (let i = 0; i < SLOTS.length; i++) low = Math.min(low, (i ? joint(i) : P[0]).y - (GROUND_R[i] || S.ankle));
+  P[HIPS].y = -low; applyPose(S);
 }
 const GRIP_TWIST = -1.4; // dłoń wnętrzem do drabiny
 // poza w układzie modelu → obroty lokalne kości (zapisywane wszystkie, co klatkę)

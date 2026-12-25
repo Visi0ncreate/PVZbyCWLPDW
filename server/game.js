@@ -10,6 +10,7 @@ import { packTune } from '../shared/tuning.js';
 import { randomUUID } from 'node:crypto';
 import { dist, wrapAngle } from '../shared/geom.js';
 import { NpcSim } from '../shared/npcsim.js';
+import { ROLL_SEC } from '../shared/stamina.js';
 import { WHEELIE_MAX, MAX_JUMP_H, PLANE_MAX_ALT, GLIDERS, SWIM_Y, CAR_WATER_Y } from '../shared/physics.js';
 import * as vehicles from './systems/vehicles.js';
 import * as combat from './systems/combat.js';
@@ -129,7 +130,7 @@ export class Game {
       id, name, team, crew, connected: true,
       x: spawnSpot(base, n).x, y: base.y, z: spawnSpot(base, n).z, yaw: base.facing, speed: 0,
       vehicleId: null, seat: -1,
-      hp: this.cfg.playerHp, armor: 0, state: 'alive', downedAt: 0, jailedAt: 0, jailUntil: 0, downedBy: null,
+      hp: this.cfg.playerHp, armor: 0, rollUntil: 0, state: 'alive', downedAt: 0, jailedAt: 0, jailUntil: 0, downedBy: null,
       life: 1, settledLife: 0, homeBase,
       money: this.cfg.startMoney[team] || 0,
       stolen: 0, arrests: 0, seized: 0, downs: 0, heistsDone: 0, bailsPaid: 0, deposited: 0, breakouts: 0,
@@ -267,7 +268,9 @@ export class Game {
       // skok i kucanie (pieszo): wysokość skoku ograniczona fizyką, kucanie zmniejsza sylwetkę
       p.jh = Number.isFinite(m.jh) ? Math.min(MAX_JUMP_H + Math.min(STAND_MAX, Math.max(0, (p.standY ?? ground) - ground)), Math.max(0, m.jh)) : 0; // v50: przy zeskoku z auta nad ziemią jest się wyżej niż w zwykłym skoku
       if (p.pallet != null || p.haul != null) p.jh = 0; // v29: z wózkiem paletowym bez skoków i kucania
-      p.crouch = !!m.cr && p.jh === 0 && p.pallet == null;
+      // v68: przewrót – kierunek podaje klient, czas i odstęp pilnuje serwer; w jego trakcie sylwetka jest niska jak w kucki
+      if (Number.isFinite(m.ro) && p.jh === 0 && p.pallet == null && p.haul == null && p.state === 'alive' && !(now < p.rollUntil + 0.1)) { p.rollUntil = now + ROLL_SEC; p.rollDir = m.ro; }
+      p.crouch = (!!m.cr || p.rollUntil > now) && p.jh === 0 && p.pallet == null;
       // v19: lot na paralotni (v20: albo jednorazowej lotni) – wysokość od klienta, ale tylko w dół (nie da się nią wznosić)
       const wasGlide = p.glide, para = inventory.hasItem(p, 'paraglider');
       p.glide = !!m.gl && (para || inventory.hasItem(p, 'hangglider')) && m.y > ground + 0.2;
@@ -437,7 +440,7 @@ export class Game {
   // ---------------------------------------------------------------- narzędzia
   teleport(p, x, y, z, yaw) {
     if (y == null) { y = heightAt(this.map, x, z); if (y < DEEP_WATER) y = Math.max(y, SWIM_Y); }
-    p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.tpSeq++; p.lastMoveAt = this.now; p.trail = null; p.speed = 0; p.jh = 0; p.crouch = false; p.glide = false; p.fall = false; p.fallTop = null;
+    p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.tpSeq++; p.lastMoveAt = this.now; p.trail = null; p.speed = 0; p.jh = 0; p.crouch = false; p.rollUntil = 0; p.glide = false; p.fall = false; p.fallTop = null;
     this.send(p.id, { t: 'tp', x, y, z, yaw, seq: p.tpSeq });
   }
 
@@ -557,7 +560,7 @@ export class Game {
         id: p.id, tm: p.team === TEAMS.POLICE ? 1 : 2, np: p.npc ? 1 : undefined,
         x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), s: r2(p.speed),
         v: p.vehicleId, hp: Math.round(p.hp), st: p.state, w: p.cur,
-        rl: p.reloadUntil > now ? 1 : 0, stn: p.stunnedUntil > now ? 1 : 0, cr: p.crouch && !p.vehicleId ? 1 : 0, gl: p.glide && !p.vehicleId ? (inventory.hasItem(p, 'paraglider') ? 1 : 2) : 0, fl: p.fall && !p.vehicleId ? 1 : 0,
+        rl: p.reloadUntil > now ? 1 : 0, stn: p.stunnedUntil > now ? 1 : 0, cr: p.crouch && !p.vehicleId ? 1 : 0, ro: p.rollUntil > now && !p.vehicleId && p.state === 'alive' ? r2(p.rollDir) : undefined, gl: p.glide && !p.vehicleId ? (inventory.hasItem(p, 'paraglider') ? 1 : 2) : 0, fl: p.fall && !p.vehicleId ? 1 : 0,
         wo: p.vehicleId && p.windowUntil > now ? 1 : undefined, // v27: pasażer wychylony przez okno
         sp: p.spottedUntil > now ? 1 : 0,
         ch: p.chaseUntil > now ? 1 : 0,

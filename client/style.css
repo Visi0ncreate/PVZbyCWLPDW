@@ -103,11 +103,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin: 0 2px; b
 #stunChip { position: absolute; left: 50%; top: 60%; transform: translateX(-50%); padding: 6px 18px; border-radius: 999px; background: rgba(14,116,144,.85); color: #e0f2fe; font-weight: 900; letter-spacing: 2px; box-shadow: 0 0 24px rgba(56,189,248,.6); }
 
 #hudBottomLeft { position: absolute; left: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
-.hpBox { display: flex; align-items: center; gap: 10px; padding: 8px 12px; width: 270px; }
-.heart { color: #f87171; font-size: 20px; font-weight: 900; text-shadow: 0 0 8px rgba(248,113,113,.7); }
-.hp { position: relative; flex: 1; height: 12px; background: rgba(255,255,255,.1); border-radius: 999px; overflow: hidden; }
-#hpFill { height: 100%; width: 100%; background: linear-gradient(90deg, #ef4444, #f59e0b 45%, #22c55e); transition: width .25s; }
-#hpText { min-width: 34px; text-align: right; font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; color: #f8fafc; }
+#hpText { font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; color: #f8fafc; }
 #vehBox { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; }
 #speedo { width: 150px; height: 150px; }
 .veh-info { width: 140px; }
@@ -336,21 +332,28 @@ input:focus, select:focus { outline: none; border-color: #60a5fa; box-shadow: 0 
 @keyframes kbdPulse { 50% { box-shadow: 0 2px 0 #64748b, 0 0 12px rgba(250,204,21,.8); } }
 kbd { font-family: var(--disp); font-size: 15px; border-radius: 4px; }
 
-/* lewy dół – zdrowie */
-.hpBox { width: 300px; padding: 9px 14px; gap: 12px; }
-.heart { font-size: 26px; transition: transform .2s; }
-.hpBox.low .heart { animation: heartbeat .7s infinite; }
-@keyframes heartbeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.3); } 30% { transform: scale(1); } 45% { transform: scale(1.18); } }
-.hp-col { flex: 1; }
-.hp-lbl { font-family: var(--disp); font-size: 11px; letter-spacing: 3px; color: #94a3b8; line-height: 1; margin-bottom: 4px; }
-.hp { height: 14px; border-radius: 0; transform: skewX(-18deg); background: rgba(255,255,255,.08); }
-#hpFill { background: linear-gradient(90deg, #dc2626, #f59e0b 40%, #22c55e 75%, #4ade80); box-shadow: 0 0 10px rgba(74,222,128,.45); }
-.hp-seg { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), rgba(8,11,18,.9) calc(10% - 2px) 10%); }
-.hpBox.low #hpFill { animation: hpFlash .7s infinite; }
-@keyframes hpFlash { 50% { filter: brightness(1.6); } }
-#hpText { font-size: 30px; font-weight: 700; } #hpText small { font-size: 17px; color: #7dd3fc; margin-left: 4px; }
-#arBar { height: 7px; margin-top: 4px; transform: skewX(-18deg); background: rgba(255,255,255,.08); } #arBar.hidden { display: none; }
-#arFill { height: 100%; background: linear-gradient(90deg, #0284c7, #7dd3fc); box-shadow: 0 0 8px rgba(56,189,248,.5); transition: width .2s; }
+/* lewy dół – zdrowie, pancerz i stamina (v68) */
+#hud .hpBox { display: block; width: 330px; padding: 10px 16px 11px 12px; }
+.vit { --c: #34d399; --c2: #a7f3d0; display: grid; grid-template-columns: 26px 1fr 46px; align-items: center; column-gap: 11px; }
+.vit + .vit { margin-top: 7px; } .vit.hidden { display: none; }
+.vit-ic { width: 20px; height: 20px; justify-self: center; color: var(--c); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--c) 55%, transparent)); }
+.vit-hp .vit-ic { width: 28px; height: 28px; color: #f43f5e; }
+.vit-bar { position: relative; height: 8px; transform: skewX(-20deg); overflow: hidden; border-radius: 2px; background: rgba(255,255,255,.09); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1), inset 0 2px 4px rgba(0,0,0,.5); }
+.vit-hp .vit-bar { height: 20px; border-radius: 3px; }
+.vit-bar i { position: absolute; inset: 0; transform-origin: 0 50%; background: linear-gradient(180deg, var(--c2) 0%, var(--c) 42%, color-mix(in srgb, var(--c) 68%, #000) 100%); transition: transform .18s ease-out; }
+.vit-bar b { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 2px), rgba(8,11,18,.75) calc(25% - 2px) 25%); }
+.vit-hp .vit-bar b { background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(8,11,18,.5) calc(10% - 1px) 10%); }
+#hpGhost { background: #fecaca; transition: transform .7s ease-in .35s; }
+#hpFill, #hpText { transition: transform .18s ease-out, color .3s; }
+.hpBox.mid .vit-hp { --c: #fbbf24; --c2: #fde68a; } .hpBox.low .vit-hp { --c: #ef4444; --c2: #fca5a5; }
+.hpBox.low #hpFill { animation: hpFlash .7s infinite; } .hpBox.low #hpText { color: #fca5a5; }
+.hpBox.low .vit-hp .vit-ic { animation: heartbeat .7s infinite; }
+@keyframes heartbeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(1); } 45% { transform: scale(1.14); } }
+@keyframes hpFlash { 50% { filter: brightness(1.5); } }
+#hpText { min-width: 0; font-size: 32px; font-weight: 700; line-height: .8; text-align: right; }
+.vit-ar { --c: #38bdf8; --c2: #bae6fd; } #arText { font-family: var(--disp); font-size: 17px; font-weight: 700; line-height: 1; text-align: right; color: #7dd3fc; font-variant-numeric: tabular-nums; }
+.vit-st { --c: #facc15; --c2: #fef9c3; transition: opacity .4s; } .vit-st .vit-bar { grid-column: 2 / 4; } #stFill { transition: none; }
+.vit-st.full { opacity: .55; } .vit-st.tired { --c: #f97316; --c2: #fdba74; } .vit-st.tired .vit-ic, .vit-st.no .vit-bar { animation: blink .35s infinite; }
 #vehBox { padding: 8px 16px 8px 8px; }
 #vehName { font-size: 18px; letter-spacing: 1px; text-transform: uppercase; }
 .vhp { border-radius: 0; transform: skewX(-18deg); height: 7px; }

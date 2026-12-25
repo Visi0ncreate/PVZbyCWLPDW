@@ -41,6 +41,7 @@
   <link rel="modulepreload" href="/shared/kombajn.js">
   <link rel="modulepreload" href="/shared/trailer.js">
   <link rel="modulepreload" href="/shared/physics.js">
+  <link rel="modulepreload" href="/shared/stamina.js">
   <link rel="modulepreload" href="/shared/surface.js">
   <link rel="modulepreload" href="/shared/vehicles.js">
   <link rel="modulepreload" href="/shared/tuning.js">
@@ -245,7 +246,12 @@
           <canvas id="speedo" width="300" height="300"></canvas>
           <div class="veh-info"><div id="vehName"></div><div id="vehAlt"></div><div class="vhp"><div id="vhpFill"></div></div></div>
         </div>
-        <div class="glass hpBox" id="hpBox"><span class="heart">✚</span><div class="hp-col"><div class="hp-lbl">ZDROWIE</div><div class="hp"><div id="hpFill"></div><div class="hp-seg"></div></div><div id="arBar" class="hidden"><div id="arFill"></div></div></div><span id="hpText">100</span></div>
+        <div class="glass hpBox" id="hpBox">
+          <div class="vit vit-hp"><svg class="vit-ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21S3 15.2 3 8.9C3 5.9 5.2 4 7.6 4 9.500 4 11.1 5 12 6.600 12.900 5 14.500 4 16.400 4 18.800 4 21 5.900 21 8.900 21 15.200 12 21 12 21z"/><path fill="none" stroke="#0b0f18" stroke-width="1.700" stroke-linejoin="round" stroke-linecap="round" d="M5.500 11.500h3.200l1.500-3 2.600 6 1.600-3h4"/></svg>
+            <div class="vit-bar"><i id="hpGhost"></i><i id="hpFill"></i><b></b></div><span id="hpText">100</span></div>
+          <div class="vit vit-ar hidden" id="arBar"><svg class="vit-ic" aria-hidden="true"><use href="#i-shield"/></svg><div class="vit-bar"><i id="arFill"></i><b></b></div><span id="arText"></span></div>
+          <div class="vit vit-st" id="stBar"><svg class="vit-ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.500 2 5 13.500h5.500L9 22l9.500-12.500H13z"/></svg><div class="vit-bar"><i id="stFill"></i><b></b></div></div>
+        </div>
       </div>
       <!-- v34: czat -->
       <div id="chatBox" class="closed"><div id="chatLog"></div><input id="chatInput" maxlength="140" autocomplete="off"></div>
@@ -380,10 +386,11 @@
           <tr><td>F8</td><td>zmiana jakości grafiki w trakcie gry</td></tr>
           <tr><td>F3</td><td>licznik FPS, czasu klatki i draw calli</td></tr>
           <tr><td>Mysz</td><td>rozglądanie, LPM – strzał / cios, PPM – celowanie z przybliżeniem</td></tr>
-          <tr><td>Shift</td><td>sprint · w helikopterze i samolocie: wznoszenie (też Spacja)</td></tr>
+          <tr><td>Shift</td><td>sprint i szybkie pływanie (zużywają staminę) · w helikopterze i samolocie: wznoszenie (też Spacja)</td></tr>
           <tr><td>Shift + W na motorze</td><td>jazda na jednym kole: trzymaj, żeby unieść przód, puszczaj na chwilę, żeby złapać równowagę (za wysoko = wywrotka)</td></tr>
           <tr><td>Spacja</td><td>skok (pieszo) · hamulec ręczny (drift) · heli: w górę</td></tr>
           <tr><td>C</td><td>kucanie (pieszo, przełącznik) · heli i samolot: w dół (Ctrl też działa, ale Ctrl+W zamyka kartę przeglądarki!)</td></tr>
+          <tr><td>Q</td><td>przewrót w stronę, w którą idziesz (pieszo, zużywa staminę)</td></tr>
           <tr><td>Q / E w heli</td><td>boczny ruch helikoptera</td></tr>
           <tr><td>1–5</td><td>pasek szybkiego dostępu (broń, kajdanki, apteczka…)</td></tr>
           <tr><td>Tab</td><td>ekwipunek: przeciąganie, zamiana miejsc, wyrzucanie</td></tr>

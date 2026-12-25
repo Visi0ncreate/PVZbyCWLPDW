@@ -10,14 +10,16 @@ const RIDER = { moto_dirt: [1.09, -0.3], moto: [0.78, -0.3], open: [1.72, -0.95]
 // Punkty ciała w układzie postaci [y nad stopami, z do przodu]: h – głowa, a / b – dół i góra tułowia.
 const POSE = {
   stand: { h: [1.75, 0.09], a: [1.02, 0], b: [1.36, 0.04] },
-  crouch: { h: [1.35, 0.29], a: [0.72, 0], b: [1.02, 0.14] },
-  swim: { h: [1.3, 0.85], a: [1.14, 0.04], b: [1.2, 0.45] },   // kraul – leży na wodzie
-  tread: { h: [1.46, 0.24], a: [0.73, 0.1], b: [1.07, 0.17] }, // utrzymuje się w miejscu
+  crouch: { h: [1.24, 0.25], a: [0.55, 0], b: [0.9, 0.12] },
+  swim: { h: [1.23, 0.88], a: [1.12, 0.1], b: [1.17, 0.5] },   // kraul – leży na wodzie
+  frog: { h: [1.38, 0.82], a: [1.12, 0.1], b: [1.24, 0.48] },  // żabka
+  tread: { h: [1.5, 0.22], a: [0.8, 0.05], b: [1.15, 0.12] }, // utrzymuje się w miejscu
   hang: { h: [1.55, 0.65], a: [1.48, -0.1], b: [1.5, 0.24] },  // pod lotnią
   para: { h: [1.45, -0.15], a: [0.76, -0.08], b: [1.08, -0.12] }, // w uprzęży paralotni
 };
 
 // pos = { x, y, z, yaw } stóp. Zwraca { h, a, b } – punkty w świecie.
+export const swimPose = (speed) => (speed > 3 ? 'swim' : speed > 1 ? 'frog' : 'tread');
 export function bodyAt(pose, pos) {
   const P = POSE[pose], s = Math.sin(pos.yaw), c = Math.cos(pos.yaw), at = ([y, z]) => [pos.x + s * z, pos.y + y, pos.z + c * z];
   return { h: at(P.h), a: at(P.a), b: at(P.b) };

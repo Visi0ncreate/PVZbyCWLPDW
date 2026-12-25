@@ -49,6 +49,7 @@ import { LysyClient } from './lysy.js';
 import { JewelerClient } from './jeweler.js';
 import { Interiors, FLOOR_Y } from './interiors.js';
 import { crouchHead } from '/shared/hitzones.js';
+import { stepStamina, STAMINA, ROLL_SEC } from '/shared/stamina.js';
 import { DrawnGround, easeLift } from './drawnGround.js';
 import { SalonCars } from './salon.js';
 import { ParkedCars } from './parking.js';
@@ -420,7 +421,7 @@ export class GameClient {
         p.track = new Track(); p.animAcc = 0;
         this.scene.add(p.obj); this.players.set(sp.id, p);
       }
-      Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch, wo: sp.wo, stn: sp.stn, cr: sp.cr, gl: sp.gl, fl: sp.fl });
+      Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch, wo: sp.wo, stn: sp.stn, cr: sp.cr, ro: sp.ro, gl: sp.gl, fl: sp.fl });
       p.track.push(ts, sp.x, sp.y, sp.z, sp.yaw);
     }
     for (const [id, p] of this.players) if (!seen.has(id)) { this.scene.remove(p.obj); p.tag.material.map.dispose(); p.tag.material.dispose(); this.players.delete(id); }
@@ -700,6 +701,7 @@ export class GameClient {
     // pieszo: Spacja = skok (z kucania najpierw wstaje), C = kucanie (przełącznik)
     if (k === 'Space' && !this.myVehicle) { e.preventDefault(); if (this.crouched) this.crouched = false; else this.jumpQueued = true; }
     if (k === 'KeyC' && !this.myVehicle) this.crouched = !this.crouched;
+    if (k === 'KeyQ' && !e.repeat && !this.myVehicle) this.rollQueued = true; // v68: przewrót
     if (k === 'KeyF') this.toggleVehicle(); // stary klawisz nadal działa
     if (k === 'KeyH') this.net.send({ t: 'siren' });
     if (k === 'KeyG' && this.myVehicle) this.net.send({ t: 'horn' });
@@ -904,7 +906,7 @@ export class GameClient {
   // ---------------------------------------------------------------- strzelanie
   tryShoot(now) {
     const me = this.snap?.me; const myP = this.players.get(this.myId);
-    if (!me || !myP || me.st !== 'alive' || this.shop.open || this.inv.open || me.stun > 0 || (!myP.v && this.me.swim && !(me.cur === 'crowbar' && this.nearestVehicle()?.lk)) || this.rotex.carrying() || this.kombajn.hauling() != null) return; // v29: z wózkiem paletowym bez strzelania
+    if (!me || !myP || me.st !== 'alive' || this.shop.open || this.inv.open || me.stun > 0 || (!myP.v && this.me.tumble) || (!myP.v && this.me.swim && !(me.cur === 'crowbar' && this.nearestVehicle()?.lk)) || this.rotex.carrying() || this.kombajn.hauling() != null) return; // v29: z wózkiem paletowym bez strzelania
     if (me.cur === 'medkit') {
       if (now - this.lastShotT < 1 || myP.v) return;
       this.lastShotT = now;
@@ -1097,10 +1099,22 @@ export class GameClient {
     return {
       f: f * ads, r: r * ads, yaw: this.camYaw, sprint: ads === 1 && (k.has('ShiftLeft') || k.has('ShiftRight')),
       throttle: f, steer: r, brake: k.has('Space'),
-      jump: this.jumpQueued, crouch: this.crouched && !this.myVehicle,
+      jump: this.jumpQueued, roll: this.rollQueued, crouch: this.crouched && !this.myVehicle,
       up: (k.has('Space') || k.has('ShiftLeft') ? 1 : 0) - (k.has('ControlLeft') || k.has('KeyC') ? 1 : 0),
       strafe: (k.has('KeyE') ? 1 : 0) - (k.has('KeyQ') ? 1 : 0),
     };
+  }
+
+  // v68: w wodzie ciało płynie tam, dokąd się rusza (także do tyłu i w bok); w miejscu wraca przodem za kamerą
+  swimYaw(dt, myP) {
+    const M = this.me, go = M.speed > 0.7 && M.moveYaw != null && !(myP.melee > 0), d = wrapAngle((go ? M.moveYaw : this.camYaw) - M.yaw);
+    return wrapAngle(M.yaw + d * (1 - Math.exp(-(go ? 5 : 3) * dt)));
+  }
+  // v68: przewrót – swój z fizyki, cudzy liczony od chwili, w której przyszedł (p.ro = kierunek w świecie)
+  rollOf(p, isMe, now) {
+    if (isMe) { const R = this.me.tumble; return R ? { u: R.t / ROLL_SEC, turn: wrapAngle(R.dir - this.me.yaw) } : null; }
+    if (p.ro == null) { p.rollAt = null; return null; }
+    p.rollAt ??= now; return { u: Math.min(1, (now - p.rollAt) / ROLL_SEC), turn: wrapAngle(p.ro - p.yaw) };
   }
 
   step(dt, now, real = dt) { // real – prawdziwy czas klatki (kamera, HUD, wysyłka), dt i now – czas świata gry
@@ -1112,7 +1126,9 @@ export class GameClient {
     const sea = inp.sea = this.seaTime(); if (sea != null) SEA_TIME.value = sea; // v50: fale
     if (this.boarding) Object.assign(inp, { throttle: 0, steer: 0, f: 0, r: 0 }); // v50: najpierw trzeba wsiąść
     let myVeh = this.myVehicle;
-    this.jumpQueued = false;
+    this.jumpQueued = this.rollQueued = false;
+    const legs = !myVeh && meS.st === 'alive'; if (!legs) this.me.tumble = null;
+    if (meS.st === 'downed') this.me.sta = STAMINA.max;
     if (this.crouched && (inp.sprint || myVeh || meS.st !== 'alive' && meS.st !== 'jailed')) this.crouched = false;
 
     // --- ruch lokalny ---
@@ -1159,7 +1175,9 @@ export class GameClient {
         const wasSwim = this.me.swim, wasGlide = !!this.me.glide, wasFall = !!this.me.fall;
         if (!wasGlide) this.me.hang = !this.hasParaglider(); // v43: lotnia i paralotnia latają inaczej
         const gy0 = this.me.gYaw;
+        stepStamina(this.me, inp, dt);
         stepFoot(this.me, inp, dt, this.map);
+        if (this.me.rolled) { this.me.rolled = false; sfx.playStep(isOnRoad(this.map, this.me.x, this.me.z), 1.3); } // v68
         // A/D w locie: kamera skręca razem ze skrzydłem (inaczej po puszczeniu klawisza kurs wracałby na stary)
         if (this.me.glide && wasGlide && inp.r) this.camYaw += wrapAngle(this.me.gYaw - gy0) + wrapAngle(this.me.gYaw - this.camYaw) * Math.min(1, dt * 2);
         if (this.me.swim && !wasSwim) this.splashFx(this.me, 2);
@@ -1172,29 +1190,29 @@ export class GameClient {
           if (this.blockedBase(px, pz, this.me.x, this.me.z, now)) { this.me.x = px; this.me.z = pz; this.me.vx = 0; this.me.vz = 0; }
         }
         // v42: na drabinie przodem do szczebli; v43: w locie kierunek wyznacza skrzydło
-        this.me.yaw = this.me.ladder ? this.me.moveYaw : this.me.glide && this.me.gYaw != null ? this.me.gYaw : this.camYaw;
+        this.me.yaw = this.me.ladder ? this.me.moveYaw : this.me.glide && this.me.gYaw != null ? this.me.gYaw : this.me.swim ? this.swimYaw(dt, myP) : this.camYaw;
         if (this.me.jumped) { this.me.jumped = false; sfx.playStep(true, 0.7); }
         if (this.me.landed) { sfx.playStep(true, 1.6); sfx.playThud(0.25); this.shake = Math.max(this.shake, 0.06); }
       }
     } else if (myP && meS.st === 'jailed') {
-      this.me.perch = this.me.ladder = null;
+      this.me.perch = this.me.ladder = null; inp.roll = false; stepStamina(this.me, inp, dt);
       stepFoot(this.me, inp, dt, this.map);
       const j = this.map.bases.police.jail;
       this.me.x = Math.max(j.x - j.w / 2 + 1, Math.min(j.x + j.w / 2 - 1, this.me.x));
       this.me.z = Math.max(j.z - j.d / 2 + 1, Math.min(j.z + j.d / 2 - 1, this.me.z));
     }
-    if (myVeh && !this.local && meS.st === 'alive') { /* pasażer */ }
+    if (myVeh) stepStamina(this.me, {}, dt, true); // w pojeździe się odpoczywa
 
     // --- wysyłka stanu ---
     const sendT = performance.now() / 1000;
     if (sendT - this.lastSend >= 1 / SEND_HZ) {
       const L = this.driving ? this.local : this.me;
       const m = { t: 'st', seq: this.seq, x: +L.x.toFixed(2), y: +(L.y || 0).toFixed(2), z: +L.z.toFixed(2), yaw: +L.yaw.toFixed(3), speed: +(L.speed || 0).toFixed(2), lean: +(L.lean || 0).toFixed(2), pitch: +(L.pitch || 0).toFixed(2), roll: +(L.roll || 0).toFixed(2),
-        jh: this.driving ? 0 : +(this.me.jh || 0).toFixed(2), cr: !this.driving && this.me.crouch ? 1 : 0, gl: !this.driving && this.me.glide ? 1 : 0, fl: !this.driving && this.me.fall ? 1 : 0,
+        jh: this.driving ? 0 : +(this.me.jh || 0).toFixed(2), cr: !this.driving && (this.me.crouch || this.me.tumble) ? 1 : 0, ro: !this.driving && this.me.tumble ? +this.me.tumble.dir.toFixed(2) : undefined, gl: !this.driving && this.me.glide ? 1 : 0, fl: !this.driving && this.me.fall ? 1 : 0,
         wl: this.driving && this.local.wh > 0.02 ? +this.local.wh.toFixed(2) : undefined, tw: this.kombajn.reportYaw(), // v50: jedno koło / kąt przyczepki
         ld: this.me.ladder?.id, pc: this.me.perch?.i }; // v42: drabina, której się trzymam / billboard, na którego pomoście stoję
       // stojąc w miejscu nie wysyłamy tego samego co 50 ms – wystarczy raz na pół sekundy
-      const sig = `${m.seq}|${m.x}|${m.y}|${m.z}|${m.yaw}|${m.speed}|${m.jh}|${m.cr}|${m.lean}|${m.pitch}|${m.roll}|${m.ld}|${m.pc}|${m.wl}|${m.tw}`;
+      const sig = `${m.seq}|${m.x}|${m.y}|${m.z}|${m.yaw}|${m.speed}|${m.jh}|${m.cr}|${m.lean}|${m.pitch}|${m.roll}|${m.ld}|${m.pc}|${m.wl}|${m.tw}|${m.ro}`;
       if (sig !== this.lastSt || sendT - this.lastSend >= 0.5) { this.lastSend = sendT; this.lastSt = sig; this.net.send(m); }
     }
 
@@ -1314,7 +1332,7 @@ export class GameClient {
       if (!inDark && isMe || (p.obj.visible && !inDark && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
         animateCharacter(p.obj, p.animAcc, { climb, speed: bp?.swim ? bp.swim : veh ? 0 : spd, recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: !!veh && !lean && (!bp || !!bp.sit), noAim: stn || inside,
           car: inside && (!bp || bp.sit) ? (seatI ? 'ride' : 'drive') : null, steer: isMe && !seatI && inside ? (this.local?.st ?? inp.steer ?? 0) : 0, recline: 0.12, low: inside ? seatLow(vdef, seatI) : 0,
-          driver: !!veh && veh.drv === p.id, crouch: crouch || !!bp?.crouch, air: air && !swim || !!bp?.air, turn: veh ? 0 : turn, fly: gl ? (hang ? 'hang' : 'para') : swim && p.st === 'alive' || bp?.swim ? 'swim' : null, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0, aim: isMe && this.aiming || lean, carry: !veh && (this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id)) });
+          driver: !!veh && veh.drv === p.id, crouch: crouch || !!bp?.crouch, roll: !veh && p.st === 'alive' ? this.rollOf(p, isMe, now) : null, air: air && !swim || !!bp?.air, turn: veh ? 0 : turn, fly: gl ? (hang ? 'hang' : 'para') : swim && p.st === 'alive' || bp?.swim ? 'swim' : null, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0, aim: isMe && this.aiming || lean, carry: !veh && (this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id)) });
         p.animAcc = 0;
       }
       if (stn && !veh) { p.obj.rotation.z = Math.sin(now * 40) * 0.05; p.obj.rotation.x = 0.25; }
@@ -1708,7 +1726,7 @@ export class GameClient {
     const meS = this.snap.me;
     if (!v && this.kombajn.home && this.kombajn.inside()) { distC = Math.min(distC, 2.1); shoulder = Math.min(shoulder, 0.45); } // v44: ciasne pokoje domku
     if (meS.st === 'downed') { distC = 9; shoulder = 0; }
-    this.crCam = (this.crCam || 0) + ((!v && this.me.crouch ? 1 : 0) - (this.crCam || 0)) * Math.min(1, dt * 10);
+    this.crCam = (this.crCam || 0) + ((!v && (this.me.crouch || this.me.tumble) ? 1 : 0) - (this.crCam || 0)) * Math.min(1, dt * 10);
     h -= 0.5 * this.crCam;
     if (!v) { distC += (2.3 - distC) * this.zoom; shoulder += (0.85 - shoulder) * this.zoom; h -= 0.08 * this.zoom; }
     const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
