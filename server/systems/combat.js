@@ -6,6 +6,7 @@ import { bulletFactor } from '../../shared/tuning.js';
 import { hullOnWave, waveHeight } from '../../shared/waves.js';
 import { raySphere, rayAabb, rayCapsuleY, dist } from '../../shared/geom.js';
 import { collidersInBox, terrainBlocks } from '../../shared/map.js';
+import { bodyAt, riderAt, leanAt, zoneOf, crouchHead } from '../../shared/hitzones.js';
 import { TEAMS } from '../../shared/config.js';
 import { ITEM_BY_ID } from '../../shared/items.js';
 import { hasItem, useOne } from './inventory.js';
@@ -54,7 +55,7 @@ export function update(g, now) {
 export function respawnAtBase(g, p, text) {
   g.releaseCarried(p);
   const b = g.homeOf(p);
-  p.state = 'alive'; p.hp = g.cfg.playerHp;
+  p.state = 'alive'; p.hp = g.cfg.playerHp; p.armor = 0;
   p.stunnedUntil = 0; p.downedBy = null; p.life++;
   g.toSpawn(p, b);
   if (text) g.notifyPlayer(p, { kind: 'info', text });
@@ -122,6 +123,8 @@ export function shoot(g, p, m) {
 
   if (swim) return; // v55: w wodzie łom działa tylko na kłódkę
 
+  // v67: chwila, którą strzelający widział na ekranie (pieszy cel jest rysowany z opóźnieniem)
+  const seen = !w.melee && Number.isFinite(m.vt) ? Math.max(now - g.cfg.viewLagMax, Math.min(now, m.vt)) : null;
   const tracers = [], fell = new Set(); // v34: fell – powaleni tym strzałem (reszta śrutu ich nie dobija)
   for (let i = 0; i < w.pellets; i++) {
     let ddx = dx, ddy = dy, ddz = dz;
@@ -131,13 +134,14 @@ export function shoot(g, p, m) {
       ddx += (g.random() - 0.5) * 2 * sp; ddy += (g.random() - 0.5) * 2 * sp; ddz += (g.random() - 0.5) * 2 * sp;
       const l = Math.hypot(ddx, ddy, ddz); ddx /= l; ddy /= l; ddz /= l;
     }
-    const hit = (w.melee && !veh && meleeHit(g, p, dx, dz, w.range + 0.6)) || raycast(g, p, ox, oy, oz, ddx, ddy, ddz, w.range + (w.melee ? 0.6 : 0), !w.melee && !w.stun);
+    const hit = (w.melee && !veh && meleeHit(g, p, dx, dz, w.range + 0.6)) || raycast(g, p, ox, oy, oz, ddx, ddy, ddz, w.range + (w.melee ? 0.6 : 0), !w.melee && !w.stun, seen);
     const t = hit ? hit.t : w.range;
     tracers.push([r1(ox + ddx * t), r1(oy + ddy * t), r1(oz + ddz * t)]);
     if (!hit) continue;
     const thick = hit.pane != null && !paneOpen(hit.car, hit.pane); // v50: cała szyba – pęka i osłabia ten pocisk
     if (thick) breakPane(g, hit.car, hit.pane);
     if (hit.player) {
+      const zone = w.melee ? 'torso' : hit.zone(); // cios pałką i łomem sam celuje w tułów
       if (w.stun && hit.player.state === 'alive') {
         hit.player.stunnedUntil = now + g.cfg.taserStunSec;
         g._heists.cancelFor(g, hit.player, 'stunned');
@@ -145,10 +149,10 @@ export function shoot(g, p, m) {
       }
       if (!fell.has(hit.player)) {
         const up = hit.player.state === 'alive';
-        applyDamage(g, hit.player, w.damage * (thick ? g.cfg.glassDamage ?? 0.5 : 1), p.id, { weapon: w });
+        applyDamage(g, hit.player, w.damage * g.cfg.hitZones[zone] * (thick ? g.cfg.glassDamage ?? 0.5 : 1), p.id, { weapon: w });
         if (up && hit.player.state === 'downed') fell.add(hit.player);
       }
-      g.send(p.id, { t: 'hit', pid: hit.player.id });
+      g.send(p.id, { t: 'hit', pid: hit.player.id, z: zone });
     } else if (hit.vehicle) {
       g._vehicles.damageVehicle(g, hit.vehicle, w.damage * (g.cfg.bulletVehicleDamage ?? 0.8) * bulletFactor(hit.vehicle.tune), p.id); // v25: pancerz z tuningu
       g.send(p.id, { t: 'hit', vid: hit.vehicle.id });
@@ -188,8 +192,16 @@ export function breakPane(g, v, pane) {
   g.fx({ k: 'pane', vid: v.id, pane, x: r(q.x), y: r(q.y), z: r(q.z) });
 }
 
+// v67: gdzie są teraz głowa i tułów postaci (pieszo, w wodzie, w locie albo na motocyklu)
+function bodyOf(g, q, at, wet, lift) {
+  const v = q.vehicleId ? g.vehicles.get(q.vehicleId) : null;
+  if (v) return riderAt(VEHICLE_BY_ID[v.def], v, v.occupants.indexOf(q.id));
+  const pose = q.glide ? (hasItem(q, 'paraglider') ? 'para' : 'hang') : wet ? (q.speed > 1 ? 'swim' : 'tread') : q.crouch ? 'crouch' : 'stand';
+  return bodyAt(pose, { x: at.x, y: at.y + lift, z: at.z, yaw: at.yaw });
+}
+
 // Najbliższe trafienie: wrogi gracz, wrogi pojazd albo budynek (blokuje).
-export function raycast(g, p, ox, oy, oz, dx, dy, dz, range, gun = false) {
+export function raycast(g, p, ox, oy, oz, dx, dy, dz, range, gun = false, seen = null) {
   let best = null;
   const seatHits = []; // v50: siedzący za szybą (gun – tylko ostra amunicja; taser i pałka przez szybę nie sięgają)
   const winHits = []; // v27: pasażerowie wychyleni przez okno
@@ -203,19 +215,21 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range, gun = false) {
         if (gun && !(q.windowUntil > g.now)) {
           const sea = def.kind === 'boat' ? { ...v, y: v.y + hullOnWave(g.map, v.x, v.z, v.yaw, g.cfg.roundDurationSec - g.timeLeft).y } : v; // łódź kołysze się na fali
           const h = seatHit(def, sea, seat, ox, oy, oz, dx, dy, dz);
-          if (h && h.t <= range) seatHits.push({ t: h.t, player: q, pane: h.pane, car: v });
+          if (h && h.t <= range) seatHits.push({ t: h.t, player: q, pane: h.pane, car: v, zone: () => h.zone });
         }
         if (!(q.windowUntil > g.now) || !canWindowShoot(def, seat)) continue;
         const wp = windowPos(v, def, seat, 0.2);
         const t = rayCapsuleY(ox, oy, oz, dx, dy, dz, wp.x, wp.y - 0.35, wp.y + 0.45, wp.z, g.cfg.hitBoxR * 0.75);
-        if (t >= 0 && t <= range) { winHits.push({ t, player: q, vid: v.id }); if (!best || t < best.t) best = { t, player: q }; }
+        if (t >= 0 && t <= range) { const zone = () => zoneOf(leanAt(def, v, seat), ox, oy, oz, dx, dy, dz); winHits.push({ t, player: q, vid: v.id, zone }); if (!best || t < best.t) best = { t, player: q, zone }; }
         continue;
       }
     }
     const cr = q.crouch && !q.vehicleId;
-    const y0 = q.y + (q.vehicleId ? 0.4 : isSwimming(g.map, q) ? waveHeight(g.map, q.x, q.z, g.cfg.roundDurationSec - g.timeLeft) : 0); // v50: pływak unosi się na fali
-    const t = rayCapsuleY(ox, oy, oz, dx, dy, dz, q.x, y0 + (cr ? CROUCH_A : BODY_A), y0 + (cr ? CROUCH_B : BODY_B), q.z, cr ? g.cfg.hitBoxCrouchR : g.cfg.hitBoxR);
-    if (t >= 0 && t <= range && (!best || t < best.t)) best = { t, player: q };
+    const at = q.vehicleId ? q : g.whereWas(q, seen), wet = !q.vehicleId && isSwimming(g.map, at);
+    const lift = wet ? waveHeight(g.map, at.x, at.z, g.cfg.roundDurationSec - g.timeLeft) : 0, y0 = at.y + (q.vehicleId ? 0.4 : lift); // v50: pływak unosi się na fali
+    let t = rayCapsuleY(ox, oy, oz, dx, dy, dz, at.x, y0 + (cr ? CROUCH_A : BODY_A), y0 + (cr ? CROUCH_B : BODY_B), at.z, cr ? g.cfg.hitBoxCrouchR : g.cfg.hitBoxR);
+    if (cr && t < 0 && !wet) t = crouchHead(at, ox, oy, oz, dx, dy, dz);
+    if (t >= 0 && t <= range && (!best || t < best.t)) best = { t, player: q, zone: () => zoneOf(bodyOf(g, q, at, wet, lift), ox, oy, oz, dx, dy, dz) };
   }
   for (const v of g.vehicles.values()) {
     if (g._vehicles.friendly(g, v, p)) continue; // własne auto (albo prowadzone przez kolegę)
@@ -225,7 +239,7 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range, gun = false) {
     if (t >= 0 && t <= range && (!best || t < best.t)) best = { t, vehicle: v };
   }
   // v27: kula, która trafia w auto tuż przy wychylonym pasażerze, trafia pasażera (karoseria go nie zasłania)
-  if (best?.vehicle) { const w = winHits.find((h) => h.vid === best.vehicle.id && h.t <= best.t + 2.5); if (w) best = { t: w.t, player: w.player }; }
+  if (best?.vehicle) { const w = winHits.find((h) => h.vid === best.vehicle.id && h.t <= best.t + 2.5); if (w) best = { t: w.t, player: w.player, zone: w.zone }; }
   // v50: kula leci przez szybę do kabiny – trafia siedzącego, a jeśli nikogo tam nie ma, zbija samą szybę
   if (best?.vehicle && gun) {
     const v = best.vehicle, h = seatHits.filter((q) => q.car === v).sort((a, b) => a.t - b.t)[0];
@@ -254,10 +268,12 @@ export function applyDamage(g, q, amount, byId, info = {}) {
     if (q.team === TEAMS.THIEVES && by && !g.same(by, q) && lethal) g._arrests.eliminate(g, q, by, 'shot');
     return;
   }
+  const vest = Math.min(q.armor || 0, amount); // v67: najpierw pancerz, potem zdrowie
+  if (vest > 0) { q.armor -= vest; amount -= vest; }
   q.hp -= amount;
   if (q.team === TEAMS.THIEVES && by) q.flaggedUntil = Math.max(q.flaggedUntil, g.now + 5);
   if (q.hp > 0) return;
-  q.hp = 0; q.state = 'downed'; q.downedAt = g.now; q.reloadUntil = 0;
+  q.hp = 0; q.armor = 0; q.state = 'downed'; q.downedAt = g.now; q.reloadUntil = 0;
   if (by) by.downs++;
   q.timesDowned = (q.timesDowned || 0) + 1; // v25: ranking
   q.downedBy = by && !g.same(by, q) ? by.id : null;

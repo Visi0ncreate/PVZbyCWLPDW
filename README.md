@@ -593,6 +593,15 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Policja NPC** (`server/systems/npcPolice.js`): 4 radiowozy przy 2 ekipach i 6 przy 3, po dwóch policjantów. Dostaje te same zgłoszenia co gracze-policjanci: alarmy napadów, misje i fotoradary. Jedzie ulicami na sygnale, ściga, wysiada i strzela. Policjantów i radiowozy można zniszczyć; nowy patrol wyjeżdża z komendy po 45 s (`npcPoliceRespawnSec`). Trop gubi po 15 s bez kontaktu albo gdy złodziej wjedzie do swojej bazy.
 - Modele: `client/models/thief_skory.glb` i `thief_dresy.glb` z `tools/characters/real/crews.py`. Testy: `tests/v48.test.js`.
 
+### Nowości v67 – strefy trafień i pancerz
+
+- **Obrażenia zależą od miejsca trafienia:** głowa ×2, tułów ×1, ręce i nogi ×0,5 (`hitZones` w `shared/config.js`). Dotyczy wszystkich strzałów, także policji NPC i ludzi za szybą auta. Strzelba i obrzyn liczą każdą śrucinę osobno. Pałka i łom zadają zawsze tyle co w tułów, bo cios sam szuka celu.
+- Duży hitbox zostaje: pocisk, który przeszedł tuż obok ciała, liczy się jak trafienie w rękę lub nogę. Położenie głowy i tułowia w każdej pozie jest w `shared/hitzones.js`, a test porównuje je z modelami.
+- **Trafiasz w to, co widzisz:** klient wysyła chwilę, z której rysuje postacie (`vt`), a serwer cofa pieszych do tego miejsca, najwyżej o `viewLagMax` 0,5 s. Pojazdy liczą się jak dotąd.
+- Znacznik trafienia: głowa – większy i czerwony z wyższym dźwiękiem, ręka lub noga – mniejszy i blady.
+- **Pancerz (+50 HP)** za 2000 $ u kwatermistrza i magazyniera, dla obu drużyn. Zakłada się od razu, nie zajmuje miejsca w ekwipunku, a obrażenia zabierają najpierw jego. Zużyty można uzupełnić za pełną cenę. Przepada po powaleniu, śmierci, wybuchu auta i w areszcie. Na ekranie to niebieski pasek pod zdrowiem.
+- Testy: `tests/v67-strefy-pancerz.test.js`.
+
 ### Nowości v67 – odnawianie misji
 
 - **Każda misja wraca 15 min po sukcesie i 7 min po porażce** (`missionCooldownSec`, `missionFailSec` w `shared/config.js`): Ślusarz, Artur, Łysy, Rotex i Kombajn. Artur, Łysy i Rotex nie są już „raz na rundę”.

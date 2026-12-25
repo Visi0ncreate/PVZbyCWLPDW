@@ -48,6 +48,7 @@ import { FLASH_OFF } from './speedcam.js';
 import { LysyClient } from './lysy.js';
 import { JewelerClient } from './jeweler.js';
 import { Interiors, FLOOR_Y } from './interiors.js';
+import { crouchHead } from '/shared/hitzones.js';
 import { DrawnGround, easeLift } from './drawnGround.js';
 import { SalonCars } from './salon.js';
 import { ParkedCars } from './parking.js';
@@ -461,7 +462,7 @@ export class GameClient {
     if (myP && myP.st === 'jailed' && this.local) this.local = null;
     if (myP && !myP.v && this.local) this.local = null;
     // sklep: odśwież tylko gdy zmieniły się pieniądze/ekwipunek
-    const sig = [me.money, me.disc, JSON.stringify(me.tune || {}), s.loot, s.ern, me.garage.join(), Object.entries(me.w).map(([k, a]) => k + a[1]).join(), JSON.stringify(me.inv), me.vr, me.av, (me.bail || []).map((b) => b.id + b.amount + ':' + b.left).join()].join('|');
+    const sig = [me.money, Math.ceil(me.ar || 0), me.disc, JSON.stringify(me.tune || {}), s.loot, s.ern, me.garage.join(), Object.entries(me.w).map(([k, a]) => k + a[1]).join(), JSON.stringify(me.inv), me.vr, me.av, (me.bail || []).map((b) => b.id + b.amount + ':' + b.left).join()].join('|');
     if (sig !== this.shopSig) { this.shopSig = sig; this.shop.render(); this.shop.renderBail(); }
     if (!$('missionModal').classList.contains('hidden')) {
       const ms = this.modalKind === 'volcano' ? { st: s.vm?.st, cd: me.vm?.cd } : this.modalKind === 'lysy' ? { st: s.ly?.st, cd: s.ly?.cd } : this.modalKind === 'kombajn' ? { st: s.kb?.st, cd: me.kb?.cd } : this.modalKind === 'rotex' ? { st: s.rx?.st, cd: me.rx?.cd } : (me.ms || {}); const ms2 = `${this.modalKind}|${ms.st}|${ms.cd}`;
@@ -565,7 +566,12 @@ export class GameClient {
     }
   }
 
-  onHit() { const h = $('hitmarker'); h.classList.add('on'); sfx.playHit(); clearTimeout(this._hm); this._hm = setTimeout(() => h.classList.remove('on'), 120); }
+  onHit(m) { // v67: głowa – większy, czerwony znacznik i wyższy dźwięk; ręka albo noga – bledszy
+    const h = $('hitmarker'), head = m?.z === 'head';
+    if (!h.classList.contains('on')) h.classList.remove('head', 'limb'); // śruciny z jednego strzału: liczy się najlepsza
+    if (head) { h.classList.remove('limb'); h.classList.add('head'); } else if (m?.z === 'limb' && !h.classList.contains('on')) h.classList.add('limb'); else if (m?.z !== 'limb') h.classList.remove('limb');
+    h.classList.add('on'); sfx.playHit(head); clearTimeout(this._hm); this._hm = setTimeout(() => h.classList.remove('on'), head ? 220 : 120);
+  }
 
   onEvent(ev) {
     if (ev.end) this.endAlert(ev.end); // v66
@@ -928,7 +934,7 @@ export class GameClient {
     if (w.melee) { d.set(Math.sin(this.camYaw), -0.1, Math.cos(this.camYaw)).normalize(); }
     if (win && !windowAimOk(win.v, win.side, d.x, d.z)) { this.lastShotT = now - w.fireInterval + 0.1; if (!w.melee) this.localMag++; if (now - (this.winWarn || 0) > 4) { this.winWarn = now; this.hud.feed({ kind: 'error', text: 'Z tego okna tam nie wycelujesz – obróć kamerę w stronę swojej strony auta.' }); } return; }
     if (win) this.winUntil = now + (CONFIG.windowOutSec ?? 2.5);
-    this.net.send({ t: 'shoot', ox: o.x, oy: o.y, oz: o.z, dx: d.x, dy: d.y, dz: d.z, ads: this.zoom > 0.6 ? 1 : 0 });
+    this.net.send({ t: 'shoot', ox: o.x, oy: o.y, oz: o.z, dx: d.x, dy: d.y, dz: d.z, ads: this.zoom > 0.6 ? 1 : 0, vt: this.viewT ?? undefined }); // vt (v67): z jakiej chwili są postacie na ekranie
     if (!w.melee) { // odrzut: kamera lekko podskakuje (mniej przy celowaniu)
       const kick = Math.min(0.05, 0.006 + w.damage * 0.0004) * (this.zoom > 0.6 ? 0.5 : 1);
       this.camPitch = Math.max(-0.6, this.camPitch - kick); this.camYaw += (Math.random() - 0.5) * kick * 0.4;
@@ -967,8 +973,8 @@ export class GameClient {
 
   // Punkt celowania: pierwsze trafienie promienia z kamery (budynki, wrogowie, pojazdy).
   aimPoint(o, d, start, range) {
-    let best = start + range; const seen = new Set(); // auta, w których celujemy w człowieka za szybą
-    const ex = o.x + d.x * best, ez = o.z + d.z * best;
+    let best = start + range, deep = 0, drop = 0; const seen = new Set(); // auta, w których celujemy w człowieka za szybą
+    let aimed = -1; const ex = o.x + d.x * best, ez = o.z + d.z * best;
     for (const c of collidersInBox(this.map, Math.min(o.x, ex), Math.min(o.z, ez), Math.max(o.x, ex), Math.max(o.z, ez))) {
       if (c.fence) continue; // v45: jak na serwerze
       const t = rayAabb(o.x, o.y, o.z, d.x, d.y, d.z, c.minX, c.y0, c.minZ, c.maxX, c.y0 + c.h, c.maxZ);
@@ -980,8 +986,8 @@ export class GameClient {
       if (pv && pv.def.kind !== 'moto' && !pv.def.open) { // w aucie chroni karoseria (jak na serwerze) – chyba że wychyla się przez okno (v27)
         const seat = (pv.occ || []).indexOf(p.id);
         if (!p.wo || !canWindowShoot(pv.def, seat)) { // v50: człowiek widoczny przez szybę (albo na pokładzie łodzi)
-          const h = seatHit(pv.def, pv.def.kind === 'boat' ? { x: pv.x, z: pv.z, yaw: pv.yaw, y: pv.y + (pv.lift || 0) } : pv, seat, o.x, o.y, o.z, d.x, d.y, d.z);
-          if (h && h.t > start && h.t < best) { best = h.t; seen.add(pv.id); }
+          const h = seatHit(pv.def, pv.def.kind === 'boat' ? { x: pv.x, z: pv.z, yaw: pv.yaw, y: pv.y + (pv.lift || 0) } : { x: pv.x, y: pv.y + (pv.lift || 0), z: pv.z, yaw: pv.yaw }, seat, o.x, o.y, o.z, d.x, d.y, d.z);
+          if (h && h.t > start && h.t < best) { best = h.t; seen.add(pv.id); deep = aimed = h.t; drop = pv.def.kind === 'boat' ? 0 : pv.lift || 0; }
           continue;
         }
         const wp = windowPos(pv, pv.def, seat, 0.2);
@@ -990,9 +996,11 @@ export class GameClient {
         continue;
       }
       // ta sama pionowa kapsuła co na serwerze (v20b) – wcześniej kula 0,9 m: celownik „przelatywał” przez nogi i głowę
-      const cr = p.cr && !p.v, y0 = p.y + (p.v ? 0.4 : isSwimming(this.map, p) ? this.seaY(p.x, p.z) : 0);
-      const t = rayCapsuleY(o.x, o.y, o.z, d.x, d.y, d.z, p.x, y0 + (cr ? 0.45 : 0.5), y0 + (cr ? 0.6 : 1.25), p.z, cr ? CONFIG.hitBoxCrouchR : CONFIG.hitBoxR);
-      if (t > start && t < best) best = t;
+      const cr = p.cr && !p.v, lift = (pv ? pv.lift : p.footLift) || 0, y0 = p.y + lift + (p.v ? 0.4 : isSwimming(this.map, p) ? this.seaY(p.x, p.z) : 0);
+      let t = rayCapsuleY(o.x, o.y, o.z, d.x, d.y, d.z, p.x, y0 + (cr ? 0.45 : 0.5), y0 + (cr ? 0.6 : 1.25), p.z, cr ? CONFIG.hitBoxCrouchR : CONFIG.hitBoxR);
+      if (cr && t < 0) t = crouchHead({ x: p.x, y: y0, z: p.z, yaw: p.yaw }, o.x, o.y, o.z, d.x, d.y, d.z);
+      // v67: celujemy w samo ciało, a nie w brzeg hitboxa – pocisk z lufy trafia tam, gdzie celownik
+      if (t > start && t < best) { best = aimed = t; deep = Math.max(t, ((p.x - o.x) * d.x + (p.z - o.z) * d.z) / (d.x * d.x + d.z * d.z || 1)); drop = lift; }
     }
     for (const v of this.vehicles.values()) {
       // jak na serwerze: liczy się drużyna kierowcy (skradzione auta), a bez niego – właściciela
@@ -1003,7 +1011,8 @@ export class GameClient {
     for (let t = start; t < best; t += 2) { // teren
       if (o.y + d.y * t < groundAt(this.map, o.x + d.x * t, o.z + d.z * t, this.me.y)) { best = Math.max(start, t - 1); break; }
     }
-    return _a.copy(o).addScaledVector(d, best);
+    if (best !== aimed) return _a.copy(o).addScaledVector(d, best);
+    _a.copy(o).addScaledVector(d, deep); _a.y -= drop; return _a; // drop: na chodniku i asfalcie postać i auto są rysowane kilka cm wyżej, niż stoją na serwerze (v62)
   }
 
   // Pionowa kolumna światła nad miejscem zdarzenia (widoczna z daleka).
@@ -1195,7 +1204,7 @@ export class GameClient {
 
     // --- interpolacja innych ---
     // interpolacja: rysujemy stan sprzed INTERP_DELAY (między dwoma snapshotami serwera)
-    const srvNow = this.clock.now(performance.now()), rt = srvNow == null ? null : srvNow - INTERP_DELAY;
+    const srvNow = this.clock.now(performance.now()), rt = srvNow == null ? null : srvNow - INTERP_DELAY; this.viewT = rt;
     const a = 1 - Math.exp(-dt * 14);
     const cam = this.camera.position;
     for (const v of this.vehicles.values()) {
@@ -1342,7 +1351,7 @@ export class GameClient {
     if (this.cctv.on) this.cctv.pose(this.camera); else this.updateCamera(real);
     const eye = this.cctv.eye; // moja postać albo kamera miejska
     // trafienie mnie: czerwony błysk na krawędziach ekranu i drgnięcie kamery; przy niskim HP pulsowanie
-    { const hp = this.snap.me.hp;
+    { const hp = this.snap.me.hp + (this.snap.me.ar || 0); // v67: razem z pancerzem
       if (this.lastHp != null && hp < this.lastHp - 0.5) { this.hurt = Math.min(1, (this.hurt || 0) + 0.35 + (this.lastHp - hp) / 60); this.shake = Math.max(this.shake, 0.25); sfx.playHurt(); }
       this.lastHp = hp; this.hurt = Math.max(0, (this.hurt || 0) - dt * 1.4);
       const low = this.snap.me.st === 'alive' && hp < 30 ? (0.35 + 0.25 * Math.sin(now * 5)) * (1 - hp / 30) : 0;

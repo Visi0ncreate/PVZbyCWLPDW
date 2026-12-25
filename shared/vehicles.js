@@ -209,7 +209,9 @@ export function seatHit(def, v, seat, ox, oy, oz, dx, dy, dz) {
   const pane = C ? paneHit(def, v, ox, oy, oz, dx, dy, dz) : null; if (C && !pane) return null;
   const R = 0.34, el = q.l - S.l, ef = q.f - (S.f - 0.06), b = el * q.dl + ef * q.df, D = b * b - a * (el * el + ef * ef - R * R); if (D < 0) return null;
   const t = (-b - Math.sqrt(D)) / a, y = q.y + q.dy * t; if (t < 0 || y < S.y - 0.1 || y > Math.min(S.top, S.y + 0.98)) return null;
-  return { t, pane: pane ? pane.pane : null };
+  // v67: strefa – głowa wystaje nad ramiona, a z boku tułowia są ręce
+  const near = -b / a, side = Math.sqrt(Math.max(0, el * el + ef * ef - b * b / a)), up = (q.y + q.dy * near - S.y) / sitScale(S);
+  return { t, pane: pane ? pane.pane : null, zone: up > 0.72 ? (side < 0.2 ? 'head' : 'limb') : side < 0.24 ? 'torso' : 'limb' };
 }
 
 // v42: rzeczywiste wymiary nadwozi bez lusterek (połowa szerokości i długości, m; zmierzone na modelach) – zderzenia z autami NPC i znakami.

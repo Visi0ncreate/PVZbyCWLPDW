@@ -15,6 +15,9 @@ export const ITEMS = [
       desc: 'Bez kajdanek nie zatrzymasz złodzieja. Podejdź do sparaliżowanego, powalonego lub osłabionego złodzieja i naciśnij [E].' }),
   I({ id: 'medkit', kind: 'consumable', name: 'Apteczka', price: 600, stack: 3, heal: 50, model: 'medkit',
       desc: 'Leczy 50 HP. Wybierz ją na pasku (1–5) i kliknij LPM. Do 3 sztuk w jednym miejscu.' }),
+  // v67: kamizelka – nie zajmuje miejsca w ekwipunku, zakłada się od razu przy zakupie u NPC w bazie
+  I({ id: 'vest', kind: 'armor', name: 'Pancerz', price: 2000, armor: 50, droppable: false, model: 'vest',
+      desc: 'Dodaje 50 HP ponad pełne zdrowie. Obrażenia najpierw zabiera pancerz, dopiero potem zdrowie. Działa do zużycia; przepada po powaleniu, śmierci i w areszcie.' }),
   I({ id: 'carKey', kind: 'key', name: 'Kluczyki', price: 0, droppable: false, model: 'key',
       desc: 'Kluczyki do twojego pojazdu (dostajesz je przy zakupie auta i przy wyjęciu go z garażu). [U] zamyka i otwiera auto z odległości do 40 m. Do zamkniętego auta nikt nie wsiądzie, ale można z niego wysiąść.' }),
   I({ id: 'lockpick', kind: 'tool', name: 'Wytrych', team: 'thieves', price: 2500, model: 'lockpick',

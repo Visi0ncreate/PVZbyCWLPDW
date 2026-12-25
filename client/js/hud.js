@@ -382,10 +382,12 @@ export class Hud {
       `<div class="${p.st === 'jailed' ? 'jail' : p.st === 'downed' ? 'down' : p.stn ? 'stun' : ''}">${esc(g.names.get(p.id) || '?')}${p.id === g.myId ? ' (ty)' : ''}${p.st === 'jailed' ? ` – ARESZT ${left.get(p.id) > 0 ? left.get(p.id) + ' s' : ''}` : p.st === 'downed' ? ' – powalony' : p.stn ? ' – taser' : ''}</div>`).join(''));
     // HP
     this.css('hpFill', 'width', Math.max(0, mm.hp) + '%');
-    this.text('hpText', `${Math.round(mm.hp)}`);
+    const ar = Math.ceil(mm.ar || 0); // v67: pancerz – niebieski pasek i dopisek przy zdrowiu
+    this.html('hpText', `${Math.round(mm.hp)}${ar ? `<small>+${ar}</small>` : ''}`);
+    this.cls('arBar', 'hidden', !ar); this.css('arFill', 'width', Math.min(100, (ar / ITEM_BY_ID.vest.armor) * 100) + '%');
     this.cls('hpBox', 'low', mm.hp > 0 && mm.hp < 30);
-    if (mm.hp < this.lastHp - 0.5) { const v = $('vignette'); v.classList.add('on'); clearTimeout(this._vg); this._vg = setTimeout(() => v.classList.remove('on'), 60); }
-    this.lastHp = mm.hp;
+    if (mm.hp + ar < this.lastHp - 0.5) { const v = $('vignette'); v.classList.add('on'); clearTimeout(this._vg); this._vg = setTimeout(() => v.classList.remove('on'), 60); }
+    this.lastHp = mm.hp + ar;
     const stun = mm.stun > 0 && mm.st === 'alive';
     this.cls('stunFx', 'hidden', !stun); this.cls('stunChip', 'hidden', !stun);
     if (stun) this.text('stunLeft', mm.stun.toFixed(1) + ' s');
