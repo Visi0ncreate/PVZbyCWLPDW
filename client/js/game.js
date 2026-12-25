@@ -86,7 +86,6 @@ export class GameClient {
     this.names = new Map(setup.players.map((p) => [p.id, p.name]));
     this.crew = this.me0.crew ?? null; this.crewOf = new Map(setup.players.map((p) => [p.id, p.crew ?? null])); // v48: tryb z ekipami
     this.map = generateMap();
-    this.map.heistRadius = setup.heistRadius;
     this.players = new Map(); this.vehicles = new Map();
     this.me = { x: 0, y: 0, z: 0, yaw: 0, speed: 0 };
     this.local = null;         // stan pojazdu, którym kieruję
@@ -871,7 +870,7 @@ export class GameClient {
       }
       let tg = null, bd = Infinity;
       for (const t of this.map.targets) { const dd = dist(this.me.x, this.me.z, t.x, t.z); if (dd < bd) { bd = dd; tg = t; } }
-      if (tg && bd <= this.setup.heistRadius) {
+      if (tg && bd <= tg.r) {
         const h = this.heistByTarget.get(tg.id);
         if (h && h.by === this.myId) return { text: `Napad trwa… zostań w strefie` };
         if (h) return { text: 'Tu już trwa napad' };

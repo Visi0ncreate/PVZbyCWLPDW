@@ -16,7 +16,7 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 
 await loadAssets();
 window.shot = ({ id = 't_getaway', ry = 0.6, d = 8, y = 1.7, n = 2, gb = 0, door = 0, fov = 32, ty = 0.9, far = 0 } = {}) => {
   for (const c of [...s.children]) if (c.userData.dev) s.remove(c);
-  const civ = id.startsWith('civ:'), def = civ ? { id: 'civ1', team: 'civ', kind: 'car', body: id.slice(4), type: {}, paint: 0x1d4ed8 } : VEHICLE_BY_ID[id];
+  const civ = id.startsWith('civ:'), def = civ ? { id: 'civ1', team: 'civ', kind: 'car', body: id.slice(4), type: { bus: /mks|pgzk/.test(id) }, paint: 0x1d4ed8 } : VEHICLE_BY_ID[id];
   const g = new THREE.Group(), v = { x: 0, y: 0, z: 0, yaw: 0, def, obj: buildVehicle(def) }; g.userData.dev = true; g.add(v.obj); g.rotation.y = +ry; s.add(g); setGlass(v.obj, +gb); setDoor(v.obj, 0, +door); const open = !!(+gb || +door); vehicleDetail(v.obj, +far ? 999 : 1, open);
   if (!civ && open && !+far) for (let i = 0; i < Math.min(+n, def.seats); i++) { const c = buildCharacter(def.team, { seed: 3 + i }); if (!seatCharacter(c, v, i)) continue; for (let q = 0; q < 6; q++) animateCharacter(c, 0.1, { speed: 0, reload: -1, melee: 0, seated: true, driver: !i, noAim: true, car: i ? 'ride' : 'drive', recline: 0.12, low: seatLow(def, i) }); g.add(c); }
   const cam = new THREE.PerspectiveCamera(+fov, innerWidth / innerHeight, 0.05, 100); cam.position.set(0, +y, +d); cam.lookAt(0, +ty, 0); r.render(s, cam);

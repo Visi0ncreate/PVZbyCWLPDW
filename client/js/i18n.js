@@ -1,7 +1,8 @@
 // Wybór języka i podmiana tekstów na stronie. Wczytywane przed resztą gry (index.html).
 // Teksty w HTML pilnuje MutationObserver (działa przed odrysowaniem, więc polski tekst nie miga), a napisy rysowane na
-// płótnach (mapa, szyldy, znaki) – nakładka na fillText. translate="no" = tekst gracza: nicki, czat, kody.
-import { tr, setTrLang, getLang } from './tr.js';
+// płótnach – nakładka na fillText: płótno na stronie (mapa, liczniki) i tabliczki z podpowiedziami (canvas.uiText, signs.js)
+// w języku gracza, a tekstury świata gry (szyldy, znaki, pojazdy) zawsze po angielsku. translate="no" = tekst gracza: nicki, czat, kody.
+import { tr, trWorld, setTrLang, getLang } from './tr.js';
 import { keyText } from './keys.js';
 import { onSettings } from './settings.js';
 
@@ -66,7 +67,7 @@ if (typeof document !== 'undefined') {
     }
   });
   const C = CanvasRenderingContext2D.prototype;
-  for (const f of ['fillText', 'strokeText', 'measureText']) { const orig = C[f]; C[f] = function (t, ...rest) { return orig.call(this, show(t), ...rest); }; }
+  for (const f of ['fillText', 'strokeText', 'measureText']) { const orig = C[f]; C[f] = function (t, ...rest) { const c = this.canvas; return orig.call(this, c.uiText || c.isConnected ? show(t) : trWorld(t), ...rest); }; }
   let l = 'en'; try { l = pickLang(localStorage); localStorage.setItem(KEY, l); } catch { /* tryb prywatny */ }
   apply(l); onSettings((s, k) => { if (k === 'binds') apply(getLang()); }); document.documentElement.classList.remove('lang-wait');
 }

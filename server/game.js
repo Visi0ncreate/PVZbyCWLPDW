@@ -648,7 +648,7 @@ export class Game {
     const c = this.cfg;
     return {
       gid: this.gid, endSlowSec: c.endSlowSec, half: c.half || null, crews: c.crews || 0, roundDurationSec: c.roundDurationSec, rainEverySec: c.rainEverySec, rainDurationSec: c.rainDurationSec, lootThreshold: c.lootThreshold, heistDurationSec: c.heistDurationSec,
-      heistRadius: c.heistRadius, cameraSpeedLimitKmh: c.cameraSpeedLimitKmh, allowMoneyTransfer: c.allowMoneyTransfer,
+      cameraSpeedLimitKmh: c.cameraSpeedLimitKmh, allowMoneyTransfer: c.allowMoneyTransfer,
       cuffRange: c.cuffRange, taserStunSec: c.taserStunSec, policeSalary: c.policeSalary, policeSalaryIntervalSec: c.policeSalaryIntervalSec, cuffHpThreshold: c.cuffHpThreshold, bailShare: c.bailShare, bailMin: c.bailMin, bailOfThreshold: c.bailOfThreshold, jailUnlimited: c.jailUnlimited,
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,
       missionReward: Math.round(c.lootThreshold * c.missionRewardShare), missionRewardShare: c.missionRewardShare, planeCrashShare: c.planeCrashShare, missionCooldownSec: c.missionCooldownSec, missionAlertShare: c.missionAlertShare,

@@ -317,7 +317,7 @@ export class KombajnClient {
   }
   sellContext(v, mine) {
     const g = this.g, me = g.me; if (!this.active || g.rival('kombajn')) return null;
-    const t = g.map.targets.find((q) => q.type === 'pawn' && dist(me.x, me.z, q.x, q.z) <= g.setup.heistRadius && Math.abs((q.y ?? me.y) - me.y) < 3); if (!t) return null;
+    const t = g.map.targets.find((q) => q.type === 'pawn' && dist(me.x, me.z, q.x, q.z) <= q.r && Math.abs((q.y ?? me.y) - me.y) < 3); if (!t) return null;
     const near = v && dist(v.x, v.z, me.x, me.z) <= SELL_R, tr = this.onTruck(), hl = this.me?.hl, own = [...mine, ...(hl != null ? [hl] : [])], n = (near ? tr.n : 0) + own.length;
     if (!n) return tr.n ? { text: `Podjedź pick-upem pod lombard (najwyżej ${SELL_R} m od lady)` } : null;
     if (g.heistByTarget.get(t.id)) return { text: 'Trwa napad na ten lombard, teraz nic tu nie sprzedasz' };

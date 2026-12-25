@@ -12,7 +12,7 @@ function lootRange(g, t) { return t.type === 'pawn' ? g.cfg.lootPawn : t.type ==
 export function targetNear(g, p) {
   let best = null, bd = Infinity;
   for (const t of g.map.targets) { const d = dist(p.x, p.z, t.x, t.z); if (d < bd) { bd = d; best = t; } }
-  return best && bd <= g.cfg.heistRadius ? best : null;
+  return best && bd <= best.r ? best : null;
 }
 
 export function tryStart(g, p) {
@@ -69,7 +69,7 @@ export function update(g, now) {
     if (p.state === 'jailed') { fail(g, h, 'arrested'); continue; }
     if (p.vehicleId) { fail(g, h, 'vehicle'); continue; }
     if (p.cur !== 'crowbar') { fail(g, h, 'weapon'); continue; }
-    if (dist(p.x, p.z, t.x, t.z) > g.cfg.heistRadius + 0.5) { fail(g, h, 'left'); continue; }
+    if (dist(p.x, p.z, t.x, t.z) > t.r + 0.5) { fail(g, h, 'left'); continue; }
     const el = now - h.startedAt;
     if (!h.alerted && el >= g.cfg.heistAlertAfterSec) {
       h.alerted = true;

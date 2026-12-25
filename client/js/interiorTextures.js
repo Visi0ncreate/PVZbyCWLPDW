@@ -1,6 +1,6 @@
 // v35: tekstury wnętrz rysowane na <canvas>: podłogi, ściany, sufity, atlas towarów (opakowania, książki, ekrany),
 // plakaty, tablice i neony. Każda powstaje dopiero, gdy gracz podejdzie do budynku, który jej używa.
-import { tr, getLang as lang } from './tr.js';
+import { trWorld } from './tr.js';
 import * as THREE from 'three';
 
 const cache = new Map();
@@ -10,7 +10,6 @@ const R = (a, b) => a + (b - a) * rnd(), RI = (a, b) => Math.floor(R(a, b + 0.99
 export const FONT = "'Rajdhani', system-ui, sans-serif";
 
 export function canvasTexture(key, w, h, draw, { repeat = false } = {}) {
-  key += lang() === 'pl' ? '' : ':' + lang(); // napisy zależą od języka
   if (cache.has(key)) return cache.get(key);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const x = c.getContext('2d'), paint = () => { seed = 7; for (const ch of key) seed = (seed * 31 + ch.charCodeAt(0)) % 2147483646 + 1; x.save(); x.clearRect(0, 0, w, h); draw(x, w, h); x.restore(); }; // save/restore: przy ponownym rysowaniu (po wczytaniu czcionki) obrót i przesunięcie zaczynają się od zera
@@ -133,7 +132,7 @@ export const badgeTexture = (thief = false) => canvasTexture('badge' + thief, 51
     x.fillStyle = gold; x.beginPath(); for (let i = 0; i < 16; i++) { const r = i % 2 ? 92 : 178, a = i * Math.PI / 8 - Math.PI / 2; x.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r); } x.closePath(); x.fill(); disc(82, bg);
     x.fillStyle = '#f6e6b4'; x.font = `700 54px ${FONT}`; x.fillText('POLICJA', c, c + 3, 150);
   }
-  x.fillStyle = '#f6e6b4'; x.font = `700 34px ${FONT}`; const t = tr(thief ? 'NIKT NIC NIE WIDZIAŁ · CICHO SZA · ' : 'POMAGAMY · CHRONIMY · ŚCIGAMY · ');
+  x.fillStyle = '#f6e6b4'; x.font = `700 34px ${FONT}`; const t = trWorld(thief ? 'NIKT NIC NIE WIDZIAŁ · CICHO SZA · ' : 'POMAGAMY · CHRONIMY · ŚCIGAMY · ');
   for (let i = 0; i < t.length; i++) { x.save(); x.translate(c, c); x.rotate(i / t.length * Math.PI * 2); x.fillText(t[i], 0, -208); x.restore(); }
 });
 // Mapa wyspy z danych gry (odprawa w komendzie, plan napadu w kryjówce).

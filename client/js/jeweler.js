@@ -10,6 +10,7 @@ import { textSprite, placeSign } from './signs.js';
 import { box, bake } from './models.js';
 import * as sfx from './audio.js';
 import { jewelerRoom, caseBase, caseGlass, caseShards, caseLoot } from './interiorsHeist.js';
+import { canvasTexture } from './interiorTextures.js';
 import { pin, JEWELER_PIN } from './mapIcons.js';
 
 const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
@@ -23,11 +24,13 @@ function canvasTex(w, h, draw, repeat = null) {
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
   return t;
 }
-const signTex = () => canvasTex(1024, 220, (x, w, h) => { // szyld nad wejściem do wieży
+const SIGN = { w: 15, h: 2.6 }; // szyld nad wejściem do wieży (m)
+const signTex = () => canvasTexture('jubiler-szyld', 1280, 222, (x, w, h) => {
   const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1d2430'); g.addColorStop(1, '#0c1017'); x.fillStyle = g; x.fillRect(0, 0, w, h);
   x.strokeStyle = '#d9b455'; x.lineWidth = 8; x.strokeRect(10, 10, w - 20, h - 20); x.lineWidth = 2; x.strokeRect(24, 24, w - 48, h - 48);
-  const F = (n) => `700 ${n}px Rajdhani, system-ui, sans-serif`, t = x.createLinearGradient(0, 40, 0, 140); t.addColorStop(0, '#fff3c4'); t.addColorStop(1, '#d9a93a');
-  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = t; x.font = F(108); x.fillText('JUBILER „DIAMENT”', w / 2, h / 2 - 14); x.fillStyle = '#e5e7eb'; x.font = F(32); x.fillText('ZŁOTO  ·  ZEGARKI  ·  BRYLANTY  ·  1.–4. PIĘTRO', w / 2, h - 50);
+  const t = x.createLinearGradient(0, 40, 0, 140); t.addColorStop(0, '#fff3c4'); t.addColorStop(1, '#d9a93a');
+  const fit = (s, px, y) => { do x.font = `700 ${px}px Rajdhani, system-ui, sans-serif`; while (x.measureText(s).width > w - 110 && --px > 12); x.fillText(s, w / 2, y); }; // zawsze mieści się w ramce
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = t; fit('JUBILER „DIAMENT”', 112, h / 2 - 20); x.fillStyle = '#e5e7eb'; fit('ZŁOTO  ·  ZEGARKI  ·  BRYLANTY  ·  1.–4. PIĘTRO', 36, h - 52);
 });
 // v20b: kurtyna = siatka poziomych wiązek (do ~2,4 m), a nie pełna ściana – od razu widać, że to laser
 const CURTAIN_H = 2.4;
@@ -71,10 +74,10 @@ export class JewelerClient {
   buildExterior() {
     const J = this.J, g = new THREE.Group();
     // szyld nad drzwiami (południowa ściana)
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.6), new THREE.MeshBasicMaterial({ map: signTex() }));
-    sign.position.set(J.x, J.y0 + JW.FH - 1.4, J.z + J.half + 0.06); g.add(sign);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(SIGN.w, SIGN.h), new THREE.MeshBasicMaterial({ map: signTex() }));
+    sign.position.set(J.x, J.y0 + JW.FH - 0.7, J.z + J.half + 0.4); g.add(sign);
     const tag = placeSign('Jubiler „Diament”', { icon: 'jubiler', sub: 'DUŻY NAPAD · 1.–4. PIĘTRO', accent: '#ffd34d', scale: 3.4 });
-    tag.position.set(J.x, J.y0 + JW.FH + 2.2, J.z + J.half + 2); g.add(tag);
+    tag.position.set(J.x, J.y0 + JW.FH + 2.8, J.z + J.half + 2); g.add(tag); this.tag = tag;
     // kiosk windy na dachu
     const L = J.lift, k = new THREE.Group();
     const kx0 = L.x - 3.15, kx1 = L.x + 0.4, kz0 = L.z + 1.2, kz1 = L.z + 3.15;
@@ -87,7 +90,7 @@ export class JewelerClient {
       const w = buildFoldedGlider(i); w.rotation.y = Math.PI / 2; w.position.set(kx0 - 1.2, J.roofY + 0.6 + i * 0.45, (kz0 + kz1) / 2); k.add(w);
     }
     g.add(bake(k));
-    const lt = textSprite('{winda} WINDA · {lotnia} LOTNIE', { size: 36, color: '#fde68a', bg: 'rgba(17,24,39,0.85)', scale: 0.7 });
+    const lt = textSprite('{winda} WINDA · {lotnia} LOTNIE', { size: 36, color: '#fde68a', bg: 'rgba(17,24,39,0.85)', scale: 0.7, world: true });
     lt.position.set((kx0 + kx1) / 2, J.roofY + 4.4, (kz0 + kz1) / 2); g.add(lt);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.7 }));
     ring.position.set(L.x, J.roofY + 0.05, L.z); g.add(ring);
@@ -100,7 +103,7 @@ export class JewelerClient {
     // schody (w górę i w dół) – stopnie w rogu + napis
     const stairs = (s, up) => {
       const dx = Math.sign(s.x - J.x), dz = Math.sign(s.z - J.z);
-      const lbl = textSprite(up ? `▲ Schody: ${k + 1 === 3 || k + 1 === 4 ? `${k + 1}. piętro – lasery` : `${k + 1}. piętro`}` : `▼ Schody: ${k - 1 === 0 ? 'parter' : `${k - 1}. piętro`}`, { size: 34, color: up ? '#bbf7d0' : '#e5e7eb', bg: 'rgba(17,24,39,0.8)', scale: 0.3 });
+      const lbl = textSprite(up ? `▲ Schody: ${k + 1 === 3 || k + 1 === 4 ? `${k + 1}. piętro – lasery` : `${k + 1}. piętro`}` : `▼ Schody: ${k - 1 === 0 ? 'parter' : `${k - 1}. piętro`}`, { size: 34, color: up ? '#bbf7d0' : '#e5e7eb', bg: 'rgba(17,24,39,0.8)', scale: 0.3, world: true });
       lbl.position.set(s.x + dx * 1.6, y + 3.6, s.z + dz * 1.6); grp.add(lbl);
       const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.9, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: up ? 0x22c55e : 0x94a3b8, transparent: true, opacity: 0.6 }));
       ring.position.set(s.x, y + (k ? 0.07 : 0.24), s.z); grp.add(ring);
@@ -115,13 +118,13 @@ export class JewelerClient {
     }
     if (k === 4) { // winda na dach
       const L = J.lift, dx = Math.sign(L.x - J.x), dz = Math.sign(L.z - J.z);
-      const lbl = textSprite('{winda} WINDA NA DACH · {lotnia} lotnia', { size: 34, color: '#fde68a', bg: 'rgba(17,24,39,0.85)', scale: 0.32 });
+      const lbl = textSprite('{winda} WINDA NA DACH · {lotnia} lotnia', { size: 34, color: '#fde68a', bg: 'rgba(17,24,39,0.85)', scale: 0.32, world: true });
       lbl.position.set(L.x + dx * 1.4, y + 3.9, L.z + dz * 2.6); grp.add(lbl);
       const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.9, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.7 }));
       ring.position.set(L.x, y + 0.06, L.z); grp.add(ring);
     }
     if (lasersFloor) {
-      const title = textSprite(`{ostrzezenie} ${k}. PIĘTRO – SYSTEM LASEROWY`, { size: 34, color: '#fecaca', bg: 'rgba(127,29,29,0.85)', scale: 0.32 });
+      const title = textSprite(`{ostrzezenie} ${k}. PIĘTRO – SYSTEM LASEROWY`, { size: 34, color: '#fecaca', bg: 'rgba(127,29,29,0.85)', scale: 0.32, world: true });
       const st = JW.arrivalPoint(J, J.start[k]); title.position.set(st.x + (J.x - st.x) * 0.25, y + 4.4, st.z + (J.z - st.z) * 0.25); grp.add(title);
       for (const l of J.lasers) if (l.f === k) this.buildLaser(grp, l, y);
     }
@@ -185,6 +188,8 @@ export class JewelerClient {
   update(dt, now) {
     if (!this.J) return;
     const g = this.g, eye = g.cctv.eye, f = JW.floorAt(this.J, eye.x, eye.z, eye.y); // v45: piętro, na które patrzę (także przez kamerę miejską)
+    const tg = this.tag, dx = eye.x - tg.position.x, wall = this.J.z + this.J.half, dz = eye.z - wall; // v72: tablica obraca się do kamery – im bardziej z boku, tym dalej od ściany, żeby jej nie ucinała
+    tg.position.z = wall + 0.8 + tg.scale.x / 2 * Math.abs(dx) / Math.max(1, Math.hypot(dx, dz));
     for (let k = 1; k < JW.FLOORS; k++) this.floors[k].visible = f === k;
     // v35: wystrój piętra powstaje, gdy ktoś podejdzie do wieży (po jednym na raz, żeby gra nie przycinała)
     const J = this.J, near = Math.max(Math.abs(eye.x - J.x), Math.abs(eye.z - J.z)) < J.half + 45, cam = g.camera.position, low = cam.y < J.y0 + 60;
@@ -273,7 +278,7 @@ export class JewelerClient {
   lootValue() { const cv = this.g.setup?.jewelerCrateValue ?? 1000; return (this.g.snap?.me?.inv || []).reduce((v, e) => v + (e ? e[1] * JW.jewelPrice(e[0], cv) : 0), 0); }
   pawnContext() {
     const g = this.g, v = g.team === 'thieves' ? this.lootValue() : 0; if (!v) return null;
-    const t = g.map.targets.find((q) => q.type === 'pawn' && dist(g.me.x, g.me.z, q.x, q.z) <= g.setup.heistRadius && sameFloor(g.me, q));
+    const t = g.map.targets.find((q) => q.type === 'pawn' && dist(g.me.x, g.me.z, q.x, q.z) <= q.r && sameFloor(g.me, q));
     if (!t || g.heistByTarget.get(t.id)) return null;
     return { text: `[E] ${t.name} – sprzedaj biżuterię za ${fmtM(v)}`, action: () => g.net.send({ t: 'pawn' }) };
   }
