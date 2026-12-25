@@ -1,7 +1,8 @@
 // v14: muzyka generowana na żywo (WebAudio) – bez plików, nic do pobrania.
 // Mroczny, „miejski” motyw w a-moll: pad + bas + arpeggio z echem; w pościgu/napadzie
 // dochodzi perkusja i szybsze arpeggio. Głośność: suwak „Muzyka” w Ustawieniach.
-// v21: w menu głównym (mood 0) zamiast syntezatora gra utwór z pliku client/audio/menu.mp3 (w pętli).
+// W menu i lobby (mood 0) zamiast syntezatora gra w pętli utwór własny gry: client/audio/nocny-poscig.mp3,
+// liczony skryptem tools/music/menu_theme.py (bez cudzych nagrań i sampli).
 import { audioCtx, musicOut } from './audio.js';
 
 const BPM = 96, STEP = 60 / BPM / 4;           // szesnastka
@@ -17,7 +18,9 @@ let bus = null, delay = null, noise = null;
 export function setMusicMood(m) { pendingMood = m; }
 
 // ---- v21: utwór menu z pliku (AudioBuffer w pętli; wyciszany płynnie przy wejściu do gry)
-const MENU_TRACK = 'audio/menu.mp3', MENU_GAIN = 0.35;
+const MENU_TRACK = 'audio/nocny-poscig.mp3', MENU_GAIN = 0.42;
+// Pętla bez szwu: plik ma z obu stron zapas tej samej muzyki, więc wycinek dokładnie tej długości łączy się sam ze sobą.
+const MENU_LOOP_START = 0.12, MENU_LOOP_SEC = 153.6; // 64 takty przy 100 BPM (LOOP w menu_theme.py)
 let menuBuf = null, menuSrc = null, menuGain = null, menuLoading = false, menuOn = false;
 function loadMenuTrack(ctx) {
   if (menuBuf || menuLoading) return; menuLoading = true;
@@ -30,7 +33,9 @@ function updateMenuTrack(ctx) {
   menuOn = want; const t = ctx.currentTime;
   if (want) {
     menuGain = ctx.createGain(); menuGain.gain.setValueAtTime(0.0001, t); menuGain.gain.exponentialRampToValueAtTime(MENU_GAIN, t + 1.2); menuGain.connect(musicOut());
-    menuSrc = ctx.createBufferSource(); menuSrc.buffer = menuBuf; menuSrc.loop = true; menuSrc.connect(menuGain); menuSrc.start(t);
+    menuSrc = ctx.createBufferSource(); menuSrc.buffer = menuBuf; menuSrc.loop = true;
+    menuSrc.loopStart = MENU_LOOP_START; menuSrc.loopEnd = MENU_LOOP_START + MENU_LOOP_SEC;
+    menuSrc.connect(menuGain); menuSrc.start(t, MENU_LOOP_START);
   } else if (menuSrc) {
     const s = menuSrc, g = menuGain; menuSrc = menuGain = null;
     g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
