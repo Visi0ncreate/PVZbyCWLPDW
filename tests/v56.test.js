@@ -34,7 +34,7 @@ test('ponowne rysowanie tekstury (po wczytaniu czcionki) nie przesuwa napisu', a
   const ctx = { save: () => { depth++; stack.push(tx); }, restore: () => { depth--; tx = stack.pop(); }, clearRect() {}, translate: (x) => { tx += x; } };
   let ready; globalThis.document = { createElement: () => ({ getContext: () => ctx }), fonts: { check: () => false, load: () => new Promise((r) => { ready = r; }) } };
   const src = fs.readFileSync(new URL('../client/js/interiorTextures.js', import.meta.url), 'utf8'), a = src.indexOf('export function canvasTexture'), fn = src.slice(a, src.indexOf('\n}', a) + 2).replace('export ', '');
-  const canvasTexture = new Function('THREE', 'cache', `let seed; ${fn}; return canvasTexture;`)({ CanvasTexture: class {}, SRGBColorSpace: 1 }, new Map());
+  const canvasTexture = new Function('THREE', 'cache', `const lang = () => 'pl'; let seed; ${fn}; return canvasTexture;`)({ CanvasTexture: class {}, SRGBColorSpace: 1 }, new Map());
   canvasTexture('graf', 768, 320, (x, w) => { x.translate(w / 2); seen.push(tx); }); ready(); await new Promise((r) => setTimeout(r)); delete globalThis.document;
   assert.deepEqual(seen, [384, 384]); assert.equal(depth, 0);
 });

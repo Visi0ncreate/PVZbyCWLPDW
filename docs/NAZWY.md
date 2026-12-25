@@ -1,8 +1,8 @@
 # Nazwy miejsc i postaci
 
-Nazwy w grze są po polsku. Angielskie są zapisane na przyszłość i nie są jeszcze używane. Stare nazwy zostały w komentarzach w kodzie i w historii zmian w README.
+Kod i dane używają nazw polskich. Angielskie widzi gracz, który ma w Ustawieniach język angielski (słownik: `client/js/en.js`). Stare nazwy zostały w komentarzach w kodzie i w historii zmian w README.
 
-| Dawniej | Teraz w grze | Angielska (na później) |
+| Dawniej | Po polsku | Po angielsku |
 | --- | --- | --- |
 | Jasło | Jastrzębie Miasto | Hawk City |
 | Gamrat | Strefa Przemysłowa | Industrial Zone |

@@ -1,5 +1,6 @@
 // v14: okno Ustawień (menu główne i w grze): dźwięk, sterowanie, obraz, lista klawiszy.
 import { settings, setSetting, resetSettings, onSettings } from './settings.js';
+import { LANGS, lang, setLang } from './i18n.js';
 import { applyVolumes, initAudio } from './audio.js';
 import { voice } from './voice.js';
 import { getQuality, getQualityMode, setQualityMode, QUALITY_PL, gfxFlags, setGfxFlag, PRESETS } from './perf.js';
@@ -84,6 +85,9 @@ function render() {
   } else if (tab === 'controls') {
     html = SLIDERS.controls.map(slider).join('') +
       `<label class="set-row set-check"><span class="set-label">Odwróć oś Y myszy</span><input type="checkbox" data-key="invertY" ${s.invertY ? 'checked' : ''}><span class="switch"></span></label>`;
+  } else if (tab === 'lang') {
+    html = `<div class="set-row"><span class="set-label">Język gry</span><div class="set-seg" translate="no">${LANGS.map(([k, n]) => `<button class="${lang() === k ? 'active' : ''}" data-lang="${k}" lang="${k}">${n}</button>`).join('')}</div></div>` +
+      '<p class="muted set-note">Zmiana działa od razu. Napisy na budynkach i znakach zmienią się od następnej gry. Każdy gracz w lobby może mieć inny język.</p>';
   } else if (tab === 'voice') {
     html = voiceHtml(s);
   } else if (tab === 'video') {
@@ -114,6 +118,7 @@ function render() {
   for (const c of $('setBody').querySelectorAll('input[type=checkbox][data-key]')) c.onchange = () => setSetting(c.dataset.key, c.checked);
   if (tab === 'voice') bindVoice();
   for (const b of $('setBody').querySelectorAll('[data-q]')) b.onclick = () => { setQualityMode(b.dataset.q); onQuality?.(b.dataset.q); render(); };
+  for (const b of $('setBody').querySelectorAll('[data-lang]')) b.onclick = () => { setLang(b.dataset.lang); render(); };
   for (const c of $('setBody').querySelectorAll('[data-gfx]')) c.onchange = () => { setGfxFlag(c.dataset.gfx, c.checked); onQuality?.(c.dataset.gfx === 'fps' ? 'fps' : getQualityMode()); };
   for (const b of $('setBody').querySelectorAll('[data-quick]')) b.onclick = () => {
     if (b.dataset.quick === 'mute-music') setSetting('music', 0);

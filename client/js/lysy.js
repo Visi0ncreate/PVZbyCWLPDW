@@ -2,6 +2,7 @@
 // fontanna, baner „GŁOSUJ NA ŁYSEGO”), błotnista droga z tabliczkami i plakatami na drzewach, Łysy (NPC),
 // billboardy z drabiną i pomostem w 5 miastach (plakat pojawia się po zawieszeniu), okno zlecenia,
 // podpowiedzi [E], panel misji i pasek wieszania.
+import { tr } from './tr.js';
 import * as THREE from 'three';
 import { heightAt } from '/shared/map.js';
 import { dist } from '/shared/geom.js';
@@ -63,7 +64,7 @@ const signTex = (text) => canvasTex(512, 256, (x, w, h) => {
   for (let i = 0; i < 9; i++) { x.fillStyle = 'rgba(120,72,30,.18)'; x.fillRect(0, i * 29 + 6, w, 3); }
   x.strokeStyle = '#7c4a1e'; x.lineWidth = 12; x.strokeRect(6, 6, w - 12, h - 12);
   x.fillStyle = '#991b1b'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  const words = text.split(' '), lines = []; let cur = '';
+  const words = tr(text).split(' '), lines = []; let cur = '';
   for (const wd of words) { const t = cur ? cur + ' ' + wd : wd; x.font = 'bold 54px system-ui, sans-serif'; if (x.measureText(t).width > w - 60 && cur) { lines.push(cur); cur = wd; } else cur = t; }
   lines.push(cur);
   const fs = lines.length > 2 ? 46 : 58; x.font = `bold ${fs}px system-ui, sans-serif`;

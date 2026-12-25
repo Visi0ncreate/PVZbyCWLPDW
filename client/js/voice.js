@@ -268,7 +268,7 @@ class Voice {
     this.hud.replaceChildren(...rows.map((r) => {
       const el = document.createElement('div'); el.className = `vh ${r.ch}${r.on ? ' on' : ''}${r.me ? ' me' : ''}`;
       el.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg><b></b><span></span>';
-      el.children[1].textContent = r.name; el.children[2].textContent = r.all ? 'Wszyscy' : CH_PL[r.ch];
+      if (!r.me) el.children[1].translate = false; el.children[1].textContent = r.name; el.children[2].textContent = r.all ? 'Wszyscy' : CH_PL[r.ch];
       return el;
     }));
   }

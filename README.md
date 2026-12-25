@@ -124,6 +124,15 @@ tests/                    testy node:test
 
 ---
 
+### Języki (polski i angielski)
+
+Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u gracza, więc w jednym lobby każdy może mieć inny język. Przy pierwszym uruchomieniu gra jest po angielsku, język zmienia się w Ustawieniach → Język.
+
+- `client/js/en.js` – słownik `'polski tekst': 'English text'`; `{0}`, `{1}` to zmienne części, `{!0}` to część nietłumaczona (nick).
+- `client/js/tr.js` – tłumaczenie tekstu i zapis liczb, `client/js/i18n.js` – wybór języka i podmiana tekstów na stronie i na szyldach.
+- Nowy polski tekst w grze wymaga wpisu w `en.js`. Brakujące wpisy wypisuje `tests/jezyki.test.js`.
+- `translate="no"` w HTML i `raw()` na płótnie chronią teksty graczy, `data-en="…"` podaje tłumaczenie tylko dla jednego miejsca.
+
 ### Grafika (v31 – nowa oprawa)
 - **Wygląd świata:** `sky.js` (niebo, słońce, chmury, odbicia), `materials.js` + `textures.js` (cegła, tynk, dachówka, asfalt – wszystko
   rysowane w kodzie, bez plików z obrazkami), `buildings.js` (fasady, witryny, balkony, dachy), `street.js` (pasy, latarnie, ławki, przystanki,
