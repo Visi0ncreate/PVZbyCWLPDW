@@ -53,15 +53,15 @@ const SIDE_ACC = 21;              // m/s² – granica przyspieszenia bocznego w
 // Pieszy. input: { f, r, yaw (kamera), sprint, jump (wybicie), crouch, roll (v68: przewrót) }
 // Stan: x,y,z, vx,vz, jh (wysokość nad ziemią w skoku), vy, crouch.
 export function stepFoot(s, input, dt, map) {
-  if (s.glide || s.fall || s.ladder) s.tumble = null;
+  if (s.glide || s.fall || s.ladder) s.dodge = null;
   if (s.glide) return stepGlide(s, input, dt, map);
   if (s.fall) return stepFall(s, dt, map);
-  if (!s.tumble && tryLadder(s, input, map)) return stepLadder(s, input, dt);
+  if (!s.dodge && tryLadder(s, input, map)) return stepLadder(s, input, dt);
   const swim = s.swim = heightAt(map, s.x, s.z, s.y) < DEEP_WATER; // v46
   const air = (s.jh || 0) > 0 || (s.vy || 0) > 0;
-  if (swim || s.pallet || s.haul || s.perch) s.tumble = null; else if (input.roll && !air && canRoll(s)) startRoll(s, input);
+  if (swim || s.pallet || s.haul || s.perch) s.dodge = null; else if (input.roll && !air && canRoll(s)) startRoll(s, input);
   s.crouch = !!input.crouch && !air && !swim && !s.pallet; // v29: z wózkiem paletowym bez kucania i skoków
-  if (input.jump && !air && !swim && !s.crouch && !s.tumble && !s.perch && !s.pallet && !s.haul) { s.vy = JUMP_SPEED; s.jh = 0.001; s.jumped = true; }
+  if (input.jump && !air && !swim && !s.crouch && !s.dodge && !s.perch && !s.pallet && !s.haul) { s.vy = JUMP_SPEED; s.jh = 0.001; s.jumped = true; }
   let spd = s.pallet ? PALLET_SPEED : s.haul ? (s.crouch ? HAUL_CROUCH : HAUL_SPEED) : s.crouch ? CROUCH_SPEED : input.sprint ? SPRINT_SPEED : FOOT_SPEED;
   if (swim) spd = input.sprint ? SWIM_FAST : SWIM_SPEED;
   let f = input.f || 0, r = input.r || 0;
@@ -75,12 +75,13 @@ export function stepFoot(s, input, dt, map) {
   const sl = slopeAt(map, s.x, s.z, 1.5, yh);
   const up = (vx * sl.dx + vz * sl.dz) / Math.max(0.01, spd);
   if (up > 0.35 && !swim) { vx *= 0.5; vz *= 0.5; }
-  const rv = s.tumble && rollVelocity(s, dt); // v68: w przewrocie prędkość jest z góry ustalona, sterowanie wraca po nim
+  const rv = s.dodge && rollVelocity(s, dt); // v68: w przewrocie prędkość jest z góry ustalona, sterowanie wraca po nim
   if (rv) { const k = (rv[0] * sl.dx + rv[1] * sl.dz) / ROLL_FROM > 0.35 ? 0.5 : 1; vx = rv[0] * k; vz = rv[1] * k; }
   // płynne przyspieszanie (w powietrzu słabe sterowanie – skok zachowuje rozpęd)
   const acc = rv ? 25 : air ? 2.5 : swim ? 3 : 12;
   s.vx = (s.vx || 0) + (vx - (s.vx || 0)) * Math.min(1, dt * acc);
   s.vz = (s.vz || 0) + (vz - (s.vz || 0)) * Math.min(1, dt * acc);
+  if (input.push) { s.vx = input.push.vx; s.vz = input.push.vz; } // v68: koziołkuje po wyskoku z auta
   // v17: na pomoście billboardu – ruch tylko po pomoście (s.perch = billboard z map.lysy.boards)
   if (s.perch) {
     const c = clampPerch(s.perch, s.x + s.vx * dt, s.z + s.vz * dt);

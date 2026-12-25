@@ -25,12 +25,12 @@ test('sprint zużywa staminę, po wyczerpaniu biegnie się zwykłym tempem, a od
 
 test('przewrót: w stronę ruchu, z niską sylwetką, kosztuje staminę, bez niej się nie uda', () => {
   for (const [f, r, dx, dz] of [[1, 0, 0, 1], [-1, 0, 0, -1], [0, 1, -1, 0], [0, 0, 0, 1]]) {
-    const s = { ...spot(), sta: 100 }, x = s.x, z = s.z; go(s, { f, r, roll: true }); assert.ok(s.tumble); assert.ok(s.sta < 80); let n = 1;
-    while (s.tumble && n < 60) { go(s, { roll: true, jump: true }); assert.equal(s.jh || 0, 0); n++; }
+    const s = { ...spot(), sta: 100 }, x = s.x, z = s.z; go(s, { f, r, roll: true }); assert.ok(s.dodge); assert.ok(s.sta < 80); let n = 1;
+    while (s.dodge && n < 60) { go(s, { roll: true, jump: true }); assert.equal(s.jh || 0, 0); n++; }
     assert.ok(Math.abs(n / 30 - ROLL_SEC) < 0.08); const d = (s.x - x) * dx + (s.z - z) * dz; if (dz === 1) assert.ok(d > 3 && d < 6, `${f},${r}: ${d} m`);
   }
-  const s = { ...spot(), sta: 5 }; go(s, { f: 1, roll: true }); assert.ok(!s.tumble); assert.ok(s.noSta);
-  for (const st of [{ pallet: true }, { haul: true }, { jh: 0.5, vy: 1 }]) { const q = { ...spot(), sta: 100, ...st }; go(q, { f: 1, roll: true }); assert.ok(!q.tumble, JSON.stringify(st)); }
+  const s = { ...spot(), sta: 5 }; go(s, { f: 1, roll: true }); assert.ok(!s.dodge); assert.ok(s.noSta);
+  for (const st of [{ pallet: true }, { haul: true }, { jh: 0.5, vy: 1 }]) { const q = { ...spot(), sta: 100, ...st }; go(q, { f: 1, roll: true }); assert.ok(!q.dodge, JSON.stringify(st)); }
   assert.ok(SPRINT_SPEED > FOOT_SPEED);
 });
 

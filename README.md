@@ -462,7 +462,7 @@ tests/                    testy node:test
 - **Kucanie:** w miejscu klęk na jednym kolanie z rękami na udach, w ruchu niski, pochylony chód. Strefy trafień są przesunięte do nowej pozy (`shared/hitzones.js`).
 - **Przewrót [Q]:** 0,75 s w stronę ruchu (z miejsca do przodu, przy S w tył), z niską sylwetką. W trakcie nie da się strzelać, bić ani skakać. Nie działa w wodzie, w powietrzu, na drabinie ani z ładunkiem. W domku przy misji Kombajn hałasuje jak skok.
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
-- **Pasek zdrowia:** zielony, żółty poniżej 60 i czerwony poniżej 30, z jasnym śladem utraconego zdrowia. Pod nim pancerz (gdy jest) i stamina. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
+- **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
 ### Nowości v45 – fotoradary i monitoring miejski
 
@@ -623,6 +623,14 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Każda misja wraca 15 min po sukcesie i 7 min po porażce** (`missionCooldownSec`, `missionFailSec` w `shared/config.js`): Ślusarz, Artur, Łysy, Rotex i Kombajn. Artur, Łysy i Rotex nie są już „raz na rundę”.
 - Po przerwie wszystko wraca na miejsce: Artur do szopy, nowa wywrotka i dostawczak, puste billboardy. Zniżka za Artura się nie sumuje.
 - Okna misji i podpowiedzi pokazują czas w minutach i sekundach. Testy: `tests/v67-misje-czas.test.js`.
+
+### Nowości v68 – wsiadanie, wysiadanie i wyskok z auta
+
+* **Bieg do drzwi:** [E] przy aucie, motocyklu albo helikopterze nie przenosi już postaci. Biegnie ona dookoła auta do swoich drzwi i dopiero tam zaczyna się wsiadanie (`client/js/doorRun.js`). To zwykły ruch gracza: inni go widzą i mogą go trafić. Własny ruch (WASD, Spacja, C) albo drugie [E] przerywa bieg. Gdy drzwi są zastawione, postać wsiada drugimi i przesuwa się przez fotele.
+* **Wysiadanie:** drzwi się otwierają, postać wysuwa się z fotela, staje obok auta i drzwi się zamykają. Kierowca wysiada z lewej, pasażer z prawej, a gdy jest tam ściana albo inne auto – drugą stroną, z tyłu lub z przodu. Motocykl i traktor też mają zsiadanie i wsiadanie.
+* **Wyskok z jadącego auta** (od 18 km/h, także pasażer): postać koziołkuje i wytraca pęd, podpowiedź pokazuje, ile zdrowia to kosztuje. Obrażenia: 50 km/h ≈ 9, 100 ≈ 30, 150 ≈ 62, 200 ≈ 105 HP (najpierw schodzi pancerz). Wzory: `shared/bail.js`.
+* **Auto toczy się dalej** i staje: z 50 km/h po ok. 14 m, ze 100 km/h po ok. 45 m (`server/systems/coast.js`). Po drodze zderza się ze ścianami i autami, potrąca przechodniów i przeciwników, a w głębokiej wodzie zalewa silnik.
+* Testy: `tests/v68-wyskok.test.js`.
 
 ### Nowości v66 – przechodnie
 

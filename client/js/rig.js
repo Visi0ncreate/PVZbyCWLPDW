@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { ASSETS } from './assets.js';
+import { tumblePose } from './tumble.js';
 import { TEAM_BONES, makeSkeleton, newGait, gunHold, solveGait, solveClimb, solveSwim, solveRoll, overlayClip, restPose, fadeFrom, applyFade } from './gait.js';
 
 const SKINS = [0xffffff, 0xf0e2d6, 0xdcc0aa, 0xae917c, 0x7c6355, 0xfff6ee].map((c) => new THREE.Color(c)); // mnożniki tekstury skóry
@@ -92,7 +93,7 @@ function flyPose(u, kind) {
 export function animateRig(ch, dt, a) {
   const u = ch.userData, small = ['pistol', 'revolver', 'taser'].includes(u.weaponModel), S = u.skel, C = u.clips, G = u.gait, down = a.downed && !a.seated && !a.fly, seat = !!a.seated || a.fly === 'para';
   const roll = !a.climb && !a.fly && !down && !seat ? a.roll : null, key = a.climb ? 'climb' : roll ? 'roll' : a.fly || (seat ? 'sit' + (a.car || '') : down ? 'down' : 'foot');
-  fadeFrom(u, S, key, a.snap ? 0 : down ? 0.42 : roll ? 0.12 : key === 'swim' ? 0.45 : key === 'foot' ? 0.3 : 0.22);
+  fadeFrom(u, S, key, a.snap ? 0 : down ? 0.42 : roll || key === 'tumble' ? 0.12 : key === 'swim' ? 0.45 : key === 'foot' ? 0.3 : 0.22);
   const armed = !u.melee && !a.noAim && !a.driver && !down && !a.jailed && !a.fly && !a.climb && !roll, rel = a.reload >= 0 && armed;
   if (a.climb) solveClimb(S, G, dt, a.climb); // v55: drabina, burta łodzi
   else if (roll) solveRoll(S, G, dt, roll.u, roll.turn || 0);
@@ -116,7 +117,8 @@ export function animateRig(ch, dt, a) {
     if (u.weapon.userData.flash) u.weapon.userData.flash.visible = (a.recoil || 0) > 0.7;
   }
   u.model.rotation.x = 0; u.model.position.set(0, 0, 0);
-  if (a.fly && a.fly !== 'swim') flyPose(u, a.fly);
+  if (a.fly === 'tumble') tumblePose(u, a.tumble, a.tumbleDur); // v68: koziołkowanie po wyskoku z auta
+  else if (a.fly && a.fly !== 'swim') flyPose(u, a.fly);
   else if (a.car) carPose(u, a.car, a.steer, a.recline, a.low);
   applyFade(u, S, dt);
 }

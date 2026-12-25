@@ -236,7 +236,7 @@ export class Game {
     const def = veh ? vehicles.defOf(veh) : null; // v25: z tuningiem silnika
     const dt = Math.max(0.05, now - p.lastMoveAt);
     const flying = !veh && m.gl && (p.glide || deckAt(this.map, p.x, p.z)) && (inventory.hasItem(p, 'paraglider') || inventory.hasItem(p, 'hangglider')); // v43: lotnia w nurkowaniu jest szybsza niż bieg
-    const maxD = (flying ? GLIDERS.hang.max * 1.25 : !veh && p.pallet != null ? PALLET_SPEED * 1.5 : !veh && p.haul != null ? HAUL_SPEED * 1.5 : vehicles.plausibleSpeed(def)) * dt + 2.5; // v29: z wózkiem paletowym wolniej
+    const maxD = (flying ? GLIDERS.hang.max * 1.25 : !veh && p.pallet != null ? PALLET_SPEED * 1.5 : !veh && p.haul != null ? HAUL_SPEED * 1.5 : p.bailUntil > now - 0.3 && !veh ? 30 : vehicles.plausibleSpeed(def)) * dt + 2.5; // v29: z wózkiem paletowym wolniej
     const d = dist(p.x, p.z, m.x, m.z);
     const lim = this.map.half;
     if (d > maxD || Math.abs(m.x) > lim || Math.abs(m.z) > lim) {
@@ -257,7 +257,7 @@ export class Game {
       p.y = def.kind === 'heli' ? Math.max(ground, Math.min(Math.max(ground + 125, veh.y), m.y))
         : def.kind === 'plane' ? Math.max(ground, Math.min(PLANE_MAX_ALT, m.y))
         : def.kind === 'boat' ? vehicles.boatY(this, veh, m.y) : vehicles.groundVehicleY(this, veh, ground, m.y); // v38: auta i motocykle skaczą
-      Object.assign(veh, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, speed: p.speed,
+      Object.assign(veh, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, speed: p.speed, rev: m.speed < 0,
         lean: +m.lean || 0, pitch: +m.pitch || 0, roll: +m.roll || 0,
         wheelie: def.kind === 'moto' && m.wl > 0 ? Math.min(WHEELIE_MAX, +m.wl) : 0 }); // v50: jazda na tylnym kole
       if (m.tw !== undefined) kombajn.reportTrailer(this, veh, m.tw);
@@ -269,7 +269,7 @@ export class Game {
       p.jh = Number.isFinite(m.jh) ? Math.min(MAX_JUMP_H + Math.min(STAND_MAX, Math.max(0, (p.standY ?? ground) - ground)), Math.max(0, m.jh)) : 0; // v50: przy zeskoku z auta nad ziemią jest się wyżej niż w zwykłym skoku
       if (p.pallet != null || p.haul != null) p.jh = 0; // v29: z wózkiem paletowym bez skoków i kucania
       // v68: przewrót – kierunek podaje klient, czas i odstęp pilnuje serwer; w jego trakcie sylwetka jest niska jak w kucki
-      if (Number.isFinite(m.ro) && p.jh === 0 && p.pallet == null && p.haul == null && p.state === 'alive' && !(now < p.rollUntil + 0.1)) { p.rollUntil = now + ROLL_SEC; p.rollDir = m.ro; }
+      if (Number.isFinite(m.ro) && p.jh === 0 && p.pallet == null && p.haul == null && p.state === 'alive' && !(now < p.rollUntil + 0.1) && !(p.bailUntil > now)) { p.rollUntil = now + ROLL_SEC; p.rollDir = m.ro; }
       p.crouch = (!!m.cr || p.rollUntil > now) && p.jh === 0 && p.pallet == null;
       // v19: lot na paralotni (v20: albo jednorazowej lotni) – wysokość od klienta, ale tylko w dół (nie da się nią wznosić)
       const wasGlide = p.glide, para = inventory.hasItem(p, 'paraglider');
@@ -315,7 +315,7 @@ export class Game {
     heists.update(this, now);
     arrests.update(this, now);
     cameras.update(this, now);
-    vehicles.update(this, now, dt);
+    vehicles.update(this, now, dt, slow);
     economy.update(this, now);
     inventory.update(this, now);
     crews.step(this, 'mission', () => mission.update(this, now));
@@ -562,6 +562,7 @@ export class Game {
         v: p.vehicleId, hp: Math.round(p.hp), st: p.state, w: p.cur,
         rl: p.reloadUntil > now ? 1 : 0, stn: p.stunnedUntil > now ? 1 : 0, cr: p.crouch && !p.vehicleId ? 1 : 0, ro: p.rollUntil > now && !p.vehicleId && p.state === 'alive' ? r2(p.rollDir) : undefined, gl: p.glide && !p.vehicleId ? (inventory.hasItem(p, 'paraglider') ? 1 : 2) : 0, fl: p.fall && !p.vehicleId ? 1 : 0,
         wo: p.vehicleId && p.windowUntil > now ? 1 : undefined, // v27: pasażer wychylony przez okno
+        bl: p.bailUntil > now && !p.vehicleId && p.state === 'alive' ? r2(p.bailDur) : undefined, // v68: koziołkuje po wyskoku z auta
         sp: p.spottedUntil > now ? 1 : 0,
         ch: p.chaseUntil > now ? 1 : 0,
       })),
