@@ -685,6 +685,15 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Zgłoszenia policji znikają**, gdy akcja się skończy: wpis na liście, znacznik na mapie i czerwony słup (`src` w alarmie, `end` w wiadomości końcowej), także po próbie odbicia z aresztu. Panel „Napad na jubilera” wisiał do 10 minut, aż do uzupełnienia gablot; teraz gaśnie, gdy w wieży nie ma już złodziei. Następna rozbita gablota to nowy alarm.
 - Testy: `tests/v66-koniec-jubiler.test.js`.
 
+### Czat głosowy
+- **Dwa kanały, klawisz trzeba przytrzymać:** `V` = drużyna (albo ekipa), słychać z każdej odległości; `X` = wszyscy w pobliżu, także przeciwnicy. Do 5 m pełna głośność, potem coraz ciszej, od 50 m cisza (`shared/voice.js`). W lobby, w przerwie i na wynikach „w pobliżu” słyszą wszyscy.
+- **Ustawienia → Głos:** włącznik, mówienie po wciśnięciu klawisza albo stale włączone (z wyborem kanału), wybór mikrofonu z podglądem poziomu, głośność rozmów.
+- Kto mówi, widać nad panelem broni (w lobby w lewym dolnym rogu).
+- **Jak to działa:** dźwięk idzie bezpośrednio między przeglądarkami (WebRTC, `client/js/voice.js`), serwer tylko pomaga się połączyć (`server/voice.js`). O odbiorcach decyduje nadawca, więc przeciwnik nie dostaje rozmów drużyny. Gracze połączeni bezpośrednio mogą technicznie poznać swoje adresy IP.
+- Mikrofon wymaga strony z `https://` albo `localhost`.
+- **Gdy ktoś nie może się połączyć** (np. internet mobilny), potrzebny jest serwer pośredniczący TURN. Wystarczy ustawić na serwerze zmienne `TURN_URL` (kilka adresów po przecinku), `TURN_USER` i `TURN_PASS`. Te dane trafiają do przeglądarek graczy.
+- Testy: `tests/voice.test.js`.
+
 ### Nowości v62 – stopy na ziemi, a nie w ziemi
 
 - **Postacie nie toną już w chodnikach, asfalcie i placach.** Fizyka liczy wysokość gruntu, a nawierzchnie są rysowane 2–25 cm wyżej. Gra odczytuje teraz tę wysokość z narysowanych siatek i stawia na niej graczy, policję NPC, przechodniów, postacie od misji i Artura. Krawężnik pokonują płynnie.

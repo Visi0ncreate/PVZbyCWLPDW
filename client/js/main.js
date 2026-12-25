@@ -7,6 +7,7 @@ import { loadAssets } from './assets.js';
 import { initAudio } from './audio.js';
 import { startMusic, setMusicMood } from './music.js';
 import { Chat } from './chat.js';
+import { voice } from './voice.js';
 import { MODES, CREWS } from '../shared/config.js';
 import { initSettingsUI, openSettings, closeSettings, settingsOpen } from './settingsUI.js';
 import { startMenuFx } from './menuFx.js';
@@ -75,6 +76,7 @@ let pending = null; // wiadomości gry czekające na koniec wczytywania (patrz n
 let loadNo = 0;     // numer wczytywania – nowsze (albo koniec rundy) unieważnia poprzednie
 const app = { pid: null, code: null, lobby: null, game: null };
 const chat = app.chat = new Chat(net);
+voice.init(net, app, toast);
 window.__pvz = app; // pomocne przy debugowaniu w konsoli
 
 function show(screen) {
@@ -151,7 +153,7 @@ function endGame() {
   showLoading(false); chat.close();
   if (app.game) { const g = app.game; app.game = null; g.dispose(); }
 }
-function toMenu(text) { endGame(); chat.clear(); app.code = null; app.lobby = null; show('menu'); if (text) toast(text, 6000); }
+function toMenu(text) { endGame(); chat.clear(); app.code = null; app.lobby = null; voice.onLobby(); show('menu'); if (text) toast(text, 6000); }
 $('startBtn').onclick = () => net.send({ t: 'start' });
 const sendSettings = () => net.send({ t: 'settings', settings: { lootThreshold: +$('setLoot').value, roundMinutes: +$('setMin').value, allowMoneyTransfer: $('setTransfer').checked } });
 for (const id of ['setLoot', 'setMin', 'setTransfer']) $(id).addEventListener('change', sendSettings);
@@ -318,13 +320,15 @@ $('backLobbyBtn').onclick = () => net.send({ t: 'backToLobby' });
 // ---------------- sieć
 net.on('_open', () => $('conn').classList.add('hidden'));
 net.on('_close', () => $('conn').classList.remove('hidden'));
-net.on('welcome', (m) => { app.pid = m.pid; app.code = m.code; $('menuError').textContent = ''; if (!m.resumed) show('lobby'); });
+net.on('welcome', (m) => { app.pid = m.pid; app.code = m.code; voice.onWelcome(m); $('menuError').textContent = ''; if (!m.resumed) show('lobby'); });
 net.on('resumeFailed', () => toMenu(app.code ? 'Tej gry już nie ma na serwerze. Utwórz nowe lobby albo dołącz do innego.' : ''));
 net.on('kicked', () => toMenu('Host usunął cię z lobby.'));
 net.on('error', (m) => { $('menuError').textContent = m.text; if ($('joinBox').classList.contains('hidden')) toast(m.text); });
 net.on('info', (m) => toast(m.text));
 net.on('chat', (m) => chat.add(m));
-net.on('lobby', renderLobby);
+net.on('lobby', (m) => { renderLobby(m); voice.onLobby(); });
+net.on('rtc', (m) => voice.onRtc(m));
+net.on('vt', (m) => voice.onTalk(m));
 // v24: wiadomości gry, które przyjdą w trakcie wczytywania (zanim powstanie GameClient), czekają w kolejce.
 // Wcześniej przepadały – a serwer wysyła niezmienione części snapshotu tylko raz, więc klient startował
 // bez nich (np. bez listy napadów), HUD rzucał błąd w każdej klatce i zamiast świata był szary ekran.

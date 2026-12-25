@@ -8,6 +8,11 @@ export const DEFAULTS = {
   sens: 1,      // czułość myszy ×
   invertY: false,
   fov: 70,      // pole widzenia (stopnie)
+  voiceOn: true,      // czat głosowy
+  voiceMode: 'ptt',   // 'ptt' = mówienie po przytrzymaniu klawisza, 'open' = mikrofon stale włączony
+  voiceCh: 'team',    // kanał stale włączonego mikrofonu: 'team' / 'near'
+  voiceMic: '',       // deviceId mikrofonu ('' = domyślny)
+  voiceVol: 100,      // głośność innych graczy
   miniView: 520, // v51: średnica minimapy w metrach (klawisze + i -)
 };
 

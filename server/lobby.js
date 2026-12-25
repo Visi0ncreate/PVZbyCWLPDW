@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { CONFIG, TEAMS, MODES, DEFAULT_MODE, CREWS } from '../shared/config.js';
 import { Game } from './game.js';
 import { otherTeam, halfSummary, matchResult } from './match.js';
+import * as voice from './voice.js';
 
 const CHAT_BURST = 4, CHAT_PER_SEC = 0.7; // v34: ochrona czatu przed zalewaniem
 
@@ -54,6 +55,9 @@ export class LobbyManager {
       case 'kick': return this.kick(lobby, me, msg.pid);
       case 'leave': return this.leave(conn);
       case 'chat': return this.chat(lobby, me, msg.text, !!msg.team);
+      case 'voice': return void (voice.join(me, msg.sid) && this.broadcastLobby(lobby));
+      case 'rtc': return voice.relay(lobby, me, msg);
+      case 'vt': return voice.talk(lobby, me, msg);
       default:
         if (lobby.state === 'game' && lobby.game) lobby.game.handle(me.id, msg);
     }
@@ -94,7 +98,7 @@ export class LobbyManager {
     lobby.players.set(p.id, p);
     this.sessions.set(p.token, { code: lobby.code, pid: p.id });
     conn.ctx = { code: lobby.code, pid: p.id };
-    conn.send({ t: 'welcome', pid: p.id, token: p.token, code: lobby.code });
+    conn.send({ t: 'welcome', pid: p.id, token: p.token, code: lobby.code, ice: voice.iceServers() });
     return p;
   }
 
@@ -107,7 +111,7 @@ export class LobbyManager {
     clearTimeout(p.dropTimer);
     p.conn = conn; p.connected = true;
     conn.ctx = { code: lobby.code, pid: p.id };
-    conn.send({ t: 'welcome', pid: p.id, token: p.token, code: lobby.code, resumed: true });
+    conn.send({ t: 'welcome', pid: p.id, token: p.token, code: lobby.code, resumed: true, ice: voice.iceServers() });
     if (lobby.state === 'game' && lobby.game) {
       conn.send({ t: 'gameStart', setup: lobby.game.publicSetup(), you: p.id });
       lobby.game.setDisconnected(p.id, false);
@@ -363,7 +367,7 @@ export class LobbyManager {
   broadcastLobby(lobby) {
     const base = {
       t: 'lobby', code: lobby.code, test: lobby.test, hostId: lobby.hostId, state: lobby.state, settings: lobby.settings,
-      players: [...lobby.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, crew: p.crew, connected: p.connected })),
+      players: [...lobby.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, crew: p.crew, connected: p.connected, vc: p.voice || undefined })),
       errors: this.validate(lobby),
     };
     for (const p of lobby.players.values()) p.conn?.send(base);
