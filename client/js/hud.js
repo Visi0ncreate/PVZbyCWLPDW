@@ -416,7 +416,7 @@ export class Hud {
       if (sk !== this.speedoSig) { this.speedoSig = sk; this.drawSpeedo((spd || 0) / KMH, def.maxSpeed, def.kind, alt); } // tylko gdy wskazanie się zmienia
       this.html('vehName', def.name + (v.lk ? ' {klodka-zamknieta}' : ''));
       const stallW = def.kind === 'plane' && alt > 2 && Math.abs(spd || 0) < (def.stall || 70) * KMH;
-      this.html('vehAlt', stallW ? '{ostrzezenie} ZA WOLNO – SAMOLOT OPADA!' : air ? `wysokość ${Math.round(alt)} m` : g.driving && g.local.air && g.local.airT > 0.35 ? 'SKOK!' : (g.driving && g.local.drift > 0.3 ? 'POŚLIZG!' : ''));
+      this.html('vehAlt', stallW ? '{ostrzezenie} ZA WOLNO – SAMOLOT OPADA!' : air ? `wysokość ${Math.round(alt)} m` : g.driving && def.kind === 'boat' && g.local.aground > 0.15 && Math.abs(spd) < 2 ? 'NA BRZEGU – [S] DO WODY' : g.driving && g.local.air && g.local.airT > 0.35 ? 'SKOK!' : (g.driving && g.local.drift > 0.3 ? 'POŚLIZG!' : ''));
       this.css('vhpFill', 'width', Math.max(0, (v.hp / def.hp) * 100) + '%');
     }
     // broń
