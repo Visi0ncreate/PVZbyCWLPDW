@@ -751,6 +751,15 @@ Każdy złodziej ma własny pasek obławy 0–5 (fioletowy, pod minimapą). Pase
 - **Gdy ktoś nie może się połączyć** (np. internet mobilny), potrzebny jest serwer pośredniczący TURN. Wystarczy ustawić na serwerze zmienne `TURN_URL` (kilka adresów po przecinku), `TURN_USER` i `TURN_PASS`. Te dane trafiają do przeglądarek graczy.
 - Testy: `tests/voice.test.js`.
 
+### Nowości – rekwizyty z fakturą, pomost przy latarni, Spokojna Farma
+
+- **Proste bryły zastąpione dokładniejszymi modelami:** bele i kostki słomy, skrzynie, beczki, hałda żwiru, namiot i ognisko, silos, wiatrak, latarnia morska, kominy, słupy i billboardy, a w porcie hangar, kuter, sieć i lampy. Kod: `client/js/props.js`.
+- **Bez dodatkowego obciążenia:** wszystko korzysta z jednego materiału i jednego obrazka faktur rysowanego w kodzie (`client/js/propKit.js`), więc scala się w kilka siatek.
+- **Pomosty** (przy latarni i w porcie): barierka i pale nie stoją już w poprzek przejścia, nie ma dziur między deskami, a przez barierkę, pale i pachołki nie da się przejść. Wygląd i kolizje biorą położenie z jednego miejsca (`shared/pier.js`).
+- **Kładka na Mokradłach** była zakopana w ziemi. Leży teraz na wierzchu i ma stopień od strony chaty.
+- **Leśna Osada to teraz Spokojna Farma** (po angielsku Quiet Farm).
+- Testy: `tests/rekwizyty.test.js`.
+
 ### Nowości v62 – stopy na ziemi, a nie w ziemi
 
 - **Postacie nie toną już w chodnikach, asfalcie i placach.** Fizyka liczy wysokość gruntu, a nawierzchnie są rysowane 2–25 cm wyżej. Gra odczytuje teraz tę wysokość z narysowanych siatek i stawia na niej graczy, policję NPC, przechodniów, postacie od misji i Artura. Krawężnik pokonują płynnie.

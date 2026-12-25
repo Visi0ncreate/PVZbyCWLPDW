@@ -87,6 +87,6 @@ export function buildTractor(root, p) {
   // przyczepa: rama, dyszel, burty z desek, bele słomy
   add(g, beam([0, 0.75, -1.2], [0, 0.8, -2.6], 0.14, DARK), box(2.2, 0.14, 4.3, 0x7a5a3a, 0, 1.0, -4.6), [-0.7, 0.7].map((x) => box(0.12, 0.16, 4.3, DARK, x, 0.85, -4.6)), rot(cyl(0.06, 0.06, 2, DARK, 0, 0.45, -4.6, 8), 0, 0, PI / 2), box(0.5, 0.35, 0.3, DARK, 0, 0.65, -4.6));
   for (const s of [-1, 1]) { for (const y of [1.18, 1.42]) add(g, box(0.05, 0.2, 4.3, y > 1.3 ? 0x8f6b45 : 0x7f5d3b, s * 1.09, y, -4.6)); for (const z of [-2.55, -3.9, -5.3, -6.65]) add(g, box(0.09, 0.62, 0.09, DARK, s * 1.13, 1.28, z)); for (const y of [1.18, 1.42]) add(g, box(2.2, 0.2, 0.05, y > 1.3 ? 0x8f6b45 : 0x7f5d3b, 0, y, -4.6 + s * 2.13)); add(g, wheel(s * 1.02, 0.46, -4.6, 0.46, 0.28, RED, s), box(0.22, 0.1, 0.04, RED, s * 0.85, 0.92, -6.78)); }
-  for (const z of [-3.6, -5.0]) add(g, rot(cyl(0.68, 0.68, 1.5, 0xdcb95f, 0, 1.76, z, 20), 0, 0, PI / 2), [-0.45, 0, 0.45].map((x) => rot(cyl(0.69, 0.69, 0.03, 0xf0ead8, x, 1.76, z, 20), 0, 0, PI / 2)), [0.56, 0.38, 0.2].map((r, i) => rot(cyl(r, r, 1.52 + i * 0.02, i % 2 ? 0xd2ad54 : 0xb98f3f, 0, 1.76, z, 16), 0, 0, PI / 2)));
+  // bele na przyczepie: props.js
   place(g, p, root);
 }

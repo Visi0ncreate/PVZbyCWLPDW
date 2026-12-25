@@ -529,7 +529,7 @@ export class Hud {
       const carrier = vc.pid ? g.names.get(vc.pid) : null;
       this.html('missionText', pol
         ? `Złodzieje wiozą Artura w Gorące Szczyty, do wulkanu (czerwona linia na mapie [M]). ${at === 'ground' ? '<b>Artur leży na ziemi – podejdź i [E] odprowadź go do domu!</b>' : at === 'bed' ? 'Leży na pace żółtej wywrotki – zatrzymaj ją!' : carrier ? `Niesie go ${esc(carrier)}.` : ''}`
-        : vm.ph === 1 ? 'Weź wywrotkę z garażu właściciela i jedź do szopy w Leśnej Osadzie (fioletowa linia). [E] przy Arturze – bierzesz go do ekwipunku.'
+        : vm.ph === 1 ? 'Weź wywrotkę z garażu właściciela i jedź do szopy na Spokojnej Farmie (fioletowa linia). [E] przy Arturze – bierzesz go do ekwipunku.'
           : at === 'carried' ? (vc.pid === g.myId ? 'Niesiesz Artura. Podejdź do tylnej klapy wywrotki i [E] – na pakę.' : `Artura niesie ${esc(carrier || '?')} – trzeba go położyć na pace wywrotki.`)
             : at === 'bed' ? 'Artur leży na pace. Jedź na parking przy kraterze, stań TYŁEM do wulkanu i [Y] – wywrot paki. <b style="color:#fca5a5">Policja zna trasę!</b>'
               : at === 'ground' ? '<b style="color:#fca5a5">Artur leży na ziemi!</b> Podnieś go [E], zanim zrobi to policja.' : '');

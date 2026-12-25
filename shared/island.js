@@ -89,7 +89,7 @@ export const BASES = {
 export const POIS = {
   fuel: { name: 'Stacja Paliw', c: [648, 270], face: [0, 1] },
   store: { name: 'Cichy Sklep', c: [528, 640], face: [0, -1] },
-  farm: { name: 'Leśna Osada', c: [905, 262] },
+  farm: { name: 'Spokojna Farma', c: [905, 262] },
   lighthouse: { name: 'Latarnia morska', c: [1276, 180] },
   swampHut: { c: [262, 548] },
   port: { name: 'Port rybacki', c: [337, 718] }, // v11: opuszczony port na południowo-zachodnim wybrzeżu, przy Rotex

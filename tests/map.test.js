@@ -22,7 +22,7 @@ test('mapa: wszystkie lokacje z obrazka', () => {
   assert.equal(M.towns.filter((t) => t.size === 'city').length, 3, 'trzy duże strefy miejskie');
   const areas = M.areas.map((a) => a.name);
   for (const n of ['Policja', 'Baza #1', 'Baza #2', 'Baza #3', 'Stacja Paliw', 'Cichy Sklep',
-    'Leśna Osada', 'Mokradła', 'Cicha Knieja', 'Gorące Szczyty']) assert.ok(areas.includes(n), n);
+    'Spokojna Farma', 'Mokradła', 'Cicha Knieja', 'Gorące Szczyty']) assert.ok(areas.includes(n), n);
   assert.ok(M.pois.lighthouse, 'latarnia');
   assert.ok(M.rivers.length >= 2, 'rzeki');
   assert.ok(M.bridges.length >= 5, `mosty: ${M.bridges.length}`);

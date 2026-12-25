@@ -11,7 +11,7 @@ Kod i dane używają nazw polskich. Angielskie widzi gracz, który ma w Ustawien
 | Skołyszyn | Słoneczna Dolina | Sunny Valley |
 | Szerzyny | Ciche Wzgórza | Silent Hills |
 | Święcany | Zielone Pola | Greenfields |
-| Bieździadka | Leśna Osada | Woodland |
+| Bieździadka | Spokojna Farma | Quiet Farm |
 | Orlen | Stacja Paliw | Fuel Station |
 | Rotex | Cichy Sklep | Silent Shop |
 | Krosno | Mokradła | The Wetlands |
