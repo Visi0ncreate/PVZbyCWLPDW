@@ -45,9 +45,10 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 |---|---|
 | WASD | ruch / jazda |
 | Mysz | rozglądanie; LPM – strzał / cios; PPM – celowanie z przybliżeniem (kliknij w grę, by przechwycić kursor) |
-| Shift | sprint (pieszo) · wznoszenie (helikopter) |
+| Shift | sprint i szybkie pływanie (zużywają staminę) · wznoszenie (helikopter) |
 | Spacja | skok (pieszo; z kucania – wstawanie) · hamulec ręczny – poślizg / drift (auto, motor) · wznoszenie (helikopter) |
 | C | kucanie (pieszo, przełącznik) · opadanie (helikopter, też Ctrl) |
+| Q | przewrót w stronę, w którą idziesz (pieszo; zużywa staminę) |
 | Q / E | boczny ruch (tylko pilot helikoptera) |
 | 1–5 | pasek szybkiego dostępu (pusty slot = schowana broń) |
 | Tab | ekwipunek: 20 miejsc, przeciąganie/zamiana, wyrzucanie na ziemię |
@@ -461,6 +462,14 @@ tests/                    testy node:test
 - **Auto lub motocykl w głębokiej wodzie** ma zalany silnik: nie wybucha i nie traci wytrzymałości, ale już nie pojedzie (`drown` w `server/systems/vehicles.js`). Nowy egzemplarz bierze się z garażu.
 - **Esc** zamyka otwarte okno i wraca do gry, dopiero następny otwiera menu gry (`onEscape` w `client/js/game.js`).
 - **Koła** stoją na narysowanym asfalcie, a nie w nim (`shared/surface.js`). Testy: `tests/v46.test.js`.
+
+### Nowości v68 – ruch postaci, zdrowie i stamina
+
+- **Pływanie:** zwykłe tempo to żabka, z Shiftem kraul (obrót barków, wysoki łokieć, oddech co drugi ruch), w miejscu utrzymywanie się na wodzie. Ciało płynie tam, dokąd się rusza, także w bok i do tyłu (`solveSwim` w `client/js/gait.js`, `swimYaw` w `client/js/game.js`).
+- **Kucanie:** w miejscu klęk na jednym kolanie z rękami na udach, w ruchu niski, pochylony chód. Strefy trafień są przesunięte do nowej pozy (`shared/hitzones.js`).
+- **Przewrót [Q]:** 0,75 s w stronę ruchu (z miejsca do przodu, przy S w tył), z niską sylwetką. W trakcie nie da się strzelać, bić ani skakać. Nie działa w wodzie, w powietrzu, na drabinie ani z ładunkiem. W domku przy misji Kombajn hałasuje jak skok.
+- **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
+- **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
 ### Nowości v45 – fotoradary i monitoring miejski
 

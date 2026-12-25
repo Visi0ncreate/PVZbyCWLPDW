@@ -336,11 +336,11 @@ export function update(g, now, dt) {
     if (here && !M.awake) {
       const sp = p.speed || 0, grace = p.kbGrace > now;
       if (!p.crouch && sp > 0.6 && !grace) { loud = true; addNoise(g, p, (sp > 6 ? NOISE.sprint : NOISE.stand) * dt); } else if (p.crouch && sp > 0.4) addNoise(g, p, NOISE.crouch * dt);
-      if (p.jh > 0 && !(L.jh > 0)) addNoise(g, p, NOISE.jump);
+      if (p.jh > 0 && !(L.jh > 0) || p.rollUntil > now && !L.roll) addNoise(g, p, NOISE.jump); // v68: przewrót budzi jak skok
       // niesiona rzecz zahaczyła o coś (liczy się chwila uderzenia, nie samo stanie przy ścianie)
       if (bump && L.haul === p.haul && !L.bump && now - (L.bumpAt || 0) > 1) { L.bumpAt = now; addNoise(g, p, NOISE.bump); g.fx({ k: 'kbBump', x: p.x, z: p.z }); g.notifyPlayer(p, { kind: 'warn', text: `${ITEMS[p.haul].name}: zahaczyłeś o coś. Ciszej!`, ttl: 3 }); }
     }
-    M.last.set(p.id, { jh: p.jh, bump, haul: p.haul, bumpAt: L.bumpAt });
+    M.last.set(p.id, { jh: p.jh, roll: p.rollUntil > now, bump, haul: p.haul, bumpAt: L.bumpAt });
   }
   if (!M.awake && !loud) M.noise = Math.max(0, M.noise - NOISE.decay * dt);
 

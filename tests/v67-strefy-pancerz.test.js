@@ -33,7 +33,7 @@ test('głowa ×2, tułów ×1, ręce i nogi ×0,5', () => {
   const g = () => fresh();
   assert.equal(hit(g(), 0, 1.75), 36); assert.equal(hit(g(), 0, 1.2), 18);
   for (const [x, y] of [[0.1, 0.5], [-0.12, 0.2], [0.3, 1.2], [-0.32, 1.0]]) assert.equal(hit(g(), x, y), 9, `${x},${y}`);
-  assert.equal(hit(g(), 0, 1.33, { crouch: true }), 36); assert.equal(hit(g(), 0, 0.85, { crouch: true }), 18);
+  assert.equal(hit(g(), 0, 1.25, { crouch: true }), 36); assert.equal(hit(g(), 0, 0.75, { crouch: true }), 18);
   const s = g(); s.P('c0').owned.add('sniper'); s.game._inventory.addItem(s.P('c0'), 'sniper');
   hit(s, 0, 1.75, { w: 'sniper' }); assert.equal(s.P('t0').state, 'downed', 'snajperka w głowę powala od razu');
   assert.deepEqual(s.msgs('c0', 'hit').at(-1).z, 'head');
@@ -58,9 +58,9 @@ test('strefy zgadzają się z modelami postaci', () => {
     const nodes = J.nodes.map((x) => { const o = new THREE.Bone(); o.name = x.name || ''; if (x.translation) o.position.fromArray(x.translation); if (x.rotation) o.quaternion.fromArray(x.rotation); return o; }); J.nodes.forEach((x, i) => (x.children || []).forEach((k) => nodes[i].add(nodes[k]))); const scene = new THREE.Group(); for (const i of J.scenes[0].nodes) scene.add(nodes[i]);
     const clips = {}; for (const a of J.animations) for (const [suf, arms] of [['', null], [':arms', true], [':lower', false]]) clips[a.name + suf] = new THREE.AnimationClip(a.name + suf, -1, a.channels.filter((c) => arms == null || /Arm_|Hand_|Weapon_R/.test(J.nodes[c.target.node].name) === arms).map((c) => { const s = a.samplers[c.sampler], rot = c.target.path === 'rotation'; return new (rot ? THREE.QuaternionKeyframeTrack : THREE.VectorKeyframeTrack)(`${J.nodes[c.target.node].name}.${rot ? 'quaternion' : 'position'}`, arr(s.input), arr(s.output)); })); return { scene, clips, top: 1.9 }; };
   const up = new THREE.Vector3(0, 0.1, 0.02); // środek czaszki nad kością głowy
-  for (const [t, f] of [['police', 'police'], ['thief', 'thief']]) { ASSETS.chars[t] = load(f); for (const [pose, a] of [['stand', {}], ['stand', { speed: 2.9 }], ['stand', { speed: 6 }], ['stand', { aim: true }], ['crouch', { crouch: true }], ['crouch', { crouch: true, speed: 1.5 }], ['swim', { fly: 'swim', speed: 2.5 }], ['tread', { fly: 'swim', speed: 0 }], ['hang', { fly: 'hang' }], ['para', { fly: 'para' }]]) {
+  for (const [t, f] of [['police', 'police'], ['thief', 'thief']]) { ASSETS.chars[t] = load(f); for (const [pose, a] of [['stand', {}], ['stand', { speed: 2.9 }], ['stand', { speed: 6 }], ['stand', { aim: true }], ['crouch', { crouch: true }], ['crouch', { crouch: true, speed: 2.1 }], ['frog', { fly: 'swim', speed: 2.4 }], ['swim', { fly: 'swim', speed: 3.8 }], ['tread', { fly: 'swim', speed: 0 }], ['hang', { fly: 'hang' }], ['para', { fly: 'para' }]]) {
     const c = buildRigCharacter(t); setRigWeapon(c, 'pistol', () => new THREE.Group()); const B = bodyAt(pose, { x: 0, y: 0, z: 0, yaw: 0 }), max = { h: 0, b: 0 };
-    for (let i = 0; i < 200; i++) { animateRig(c, 1 / 60, { speed: 0, reload: -1, melee: 0, turn: 0, pitch: 0, ...a }); if (i < 100) continue; c.updateMatrixWorld(true); const h = c.getObjectByName('Head').localToWorld(up.clone()), n = c.getObjectByName('Neck').getWorldPosition(new THREE.Vector3()); max.h = Math.max(max.h, h.distanceTo(new THREE.Vector3(...B.h))); max.b = Math.max(max.b, n.distanceTo(new THREE.Vector3(...B.b))); }
+    for (let i = 0; i < 460; i++) { animateRig(c, 1 / 60, { speed: 0, reload: -1, melee: 0, turn: 0, pitch: 0, ...a }); if (i < 100) continue; c.updateMatrixWorld(true); const h = c.getObjectByName('Head').localToWorld(up.clone()), n = c.getObjectByName('Neck').getWorldPosition(new THREE.Vector3()); max.h = Math.max(max.h, h.distanceTo(new THREE.Vector3(...B.h))); max.b = Math.max(max.b, n.distanceTo(new THREE.Vector3(...B.b))); }
     assert.ok(max.h < HEAD_R * 0.8, `${t} ${pose} ${JSON.stringify(a)}: głowa ${max.h.toFixed(2)} m od środka strefy`); assert.ok(max.b < 0.32, `${t} ${pose}: szyja ${max.b.toFixed(2)}`);
   }
     // motocyklista w złożeniu – tak samo sadza go klient (HUMAN_SIT_PELVIS = 0,62, siodło 0,78)

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { ASSETS } from './assets.js';
 import { tumblePose } from './tumble.js';
-import { TEAM_BONES, makeSkeleton, newGait, gunHold, solveGait, solveClimb, overlayClip, restPose, fadeFrom, applyFade } from './gait.js';
+import { TEAM_BONES, makeSkeleton, newGait, gunHold, solveGait, solveClimb, solveSwim, solveRoll, overlayClip, restPose, fadeFrom, applyFade } from './gait.js';
 
 const SKINS = [0xffffff, 0xf0e2d6, 0xdcc0aa, 0xae917c, 0x7c6355, 0xfff6ee].map((c) => new THREE.Color(c)); // mnożniki tekstury skóry
 const tonedCache = new WeakMap(); // geometria → wersje z odcieniem (wspólne dla wszystkich graczy o tym odcieniu)
@@ -61,6 +61,7 @@ export function setRigWeapon(ch, model, buildFn) {
 // a: { speed, recoil, reload (0..1 lub -1), melee (0..1), downed, seated, driver, noAim,
 //      crouch, air (w powietrzu), jailed (skute ręce), salute, pitch (pochylenie kamery – celowanie w górę/dół), aim (celuje PPM),
 //      climb (drabina albo burta łodzi – patrz solveClimb w gait.js),
+//      roll ({ u: 0..1, turn } – v68: przewrót),
 //      turn (kierunek ruchu względem przodu), carry (niesie / pcha coś przed sobą), snap (bez płynnego przejścia) }
 // v43: poza w locie (a.fly) – 'hang': leży pod lotnią, ręce na drążku; 'para': siedzi w uprzęży, ręce na sterówkach.
 // Kości: obrót ramienia wokół X od „ręka w dół” (0) przez „do przodu” (−90°) do „w górę” (−180°).
@@ -69,18 +70,6 @@ const FLY = {
   hang: { arm: -2.17, out: 0.2, fore: -0.35, neck: -0.6, head: -0.55, pos: [0, 1.42, -1.12], tilt: 1.5 },
   para: { arm: -2.75, out: 0.2, fore: -0.4, neck: 0.05, head: 0, pos: [0, 0, 0], tilt: -0.16 },
 };
-// v46: pływanie – kraul (ręce na zmianę, nogi biją), a w miejscu pionowe utrzymywanie się na wodzie
-function swimPose(u, dt, sp) {
-  const bone = (n) => (u.bones ||= {})[n] ||= u.model.getObjectByName(n), set = (n, x, y = 0, z = 0) => bone(n)?.quaternion.setFromEuler(_e.set(x, y, z));
-  const k = u.swimK = approach(u.swimK || 0, clamp01((sp - 0.4) / 1.2), dt * 4), t = u.swimT = (u.swimT || 0) + dt * (2.6 + sp * 1.1), mix = (a, b) => a + (b - a) * k;
-  for (const [s, q] of [['L', 1], ['R', -1]]) {
-    const p = t + (q > 0 ? 0 : Math.PI), kick = Math.sin(t * 2.2 + (q > 0 ? 0 : Math.PI));
-    set('UpperArm_' + s, k > 0.5 ? -(p % (Math.PI * 2)) : -1.0 + Math.sin(t) * 0.25, 0, q * mix(0.75, 0.12)); set('LowerArm_' + s, mix(-0.5, -0.25 - 0.35 * Math.max(0, Math.sin(p)))); set('Hand_' + s, 0);
-    set('UpperLeg_' + s, mix(-0.35 + kick * 0.3, kick * 0.28)); set('LowerLeg_' + s, mix(0.6 - kick * 0.25, 0.22 - kick * 0.15)); set('Foot_' + s, mix(0.3, 0.8));
-  }
-  set('Spine', 0); set('Chest', 0, Math.sin(t) * 0.12 * k); set('Neck', -0.45 * k); set('Head', -0.45 * k);
-  u.model.rotation.x = mix(0.12, 1.42); u.model.position.set(0, mix(-0.28, 1.0) + Math.sin(t * 0.8) * 0.04, mix(0, -0.9));
-}
 // v50: pozycja w fotelu auta / łodzi: 'drive' – ręce na kierownicy (steer skręca), 'ride' – dłonie na udach
 function carPose(u, kind, steer = 0, lean = 0, low = 0) { // low 0..1 – niski fotel: nogi wyciągnięte do przodu
   const bone = (n) => (u.bones ||= {})[n] ||= u.model.getObjectByName(n), set = (n, x, y = 0, z = 0) => bone(n)?.quaternion.setFromEuler(_e.set(x, y, z)), drive = kind === 'drive';
@@ -103,11 +92,13 @@ function flyPose(u, kind) {
 // Cała postać: ruch pieszy liczy gait.js, a klipy z pliku (siedzenie, leżenie, przeładowanie, cios, kajdanki, salut) nakładamy na wierzch.
 export function animateRig(ch, dt, a) {
   const u = ch.userData, small = ['pistol', 'revolver', 'taser'].includes(u.weaponModel), S = u.skel, C = u.clips, G = u.gait, down = a.downed && !a.seated && !a.fly, seat = !!a.seated || a.fly === 'para';
-  const key = a.climb ? 'climb' : a.fly || (seat ? 'sit' + (a.car || '') : down ? 'down' : 'foot');
-  fadeFrom(u, S, key, a.snap ? 0 : down ? 0.42 : key === 'foot' ? 0.3 : key === 'tumble' ? 0.12 : 0.22);
-  const armed = !u.melee && !a.noAim && !a.driver && !down && !a.jailed && !a.fly && !a.climb, rel = a.reload >= 0 && armed;
+  const roll = !a.climb && !a.fly && !down && !seat ? a.roll : null, key = a.climb ? 'climb' : roll ? 'roll' : a.fly || (seat ? 'sit' + (a.car || '') : down ? 'down' : 'foot');
+  fadeFrom(u, S, key, a.snap ? 0 : down ? 0.42 : roll || key === 'tumble' ? 0.12 : key === 'swim' ? 0.45 : key === 'foot' ? 0.3 : 0.22);
+  const armed = !u.melee && !a.noAim && !a.driver && !down && !a.jailed && !a.fly && !a.climb && !roll, rel = a.reload >= 0 && armed;
   if (a.climb) solveClimb(S, G, dt, a.climb); // v55: drabina, burta łodzi
-  else if (a.fly && !seat) restPose(S); // pływanie i lotnia: dalej ustawia swimPose / flyPose
+  else if (roll) solveRoll(S, G, dt, roll.u, roll.turn || 0);
+  else if (a.fly === 'swim') solveSwim(S, G, dt, a.speed || 0); // v68: kraul, żabka albo utrzymywanie się w miejscu
+  else if (a.fly && !seat) restPose(S); // lotnia: dalej ustawia flyPose
   else {
     const yaw = Math.abs(ch.rotation.x) + Math.abs(ch.rotation.z) < 1e-3 && key === 'foot' ? ch.rotation.y : null; // w aucie i na motorze stopy nie „zostają” na ziemi
     if (key === 'foot' || seat && armed) solveGait(S, G, dt, seat ? { gun: true, aim: a.aim, recoil: a.recoil, pitch: 0, busy: rel, small } : { ...a, gun: armed, busy: rel, small }, u.hold, yaw);
@@ -126,9 +117,8 @@ export function animateRig(ch, dt, a) {
     if (u.weapon.userData.flash) u.weapon.userData.flash.visible = (a.recoil || 0) > 0.7;
   }
   u.model.rotation.x = 0; u.model.position.set(0, 0, 0);
-  if (a.fly === 'swim') { swimPose(u, dt, a.speed || 0); if (a.melee > 0) overlayClip(u, C['Melee:arms'], o.MeleeT || 0, 1); } // v55: cios łomem w wodzie
-  else if (a.fly === 'tumble') tumblePose(u, a.tumble, a.tumbleDur); // v68
-  else if (a.fly) flyPose(u, a.fly);
+  if (a.fly === 'tumble') tumblePose(u, a.tumble, a.tumbleDur); // v68: koziołkowanie po wyskoku z auta
+  else if (a.fly && a.fly !== 'swim') flyPose(u, a.fly);
   else if (a.car) carPose(u, a.car, a.steer, a.recline, a.low);
   applyFade(u, S, dt);
 }

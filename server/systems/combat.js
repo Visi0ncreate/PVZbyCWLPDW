@@ -6,7 +6,7 @@ import { bulletFactor } from '../../shared/tuning.js';
 import { hullOnWave, waveHeight } from '../../shared/waves.js';
 import { raySphere, rayAabb, rayCapsuleY, dist } from '../../shared/geom.js';
 import { collidersInBox, terrainBlocks } from '../../shared/map.js';
-import { bodyAt, riderAt, leanAt, zoneOf, crouchHead } from '../../shared/hitzones.js';
+import { swimPose, bodyAt, riderAt, leanAt, zoneOf, crouchHead } from '../../shared/hitzones.js';
 import { TEAMS } from '../../shared/config.js';
 import { ITEM_BY_ID } from '../../shared/items.js';
 import { hasItem, useOne } from './inventory.js';
@@ -83,6 +83,7 @@ export function shoot(g, p, m) {
   const now = g.now;
   if (p.state !== 'alive' || p.stunnedUntil > now) return;
   if (p.haul != null) return; // v44: ręce zajęte łupem z domku
+  if (!p.vehicleId && p.rollUntil > g.now) return; // v68: w przewrocie nie strzela się ani nie bije
   const swim = !p.vehicleId && isSwimming(g.map, p); if (swim && p.cur !== 'crowbar') return; // v46: w wodzie ręce płyną; v55: łomem można rozbić kłódkę łodzi
   if (p.pallet != null) return; // v29: pchając wózek paletowy nie strzela się
   if (p.cur === 'medkit') return useMedkit(g, p);
@@ -196,7 +197,7 @@ export function breakPane(g, v, pane) {
 function bodyOf(g, q, at, wet, lift) {
   const v = q.vehicleId ? g.vehicles.get(q.vehicleId) : null;
   if (v) return riderAt(VEHICLE_BY_ID[v.def], v, v.occupants.indexOf(q.id));
-  const pose = q.glide ? (hasItem(q, 'paraglider') ? 'para' : 'hang') : wet ? (q.speed > 1 ? 'swim' : 'tread') : q.crouch ? 'crouch' : 'stand';
+  const pose = q.glide ? (hasItem(q, 'paraglider') ? 'para' : 'hang') : wet ? swimPose(q.speed) : q.crouch ? 'crouch' : 'stand';
   return bodyAt(pose, { x: at.x, y: at.y + lift, z: at.z, yaw: at.yaw });
 }
 
