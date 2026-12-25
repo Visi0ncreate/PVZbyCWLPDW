@@ -521,7 +521,7 @@ export class GameClient {
     const mz = m.by !== this.myId && !w.melee ? this.muzzleOf(p) : null, from = mz ? [mz.x, mz.y, mz.z] : m.o;
     if (m.by !== this.myId && !w.melee) for (const e of m.e) this.addTracer(from, e);
     const d = dist(this.me.x, this.me.z, m.o[0], m.o[2]);
-    if (m.by !== this.myId) sfx.playShot(m.w, Math.max(0, 1 - d / 250));
+    if (m.by !== this.myId) sfx.playShot(m.w, Math.max(0, 1 - d / 250), { x: m.o[0], z: m.o[2] });
     if (!w.melee && d < 250) {
       if (m.by !== this.myId) this.effects.muzzle(...from);
       for (const e of m.e) if (this.solidAt(e[0], e[1], e[2])) this.effects.impact(e[0], e[1], e[2]); // kurz / iskry w miejscu trafienia
@@ -560,7 +560,7 @@ export class GameClient {
     if (this.rotex.onFx(m) || this.kombajn.onFx(m)) return;
     const d = dist(this.me.x, this.me.z, m.x, m.z);
     if (m.k === 'pane') { // v50: kula wybiła szybę auta
-      if (d < 120) { this.effects.glass(m.x, m.y, m.z, 34, 0.7, 0.7, heightAt(this.map, m.x, m.z, m.y)); sfx.playGlass(Math.max(0.05, 1 - d / 120), true); }
+      if (d < 120) { this.effects.glass(m.x, m.y, m.z, 34, 0.7, 0.7, heightAt(this.map, m.x, m.z, m.y)); sfx.playGlass(Math.max(0.05, 1 - d / 120), true, m); }
       const v = this.vehicles.get(m.vid); if (v) v.gb = (v.gb || 0) | (1 << m.pane);
       return;
     }
@@ -569,11 +569,11 @@ export class GameClient {
       this.effects.explosion(m.x, y, m.z, 1);
       const def = m.vd === 'civ' ? { id: 'civwreck', team: 'civ', kind: 'car', body: 'sedan', paint: 0x333333 } : VEHICLE_BY_ID[m.vd];
       if (def && d < 600) this.effects.addWreck(buildVehicle(def), m.x, y, m.z, m.yaw || 0, def.kind === 'car' ? vehicleSize(def) : null);
-      sfx.playExplosion(Math.max(0, 1 - d / 400));
+      sfx.playExplosion(Math.max(0, 1 - d / 400), m);
       this.shake = Math.max(this.shake, Math.max(0, 1 - d / 60) * 1.2);
     } else if (m.k === 'clang') { // v19: łom w kłódkę / zamek samolotu
-      if (d < 80) { this.effects.sparks(m.x, m.y, m.z, 10, 4); sfx.playClang(Math.max(0, 1 - d / 80)); }
-    } else if (m.k === 'horn') sfx.playHorn(Math.max(0, 1 - d / 150));
+      if (d < 80) { this.effects.sparks(m.x, m.y, m.z, 10, 4); sfx.playClang(Math.max(0, 1 - d / 80), m); }
+    } else if (m.k === 'horn') sfx.playHorn(Math.max(0, 1 - d / 150), m);
     else if (m.k === 'lock') { // v12: pilot w kluczykach – piknięcie i kłódka nad autem
       sfx.playLock(m.on, Math.max(0, 1 - d / 60));
       const v = this.vehicles.get(m.vid);
@@ -1348,7 +1348,7 @@ export class GameClient {
         p.obj.position.set(wp.x + Math.cos(veh.yaw) * k, veh.y + ws.y - 0.35 - HIP * Math.cos(roll), wp.z - Math.sin(veh.yaw) * k);
         p.obj.quaternion.setFromAxisAngle(_Y, veh.yaw).multiply(_qa.setFromAxisAngle(_Z, roll)).multiply(_qb.setFromAxisAngle(_Y, relC));
       } else if (inside) {
-        if (p.board) { bp = boardingPose(p, veh, p.board, now, (open) => { const d = Math.hypot(veh.x - cam.x, veh.z - cam.z); if (d < 40) sfx.playDoor((open ? 0.35 : 1) * (1 - d / 40)); }); if (!bp) p.board = null; else if (isMe) this.boarding = p.board; }
+        if (p.board) { bp = boardingPose(p, veh, p.board, now, (open) => { const d = Math.hypot(veh.x - cam.x, veh.z - cam.z); if (d < 40) sfx.playDoor((open ? 0.35 : 1) * (1 - d / 40), veh); }); if (!bp) p.board = null; else if (isMe) this.boarding = p.board; }
         if (!bp) seatCharacter(p.obj, veh, seatI);
       } else if (rides) { // motocykl / traktor bez kabiny: kierowca widoczny
         const seat = (veh.occ || []).indexOf(p.id);
@@ -1491,8 +1491,9 @@ export class GameClient {
 
     // --- dźwięk ---
     let sirenVol = 0;
-    for (const v of this.vehicles.values()) if (v.sir) sirenVol = Math.max(sirenVol, 1 - dist(v.x, v.z, this.me.x, this.me.z) / 180);
-    sfx.setSiren(Math.max(0, sirenVol), !!this.snap.me.ch || !!(this.myVehicle?.sir && Math.abs(this.myVehicle.s || this.local?.speed || 0) > 22)); // w pościgu i przy szybkiej jeździe na sygnale: szybka modulacja
+    let sirenAt = null; sfx.setListener(this.me.x, this.me.z, this.camYaw);
+    for (const v of this.vehicles.values()) if (v.sir) { const k = 1 - dist(v.x, v.z, this.me.x, this.me.z) / 180; if (k > sirenVol) { sirenVol = k; sirenAt = v === this.myVehicle ? null : v; } }
+    sfx.setSiren(Math.max(0, sirenVol), !!this.snap.me.ch || !!(this.myVehicle?.sir && Math.abs(this.myVehicle.s || this.local?.speed || 0) > 22), sirenAt); // w pościgu i przy szybkiej jeździe na sygnale: szybka modulacja
     // kroki i szum wiatru (wiatr głośniejszy wysoko i poza miastem)
     if (!this.myVehicle && this.snap.me.st === 'alive' && (this.me.speed || 0) > 1 && !((this.me.jh || 0) > 0) && !this.me.glide) {
       this.stepT = (this.stepT || 0) + dt * (0.9 + this.me.speed * 0.28);
@@ -1506,7 +1507,7 @@ export class GameClient {
     // najbliższy pojazd prowadzony przez innego gracza (także ten, w którym siedzę jako pasażer)
     let near = null, nd = 70;
     for (const v of this.vehicles.values()) if (v.drv && v.drv !== this.myId && !v.fl) { const d = v === this.myVehicle ? 0 : dist(v.x, v.z, this.me.x, this.me.z); if (d < nd) { nd = d; near = v; } }
-    sfx.setOtherEngine(near?.def || null, near?.s || 0, near ? (1 - nd / 70) ** 1.5 : 0);
+    sfx.setOtherEngine(near?.def || null, near?.s || 0, near ? (1 - nd / 70) ** 1.5 : 0, near === this.myVehicle ? null : near);
     sfx.setSkid(this.driving && kind !== 'heli' ? Math.min(1, Math.max(0, ((this.local.drift || 0) - 2.5) / 6) + (this.local.slip || 0) * Math.min(1, Math.abs(this.local.speed) / 10) * 0.6) : 0);
 
     // --- HUD ---

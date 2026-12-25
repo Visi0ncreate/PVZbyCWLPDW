@@ -3,7 +3,7 @@ import { BANK, LOOP_START } from './soundBank.js';
 import { ENGINES } from './engineBank.js';
 import { engineProfile, nextGear, revsAt, engineMix } from './engineSound.js';
 
-let ctx = null, master = null;
+let ctx = null, master = null, echo = null;
 // v14: osobne szyny głośności – efekty, otoczenie (wiatr) i muzyka; suwaki w Ustawieniach.
 let sfxBus = null, ambBus = null, musicBus = null;
 let vols = { master: 80, sfx: 80, ambient: 60, music: 50 };
@@ -16,6 +16,7 @@ export function initAudio() {
     sfxBus = ctx.createGain();
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.18; // seria i wybuch naraz nie przesterują
     sfxBus.connect(comp).connect(master);
+    echo = ctx.createConvolver(); echo.buffer = echoBuffer(); echo.connect(sfxBus);
     ambBus = ctx.createGain(); ambBus.connect(master);
     musicBus = ctx.createGain(); musicBus.connect(master);
     applyVolumes(vols); loadBank();
@@ -44,10 +45,28 @@ function loadBank() {
   for (const f of bankFiles()) fetch(`sfx/${f}.mp3`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
     .then((ab) => ctx.decodeAudioData(ab)).then((b) => { bufs[f] = b; }).catch((e) => console.warn('dźwięk', f, e));
 }
+// Echo w plenerze: kilka odbić od budynków i wzgórz, potem gasnący pogłos, w którym najpierw nikną wysokie tony.
+function echoBuffer() {
+  const sr = ctx.sampleRate, n = Math.round(sr * 1.5), b = ctx.createBuffer(2, n, sr);
+  for (let c = 0; c < 2; c++) {
+    const d = b.getChannelData(c); let y = 0;
+    for (let i = Math.round(sr * 0.03); i < n; i++) { const t = i / sr; y += ((Math.random() * 2 - 1) - y) * (0.06 + 0.5 * Math.exp(-t * 5)); d[i] = y * Math.exp(-t * 4.5); }
+    for (const [t, g] of [[0.047, 0.5], [0.083, 0.4], [0.131, 0.34], [0.212, 0.26], [0.334, 0.16]]) { const at = Math.round((t + c * 0.006) * sr); for (let i = 0; i < 60; i++) d[at + i] += (Math.random() * 2 - 1) * g * (1 - i / 60); }
+  }
+  return b;
+}
+// Skąd słychać dźwięk: gracz stoi w (x, z), a rx, rz to kierunek „w prawo” kamery.
+const ear = { x: 0, z: 0, rx: 1, rz: 0 };
+export function setListener(x, z, yaw) { ear.x = x; ear.z = z; ear.rx = -Math.cos(yaw); ear.rz = Math.sin(yaw); }
+/** Położenie w stereo: −1 lewo, 1 prawo. Blisko gracza dźwięk zostaje na środku. */
+export function panOf(pos) {
+  if (!pos) return 0;
+  const dx = pos.x - ear.x, dz = pos.z - ear.z, d = Math.hypot(dx, dz); return d < 0.5 ? 0 : (dx * ear.rx + dz * ear.rz) / d * 0.75 * Math.min(1, d / 6);
+}
 const jitter = (k) => 1 + (Math.random() * 2 - 1) * k;
 const last = {};
-/** Jednorazowy dźwięk. vary – losowa zmiana wysokości, far – im ciszej (dalej), tym mniej wysokich tonów. */
-function play(name, gain, { rate = 1, vary = 0.04, far = null, bus = sfxBus, at = 0 } = {}) {
+/** Jednorazowy dźwięk. vary – losowa zmiana wysokości, far – im ciszej (dalej), tym mniej wysokich tonów, pos – miejsce na mapie {x, z}, wet – ile echa. */
+function play(name, gain, { rate = 1, vary = 0.04, far = null, pos = null, wet = 0 } = {}) {
   if (!ctx || !(gain > 0.004)) return;
   const fs = BANK[name].files; let f = name;
   if (fs) { let i = Math.floor(Math.random() * fs.length); if (i === last[name]) i = (i + 1) % fs.length; last[name] = i; f = fs[i]; } // dwa razy z rzędu nie ten sam wariant
@@ -55,7 +74,9 @@ function play(name, gain, { rate = 1, vary = 0.04, far = null, bus = sfxBus, at 
   const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = bufs[f]; src.playbackRate.value = rate * jitter(vary); g.gain.value = gain;
   let out = src;
   if (far != null && far < 0.95) { const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500 + 15000 * far * far; src.connect(lp); out = lp; }
-  out.connect(g).connect(bus); src.start(ctx.currentTime + at); src.onended = () => g.disconnect();
+  const pan = ctx.createStereoPanner(); pan.pan.value = panOf(pos); out.connect(g).connect(pan).connect(sfxBus);
+  if (wet) { const w = ctx.createGain(); w.gain.value = wet * (far == null ? 1 : 1.6 - 0.6 * far); pan.connect(w).connect(echo); } // z daleka echo jest wyraźniejsze
+  src.start(); src.onended = () => { g.disconnect(); pan.disconnect(); };
 }
 /** Pętla bez szwu: plik ma z obu stron zapas tej samej pętli, więc opóźnienie kodera MP3 nie przeszkadza. */
 function loopSource(name) {
@@ -66,18 +87,18 @@ function loopSource(name) {
 /** Stale grająca pętla z własną głośnością i filtrem; null, dopóki nagranie się nie wczyta. */
 function startLoop(name, bus = sfxBus) {
   const src = loopSource(name); if (!src) return null;
-  const lp = ctx.createBiquadFilter(), g = ctx.createGain(); lp.type = 'lowpass'; lp.frequency.value = 16000; g.gain.value = 0;
-  src.connect(lp).connect(g).connect(bus); src.start(0, LOOP_START + Math.random() * LOOPS[name]);
-  return { src, lp, g, stop() { src.stop(); src.onended = () => g.disconnect(); } };
+  const lp = ctx.createBiquadFilter(), g = ctx.createGain(), pan = ctx.createStereoPanner(); lp.type = 'lowpass'; lp.frequency.value = 16000; g.gain.value = 0;
+  src.connect(lp).connect(g).connect(pan).connect(bus); src.start(0, LOOP_START + Math.random() * LOOPS[name]);
+  return { src, lp, g, pan, stop() { src.stop(); src.onended = () => pan.disconnect(); } };
 }
 
 // Strzał: każda broń ma własne nagranie; vol maleje z odległością, z daleka zostaje głuchy huk.
 export const SHOTS = { glock: ['glock', 0.7], taser: ['taser', 0.4], revolver: ['revolver', 0.9], shotgun: ['shotgun', 1], sawnoff: ['shotgun', 1, 0.88], carbine: ['rifle', 0.75, 1.05], rifle: ['rifle', 0.8, 0.95], sniper: ['sniper', 1], smg: ['smg', 0.6] };
-export function playShot(weaponId, vol = 1) {
+export function playShot(weaponId, vol = 1, pos = null) {
   if (!ctx || vol < 0.02) return;
   if (weaponId === 'crowbar' || weaponId === 'baton') { playSwing(vol); return; }
   const [name, gain, rate = 1] = SHOTS[weaponId] || SHOTS.glock;
-  play(name, gain * vol ** 1.4, { rate, far: vol });
+  play(name, gain * vol ** 1.4, { rate, far: vol, pos, wet: weaponId === 'taser' ? 0.05 : 0.3 });
 }
 // Zamach łomem albo pałką: świst powietrza (szum przez przesuwany filtr).
 function playSwing(vol) {
@@ -104,12 +125,12 @@ function beep(freq, dur, type = 'sine', vol = 0.2) {
 
 // Syrena: vol 0..1 (odległość od najbliższej), fast – szybka modulacja w pościgu, inaczej wolne zawodzenie.
 let sirens = null;
-export function setSiren(vol, fast = false) {
+export function setSiren(vol, fast = false, pos = null) {
   if (!ctx) return;
   if (!sirens) { if (vol <= 0.01 || !bufs.siren_wail || !bufs.siren_yelp) return; sirens = { wail: startLoop('siren_wail'), yelp: startLoop('siren_yelp') }; }
   const t = ctx.currentTime;
   for (const [k, on] of [['wail', !fast], ['yelp', fast]]) {
-    sirens[k].g.gain.setTargetAtTime(on ? 0.5 * Math.min(1, vol) ** 1.5 : 0, t, 0.12); sirens[k].lp.frequency.setTargetAtTime(900 + 9000 * vol * vol, t, 0.2);
+    sirens[k].g.gain.setTargetAtTime(on ? 0.5 * Math.min(1, vol) ** 1.5 : 0, t, 0.12); sirens[k].pan.pan.setTargetAtTime(panOf(pos), t, 0.1); sirens[k].lp.frequency.setTargetAtTime(900 + 9000 * vol * vol, t, 0.2);
   }
   if (vol <= 0.01) { const s = sirens; sirens = null; setTimeout(() => { s.wail.stop(); s.yelp.stop(); }, 900); }
 }
@@ -118,7 +139,7 @@ export function setSiren(vol, fast = false) {
 class Engine {
   constructor(level) { this.level = level; this.gear = 0; this.thr = 0; this.r = 0; }
   drop(tail = 0.6) { const L = this.loops; this.loops = null; this.id = null; this.gear = 0; this.r = 0; if (!L) return; for (const l of L) l.g.gain.setTargetAtTime(0, ctx.currentTime, tail / 5); setTimeout(() => L.forEach((l) => l.stop()), tail * 1000 + 200); }
-  set(def, speed, throttle, vol) {
+  set(def, speed, throttle, vol, pos = null) {
     if (!def || vol <= 0.01) { this.drop(); return; }
     if (this.id !== def.id) { this.drop(0.25); this.p = engineProfile(def); }
     if (!this.loops) {
@@ -132,14 +153,14 @@ class Engine {
     this.r += ((gears ? revsAt(gear, k) : Math.min(1, k)) - this.r) * Math.min(1, dt * 12);
     const m = engineMix(this.p, this.r, this.thr), set = (a, v) => a.setTargetAtTime(v, t, 0.04);
     this.loops.forEach((l, i) => { set(l.src.playbackRate, m[i].rate); set(l.g.gain, m[i].gain * this.level * vol); });
-    const cut = (this.p.kind === 'car' || this.p.kind === 'moto' ? 900 + 3200 * this.thr + 2500 * this.r : 1100 + 5000 * this.thr + 6000 * this.r) * (0.25 + 0.75 * vol * vol); for (const l of this.loops) set(l.lp.frequency, cut);
+    const cut = (this.p.kind === 'car' || this.p.kind === 'moto' ? 1500 + 5000 * this.thr + 3500 * this.r : 1100 + 5000 * this.thr + 6000 * this.r) * (0.25 + 0.75 * vol * vol); for (const l of this.loops) { set(l.lp.frequency, cut); set(l.pan.pan, panOf(pos)); }
   }
 }
 let mine = null, other = null;
 /** Silnik mojego pojazdu. def = null, gdy nie prowadzę; speed w m/s, throttle 0..1. */
 export function setEngine(def, speed = 0, throttle = 0) { if (ctx) (mine ||= new Engine(0.6)).set(def, speed, throttle, 1); }
 /** Silnik najbliższego pojazdu innego gracza; vol 0..1 z odległości. */
-export function setOtherEngine(def, speed = 0, vol = 0) { if (ctx) (other ||= new Engine(0.56)).set(def, speed, 0.8, vol); }
+export function setOtherEngine(def, speed = 0, vol = 0, pos = null) { if (ctx) (other ||= new Engine(0.56)).set(def, speed, 0.8, vol, pos); }
 
 // Pisk opon (poślizg, hamulec ręczny), głośność 0..1.
 let skid = null;
@@ -158,22 +179,22 @@ function loopNoise() {
 }
 
 // Wybuch: z bliska huk z odłamkami, z daleka przeciągły grzmot.
-export function playExplosion(vol = 1) {
+export function playExplosion(vol = 1, pos = null) {
   if (vol < 0.02) return;
-  if (vol > 0.55) play('boom', vol, { far: Math.min(1, vol * 1.2) });
-  if (vol < 0.8) play('boom_far', 0.9 * Math.sqrt(vol) * Math.min(1, (0.8 - vol) * 4), { vary: 0.1 });
+  if (vol > 0.55) play('boom', vol, { far: Math.min(1, vol * 1.2), pos, wet: 0.35 });
+  if (vol < 0.8) play('boom_far', 0.9 * Math.sqrt(vol) * Math.min(1, (0.8 - vol) * 4), { vary: 0.1, pos, wet: 0.25 });
 }
 
 // Zderzenie: mocniejsze jest głośniejsze, niższe i ma więcej wysokich tonów.
 export function playCrash(strength = 0.5, vol = 1) {
   if (vol < 0.02) return;
-  const s = Math.min(1, strength); play('crash', (0.2 + 0.8 * s) * vol, { rate: 1.2 - 0.3 * s, vary: 0.08, far: Math.min(vol, 0.45 + s) });
+  const s = Math.min(1, strength); play('crash', (0.2 + 0.8 * s) * vol, { rate: 1.2 - 0.3 * s, vary: 0.08, far: Math.min(vol, 0.45 + s), wet: 0.12 });
 }
 // Łom o kłódkę albo zamek.
-export function playClang(vol = 1) { play('clang', 0.55 * vol, { vary: 0.08, far: vol }); }
+export function playClang(vol = 1, pos = null) { play('clang', 0.55 * vol, { vary: 0.08, far: vol, pos, wet: 0.15 }); }
 
 // v42: szkło. Uderzenie, po którym szyba tylko pęka: krótki, wyższy trzask; pełne rozbicie: brzęk i sypiące się odłamki.
-export function playGlass(vol = 1, shatter = false) { if (vol >= 0.02) play('glass', (shatter ? 0.8 : 0.3) * vol, { rate: shatter ? 1 : 1.5, vary: 0.1, far: vol }); }
+export function playGlass(vol = 1, shatter = false, pos = null) { if (vol >= 0.02) play('glass', (shatter ? 0.8 : 0.3) * vol, { rate: shatter ? 1 : 1.5, vary: 0.1, far: vol, pos, wet: 0.1 }); }
 
 // Potrącenie przechodnia / upadek: głuche uderzenie.
 export function playThud(vol = 1) { if (vol >= 0.02) play('thud', 0.8 * vol, { vary: 0.1 }); }
@@ -185,10 +206,10 @@ export function playSplash(vol = 1) { if (vol >= 0.02) play('splash', 0.75 * vol
 
 // Drzwi pojazdu (wsiadanie / wysiadanie).
 export function playLock(on, vol = 1) { if (vol < 0.02) return; beep(1250, 0.07, 'square', 0.12 * vol); if (on) setTimeout(() => beep(1250, 0.07, 'square', 0.12 * vol), 130); }
-export function playDoor(vol = 1) { play('door', 0.5 * vol, { vary: 0.06 }); }
+export function playDoor(vol = 1, pos = null) { play('door', 0.5 * vol, { vary: 0.06, pos }); }
 
 // Klakson.
-export function playHorn(vol = 1) { if (vol >= 0.02) play('horn', 0.45 * vol, { vary: 0.02, far: vol }); }
+export function playHorn(vol = 1, pos = null) { if (vol >= 0.02) play('horn', 0.45 * vol, { vary: 0.02, far: vol, pos, wet: 0.12 }); }
 
 // Ból (trafienie mnie).
 export function playHurt() { play('punch', 0.8, { rate: 0.85, vary: 0.08 }); }

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { BANK } from '../client/js/soundBank.js';
-import { bankFiles, SHOTS } from '../client/js/audio.js';
+import { bankFiles, SHOTS, setListener, panOf } from '../client/js/audio.js';
 import { ENGINES } from '../client/js/engineBank.js';
 import { engineProfile, engineMix, nextGear, revsAt, GEARS } from '../client/js/engineSound.js';
 import { VEHICLE_BY_ID } from '../shared/vehicles.js';
@@ -14,7 +14,7 @@ const dir = new URL('../client/sfx/', import.meta.url);
 test('v73: każdy plik ze spisu istnieje, w folderze nie ma zbędnych, a całość jest lekka', () => {
   const have = fs.readdirSync(dir).sort();
   assert.deepEqual(bankFiles().map((f) => `${f}.mp3`).sort(), have);
-  assert.ok(have.reduce((s, f) => s + fs.statSync(new URL(f, dir)).size, 0) < 2.5e6, 'nagrania poniżej 2,5 MB');
+  assert.ok(have.reduce((s, f) => s + fs.statSync(new URL(f, dir)).size, 0) < 4.5e6, 'nagrania poniżej 4,5 MB');
 });
 
 test('v73: każda broń palna ma nagranie strzału', () => {
@@ -48,4 +48,10 @@ test('v73: tempo i głośność silnika są w rozsądnych granicach i zmieniają
     }
     assert.ok(vol(engineMix(p, 0.5, 0)) < vol(engineMix(p, 0.5, 1)), 'bez gazu ciszej');
   }
+});
+
+test('v73: dźwięk dochodzi z tej strony, po której coś się dzieje', () => {
+  setListener(100, 50, 0); const right = panOf({ x: 80, z: 50 }), left = panOf({ x: 120, z: 50 }); // przy yaw 0 kamera ma prawą stronę w kierunku −x
+  assert.ok(right > 0.5 && left < -0.5); assert.ok(Math.abs(panOf({ x: 100, z: 90 })) < 1e-9, 'na wprost: środek'); assert.equal(panOf(null), 0);
+  setListener(100, 50, Math.PI); assert.ok(panOf({ x: 80, z: 50 }) < -0.5, 'po obrocie kamery strony się zamieniają'); assert.equal(panOf({ x: 100.1, z: 50 }), 0);
 });

@@ -42,7 +42,8 @@
    "lo": 0.85,
    "hp": 300,
    "xf": 0.12,
-   "opis": "Police car siren, slow wail rising and falling, electronic siren through a roof speaker, outdoors, no traffic, no voices"
+   "opis": "Police car siren, slow wail rising and falling, electronic siren through a roof speaker, outdoors, no traffic, no voices",
+   "air": 2
   },
   "siren_yelp": {
    "ids": [
@@ -58,7 +59,8 @@
    "lo": 0.7,
    "hp": 300,
    "xf": 0.12,
-   "opis": "Police car siren, slow wail rising and falling, electronic siren through a roof speaker, outdoors, no traffic, no voices"
+   "opis": "Police car siren, slow wail rising and falling, electronic siren through a roof speaker, outdoors, no traffic, no voices",
+   "air": 2
   },
   "skid": {
    "ids": [
@@ -105,39 +107,45 @@
     "is5mvvqd2kTuSdrnNIVl",
     "wA3sJBzSL4C33dM0ziz5"
    ],
-   "opis": "Single pistol gunshot, 9mm, outdoors, sharp loud crack with short natural echo tail"
+   "opis": "Single pistol gunshot, 9mm, outdoors, sharp loud crack with short natural echo tail",
+   "air": 1,
+   "drive": 1.4
   },
   "revolver": {
    "ids": [
     "tWrWWtWUz5vyVPaZgHs5"
    ],
-   "drive": 1.6,
-   "opis": "Single .357 magnum revolver gunshot, outdoors, heavy booming crack with echo tail"
+   "opis": "Single .357 magnum revolver gunshot, outdoors, heavy booming crack with echo tail",
+   "air": 5,
+   "drive": 1.4
   },
   "shotgun": {
    "ids": [
     "qyVH0gcth4EKAX1vTilL",
     "FS2YuixBidoGnzk7tdYE"
    ],
-   "drive": 1.6,
-   "opis": "Single 12-gauge shotgun blast, outdoors, powerful deep boom with echo tail, no pump action"
+   "opis": "Single 12-gauge shotgun blast, outdoors, powerful deep boom with echo tail, no pump action",
+   "air": 3,
+   "drive": 1.5
   },
   "rifle": {
    "ids": [
     "nEzv2GNzUZtsoMbs5oQl"
    ],
-   "drive": 1.6,
    "len": 0.9,
-   "opis": "One single assault rifle shot, 5.56, outdoors, sharp punchy crack with short tail, semi-automatic, only one shot"
+   "opis": "One single assault rifle shot, 5.56, outdoors, sharp punchy crack with short tail, semi-automatic, only one shot",
+   "air": 5,
+   "drive": 1.5
   },
   "sniper": {
    "ids": [
     "tnMFGQHSENd9BKtN2OUS"
    ],
-   "drive": 1.6,
    "hp": 35,
    "len": 2.6,
-   "opis": "Single high-caliber sniper rifle shot, outdoors, massive crack with long rolling echo"
+   "opis": "Single high-caliber sniper rifle shot, outdoors, massive crack with long rolling echo",
+   "air": 7,
+   "drive": 1.6
   },
   "smg": {
    "ids": [
@@ -145,14 +153,14 @@
    ],
    "hp": 60,
    "len": 0.45,
-   "drive": 1.8,
-   "opis": "One single submachine gun shot, 9mm, outdoors, tight dry snappy crack with bolt click, only one shot"
+   "opis": "One single submachine gun shot, 9mm, outdoors, tight dry snappy crack with bolt click, only one shot",
+   "air": 5,
+   "drive": 1.5
   },
   "taser": {
    "ids": [
     "CFwO5eE29mDn5K3HZHNj"
    ],
-   "drive": 1,
    "opis": "Police taser firing, pop then rapid electric crackling"
   },
   "step_hard": {
@@ -178,26 +186,28 @@
     "qjOCgak3yNLjwH3NRlfH"
    ],
    "fade": 0.6,
-   "drive": 1.1,
    "len": 3.2,
-   "opis": "Car explosion close by, violent blast with deep bass boom, then fire whoosh and metal debris falling"
+   "opis": "Car explosion close by, violent blast with deep bass boom, then fire whoosh and metal debris falling",
+   "air": 3,
+   "drive": 1.3
   },
   "boom_far": {
    "ids": [
     "w9zTLvIqX3oiAR6nImiQ"
    ],
    "fade": 0.8,
-   "drive": 1.8,
    "hp": 24,
-   "opis": "Distant large explosion, muffled low rumbling boom rolling across a valley"
+   "opis": "Distant large explosion, muffled low rumbling boom rolling across a valley",
+   "drive": 1.5
   },
   "crash": {
    "ids": [
     "UwQT1ppq2wA0l3aZg7kp",
     "JHQNawzMNjIoprFkBsHJ"
    ],
-   "drive": 1.1,
-   "opis": "Car crash impact, heavy metal crunch with short debris rattle, no tires, no horn"
+   "opis": "Car crash impact, heavy metal crunch with short debris rattle, no tires, no horn",
+   "air": 2,
+   "drive": 1.2
   },
   "glass": {
    "ids": [
@@ -217,7 +227,8 @@
     "NMTJcSzlugouh8PUxgvR"
    ],
    "hp": 40,
-   "opis": "Car door closing, solid thunk with latch click, close-mic"
+   "opis": "Car door closing, solid thunk with latch click, close-mic",
+   "air": 6
   },
   "horn": {
    "ids": [
@@ -225,8 +236,8 @@
    ],
    "hp": 150,
    "len": 0.62,
-   "drive": 1,
-   "opis": "Car horn, one short honk, dual-tone, outdoors"
+   "opis": "Car horn, one short honk, dual-tone, outdoors",
+   "air": 3
   },
   "splash": {
    "ids": [
@@ -239,22 +250,25 @@
     "C2CDlzANxtHSTKtmFp2c"
    ],
    "len": 0.6,
-   "opis": "Human body falling onto pavement, dull heavy thud with cloth rustle, no voice"
+   "opis": "Human body falling onto pavement, dull heavy thud with cloth rustle, no voice",
+   "air": 2,
+   "drive": 1.3
   },
   "punch": {
    "ids": [
     "kcrpcoVt7XQtFmxeHe8z"
    ],
    "len": 0.35,
-   "opis": "Punch hitting a body through clothing, short dull impact, no voice"
+   "opis": "Punch hitting a body through clothing, short dull impact, no voice",
+   "drive": 1.3
   },
   "reload": {
    "ids": [
     "6WCWG3jBbRXn3f6mg6DV"
    ],
-   "drive": 5,
    "on": 0.015,
-   "opis": "Gun reload, magazine out, magazine in, slide rack, close-mic metallic clicks"
+   "opis": "Gun reload, magazine out, magazine in, slide rack, close-mic metallic clicks",
+   "drive": 3
   }
  }
 }
