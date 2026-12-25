@@ -593,6 +593,14 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Policja NPC** (`server/systems/npcPolice.js`): 4 radiowozy przy 2 ekipach i 6 przy 3, po dwóch policjantów. Dostaje te same zgłoszenia co gracze-policjanci: alarmy napadów, misje i fotoradary. Jedzie ulicami na sygnale, ściga, wysiada i strzela. Policjantów i radiowozy można zniszczyć; nowy patrol wyjeżdża z komendy po 45 s (`npcPoliceRespawnSec`). Trop gubi po 15 s bez kontaktu albo gdy złodziej wjedzie do swojej bazy.
 - Modele: `client/models/thief_skory.glb` i `thief_dresy.glb` z `tools/characters/real/crews.py`. Testy: `tests/v48.test.js`.
 
+### Nowości v66 – przechodnie
+
+- **Realistyczniejsi przechodnie i postacie z misji**: prawdziwe sylwetki, twarze, włosy, ubrania i buty zamiast prostych brył. Są 4 sylwetki, różne stroje, fryzury, wiek, wzrost i dodatki,
+  więc ludzie na ulicy się nie powtarzają.
+- **Spojrzenie na gracza**: część przechodniów odwraca głowę, gdy przechodzisz obok (do 7 m).
+- **Bez dodatkowego obciążenia**: jedna osoba to nadal jedno rysowanie i podobna liczba trójkątów co wcześniej, z daleka działa uproszczona wersja (ok. 5 razy mniej trójkątów).
+- Model `client/models/civ.glb` buduje `tools/characters/real/civ.py` (dane MakeHuman, CC0), postać składa `client/js/people.js`. Podgląd: `/dev/postacie.html`. Testy: `tests/v66-przechodnie.test.js`.
+
 ### Nowości v64 – auta, salon i roślinki
 
 - **Auta NPC omijają przeszkody** (`shared/overtake.js`, `shared/npcsim.js`): stojące auto objeżdżają drugim pasem, gdy nic nie jedzie z naprzeciwka. Przed pieszymi nadal hamują, a kolejki na światłach nie wyprzedzają. Po stłuczce ruszają po 0,6–2 s.
@@ -625,14 +633,6 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Graffiti:** napis był rysowany drugi raz po wczytaniu czcionki i za każdym razem przesuwał się na obrazku. Teraz jest cały i pojedynczy.
 - **Wydajność:** 12 aut ma ok. 10–14 tys. trójkątów (wcześniej 10–12 tys.), Lancer i Fiesta ok. 12–13 tys. zamiast 20–23 tys. Lekkie wersje aut z daleka powstają same z nowych modeli.
 - Po zmianie nadwozia trzeba od nowa zmierzyć wysokość dachu (`CABINS.roof` w `shared/vehicles.js`). Podgląd aut: `/dev/auta.html`. Testy: `tests/v56.test.js`.
-
-### Nowości v66 – przechodnie
-
-- **Realistyczniejsi przechodnie i postacie z misji**: prawdziwe sylwetki, twarze, włosy, ubrania i buty zamiast prostych brył. Są 4 sylwetki, różne stroje, fryzury, wiek, wzrost i dodatki,
-  więc ludzie na ulicy się nie powtarzają.
-- **Spojrzenie na gracza**: część przechodniów odwraca głowę, gdy przechodzisz obok (do 7 m).
-- **Bez dodatkowego obciążenia**: jedna osoba to nadal jedno rysowanie i podobna liczba trójkątów co wcześniej, z daleka działa uproszczona wersja (ok. 5 razy mniej trójkątów).
-- Model `client/models/civ.glb` buduje `tools/characters/real/civ.py` (dane MakeHuman, CC0), postać składa `client/js/people.js`. Podgląd: `/dev/postacie.html`. Testy: `tests/v66-przechodnie.test.js`.
 
 ### Nowości v65 – drogi, góry i jeziora
 - **Mosty bez progu**: grunt przed każdym mostem sięga wysokości jezdni (przyczółki w `buildHeight`), więc na drodze na latarnię nie ma już uskoku ani pęknięcia.
