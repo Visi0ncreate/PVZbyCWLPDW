@@ -103,11 +103,6 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin: 0 2px; b
 #stunChip { position: absolute; left: 50%; top: 60%; transform: translateX(-50%); padding: 6px 18px; border-radius: 999px; background: rgba(14,116,144,.85); color: #e0f2fe; font-weight: 900; letter-spacing: 2px; box-shadow: 0 0 24px rgba(56,189,248,.6); }
 
 #hudBottomLeft { position: absolute; left: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
-.hpBox { display: flex; align-items: center; gap: 10px; padding: 8px 12px; width: 270px; }
-.heart { color: #f87171; font-size: 20px; font-weight: 900; text-shadow: 0 0 8px rgba(248,113,113,.7); }
-.hp { position: relative; flex: 1; height: 12px; background: rgba(255,255,255,.1); border-radius: 999px; overflow: hidden; }
-#hpFill { height: 100%; width: 100%; background: linear-gradient(90deg, #ef4444, #f59e0b 45%, #22c55e); transition: width .25s; }
-#hpText { min-width: 34px; text-align: right; font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; color: #f8fafc; }
 #vehBox { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; }
 #speedo { width: 150px; height: 150px; }
 .veh-info { width: 140px; }
@@ -261,7 +256,7 @@ body.ads #crosshair i { background: #fde68a; }
 @font-face { font-family: 'Rajdhani'; font-weight: 700; font-display: swap; src: url(fonts/rajdhani-700-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'Rajdhani'; font-weight: 700; font-display: swap; src: url(fonts/rajdhani-700-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 :root { --disp: 'Rajdhani', system-ui, sans-serif; --cut: 12px; --gold: #facc15; }
-h1, h2, h3, .lobby-code, .tc-team, #hudMoney, #timer, #ammo, #hpText, #weaponName, #zoneName, .heist-title, #chase, #stunChip, #overlay, .ld-logo, .pm-title, #vehName, .shop-tabs button, .set-tabs button { font-family: var(--disp); }
+h1, h2, h3, .lobby-code, .tc-team, #hudMoney, #timer, #ammo, #weaponName, #zoneName, .heist-title, #chase, #stunChip, #overlay, .ld-logo, .pm-title, #vehName, .shop-tabs button, .set-tabs button { font-family: var(--disp); }
 h2 { letter-spacing: 1px; text-transform: uppercase; }
 
 /* ---------- przyciski ---------- */
@@ -336,21 +331,27 @@ input:focus, select:focus { outline: none; border-color: #60a5fa; box-shadow: 0 
 @keyframes kbdPulse { 50% { box-shadow: 0 2px 0 #64748b, 0 0 12px rgba(250,204,21,.8); } }
 kbd { font-family: var(--disp); font-size: 15px; border-radius: 4px; }
 
-/* lewy dół – zdrowie */
-.hpBox { width: 300px; padding: 9px 14px; gap: 12px; }
-.heart { font-size: 26px; transition: transform .2s; }
-.hpBox.low .heart { animation: heartbeat .7s infinite; }
-@keyframes heartbeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.3); } 30% { transform: scale(1); } 45% { transform: scale(1.18); } }
-.hp-col { flex: 1; }
-.hp-lbl { font-family: var(--disp); font-size: 11px; letter-spacing: 3px; color: #94a3b8; line-height: 1; margin-bottom: 4px; }
-.hp { height: 14px; border-radius: 0; transform: skewX(-18deg); background: rgba(255,255,255,.08); }
-#hpFill { background: linear-gradient(90deg, #dc2626, #f59e0b 40%, #22c55e 75%, #4ade80); box-shadow: 0 0 10px rgba(74,222,128,.45); }
-.hp-seg { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), rgba(8,11,18,.9) calc(10% - 2px) 10%); }
-.hpBox.low #hpFill { animation: hpFlash .7s infinite; }
-@keyframes hpFlash { 50% { filter: brightness(1.6); } }
-#hpText { font-size: 30px; font-weight: 700; } #hpText small { font-size: 17px; color: #7dd3fc; margin-left: 4px; }
-#arBar { height: 7px; margin-top: 4px; transform: skewX(-18deg); background: rgba(255,255,255,.08); } #arBar.hidden { display: none; }
-#arFill { height: 100%; background: linear-gradient(90deg, #0284c7, #7dd3fc); box-shadow: 0 0 8px rgba(56,189,248,.5); transition: width .2s; }
+/* lewy dół – zdrowie, pancerz i stamina (v68, układ z obrazka Patryka) */
+.hpBox { position: relative; isolation: isolate; width: 372px; padding: 11px 16px 11px 18px; }
+.hpBox::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: skewX(-4deg); border-radius: 12px; border: 2px solid rgba(148,163,184,.38);
+  background: linear-gradient(180deg, rgba(20,24,38,.9), rgba(8,10,18,.92)); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 0 18px rgba(0,0,0,.6), 0 8px 24px rgba(0,0,0,.4); }
+.vit { --c: #f0283c; --c2: #ff5f6b; --c3: #a90f22; display: grid; grid-template-columns: 34px 1fr 54px; align-items: center; column-gap: 11px; height: 34px; }
+.vit-ar { --c: #1b86f2; --c2: #58b4ff; --c3: #0b4fae; } .vit-st { --c: #f8c013; --c2: #ffe356; --c3: #b97a00; }
+.vit-ic { width: 32px; height: 32px; justify-self: center; overflow: visible; filter: drop-shadow(0 0 5px var(--c)); }
+.vit-ic .f { fill: var(--c); stroke: var(--c2); stroke-width: 1.3; stroke-linejoin: round; } .vit-ic .s { fill: var(--c3); opacity: .55; }
+.vit-ic .l { fill: none; stroke: var(--c3); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; } .vit-ar .l { stroke: #bfe1ff; stroke-width: 1.1; }
+.vit-bar { position: relative; height: 22px; transform: skewX(-12deg); overflow: hidden; border-radius: 4px; background: linear-gradient(180deg, #17181d, #26282f); box-shadow: 0 0 0 1.5px rgba(120,130,150,.38), inset 0 2px 5px rgba(0,0,0,.7); }
+.vit-st .vit-bar { height: 17px; }
+.vit-bar i { position: absolute; inset: 0; transform-origin: 0 50%; transition: transform .18s ease-out;
+  background: linear-gradient(180deg, var(--c2) 0, var(--c2) 9%, var(--c) 22%, var(--c) 58%, var(--c3) 100%); }
+.vit-bar b { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), rgba(10,6,14,.62) calc(10% - 2px) calc(10% - .5px), rgba(255,255,255,.13) calc(10% - .5px) 10%); }
+#hpGhost { background: #ffd9dc; transition: transform .7s ease-in .35s; } #stFill { transition: none; }
+.vit-n { font-family: var(--disp); font-size: 28px; font-weight: 700; font-style: italic; line-height: 1; text-align: center; color: #dfe4ee; text-shadow: 0 2px 3px rgba(0,0,0,.7); font-variant-numeric: tabular-nums; }
+.vit.none { opacity: .45; } .vit.none .vit-ic { filter: none; }
+.hpBox.low #hpFill { animation: hpFlash .7s infinite; } .hpBox.low #hpText { color: #ff8d95; } .hpBox.low .vit-hp .vit-ic { animation: heartbeat .7s infinite; }
+@keyframes heartbeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.22); } 30% { transform: scale(1); } 45% { transform: scale(1.12); } }
+@keyframes hpFlash { 50% { filter: brightness(1.5); } }
+.vit-st.tired { --c: #ee7a12; --c2: #ffab57; --c3: #9a4304; } .vit-st.tired .vit-ic, .vit-st.no .vit-bar { animation: blink .35s infinite; }
 #vehBox { padding: 8px 16px 8px 8px; }
 #vehName { font-size: 18px; letter-spacing: 1px; text-transform: uppercase; }
 .vhp { border-radius: 0; transform: skewX(-18deg); height: 7px; }

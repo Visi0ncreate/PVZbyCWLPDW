@@ -1,7 +1,7 @@
 <!doctype html><html><body style="margin:0;background:#9ab">
 <script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three-addons/" } }</script>
 <script type="module">
-// Podgląd ruchu postaci na żywo: /dev/ruch.html?w=police&gun=rifle&a=walk&turn=0&ry=1.2 (a: idle walk run sprint crouch crouchwalk jump runjump melee reload down cuffed carry salute aim)
+// Podgląd ruchu postaci na żywo: /dev/ruch.html?w=police&gun=rifle&a=walk&turn=0&ry=1.2 (a: idle walk run sprint crouch crouchwalk jump runjump melee reload down cuffed carry salute aim swim frog tread roll)
 // Pasek klatek do porównań: window.strip({ n: 8, dt: 0.08, ... })
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -14,8 +14,8 @@ s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).tex
 s.add(new THREE.HemisphereLight(0xdfeaf5, 0x6a6a55, 0.9)); const sun = new THREE.DirectionalLight(0xfff0dc, 2.4); sun.position.set(3, 6, 5); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 4, bottom: -4 }); sun.shadow.mapSize.set(2048, 1024); s.add(sun);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x8b9096, roughness: 0.95 })); floor.receiveShadow = true; s.add(floor);
 await loadAssets();
-const ST = { idle: {}, aim: { aim: true }, walk: { speed: 1.6 }, run: { speed: 5.2 }, sprint: { speed: 8.3 }, crouch: { crouch: true }, crouchwalk: { crouch: true, speed: 2.1 }, down: { downed: true }, cuffed: { jailed: true, speed: 1.2 }, carry: { carry: true, speed: 2.9 }, salute: { salute: true }, jump: {}, runjump: { speed: 5.2 }, melee: {}, reload: {}, sit: { seated: true, driver: true }, swim: { fly: 'swim', speed: 3 } };
-const step = (c, o, t, dt) => { const a = o.a || 'walk', k = { speed: 0, reload: -1, melee: 0, turn: +(o.turn || 0), pitch: +(o.pitch || 0), ...ST[a] }; if (/jump/.test(a)) { const q = t % 1.6; k.air = q > 0.1 && q < 0.95; c.position.y = k.air ? Math.max(0, 5.4 * (q - 0.1) - 6.4 * (q - 0.1) ** 2) : 0; } if (a === 'melee') k.melee = Math.max(0, 1 - (t % 0.8) * 3); if (a === 'reload') k.reload = (t % 1.8) / 1.8; animateCharacter(c, dt, k); };
+const ST = { idle: {}, aim: { aim: true }, walk: { speed: 1.6 }, run: { speed: 5.2 }, sprint: { speed: 8.3 }, crouch: { crouch: true }, crouchwalk: { crouch: true, speed: 2.1 }, down: { downed: true }, cuffed: { jailed: true, speed: 1.2 }, carry: { carry: true, speed: 2.9 }, salute: { salute: true }, jump: {}, runjump: { speed: 5.2 }, melee: {}, reload: {}, sit: { seated: true, driver: true }, swim: { fly: 'swim', speed: 3.8 }, frog: { fly: 'swim', speed: 2.4 }, tread: { fly: 'swim' }, roll: { speed: 5.2 } };
+const step = (c, o, t, dt) => { const a = o.a || 'walk', k = { speed: 0, reload: -1, melee: 0, turn: +(o.turn || 0), pitch: +(o.pitch || 0), ...ST[a] }; if (/jump/.test(a)) { const q = t % 1.6; k.air = q > 0.1 && q < 0.95; c.position.y = k.air ? Math.max(0, 5.4 * (q - 0.1) - 6.4 * (q - 0.1) ** 2) : 0; } if (a === 'roll') { const q = t % 1.6; if (q < 0.75) k.roll = { u: q / 0.75, turn: k.turn }; } if (a === 'melee') k.melee = Math.max(0, 1 - (t % 0.8) * 3); if (a === 'reload') k.reload = (t % 1.8) / 1.8; animateCharacter(c, dt, k); };
 const make = (o) => { const c = buildCharacter(o.w || 'police', o.civ ? { spec: { sex: o.civ } } : { seed: 0 }); if (o.gun) setCharacterWeapon(c, o.gun); return c; };
 let live = null;
 window.strip = (o = {}) => {
