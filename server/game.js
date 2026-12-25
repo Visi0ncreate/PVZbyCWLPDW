@@ -8,7 +8,7 @@ import { VEHICLE_BY_ID, freeVehicleFor, vehicleSize, topCarFor } from '../shared
 import { WEAPON_BY_ID } from '../shared/weapons.js';
 import { packTune } from '../shared/tuning.js';
 import { randomUUID } from 'node:crypto';
-import { dist } from '../shared/geom.js';
+import { dist, wrapAngle } from '../shared/geom.js';
 import { NpcSim } from '../shared/npcsim.js';
 import { WHEELIE_MAX, MAX_JUMP_H, PLANE_MAX_ALT, GLIDERS, SWIM_Y, CAR_WATER_Y } from '../shared/physics.js';
 import * as vehicles from './systems/vehicles.js';
@@ -129,7 +129,7 @@ export class Game {
       id, name, team, crew, connected: true,
       x: spawnSpot(base, n).x, y: base.y, z: spawnSpot(base, n).z, yaw: base.facing, speed: 0,
       vehicleId: null, seat: -1,
-      hp: this.cfg.playerHp, state: 'alive', downedAt: 0, jailedAt: 0, jailUntil: 0, downedBy: null,
+      hp: this.cfg.playerHp, armor: 0, state: 'alive', downedAt: 0, jailedAt: 0, jailUntil: 0, downedBy: null,
       life: 1, settledLife: 0, homeBase,
       money: this.cfg.startMoney[team] || 0,
       stolen: 0, arrests: 0, seized: 0, downs: 0, heistsDone: 0, bailsPaid: 0, deposited: 0, breakouts: 0,
@@ -437,7 +437,7 @@ export class Game {
   // ---------------------------------------------------------------- narzędzia
   teleport(p, x, y, z, yaw) {
     if (y == null) { y = heightAt(this.map, x, z); if (y < DEEP_WATER) y = Math.max(y, SWIM_Y); }
-    p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.tpSeq++; p.lastMoveAt = this.now; p.speed = 0; p.jh = 0; p.crouch = false; p.glide = false; p.fall = false; p.fallTop = null;
+    p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.tpSeq++; p.lastMoveAt = this.now; p.trail = null; p.speed = 0; p.jh = 0; p.crouch = false; p.glide = false; p.fall = false; p.fallTop = null;
     this.send(p.id, { t: 'tp', x, y, z, yaw, seq: p.tpSeq });
   }
 
@@ -594,7 +594,7 @@ export class Game {
       t: 's', ...common, v, p: near, loot: p.crew != null ? this.banks[p.crew] : common.loot, ern: p.crew != null ? common.bk[p.crew] : common.ern,
       n: this.npcs.snapshot(p.x, p.z, ((p._snapN = (p._snapN || 0) + 1) & 1) === 0),
       me: {
-        money: p.money, stolen: p.stolen, hp: p.hp, st: p.state, cur: p.cur, w,
+        money: p.money, stolen: p.stolen, hp: p.hp, ar: r2(p.armor || 0), st: p.state, cur: p.cur, w,
         rl: Math.max(0, r2(p.reloadUntil - this.now)), garage: [...p.garage], tune: p.tuning, own: [...p.owned], av: p.activeVehicle,
         vr: Math.max(0, Math.ceil(p.vehicleReadyAt - this.now)), ch: p.chaseUntil > this.now ? 1 : 0, stun: Math.max(0, r2(p.stunnedUntil - this.now)),
         dl: p.state === 'downed' ? Math.max(0, Math.ceil(p.downedAt + (p.team === TEAMS.THIEVES ? this.cfg.thiefDownedSec : this.cfg.policeDownedSec) - this.now)) : 0,
@@ -612,6 +612,9 @@ export class Game {
   // idą tylko wtedy, gdy się zmieniły – klient trzyma poprzednią wartość. Po ponownym połączeniu – pełny stan.
   broadcastSnapshots() {
     const common = this.snapshotCommon();
+    for (const q of this.players.values()) { // v67: te same próbki, z których klient rysuje ruch – do trafień w to, co widać
+      const T = q.trail || (q.trail = []); T.push({ t: common.ts / 1000, x: q.x, y: q.y, z: q.z, yaw: q.yaw }); if (T.length > 12) T.shift();
+    }
     for (const p of this.players.values()) {
       if (!p.connected || p.npc) continue;
       const s = this.snapshotFor(p, common);
@@ -621,6 +624,15 @@ export class Game {
       for (const k of DELTA_ME) omitSame(s.me, k, sent.me);
       this.send(p.id, s);
     }
+  }
+
+  // v67: gdzie pieszy q był narysowany u strzelającego w chwili t (null = tam, gdzie jest teraz)
+  whereWas(q, t) {
+    const T = q.trail; if (t == null || !T?.length) return q;
+    let i = T.length - 1; while (i > 0 && T[i].t > t) i--;
+    const a = T[i], b = T[i + 1]; if (!b) return a;
+    const k = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t || 1)));
+    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, yaw: a.yaw + wrapAngle(b.yaw - a.yaw) * k };
   }
 
   publicSetup() {

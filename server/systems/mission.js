@@ -204,7 +204,7 @@ export function planeDeath(g, q) {
   const bases = g.map.thiefBases, b = q.crew != null ? g.homeOf(q) : bases[Math.min(bases.length - 1, Math.floor(g.random() * bases.length))];
   g._heists.cancelFor(g, q, 'downed');
   g.releaseCarried(q);
-  q.state = 'alive'; q.hp = g.cfg.playerHp; q.stunnedUntil = 0; q.downedBy = null; q.life++; q.glide = false;
+  q.state = 'alive'; q.hp = g.cfg.playerHp; q.armor = 0; q.stunnedUntil = 0; q.downedBy = null; q.life++; q.glide = false;
   g.toSpawn(q, b);
   g.notifyPlayer(q, { kind: 'downed', text: `Samolot się rozbił i wybuchł! Zginąłeś – odradzasz się w kryjówce ${b.name}.`, ttl: 10 });
 }

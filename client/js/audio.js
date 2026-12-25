@@ -50,7 +50,7 @@ export function playShot(weaponId, vol = 1) {
 
 export function playClick() { beep(900, 0.04, 'square', 0.15); }
 export function playReload() { beep(500, 0.05, 'square', 0.15); setTimeout(() => beep(700, 0.05, 'square', 0.15), 180); }
-export function playHit() { beep(1400, 0.05, 'triangle', 0.25); }
+export function playHit(head = false) { beep(head ? 2300 : 1400, head ? 0.09 : 0.05, 'triangle', head ? 0.32 : 0.25); }
 export function playAlert() { beep(880, 0.12, 'sawtooth', 0.25); setTimeout(() => beep(660, 0.12, 'sawtooth', 0.25), 150); setTimeout(() => beep(880, 0.12, 'sawtooth', 0.25), 300); }
 export function playCash() { beep(1200, 0.06, 'sine', 0.3); setTimeout(() => beep(1600, 0.1, 'sine', 0.3), 80); }
 export function playFlash() { beep(2000, 0.05, 'square', 0.2); }

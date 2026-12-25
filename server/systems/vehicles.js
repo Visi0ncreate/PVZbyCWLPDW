@@ -342,7 +342,7 @@ export function destroy(g, v, by) {
   if (def.kind === 'plane') { // v19: samolot – załoga ginie (odrodzenie w losowej kryjówce), misja przepada
     for (const q of occ) g._mission?.planeDeath(g, q);
     g._mission?.planeDestroyed(g, v);
-  } else for (const q of occ) if (q && q.state === 'alive') { if (q.npc) g._npcPolice.kill(g, q); else q.hp = 1; }
+  } else for (const q of occ) if (q && q.state === 'alive') { if (q.npc) g._npcPolice.kill(g, q); else { q.hp = 1; q.armor = 0; } }
   explosion(g, x, z, by, new Set(occ.filter(Boolean).map((q) => q.id)), y);
 }
 
