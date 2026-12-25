@@ -131,7 +131,7 @@ export function collect(g, p) {
 
 // Lombard, w którym stoi gracz (te same miejsca, które można okraść).
 export function pawnNear(g, p) {
-  return g.map.targets.find((t) => t.type === 'pawn' && dist(p.x, p.z, t.x, t.z) <= g.cfg.heistRadius && sameFloor(p, t)) || null;
+  return g.map.targets.find((t) => t.type === 'pawn' && dist(p.x, p.z, t.x, t.z) <= t.r && sameFloor(p, t)) || null;
 }
 
 // [E] w lombardzie: sprzedaje całą biżuterię za gotówkę. quiet = bez komunikatów, gdy nie ma czego sprzedać.

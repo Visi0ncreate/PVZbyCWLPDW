@@ -52,8 +52,8 @@ function buildLayout(map) {
   for (const n of T.nodes) for (const a of n.arms) {
     if (a.e.street || n.town < 0) continue; // szosa wchodząca do miasta
     const name = map.towns[n.town].name, d = Math.min(62, a.e.len * 0.6);
-    board(...by(n, a, d, 2.6), { town: name }); sign(...by(n, a, d - 16, 2.4), 'town', 'l50');
-    { const [x, z, y] = by(n, a, d - 8, 2.4, -1); sign(x, z, y + Math.PI, 'townEnd', 'l90'); }
+    board(...by(n, a, d, 2.6), { town: name }); sign(...by(n, a, Math.max(16, d - 16), 2.4), 'town', 'l50'); // v72: na krótkim dojeździe nie na łuku, którym szosa wchodzi w ulicę
+    { const [x, z, y] = by(n, a, Math.max(16, d - 8), 2.4, -1); sign(x, z, y + Math.PI, 'townEnd', 'l90'); }
   }
   const goals = map.towns.map((t) => ({ name: t.name, node: T.nodes.filter((n) => n.town === t.id).reduce((p, n) => (Math.hypot(n.x - t.x, n.z - t.z) < Math.hypot(p.x - t.x, p.z - t.z) ? n : p)) }));
   const cost = goals.map((g) => { // najkrótsza droga z każdego węzła do miasta

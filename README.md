@@ -482,6 +482,13 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v72 – kółka napadów, rondo, drzewa na chodnikach
+
+- **Kółko napadu mieści się w budynku** we wszystkich 17 miejscach. Każdy cel ma własny promień (`r` w `map.targets`, 3,5–5,7 m zależnie od lokalu) zamiast wspólnych 7 m, więc napad robi się w środku, a nie z ulicy. Ta sama strefa służy do sprzedaży biżuterii w lombardzie.
+- **Zjazd z ronda do Słonecznej Doliny** dochodzi prosto do ulicy miasta (`SLONECZNA_RONDO` w `shared/island.js`). Rondo jest przesunięte o 19 m na zachód, na wprost ulicy.
+- **Drzewa na bruku** rosną tylko w kamiennych skrzyniach, najwyżej jedno na kwartał (`pavedTrees` w `shared/map.js`, model `treeBox`). Trawniki zostają bez zmian.
+- Testy: `tests/v72-kolka-rondo-drzewa.test.js`.
+
 ### Nowa muzyka w menu
 
 - W menu i lobby gra nowy utwór „Nocny pościg” (synthwave, 100 BPM, 2:34, bez słyszalnego szwu na pętli) zamiast „Rulona”: `client/audio/nocny-poscig.mp3`. W trakcie rundy muzyka jest dalej generowana na żywo.

@@ -18,7 +18,7 @@ import { buildLightYard } from './lightyard.js';
 import { viewpointFlat, buildViewpoint } from './viewpoint.js';
 import { buildSalon, SALON_AT } from './salon.js';
 import { PARKING_AT, buildParking } from './parking.js';
-import { pushFromObstacles, obstaclesAt } from './street.js';
+import { pushFromObstacles, obstaclesAt, TREE_BOX } from './street.js';
 import { buildLadders, platformHeight, TOWER_ROOF } from './ladders.js';
 const { storeyHeight } = BS;
 
@@ -255,7 +255,7 @@ function buildMap() {
   // ---------- 5. drogi (łamane z układu) ----------
   const nodeId = new Map();
   const nid = (x, z) => { const k = `${Math.round(x)}:${Math.round(z)}`; if (!nodeId.has(k)) nodeId.set(k, 'n' + nodeId.size); return nodeId.get(k); };
-  map.roadLines = L.ROADS.map((line, li) => ({ id: li, pts: W(line), ease: line === L.SZERZYNY_TATRY || line === L.SWIECANY_ZACHOD }));
+  map.roadLines = L.ROADS.map((line, li) => ({ id: li, pts: W(line), ease: line === L.SZERZYNY_TATRY || line === L.SWIECANY_ZACHOD || line === L.SLONECZNA_RONDO }));
   // v15: droga na wulkan – własny limit nachylenia i wąskie dopasowanie terenu (resztę robi mountainCorridor)
   map.roadLines.push({ id: map.roadLines.length, pts: W(L.MOUNTAIN_ROAD), mountain: true, maxGrade: 0.145, blendR: 16 });
   for (const rl of map.roadLines) {
@@ -514,6 +514,7 @@ function buildMap() {
   // ---------- 9. cele napadów: lombard + sklepy w miastach, Orlen, Rotex ----------
   const SHOP_NAMES = ['Jubiler', 'Elektronika', 'Apteka', 'Kiosk', 'Butik', 'Sklep myśliwski', 'Monopolowy', 'Kantor', 'Sklep spożywczy', 'Zegarmistrz', 'Księgarnia', 'Salon gier'];
   const SHOP_THEMES = { Jubiler: 'jeweler', Elektronika: 'electronics', Apteka: 'pharmacy', Kiosk: 'kiosk', Butik: 'boutique', 'Sklep myśliwski': 'hunting', Monopolowy: 'liquor', Kantor: 'exchange', 'Sklep spożywczy': 'grocery', Zegarmistrz: 'watches', Księgarnia: 'books', 'Salon gier': 'electronics' }; // v35
+  const heistR = (b) => Math.min(b.w, b.d) / 2 - WALL_T - 0.25; // v72: strefa napadu to największe koło, które mieści się w środku (dawniej 7 m, więc wychodziło na ulicę)
   let shopNameIdx = 0;
   for (const t of map.towns) {
     const cand = candidatesT.get(t.id).slice().sort((a, b) => hash01(a.sid, 3) - hash01(b.sid, 3));
@@ -531,7 +532,7 @@ function buildMap() {
       b.kind = type; b.h = Math.max(b.h, 6); b.roof = 'flat';
       shopInterior(b, type, type === 'pawn' ? 'pawn' : SHOP_THEMES[shopName] || 'grocery');
       const target = { id: map.targets.length, type, name: type === 'pawn' ? `Lombard (${t.name})` : `${shopName} (${t.name})`,
-        shortName: type === 'pawn' ? 'LOMBARD' : shopName.toUpperCase(), townId: t.id, area: t.name, x: b.x + fx * 0.8, z: b.z + fz * 0.8, y: t.plateau, buildingId: b.id, face: [fx, fz], inside: true };
+        shortName: type === 'pawn' ? 'LOMBARD' : shopName.toUpperCase(), townId: t.id, area: t.name, x: b.x, z: b.z, r: heistR(b), y: t.plateau, buildingId: b.id, face: [fx, fz], inside: true };
       map.targets.push(target); t.targets.push(target.id);
       placed++;
       specials.push({ townId: t.id, x: b.x, z: b.z }); taken.add(b);
@@ -559,7 +560,7 @@ function buildMap() {
     const b = addBuilding(null, fuel.x - fx * 14, fuel.z - fz * 14, 16, 10, 5, 0xf1f1f1, 'fuelShop', { y0: fuel.y, style: 'plaster', facing: [fx, fz] });
     map.props.push({ type: 'fuelCanopy', x: fuel.x + fx * 6, z: fuel.z + fz * 6, y: fuel.y, w: 22, d: 12, rot: fx ? Math.PI / 2 : 0 });
     shopInterior(b, 'shop', 'fuel');
-    const t = { id: map.targets.length, type: 'fuel', name: 'Stacja Paliw', shortName: 'STACJA PALIW', townId: null, area: 'Stacja Paliw', x: b.x + fx * 0.8, z: b.z + fz * 0.8, y: fuel.y, buildingId: b.id, face: [fx, fz], inside: true };
+    const t = { id: map.targets.length, type: 'fuel', name: 'Stacja Paliw', shortName: 'STACJA PALIW', townId: null, area: 'Stacja Paliw', x: b.x, z: b.z, r: heistR(b), y: fuel.y, buildingId: b.id, face: [fx, fz], inside: true };
     map.targets.push(t); fuel.targetId = t.id;
   }
   // Rotex: duży sklep wielobranżowy. v29: już nie cel napadu – misja „Dostawa z Rotexu” (shared/rotex.js):
@@ -1107,8 +1108,10 @@ function buildMap() {
   function addTree(x, z, type, s) {
     const y = heightAt(map, x, z);
     map.trees.push({ x, z, y, s, type });
-    map.colliders.push({ minX: x - 0.4 * s, maxX: x + 0.4 * s, minZ: z - 0.4 * s, maxZ: z + 0.4 * s, y0: y, h: 6 * s, id: -2, tree: true });
+    map.colliders.push({ minX: x - 0.4 * s, maxX: x + 0.4 * s, minZ: z - 0.4 * s, maxZ: z + 0.4 * s, y0: y, h: 6 * s, id: -2, tree: map.trees[map.trees.length - 1] });
   }
+
+  pavedTrees(map); // v72
 
   // v50: duże rekwizyty, przez które dotąd się przechodziło (komin, wiatrak, Orlen: filary, dystrybutory i pylon) – zatrzymują też auta i kule
   for (const p of map.props) {
@@ -1127,6 +1130,27 @@ function buildMap() {
   buildGrid(map);
   buildStands(map);
   return map;
+}
+
+// v72: drzewa nie rosną prosto z chodnika. Na bruku zostaje najwyżej jedno na kwartał, w co trzecim kwartale, i stoi w kamiennej
+// skrzyni (model i hitbox: treeBox w street.js). Trawniki dzielnic mieszkaniowych i wysepka parkingu bez zmian.
+const LAWN_EDGE = 3.2, WALK_Y = 0.16; // szerokość chodnika wokół trawnika i jego wysokość (jak w client/js/world.js)
+export function pavedBlock(map, x, z) { // kwartał, na którego bruku leży punkt
+  const s = map.sidewalks.find((q) => x > q.x0 - 1 && x < q.x1 + 1 && z > q.z0 - 1 && z < q.z1 + 1); if (!s || s.parking) return null;
+  const mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2, d = map.towns[s.town].districts.find((q) => Math.abs(mx - q.cx) <= q.hw && Math.abs(mz - q.cz) <= q.hd);
+  const lawn = d && d.type === 'residential' && Math.min(x - s.x0, s.x1 - x, z - s.z0, s.z1 - z) > LAWN_EDGE;
+  return lawn ? null : s;
+}
+function pavedTrees(map) {
+  const blocks = new Map(), gone = new Set(), solid = map.colliders.filter((c) => !c.tree);
+  for (const t of map.trees) { const s = pavedBlock(map, t.x, t.z); if (s) { gone.add(t); if (!blocks.has(s)) blocks.set(s, []); blocks.get(s).push(t); } }
+  for (const [s, list] of blocks) {
+    if (hash01(Math.round(s.x0), Math.round(s.z0), 72) > 0.4) continue;
+    const t = list.find((q) => Math.min(q.x - s.x0, s.x1 - q.x, q.z - s.z0, s.z1 - q.z) > 3 && !resolveCircleRaw(solid, q.x, q.z, 2.6)); // z miejscem na przejście obok
+    if (t) { gone.delete(t); t.box = true; t.y = s.y + WALK_Y + TREE_BOX.soil; }
+  }
+  map.trees = map.trees.filter((t) => !gone.has(t));
+  map.colliders = map.colliders.filter((c) => !gone.has(c.tree));
 }
 
 // v46: trasa GPS omija wyspę ronda – wierzchołek w środku ronda zastępuje łuk po prawej stronie wyspy (ruch okrężny)
