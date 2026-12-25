@@ -36,13 +36,13 @@ export function giveKey(g, p) {
 }
 
 // Czy gracz może wsiąść: zamknięte – nikt; auta własnej drużyny – tak; otwarte auta innych graczy – tak
-// (także drugiej drużyny); bus z misji i auta NPC – nie. Nie siada się razem z przeciwnikami.
+// (także drugiej drużyny) i puste radiowozy policji NPC – tak (v72); pojazdy misji – nie. Nie siada się razem z przeciwnikami.
 export function canBoard(g, p, v) {
   if (v.flooded) return { ok: false, why: 'Silnik zalany – to auto już nie pojedzie.' };
   if (v.locked) return { ok: false, why: 'Pojazd jest zamknięty.' };
-  if (v.team !== p.team && !VEHICLE_BY_ID[v.def].free && (v.mission || !v.owner)) return { ok: false, why: 'Tego pojazdu nie możesz użyć.' };
+  if (v.team !== p.team && !VEHICLE_BY_ID[v.def].free && v.mission) return { ok: false, why: 'Tego pojazdu nie możesz użyć.' };
   if (v.mission && missionRival(g, v, p)) return { ok: false, why: 'Tym pojazdem jeździ teraz inna ekipa.' };
-  for (const id of v.occupants) { const q = id && g.players.get(id); if (q && !g.same(q, p)) return { ok: false, why: 'W środku siedzi ktoś z drugiej drużyny.' }; }
+  for (const id of v.occupants) { const q = id && g.players.get(id); if (q && !g.same(q, p) && !(q.npc && q.state !== 'alive')) return { ok: false, why: 'W środku siedzi ktoś z drugiej drużyny.' }; }
   return { ok: true };
 }
 
@@ -212,6 +212,7 @@ export function enter(g, p, vid) {
   if (dist(p.x, p.z, v.x, v.z) > vehicleRadius(def) + 4 || alt(g, v) > AIR_ALT || !reachable(p, v)) return;
   const can = canBoard(g, p, v);
   if (!can.ok) return g.notifyPlayer(p, { kind: 'error', text: can.why });
+  if (v.npc && !p.npc) g._npcPolice.stolen(g, v); // v72: patrol traci radiowóz
   const seat = v.occupants.indexOf(null);
   if (seat < 0) return g.notifyPlayer(p, { kind: 'error', text: 'Brak wolnych miejsc.' });
   v.occupants[seat] = p.id;

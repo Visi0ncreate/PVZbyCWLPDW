@@ -2,7 +2,7 @@
 // Bryła: { x, z, yaw, hw, hl – prostokąt; vx, vz, w – prędkość i obrót (rad/s); m – masa, I – bezwładność }.
 // Impuls działa w punkcie styku, więc uderzenie w róg obraca auto, a w środek tylko je pcha.
 import { boxHit } from './geom.js';
-import { railPush, collidersInBox, heightAt, DEEP_WATER } from './map.js';
+import { railPush, collidersInBox, heightAt, resolveCircle, DEEP_WATER } from './map.js';
 import { vehicleSize } from './vehicles.js';
 import { obstaclesAt } from './street.js';
 
@@ -53,6 +53,29 @@ export function pushFromCar(x, z, car, size, r = 0.4) {
   if (Math.abs(u) >= U || Math.abs(w) >= W) return null;
   const side = U - Math.abs(u) < W - Math.abs(w), nu = side ? Math.sign(u || 1) * U : u, nw = side ? w : Math.sign(w || 1) * W;
   return { x: car.x + nu * c + nw * s, z: car.z - nu * s + nw * c };
+}
+
+// v72: pieszy między autami. Wypycha s = { x, z, vx, vz, speed } z obrysów cars = [{ x, z, yaw, hw, hl, r }] i ze ścian;
+// po dwóch przebiegach nie zostaje w aucie, do którego wepchnęło go sąsiednie. Gdy miejsca brak (auto tuż przy ścianie),
+// wraca do from. Prędkość „w głąb” auta znika, więc postać staje przed nim, zamiast biec w miejscu z nogami w masce.
+export const NPC_CAR_GAP = 0.6; // m od blachy auta NPC do środka postaci – mieszczą się wykrok i ręce z bronią
+export function keepOut(map, s, from, cars, wallR = 0.5) {
+  let hit = false;
+  for (let it = 0; it < 3; it++) {
+    let moved = false;
+    for (const c of cars) {
+      const q = pushFromCar(s.x, s.z, c, c, c.r); if (!q) continue;
+      const dx = q.x - s.x, dz = q.z - s.z, d = Math.hypot(dx, dz); if (d < 1e-6) continue;
+      const vn = ((s.vx || 0) * dx + (s.vz || 0) * dz) / d;
+      if (vn < 0) { s.vx -= vn * dx / d; s.vz -= vn * dz / d; s.speed = Math.hypot(s.vx, s.vz); }
+      s.x = q.x; s.z = q.z; hit = moved = true;
+    }
+    const w = resolveCircle(map, s.x, s.z, wallR, s.y + 0.5); s.x = w.x; s.z = w.z;
+    if (!moved) return hit;
+  }
+  const inCar = (p) => cars.some((c) => pushFromCar(p.x, p.z, c, c, c.r - 0.05));
+  if (inCar(s) && !inCar(from)) { s.x = from.x; s.z = from.z; s.vx = s.vz = s.speed = 0; }
+  return hit;
 }
 
 // Bryła kontra świat: ściany, płoty, skały, drzewa, wiaty i słupy, barierki mostów. y – wysokość kół.
