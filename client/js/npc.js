@@ -89,13 +89,16 @@ export class Npcs {
     for (let k = 0; k + 5 < C.length; k += 6) {
       const c = this.car(C[k]);
       const gone = c.seen < now - 1;
-      c.tx = C[k + 1] / 10; c.tz = C[k + 2] / 10; c.tyaw = C[k + 3] / 100; c.speed = C[k + 4] / 10; c.flags = C[k + 5];
+      if (!(c.shoveT > now) || gone) { c.tx = C[k + 1] / 10; c.tz = C[k + 2] / 10; c.tyaw = C[k + 3] / 100; } c.speed = C[k + 4] / 10; c.flags = C[k + 5];
       if (gone || c.fresh) { c.x = c.tx; c.z = c.tz; c.yaw = c.tyaw; c.fresh = false; }
       c.seen = now;
     }
   }
 
   setRange(ped, car) { this.pedVis = ped; this.carVis = car; }
+
+  // v66: pchnięte auto rusza od razu, zanim wróci odpowiedź serwera (dv = zmiana prędkości i obrotu z fizyki zderzenia)
+  shoveLocal(c, dv, now) { c.kx = (c.kx || 0) + dv.vx; c.kz = (c.kz || 0) + dv.vz; c.kw = Math.max(-4, Math.min(4, (c.kw || 0) + dv.w)); c.shoveT = now + 0.22; }
 
   // Lokalna przepowiednia: przechodzień potrącony przeze mnie upada od razu (serwer potwierdzi).
   knockLocal(p, now) { p.localDown = now + 1.2; p.downAt = now; }
@@ -125,6 +128,10 @@ export class Npcs {
     }
     for (const c of this.cars.values()) {
       const live = c.seen > now - 0.6;
+      if (c.kx || c.kz || c.kw) {
+        const mx = c.kx * dt, mz = c.kz * dt, w = c.kw * dt, f = Math.exp(-dt * 2.5); c.x += mx; c.z += mz; c.yaw += w; c.tx += mx; c.tz += mz; c.tyaw += w; c.kx *= f; c.kz *= f; c.kw *= f;
+        if (now > c.shoveT) c.kx = c.kz = c.kw = 0;
+      }
       c.x += (c.tx - c.x) * a; c.z += (c.tz - c.z) * a; c.yaw += wrapAngle(c.tyaw - c.yaw) * a;
       const d = Math.hypot(c.x - cam.x, c.z - cam.z);
       const near = live && d < this.carVis;

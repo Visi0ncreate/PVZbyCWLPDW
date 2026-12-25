@@ -151,6 +151,7 @@ export class Effects {
   tireSmoke(x, y, z) { this.part(this.soft, this.o(x, y + 0.3, z, (R() - 0.5), 0.6 + R() * 0.5, (R() - 0.5), 1.4 + R() * 0.6, 1, 0, 1, 3.6, 0.32, 0.1, 0.35, TIRE0, TIRE1)); }
   // v36: rozprysk kropli na ziemi i woda spod kół
   splash(x, y, z) { this.part(this.soft, this.o(x, y + 0.04, z, 0, 0.5, 0, 0.16 + R() * 0.08, 0, 4, 0.05, 0.2, 0.4, 0.05, 0.3, WATER, WATER)); }
+  jet(x, y, z) { this.part(this.soft, this.o(x, y + 0.3, z, (R() - 0.5) * 1.8, 7 + R() * 2.5, (R() - 0.5) * 1.8, 1.1 + R() * 0.4, 0.4, 9, 0.35, 1.3, 0.3, 0.1, 0.3, WATER, WATER)); } // v66: rozbity hydrant
   spray(x, y, z, vx, vz) { this.part(this.soft, this.o(x, y + 0.2, z, vx * 0.35 + (R() - 0.5) * 1.6, 0.8 + R() * 0.8, vz * 0.35 + (R() - 0.5) * 1.6, 0.5 + R() * 0.3, 1.6, 1.5, 0.5, 2, 0.16, 0.1, 0.25, WATER, WATER)); }
   muzzle(x, y, z) { this.part(this.glow, this.o(x, y, z, 0, 0, 0, 0.06, 0, 0, 0.9, 0.4, 1, 0.05, 0.4, MUZ0, MUZ1), true); }
   impact(x, y, z) {

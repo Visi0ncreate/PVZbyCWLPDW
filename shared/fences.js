@@ -1,11 +1,12 @@
 // v45: ogrodzenia działek i farmy – jedna lista odcinków dla serwera i klienta (kolizje i wygląd z tych samych liczb).
-// Przez płot nie da się przejść ani przejechać; wchodzi się furtką na wprost drzwi albo przeskakuje [Spacja]. Kule przelatują.
+// Przez płot nie da się przejść, a auto rozbija go tylko z rozpędu (v66); wchodzi się furtką na wprost drzwi albo przeskakuje [Spacja]. Kule przelatują.
 import { hash01 } from './map.js';
 import { frameOf, toWorld, doorU } from './kombajn.js';
 
 export const FENCE_STYLES = 4;     // sztachety, deski, panele, kute (4 = żerdzie na farmie)
 export const FARM_STYLE = 4;
 export const FENCE_H = 1.3;        // wysokość nad ziemią; skok sięga wyżej (physics.js: 0,5 + 1,12 m)
+export const FENCE_STEP = [2.4, 2.2, 2.5, 3.2, 3.0]; // długość przęsła wg stylu (m)
 export const GATE = 1.5, FENCE_T = 0.08; // pół furtki, pół grubości kolizji
 
 export function buildFences(map) {
@@ -30,5 +31,15 @@ export function buildFences(map) {
     side(x0, z0, x1, z0, gz === -1); side(x0, z1, x1, z1, gz === 1); side(x0, z0, x0, z1, gx === -1); side(x1, z0, x1, z1, gx === 1);
   }
   map.fenceSegs = segs; // gate: 1 – furtka przy początku odcinka, 2 – przy końcu
-  for (const s of segs) map.colliders.push({ minX: s.x0 - FENCE_T, maxX: s.x1 + FENCE_T, minZ: s.z0 - FENCE_T, maxZ: s.z1 + FENCE_T, y0: s.y, h: FENCE_H, id: -45, kind: 'fence', fence: true });
+  // v66: każde przęsło (między słupkami) ma własną kolizję, bo auto może je wyłamać (smash.js); panel = numer przęsła
+  map.fencePanels = [];
+  for (const s of segs) {
+    const n = Math.max(1, Math.round(Math.hypot(s.x1 - s.x0, s.z1 - s.z0) / FENCE_STEP[s.style])), at = (k) => [s.x0 + (s.x1 - s.x0) * k / n, s.z0 + (s.z1 - s.z0) * k / n];
+    s.panel0 = map.fencePanels.length;
+    for (let k = 0; k < n; k++) {
+      const [x0, z0] = at(k), [x1, z1] = at(k + 1);
+      map.colliders.push({ minX: x0 - FENCE_T, maxX: x1 + FENCE_T, minZ: z0 - FENCE_T, maxZ: z1 + FENCE_T, y0: s.y, h: FENCE_H, id: -45, kind: 'fence', fence: true, panel: map.fencePanels.length });
+      map.fencePanels.push({ x0, z0, x1, z1, y: s.y, style: s.style });
+    }
+  }
 }

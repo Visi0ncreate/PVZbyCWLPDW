@@ -634,6 +634,13 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - Na błotnistej drodze na Kopaninach nie rośnie trawa.
 - Podgląd wyspy bez uruchamiania rundy: `/dev/swiat.html`. Testy: `tests/drogi-jeziora.test.js`.
 
+### Nowości v66 – zderzenia i rozbijanie rzeczy
+
+* **Obrys zamiast koła** (`shared/collide.js`): auto zderza się prostokątem o prawdziwych wymiarach, więc staje na zderzaku, a nie metr przed ścianą. Impuls działa w punkcie styku: cios w róg obraca auto, cios w środek tylko je pcha. Po mocnym zderzeniu opony na chwilę tracą przyczepność (`s.kick`).
+* **Auto w auto:** liczy się masa i miejsce uderzenia. Zaparkowane auto się zsuwa (`slideStep`, ten sam wzór na serwerze i u kierowcy), uderzony gracz dostaje pchnięcie (wiadomości `push` → `bump`), auta NPC odlatują zgodnie z masą i popychają następne, autobus prawie nie drgnie. Pojazdów misji nie da się zepchnąć.
+* **Rozbijanie** (`shared/smash.js`, progi i masy: `SMASH` w `shared/street.js`, płoty: `FENCE`): przęsła płotów, latarnie, ławki, kosze, donice, hydranty (tryska woda), skrzynki, rowery, słupki. Za wolno = rzecz zatrzymuje auto. Wszystko wraca po 2 minutach (`roadsideRepairSec`). Wiaty, słupy ogłoszeniowe, gabloty, billboardy i słupy energetyczne są twarde.
+* Testy: `tests/v66-zderzenia.test.js`.
+
 ### Nowości v64 – kursor, suwaki, cios i wsiadanie
 
 - **Kursor znika od razu po starcie rundy**, zanim przeglądarka pozwoli przechwycić mysz. Wraca przy oknach (sklep, mapa, menu, ustawienia).

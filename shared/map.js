@@ -1621,7 +1621,7 @@ export function standAt(map, x, z, yHint, h) {
   const l = map.stands.get(standKey(standCell(x), standCell(z)));
   if (l) for (const c of l) if (c.top > best && c.top <= lim && x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ) best = c.top;
   const f = obstaclesAt(map, x, z);
-  if (f) for (const o of f) if (o.stand && o.top > best && o.top <= lim) { const dx = x - o.x, dz = z - o.z; if (Math.abs(dx * o.c - dz * o.s) <= o.hw + STAND_EDGE && Math.abs(dx * o.s + dz * o.c) <= o.hd + STAND_EDGE) best = o.top; }
+  if (f) for (const o of f) if (o.stand && !(o.sign >= 0 && map.signDown?.(o.sign)) && o.top > best && o.top <= lim) { const dx = x - o.x, dz = z - o.z; if (Math.abs(dx * o.c - dz * o.s) <= o.hw + STAND_EDGE && Math.abs(dx * o.s + dz * o.c) <= o.hd + STAND_EDGE) best = o.top; }
   return best;
 }
 const NO_STAND = new Set(['rimRock', 'tent', 'gravel', 'combine', 'pylon', 'flag', 'lamp', 'price', 'bollard', 'plant', 'liftPost']);
@@ -1720,6 +1720,22 @@ function onDeck(b, x, z) {
   return s < 0 || s > b.len ? null : { o: (z - b.az) * ux - (x - b.ax) * uz, nx: -uz, nz: ux, y: lerp(b.y0, b.y1, s / b.len) };
 }
 
+// Barierki mostów i krawędź mapy dla koła o promieniu r (piesi, auta). Zwraca { x, z, hit, nx, nz }.
+export function railPush(map, x, z, r, y) {
+  let hit = false, nx = 0, nz = 0;
+  if (y != null) for (const b of map.bridges || []) { // v45: barierki mostów
+    if (!b.walk || x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+    const q = onDeck(b, x, z), inner = b.w / 2 - BRIDGE_RAIL - r, outer = b.w / 2 + r;
+    if (!q || Math.abs(q.o) <= inner || Math.abs(q.o) >= outer || y < q.y - 0.6 || y > q.y + 2.4) continue;
+    if (map.bridges.some((o) => { if (o === b || !o.walk) return false; const p = onDeck(o, x, z); return p && Math.abs(p.o) <= o.w / 2 - BRIDGE_RAIL - r; })) continue; // zakręt: przęsła zachodzą na siebie
+    const s = Math.sign(q.o), out = Math.abs(q.o) > b.w / 2 - BRIDGE_RAIL / 2, move = (out ? outer : inner) - Math.abs(q.o);
+    x += q.nx * s * move; z += q.nz * s * move; hit = true; nx = q.nx * s * Math.sign(move); nz = q.nz * s * Math.sign(move);
+  }
+  const lim = map.half - 5;
+  if (x < -lim || x > lim || z < -lim || z > lim) { hit = true; x = clamp(x, -lim, lim); z = clamp(z, -lim, lim); }
+  return { x, z, hit, nx, nz };
+}
+
 export function resolveCircle(map, x, z, r, y = null) {
   let hit = false, nx = 0, nz = 0;
   const H = r <= 0.5 && map.home && inHome(map.home, x, z) ? map.home : null; // v44: pieszy w okradanym domku – ściany i meble zamiast pełnej bryły
@@ -1727,6 +1743,7 @@ export function resolveCircle(map, x, z, r, y = null) {
     const list = H ? H.cols : collidersNear(map, x, z);
     for (const c of list) {
       if (H && c.item != null && H.gone.has(c.item)) continue; // wyniesiona rzecz już nie stoi
+      if (c.panel != null && map.panelDown?.(c.panel)) continue; // v66: wyłamane przęsło płotu
       if (c.lintel || (y == null ? c.upper : (y > c.y0 + c.h || (c.floating && y + 1.4 < c.y0)))) continue; // v20: „wiszące” (piętro wyżej) nie blokują
       const px = clamp(x, c.minX, c.maxX), pz = clamp(z, c.minZ, c.maxZ);
       const dx = x - px, dz = z - pz;
@@ -1744,16 +1761,7 @@ export function resolveCircle(map, x, z, r, y = null) {
     }
   }
   if (r <= 0.5 && y != null && map.stands) { const q = pushFromObstacles(map, { x, z, hit: false, nx, nz }, r, y); if (q.hit) ({ x, z, nx, nz } = q), hit = true; } // v50: latarnie, ławki, wiaty… (tylko piesi)
-  if (y != null) for (const b of map.bridges || []) { // v45: barierki mostów
-    if (!b.walk || x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
-    const q = onDeck(b, x, z), inner = b.w / 2 - BRIDGE_RAIL - r, outer = b.w / 2 + r;
-    if (!q || Math.abs(q.o) <= inner || Math.abs(q.o) >= outer || y < q.y - 0.6 || y > q.y + 2.4) continue;
-    if (map.bridges.some((o) => { if (o === b || !o.walk) return false; const p = onDeck(o, x, z); return p && Math.abs(p.o) <= o.w / 2 - BRIDGE_RAIL - r; })) continue; // zakręt: przęsła zachodzą na siebie
-    const s = Math.sign(q.o), out = Math.abs(q.o) > b.w / 2 - BRIDGE_RAIL / 2, move = (out ? outer : inner) - Math.abs(q.o);
-    x += q.nx * s * move; z += q.nz * s * move; hit = true; nx = q.nx * s * Math.sign(move); nz = q.nz * s * Math.sign(move);
-  }
-  const lim = map.half - 5;
-  if (x < -lim || x > lim || z < -lim || z > lim) { hit = true; x = clamp(x, -lim, lim); z = clamp(z, -lim, lim); }
+  const q = railPush(map, x, z, r, y); if (q.hit) ({ x, z } = q), nx = q.nx || nx, nz = q.nz || nz, hit = true;
   return { x, z, hit, nx, nz };
 }
 

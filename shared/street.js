@@ -1,6 +1,6 @@
 // v50: rozmieszczenie wyposażenia ulic i szos (latarnie, ławki, kosze, donice, wiaty, szafki, billboardy…) – wspólne dla
 // klienta (wygląd: client/js/street.js) i serwera – oraz przeszkody dla pieszych: hitboxy tych rekwizytów. Na niskie
-// (ławka, kosz, kontener, szafka) da się wskoczyć, w wysokie nie da się wejść. Auta i pociski dalej je mijają, jak od v31.
+// (ławka, kosz, kontener, szafka) da się wskoczyć, w wysokie nie da się wejść. Pociski je mijają. Auta (v66) większość z nich rozbijają: SMASH i smash.js.
 import { heightAt } from './map.js';
 import { streetClearance, trafficOf } from './traffic.js';
 import { roadsideOf } from './roadside.js';
@@ -63,8 +63,20 @@ function layout(map) {
   for (const s of trafficOf(map).stops) { const w = walk(s.x, s.z), y = w ? w.y + 0.16 : H(s.x, s.z), c = Math.cos(s.yaw), n = Math.sin(s.yaw); add('stop', s.x, y, s.z, s.yaw); add('bin', s.x + c * 2.05 - n * 0.3, y, s.z - n * 2.05 - c * 0.3, s.yaw); }
   thinOut(put, inTown);
   highwayBoards(map, add, nearHwy, H);
-  return { put, ads };
+  // v66: numery rzeczy, które auto może rozbić (dalej niż numery znaków). Ozdoby na latarni mają numer swojej latarni.
+  const base = roadsideOf(map).items.length, ids = {}, lampAt = new Map(); let n = base;
+  for (const k of Object.keys(SMASH)) { const a = put[k] || []; ids[k] = []; for (let i = 0; i < a.length; i += 4) { if (/lamp/i.test(k)) lampAt.set(a[i] + ':' + a[i + 2], n); ids[k].push(n++); } }
+  for (const k of Object.keys(put)) if (k.startsWith('pole')) { const a = put[k]; ids[k] = []; for (let i = 0; i < a.length; i += 4) ids[k].push(lampAt.get(a[i] + ':' + a[i + 2]) ?? -1); }
+  return { put, ads, ids, base };
 }
+// v66: min – prędkość uderzenia (m/s), od której auto o masie 1,1 to rozbija, w – masa (auto ≈ 1), h – wysokość,
+// fly – odlatuje na tyle metrów na każdy m/s (bez fly: przewraca się), water – tryska woda. Czego tu nie ma, to zatrzymuje auto.
+export const SMASH = {
+  lamp: { min: 9, w: 0.3, h: 6.4 }, roadLamp: { min: 9, w: 0.32, h: 7.6 }, bollard: { min: 7, w: 0.12, h: 0.95 }, hydrant: { min: 5, w: 0.12, h: 0.7, fly: 0.3, water: true }, delineator: { min: 0, w: 0.01, h: 0.95 },
+  bench: { min: 4, w: 0.09, h: 0.85, fly: 0.28 }, bin: { min: 2, w: 0.04, h: 0.9, fly: 0.5 }, planter: { min: 6, w: 0.25, h: 0.6, fly: 0.12 }, wheelie: { min: 2, w: 0.05, h: 1.05, fly: 0.4 }, recycle: { min: 6, w: 0.3, h: 1.25, fly: 0.12 },
+  cabinet: { min: 5, w: 0.12, h: 1.2 }, bikes: { min: 3, w: 0.06, h: 0.95, fly: 0.3 }, roadBench: { min: 4, w: 0.09, h: 0.85 }, roadCabinet: { min: 5, w: 0.12, h: 1.3 }, roadBike: { min: 2, w: 0.03, h: 0.95, fly: 0.4 },
+};
+const CAR_SOLID = new Set(['stop', 'citylight', 'column', 'parcel', 'roadShrine', 'billboard']);
 // v52: o ok. 20% mniej drobiazgów w miastach (wydajność). Ułamek = ile sztuk zostaje, równo rozłożone; ławki, donice, skrzynki,
 // kontenery na surowce i wiaty (na nich się staje i za nimi chowa) oraz latarnie i światła zostają wszystkie.
 export const KEEP = { poleNotices: 0.25, poleBaskets: 0.5, poleBin: 0.5, bollard: 0.67, wheelie: 0.67, bin: 0.8 };
@@ -100,25 +112,26 @@ const BOXES = {
   roadWorks: [[1.6, -0.7, 1.75, 0.2, 1], [1.6, -1.7, 1.1, 1.1, 0.6, 1]], roadStone: [[1, -0.2, 0.36, 0.24, 0.75], [1.9, -0.9, 0.7, 0.7, 0.5, 1]], roadBike: [[0, -0.2, 1.7, 0.24, 0.95]], billboard: [[-2.6, 0, 0.32, 0.32, 4.3], [2.6, 0, 0.32, 0.32, 4.3]],
 };
 const CELL = 12, key = (i, j) => i * 4096 + j, cell = (v) => Math.floor(v / CELL) + 512;
-// Przeszkoda: { x, z – środek, c, s – obrót, hw, hd – połowa boków, y0 – spód, top – wierzch, stand, sign – numer znaku z roadsideOf }
+// Przeszkoda: { x, z – środek, c, s – obrót, hw, hd – połowa boków, y0 – spód, top – wierzch, stand, sign – numer rzeczy do rozbicia (smash.js), car – zatrzymuje też auta }
 export function footObstacles(map) {
   map = map.root || map; if (obst.has(map)) return obst.get(map);
   const grid = new Map(), list = [], G = { grid, list }; obst.set(map, G);
-  const put = (x, y, z, yaw, [lx, lz, w, d, h, stand], sign = -1) => {
-    const c = Math.cos(yaw), s = Math.sin(yaw), o = { x: x + c * lx + s * lz, z: z - s * lx + c * lz, c, s, hw: w / 2, hd: d / 2, y0: y, top: y + h, stand: !!stand, sign }, r = Math.hypot(w, d) / 2 + 0.6; list.push(o);
+  const put = (x, y, z, yaw, [lx, lz, w, d, h, stand], sign = -1, car = false) => {
+    const c = Math.cos(yaw), s = Math.sin(yaw), o = { x: x + c * lx + s * lz, z: z - s * lx + c * lz, c, s, hw: w / 2, hd: d / 2, y0: y, top: y + h, stand: !!stand, sign, car }, r = Math.hypot(w, d) / 2 + 0.6; list.push(o);
     for (let i = cell(o.x - r); i <= cell(o.x + r); i++) for (let j = cell(o.z - r); j <= cell(o.z + r); j++) { const k = key(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(o); }
   };
-  for (const [k, a] of Object.entries(streetPropsOf(map).put)) for (const b of BOXES[k] || []) for (let i = 0; i < a.length; i += 4) put(a[i], a[i + 1], a[i + 2], a[i + 3], b);
+  const S = streetPropsOf(map);
+  for (const [k, a] of Object.entries(S.put)) for (const b of BOXES[k] || []) for (let i = 0; i < a.length; i += 4) put(a[i], a[i + 1], a[i + 2], a[i + 3], b, S.ids[k]?.[i / 4] ?? -1, CAR_SOLID.has(k));
   // znak na wprost furtki domu nie zagradza drogi do drzwi
   const gates = (map.fenceSegs || []).filter((s) => s.gate).map((s) => s.gate === 1 ? [s.x0, s.z0] : [s.x1, s.z1]), byGate = (q) => gates.some(([x, z]) => Math.hypot(x - q.x, z - q.z) < 3.3);
   for (const q of roadsideOf(map).items) if (q.kind !== 'post' || !byGate(q)) for (const b of BOXES[q.kind] || []) put(q.x, q.y, q.z, q.yaw, b, q.i);
-  for (const c of map.cameras) put(c.x, c.y, c.z, 0, [0, 0, 0.5, 0.5, 3.5]);
-  for (const { mast: m } of cctvOf(map).cams) put(m.x, m.y, m.z, m.yaw, [0, 0, 0.36, 0.36, 6.6]);
+  for (const c of map.cameras) put(c.x, c.y, c.z, 0, [0, 0, 0.5, 0.5, 3.5], -1, true);
+  for (const { mast: m } of cctvOf(map).cams) put(m.x, m.y, m.z, m.yaw, [0, 0, 0.36, 0.36, 6.6], -1, true);
   for (const p of map.props) {
-    if (p.type === 'billboard') for (const x of [-2.6, 2.6]) put(p.x, p.y, p.z, p.rot || 0, [x, 0, 0.36, 0.36, 7]);
-    else if (p.type === 'portLamp') put(p.x, p.y, p.z, 0, [0, 0, 0.24, 0.24, 3.4]);
-    else if (p.type === 'portFence') for (let k = 1; k < p.pts.length; k++) { const [ax, az] = p.pts[k - 1], [bx, bz] = p.pts[k]; put((ax + bx) / 2, p.y, (az + bz) / 2, Math.atan2(-(bz - az), bx - ax), [0, 0, Math.hypot(bx - ax, bz - az) + 0.16, 0.18, 1.1]); }
-    else if (p.type === 'powerline') { for (const q of p.pts) if (q) put(q[0], q[1], q[2], 0, [0, 0, 0.42, 0.42, 10]); }
+    if (p.type === 'billboard') for (const x of [-2.6, 2.6]) put(p.x, p.y, p.z, p.rot || 0, [x, 0, 0.36, 0.36, 7], -1, true);
+    else if (p.type === 'portLamp') put(p.x, p.y, p.z, 0, [0, 0, 0.24, 0.24, 3.4], -1, true);
+    else if (p.type === 'portFence') for (let k = 1; k < p.pts.length; k++) { const [ax, az] = p.pts[k - 1], [bx, bz] = p.pts[k]; put((ax + bx) / 2, p.y, (az + bz) / 2, Math.atan2(-(bz - az), bx - ax), [0, 0, Math.hypot(bx - ax, bz - az) + 0.16, 0.18, 1.1], -1, true); }
+    else if (p.type === 'powerline') { for (const q of p.pts) if (q) put(q[0], q[1], q[2], 0, [0, 0, 0.42, 0.42, 10], -1, true); }
     else if (p.type === 'campfire') put(p.x, p.y, p.z, 0, [0, 0, 1, 1, 0.4]);
     else if (p.type === 'boardwalk') put(p.x, p.y, p.z, 0, [0, 0, p.w, p.d, 0.73, 1]);
     else if (p.type === 'rock' && p.s <= 1.4 && p.s > 0.7) put(p.x, p.y, p.z, p.rot, [0, 0, p.s * 1.4, p.s * 1.4, p.s * 0.75, 1]);

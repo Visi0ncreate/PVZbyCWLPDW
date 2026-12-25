@@ -361,6 +361,7 @@ net.on('gameStart', async (m) => {
 gameMsg('s', (g, m) => g.onSnapshot(m));
 gameMsg('tp', (g, m) => g.onTeleport(m));
 gameMsg('seat', (g, m) => g.onSeat(m));
+gameMsg('bump', (g, m) => g.onBump(m));
 gameMsg('shot', (g, m) => g.onShot(m));
 gameMsg('hit', (g, m) => g.onHit(m));
 gameMsg('fx', (g, m) => g.onFx(m));
