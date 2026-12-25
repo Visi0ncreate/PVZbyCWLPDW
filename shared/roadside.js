@@ -1,7 +1,7 @@
 // v42: rozmieszczenie znaków drogowych, sygnalizatorów i tablic. Wynika tylko z mapy, więc serwer (kolizje, naprawa)
 // i klient (wygląd: client/js/roadside.js) liczą tę samą listę, a przez sieć idą same numery przewróconych elementów.
 import { heightAt } from './map.js';
-import { trafficOf, streetClearance } from './traffic.js';
+import { trafficOf, streetClearance, isLink } from './traffic.js';
 import { hb } from './geom.js';
 
 export const ROADSIDE_LEG_R = 0.12; // promień słupka (m)
@@ -31,7 +31,7 @@ function buildLayout(map) {
 
   // --- sygnalizacja i znaki pierwszeństwa
   for (const n of T.nodes) for (const a of n.arms) {
-    if (n.arms.length < 3) continue;
+    if (n.arms.length < 3 || isLink(a.e)) continue; // v70: łącznik – para skrzyżowań ma światła i znaki tylko na wjazdach
     const st = a.e.street; let [x, z, yaw] = by(n, a, a.stop + 0.3, st ? 0.6 : 1.9);
     if (st && nearHwy(x, z, 15) && !walk(x, z)) [x, z] = nearHwy(x, z, 10) ? by(n, a, a.stop + 7.5, 1.4) : by(n, a, a.stop + 0.3, 2.6); // v65: za łukiem, którym szosa rozszerza się w ulicę
     if (n.round) { sign(...by(n, a, a.stop + 1, 2), 'rondo', 'yield'); continue; } // v46

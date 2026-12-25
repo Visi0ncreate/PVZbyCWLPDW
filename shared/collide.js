@@ -47,6 +47,14 @@ export function hitBodies(a, b, share = 1) {
   return { imp, nx: h.nx, nz: h.nz, px, pz, dv: Math.hypot(a.vx - av[0], a.vz - av[1]), other: { vx: b.vx - bv[0], vz: b.vz - bv[1], w: b.w - bv[2] } };
 }
 
+// Pieszy kontra auto: wypycha punkt (x, z) za najbliższą ścianę obrysu z zapasem r. null = nie dotyka.
+export function pushFromCar(x, z, car, size, r = 0.4) {
+  const s = Math.sin(car.yaw), c = Math.cos(car.yaw), dx = x - car.x, dz = z - car.z, u = dx * c - dz * s, w = dx * s + dz * c, U = size.hw + r, W = size.hl + r;
+  if (Math.abs(u) >= U || Math.abs(w) >= W) return null;
+  const side = U - Math.abs(u) < W - Math.abs(w), nu = side ? Math.sign(u || 1) * U : u, nw = side ? w : Math.sign(w || 1) * W;
+  return { x: car.x + nu * c + nw * s, z: car.z - nu * s + nw * c };
+}
+
 // Bryła kontra świat: ściany, płoty, skały, drzewa, wiaty i słupy, barierki mostów. y – wysokość kół.
 // Zwraca { imp, nx, nz } (najmocniejsze uderzenie) albo null.
 const _box = { x: 0, z: 0, yaw: 0, hw: 0, hl: 0 };

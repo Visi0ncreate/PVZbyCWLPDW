@@ -667,6 +667,14 @@ Każdy złodziej ma własny pasek obławy 0–5 (fioletowy, pod minimapą). Pase
 - **Bez dodatkowego obciążenia**: jedna osoba to nadal jedno rysowanie i podobna liczba trójkątów co wcześniej, z daleka działa uproszczona wersja (ok. 5 razy mniej trójkątów).
 - Model `client/models/civ.glb` buduje `tools/characters/real/civ.py` (dane MakeHuman, CC0), postać składa `client/js/people.js`. Podgląd: `/dev/postacie.html`. Testy: `tests/v66-przechodnie.test.js`.
 
+### Nowości v70 – auta NPC ruszają ze świateł
+
+- **Koniec zatorów na zawsze** (`shared/npcsim.js`): dwa skrzyżowania oddalone o kilkanaście metrów (`isLink` w `shared/traffic.js`) działają jak jedno. Auto wjeżdża dopiero, gdy może przejechać oba, więc dwa auta nie stają już naprzeciw siebie w środku. Na takim odcinku nie ma sygnalizatora ani znaków, są tylko na wjazdach.
+- **Kolejka i ronda**: o wjeździe decyduje pierwsze auto w kolejce, a na rondzie jedzie to, które jest dalej z przodu (`goesFirst`). Auto zatrzymane przed skrzyżowaniem przez pieszego albo gracza po 6 s oddaje wjazd innym.
+- **Auta NPC są twarde dla pieszych**: postać nie wejdzie do środka (`pushFromCar` w `shared/collide.js`).
+- **Mocniejsze auta** (od 32 000 $) mają ok. 15–20% więcej wytrzymałości, tabela w „Nowości v59” jest aktualna.
+- Testy: `tests/v70-auta-npc.test.js`.
+
 ### Nowości v69 – auta stają za sobą
 
 - **Światła, skrzyżowania i przystanki**: gdy przed linią stoi już auto (gracza, rozbite albo radiowóz), auto NPC staje za nim i czeka. Wcześniej zjeżdżało na przeciwny pas i stawało obok. Gdy ma wolną drogę, nadal je omija (`leadBefore` w `shared/overtake.js`). Drugi autobus na przystanku staje za pierwszym.
@@ -799,18 +807,18 @@ Każdy złodziej ma własny pasek obławy 0–5 (fioletowy, pod minimapą). Pase
 | Patrol Sedan (P) | 14000 | 150 | 7.2 | 0.73 | 210 | 4 |
 | Van Tactical (P) | 20000 | 125 | 5 | 0.48 | 340 | 8 |
 | Iskra (P) | 28000 | 172 | 9 | 0.84 | 165 | 4 |
-| SUV Enforcer (P) | 32000 | 145 | 6.5 | 0.56 | 380 | 4 |
-| Pursuit Coupe (P) | 38000 | 188 | 9.8 | 0.74 | 180 | 2 |
-| Taran 4x4 (P) | 42000 | 165 | 8 | 0.6 | 300 | 4 |
-| Interceptor GT (P) | 58000 | 208 | 11 | 0.68 | 220 | 2 |
-| Wicher (P) | 80000 | 225 | 12 | 0.74 | 200 | 2 |
+| SUV Enforcer (P) | 32000 | 145 | 6.5 | 0.56 | 440 | 4 |
+| Pursuit Coupe (P) | 38000 | 188 | 9.8 | 0.74 | 210 | 2 |
+| Taran 4x4 (P) | 42000 | 165 | 8 | 0.6 | 350 | 4 |
+| Interceptor GT (P) | 58000 | 208 | 11 | 0.68 | 260 | 2 |
+| Wicher (P) | 80000 | 225 | 12 | 0.74 | 240 | 2 |
 | Rusty Hatch (Z) | darmowy | 115 | 5.4 | 0.76 | 150 | 4 |
 | Getaway Sedan (Z) | 14000 | 152 | 7.4 | 0.74 | 190 | 4 |
 | Iskra (Z) | 28000 | 172 | 9 | 0.84 | 165 | 4 |
-| Armored Crook (Z) | 36000 | 132 | 5.8 | 0.53 | 450 | 4 |
-| Taran 4x4 (Z) | 42000 | 165 | 8 | 0.6 | 300 | 4 |
-| Muscle Bandit (Z) | 55000 | 206 | 11.2 | 0.6 | 230 | 2 |
-| Wicher (Z) | 80000 | 225 | 12 | 0.74 | 200 | 2 |
+| Armored Crook (Z) | 36000 | 132 | 5.8 | 0.53 | 520 | 4 |
+| Taran 4x4 (Z) | 42000 | 165 | 8 | 0.6 | 350 | 4 |
+| Muscle Bandit (Z) | 55000 | 206 | 11.2 | 0.6 | 270 | 2 |
+| Wicher (Z) | 80000 | 225 | 12 | 0.74 | 240 | 2 |
 
 ### Nowości v58 – auta z krawędziami, bez marek, terenówka Taran
 
@@ -840,7 +848,7 @@ Każdy złodziej ma własny pasek obławy 0–5 (fioletowy, pod minimapą). Pase
 
 ## 5. Balans (punkt wyjścia do strojenia w `shared/`)
 
-* **Pojazdy:** najdroższe nie są najlepsze we wszystkim. Przykłady: Interceptor GT ma tylko 2 miejsca i 220 HP, a SUV Enforcer (wolniejszy) ma 380 HP i masę 2.0 do taranowania. Wicher jest najszybszy, ale zabiera tylko 2 osoby. Enduro Guard i Dirt Ghost prawie nie zwalniają poza drogą (auta tracą ~45% prędkości). Highway Hawk jest szybki na prostych, ale słabo skręca w mieście.
+* **Pojazdy:** najdroższe nie są najlepsze we wszystkim. Przykłady: Interceptor GT ma tylko 2 miejsca i 260 HP, a SUV Enforcer (wolniejszy) ma 440 HP i masę 2.0 do taranowania. Wicher jest najszybszy, ale zabiera tylko 2 osoby. Enduro Guard i Dirt Ghost prawie nie zwalniają poza drogą (auta tracą ~45% prędkości). Highway Hawk jest szybki na prostych, ale słabo skręca w mieście.
 * **Ceny v2:** pojazdy są droższe (motocykle $3 000–45 000, auta $14 000–80 000, helikoptery $85 000–90 000; najtańsze auto drużyny dalej darmowe), sklepy dają mniej ($1 500–2 500), lombardy $6 000–9 000. Glock i taser są darmowe, pałka też, strzelba $4 500, karabinek $16 000, snajperka $18 000; u złodziei rewolwer $1 200, obrzyn $6 500, PM $13 000, karabin $18 000.
 * **Bronie:** Glock (darmowy) potrzebuje 6 trafień do powalenia. Strzelba/obrzyn powalają 1–2 strzałami z bliska. Snajperka: 2 trafienia, 250 m, ale 1,6 s między strzałami. Łom zadaje 20 obrażeń (5 ciosów), a pałka 25 (4 ciosy), więc z bliska da się walczyć, ale broń palna jest dużo szybsza.
 * **Ekonomia:** 6 miasteczek ≈ 6 lombardów + ~12 sklepów. Jeden „obieg” wszystkich obiektów to ok. $100 000, ale cooldown 3 min, dystanse i alarmy sprawiają, że próg $100 000 w 30 min wymaga zgranej ekipy. Policja: $2 000 co 2 min (≈ $30 000 przez rundę) + nagrody za zatrzymania.

@@ -11,10 +11,11 @@ const V = (o) => Object.freeze({ offroad: 0.55, mass: 1, ...o });
 // Fiesta (body fiesta, nazwa Iskra) jest autem ze średniej półki, Muscle Bandit wszedł na miejsce Lancera, a najdroższy jest Wicher.
 // Te trzy auta są w obu drużynach z identycznymi osiągami.
 const ISKRA_STATS = { kind: 'car', name: 'Iskra', price: 28000, maxSpeed: 172, accel: 9.0, handling: 0.84, hp: 165, seats: 4, mass: 1.0, body: 'fiesta', desc: 'Mały, szybki hatchback. Najlepiej skręca ze wszystkich aut, ale jest delikatny.' };
-const WICHER_STATS = { kind: 'car', name: 'Wicher', price: 80000, maxSpeed: 225, accel: 12.0, handling: 0.74, hp: 200, seats: 2, mass: 1.25, body: 'wicher', desc: 'Sportowe coupe. Najszybsze i najdroższe auto na wyspie, ale tylko dla 2 osób.' };
+const WICHER_STATS = { kind: 'car', name: 'Wicher', price: 80000, maxSpeed: 225, accel: 12.0, handling: 0.74, hp: 240, seats: 2, mass: 1.25, body: 'wicher', desc: 'Sportowe coupe. Najszybsze i najdroższe auto na wyspie, ale tylko dla 2 osób.' };
 // v58: terenówka według zdjęcia Patryka (bez marki) – szybsza po ziemi niż na ulicy: 165 km/h w terenie, 130 na drodze
-const TARAN_STATS = { kind: 'car', name: 'Taran 4x4', price: 42000, maxSpeed: 165, accel: 8.0, handling: 0.6, hp: 300, seats: 4, mass: 1.9, onroad: 130 / 165, offroad: 1, body: 'taran', desc: 'Terenówka na wielkich kołach: 165 km/h po ziemi, 130 na ulicy. Wytrzymała, zabiera 4 osoby.' };
+const TARAN_STATS = { kind: 'car', name: 'Taran 4x4', price: 42000, maxSpeed: 165, accel: 8.0, handling: 0.6, hp: 350, seats: 4, mass: 1.9, onroad: 130 / 165, offroad: 1, body: 'taran', desc: 'Terenówka na wielkich kołach: 165 km/h po ziemi, 130 na ulicy. Wytrzymała, zabiera 4 osoby.' };
 
+// v70: mocniejsze auta (od 32 000 $) mają ok. 15–20% więcej wytrzymałości; tańsze, motocykle i helikoptery bez zmian.
 export const VEHICLES = [
   // ===== POLICJA – motocykle =====
   V({ id: 'p_scout',   team: 'police', kind: 'moto', name: 'Patrol Scout 125',   price: 3000,  maxSpeed: 125,  accel: 7.5, handling: 1.00, hp: 60,  seats: 1, mass: 0.3, body: 'moto_small', desc: 'Tani motor patrolowy. Bardzo zwrotny, trochę szybszy od darmowego radiowozu.' }),
@@ -28,10 +29,10 @@ export const VEHICLES = [
   V({ id: 'p_sedan',   team: 'police', kind: 'car',  name: 'Patrol Sedan',       price: 14000, maxSpeed: 150, accel: 7.2, handling: 0.73, hp: 210, seats: 4, mass: 1.2, body: 'lancer', desc: 'Standardowy radiowóz, 4 miejsca.' }),
   V({ id: 'p_van',     team: 'police', kind: 'car',  name: 'Van Tactical',       price: 20000, maxSpeed: 125, accel: 5.0, handling: 0.48, hp: 340, seats: 8, mass: 2.2, body: 'van', desc: 'Duży, 8 miejsc. Przerzut całego oddziału.' }),
   V({ id: 'p_fiesta',  ...ISKRA_STATS, team: 'police' }),
-  V({ id: 'p_suv',     team: 'police', kind: 'car',  name: 'SUV Enforcer',       price: 32000, maxSpeed: 145, accel: 6.5, handling: 0.56, hp: 380, seats: 4, mass: 2.0, offroad: 0.85, body: 'suv', desc: 'Wytrzymały, ciężki. Idealny do blokad i taranowania.' }),
-  V({ id: 'p_coupe',   team: 'police', kind: 'car',  name: 'Pursuit Coupe',      price: 38000, maxSpeed: 188, accel: 9.8, handling: 0.74, hp: 180, seats: 2, mass: 1.1, body: 'coupe', desc: 'Sportowy radiowóz do szybkich pościgów.' }),
+  V({ id: 'p_suv',     team: 'police', kind: 'car',  name: 'SUV Enforcer',       price: 32000, maxSpeed: 145, accel: 6.5, handling: 0.56, hp: 440, seats: 4, mass: 2.0, offroad: 0.85, body: 'suv', desc: 'Wytrzymały, ciężki. Idealny do blokad i taranowania.' }),
+  V({ id: 'p_coupe',   team: 'police', kind: 'car',  name: 'Pursuit Coupe',      price: 38000, maxSpeed: 188, accel: 9.8, handling: 0.74, hp: 210, seats: 2, mass: 1.1, body: 'coupe', desc: 'Sportowy radiowóz do szybkich pościgów.' }),
   V({ id: 'p_taran',   ...TARAN_STATS, team: 'police' }),
-  V({ id: 'p_gt',      team: 'police', kind: 'car',  name: 'Interceptor GT',     price: 58000, maxSpeed: 208, accel: 11.0,handling: 0.68, hp: 220, seats: 2, mass: 1.2, body: 'super', desc: 'Bardzo szybki radiowóz na długie pościgi.' }),
+  V({ id: 'p_gt',      team: 'police', kind: 'car',  name: 'Interceptor GT',     price: 58000, maxSpeed: 208, accel: 11.0,handling: 0.68, hp: 260, seats: 2, mass: 1.2, body: 'super', desc: 'Bardzo szybki radiowóz na długie pościgi.' }),
   V({ id: 'p_wicher',  ...WICHER_STATS, team: 'police' }),
   // ===== POLICJA – helikopter =====
   V({ id: 'p_heli',    team: 'police', kind: 'heli', name: 'Sky Sentinel',       price: 85000, maxSpeed: 165, accel: 6.0, handling: 0.60, hp: 220, seats: 2, mass: 1.5, offroad: 1, body: 'heli', spotlight: true, desc: 'Lekki helikopter obserwacyjny z reflektorem: podświetla złodziei na mapie całej policji. Brak uzbrojenia z miejsca.' }),
@@ -47,9 +48,9 @@ export const VEHICLES = [
   V({ id: 't_rusty',   team: 'thieves', kind: 'car',  name: 'Rusty Hatch',       price: 0,     maxSpeed: 115, accel: 5.4, handling: 0.76, hp: 150, seats: 4, mass: 1.0, body: 'astra', desc: 'Darmowy grat na start, 4 miejsca.' }),
   V({ id: 't_getaway', team: 'thieves', kind: 'car',  name: 'Getaway Sedan',     price: 14000, maxSpeed: 152, accel: 7.4, handling: 0.74, hp: 190, seats: 4, mass: 1.2, body: 'lancer', desc: 'Standardowe auto ucieczkowe na 4 osoby.' }),
   V({ id: 't_fiesta',  ...ISKRA_STATS, team: 'thieves' }),
-  V({ id: 't_armored', team: 'thieves', kind: 'car',  name: 'Armored Crook',     price: 36000, maxSpeed: 132, accel: 5.8, handling: 0.53, hp: 450, seats: 4, mass: 2.4, offroad: 0.75, body: 'armored', desc: 'Opancerzone i bardzo wytrzymałe, ale wolniejsze.' }),
+  V({ id: 't_armored', team: 'thieves', kind: 'car',  name: 'Armored Crook',     price: 36000, maxSpeed: 132, accel: 5.8, handling: 0.53, hp: 520, seats: 4, mass: 2.4, offroad: 0.75, body: 'armored', desc: 'Opancerzone i bardzo wytrzymałe, ale wolniejsze.' }),
   V({ id: 't_taran',   ...TARAN_STATS, team: 'thieves' }),
-  V({ id: 't_muscle',  team: 'thieves', kind: 'car',  name: 'Muscle Bandit',     price: 55000, maxSpeed: 206, accel: 11.2,handling: 0.60, hp: 230, seats: 2, mass: 1.4, body: 'muscle', desc: 'Mocne i bardzo szybkie na prostej, gorzej skręca.' }),
+  V({ id: 't_muscle',  team: 'thieves', kind: 'car',  name: 'Muscle Bandit',     price: 55000, maxSpeed: 206, accel: 11.2,handling: 0.60, hp: 270, seats: 2, mass: 1.4, body: 'muscle', desc: 'Mocne i bardzo szybkie na prostej, gorzej skręca.' }),
   V({ id: 't_wicher',  ...WICHER_STATS, team: 'thieves' }),
   // ===== ZŁODZIEJE – helikopter =====
   V({ id: 't_heli',    team: 'thieves', kind: 'heli', name: 'Black Raven',       price: 90000, maxSpeed: 185, accel: 7.0, handling: 0.65, hp: 200, seats: 4, mass: 1.5, offroad: 1, body: 'heli', desc: 'Szybka ucieczka i przerzut 4-osobowej ekipy między miasteczkami.' }),
