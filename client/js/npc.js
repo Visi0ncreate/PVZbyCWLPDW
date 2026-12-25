@@ -9,6 +9,7 @@ import { PED } from '/shared/npcsim.js';
 import { civType } from '/shared/traffic.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, animateVehicle, blobShadow, vehicleDetail, personDetail } from './models.js';
 import { wrapAngle } from '/shared/geom.js';
+import { glance } from './people.js';
 
 // 13 lakierów i talia modeli z shared/traffic.js (długości bez wspólnego dzielnika) – powtarza się dopiero co kilkaset aut
 const CIV_PAINTS = [0xb91c1c, 0xe5e7eb, 0x1d4ed8, 0x111827, 0x9ca3af, 0x065f46, 0xd97706, 0x4b5563, 0x7c2d12, 0x0e7490, 0xf1f0ea, 0x4c1d95, 0xc7b48a];
@@ -47,7 +48,7 @@ export class Npcs {
   ped(i) {
     let p = this.peds.get(i);
     if (!p) {
-      const obj = buildCharacter('civ', { seed: 1000 + i * 7919 });
+      const obj = buildCharacter('civ', { seed: 1000 + i * 7919, tall: 0.98 + ((i * 37) % 11) * 0.009 });
       setCharacterWeapon(obj, null);
       obj.add(blobShadow(0.9, 0.9));
       obj.visible = false;
@@ -103,7 +104,7 @@ export class Npcs {
   // Lokalna przepowiednia: przechodzień potrącony przeze mnie upada od razu (serwer potwierdzi).
   knockLocal(p, now) { p.localDown = now + 1.2; p.downAt = now; }
 
-  update(dt, cam, now) {
+  update(dt, cam, now, me = null) { // me – postać gracza: przechodnie w pobliżu na nią spoglądają
     const a = 1 - Math.exp(-dt * 10);
     for (const p of this.peds.values()) {
       const live = p.seen > now - 0.6;
@@ -123,7 +124,7 @@ export class Npcs {
       const speed = down ? 0 : p.st === PED.RUN ? 4.6 : p.st === PED.WALK ? 1.4 : 0;
       p.acc = (p.acc || 0) + dt;
       if (p.acc < animStep(d)) continue; // dalej od kamery animacja rzadziej
-      animateCharacter(p.obj, p.acc, { speed, recoil: 0, reload: -1, melee: 0, downed: down, seated: false, wave: p.st === PED.WAVE, noAim: true });
+      animateCharacter(p.obj, p.acc, { speed, look: down || speed > 3 ? 0 : glance(p, me), recoil: 0, reload: -1, melee: 0, downed: down, seated: false, wave: p.st === PED.WAVE, noAim: true });
       p.acc = 0;
     }
     for (const c of this.cars.values()) {

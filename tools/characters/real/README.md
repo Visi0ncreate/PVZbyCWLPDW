@@ -1,6 +1,6 @@
 # Realistyczne postacie (v41)
 
-Generator wyglądu policjanta, złodzieja i Artura. Wynik: `client/models/police.glb`, `thief.glb`, `artur.glb`.
+Generator wyglądu policjanta, złodzieja, Artura i przechodniów. Wynik: `client/models/police.glb`, `thief.glb`, `artur.glb`, `civ.glb`.
 
 ## Skąd są dane
 Ciało bazowe, kształty, skóra, włosy i część ubrań pochodzą z projektu **MakeHuman** na licencji **CC0 1.0** (domena publiczna:
@@ -24,6 +24,8 @@ python3 build.py thief  /tmp/mh/w_thief  && node simplify.mjs /tmp/mh/w_thief  &
 python3 crews.py skory /tmp/mh/w_skory && node simplify.mjs /tmp/mh/w_skory && python3 pack.py /tmp/mh/w_skory ../../../client/models/thief_skory.glb /tmp/mh/thief-anim.glb
 python3 crews.py dresy /tmp/mh/w_dresy && node simplify.mjs /tmp/mh/w_dresy && python3 pack.py /tmp/mh/w_dresy ../../../client/models/thief_dresy.glb /tmp/mh/thief-anim.glb
 python3 build.py artur  /tmp/mh/w_artur  && node simplify.mjs /tmp/mh/w_artur  && python3 pack.py /tmp/mh/w_artur  ../../../client/models/artur.glb   # Artur nie ma szkieletu
+# v66: przechodnie i postacie z misji (szkielet i animacje zostają w human.glb)
+python3 civ.py /tmp/mh/w_civ && node civ_simplify.mjs /tmp/mh/w_civ && python3 civ_pack.py /tmp/mh/w_civ ../../../client/models/civ.glb
 ```
 
 - `mh.py` – czyta dane MakeHuman, `kit.py` – narzędzia (dopasowanie ubrań, wyposażenie, cieniowanie), `build.py` – postacie i tekstury (atlas 2048×2048),
@@ -31,3 +33,5 @@ python3 build.py artur  /tmp/mh/w_artur  && node simplify.mjs /tmp/mh/w_artur  &
 - Ręce w pozach z bronią, przeładowaniu, kajdankach, salucie i siedzeniu są dopasowywane tak, żeby dłonie były tam, gdzie wcześniej.
 - Podgląd: `npm start` i strona `/dev/postacie.html`.
 - **Uwaga:** `tools/characters/export.mjs` zapisuje do tych samych plików stary wygląd (sam szkielet i animacje są wtedy dobre – można go użyć zamiast plików `*-anim.glb`).
+- **Przechodnie (`civ.py`)**: 4 sylwetki × ubrania × fryzury × dodatki jako osobne części z jednym wspólnym atlasem. Postać składa z nich i barwi `client/js/people.js`
+  (skóra, włosy, bluza, spodnie, buty – kolor wierzchołków), więc jedna osoba to nadal jedno rysowanie.

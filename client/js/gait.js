@@ -162,7 +162,8 @@ export function solveGait(S, G, dt, a, hold, yaw) {
   eul(D[HIPS], lean * 0.7 + 0.2 * cr + 0.08 * land + G.pitch * 0.08, pyaw, proll);
   eul(D[SPINE], lerp(lean * 0.7 + 0.2 * cr, cpitch, 0.55), lerp(pyaw, cyaw, 0.55), lerp(proll, croll, 0.55));
   eul(D[CHEST], cpitch, cyaw, croll);
-  const look = Math.sin(G.t * 0.41) * Math.sin(G.t * 0.17 + 1) * 0.13 * idle * (1 - gun), hp = lean * 0.25 + 0.06 * cr + G.pitch * 0.85 + 0.05 * land - 0.006 * br + (a.jailed ? 0.3 : 0);
+  G.look = damp(G.look || 0, clamp(a.look || 0, -1.05, 1.05), 4, dt); // v66: przechodzień odwraca głowę za graczem
+  const look = G.look + (1 - Math.min(1, Math.abs(G.look) * 3)) * Math.sin(G.t * 0.41) * Math.sin(G.t * 0.17 + 1) * 0.13 * idle * (1 - gun), hp = lean * 0.25 + 0.06 * cr + G.pitch * 0.85 + 0.05 * land - 0.006 * br + (a.jailed ? 0.3 : 0);
   eul(D[NECK], lerp(cpitch, hp, 0.5), lerp(cyaw, look, 0.5), croll * 0.4); eul(D[HEAD], hp, look, croll * 0.2);
   for (const i of [SPINE, CHEST, NECK, HEAD]) joint(i);
 

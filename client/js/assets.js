@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CABINS, PANE } from '../../shared/vehicles.js';
 import { simplify, lodReady } from './lod.js';
+import { prepareCiv } from './people.js';
 
 export const ASSETS = { human: null, chars: {}, vehicles: {}, vehiclesFlat: {}, vehiclesFar: {}, props: {}, ready: false };
 // v15: modele pojedynczych postaci/obiektów (bez szkieletu) – Artur (tools/characters/real).
@@ -24,10 +25,11 @@ let promise = null;
 export function loadAssets(onProgress = () => {}) {
   if (promise) return promise;
   const loader = new GLTFLoader();
-  const jobs = [['human', '/models/human.glb'], ...Object.entries(CHAR_FILES).map(([team, f]) => ['c:' + team, `/models/${f}.glb`]), ...Object.entries(VEHICLE_FILES).map(([body, f]) => ['v:' + body, `/models/${f}.glb`]), ...Object.entries(PROP_FILES).map(([k, f]) => ['p:' + k, `/models/${f}.glb`])];
+  const jobs = [['human', '/models/human.glb'], ['civ', '/models/civ.glb'], ...Object.entries(CHAR_FILES).map(([team, f]) => ['c:' + team, `/models/${f}.glb`]), ...Object.entries(VEHICLE_FILES).map(([body, f]) => ['v:' + body, `/models/${f}.glb`]), ...Object.entries(PROP_FILES).map(([k, f]) => ['p:' + k, `/models/${f}.glb`])];
   let done = 0;
   promise = Promise.all(jobs.map(([key, url]) => loader.loadAsync(url).then(async (g) => {
     if (key === 'human') ASSETS.human = prepareHuman(g);
+    else if (key === 'civ') prepareCiv(g);
     else if (key.startsWith('c:')) ASSETS.chars[key.slice(2)] = prepareRig(g);
     else if (key.startsWith('p:')) { splitLods(g.scene, 2 * LOD_DIST); ASSETS.props[key.slice(2)] = g.scene; }
     else { const k = key.slice(2), flat = PATRYK.has(k); ASSETS.vehiclesFlat[k] = optimizeVehicle(g.scene.clone(true), false, flat, k); ASSETS.vehicles[k] = optimizeVehicle(g.scene, true, flat, k); if (/^car_/.test(VEHICLE_FILES[k])) await farVehicle(k); }
@@ -197,6 +199,7 @@ function mergeHuman(scene) {
 function prepareHuman(g) {
   const clips = {};
   for (const c of g.animations) {
+    c.tracks = c.tracks.filter((t) => boneOf(t) === 'Bone' || !/\.(position|scale)$/.test(t.name)); // v66: długości kości zależą od sylwetki, klip ich nie zmienia
     const lower = c.tracks.filter((t) => !ARM_BONES.has(boneOf(t)));
     const arms = c.tracks.filter((t) => ARM_BONES.has(boneOf(t)));
     clips[c.name] = c;
