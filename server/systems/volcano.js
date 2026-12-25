@@ -97,8 +97,8 @@ export function accept(g, p) {
   v.locked = false;
   Object.assign(M, { state: 'active', by: p.id, phase: 1, alerted: false, emptySince: g.now, no: M.no + 1 });
   mamHome(g);
-  g.notifyPlayer(p, { kind: 'mission', text: 'Właściciel: „Wywrotka stoi w garażu za mną. Jedź do szopy w Leśnej Osadzie po Artura i wrzuć go do wulkanu. [Y] podnosi pakę”. Trasa na mapie [M].', ttl: 16 });
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} przyjął zlecenie: Artur do wulkanu (Zielone Pola → Leśna Osada → Gorące Szczyty).` });
+  g.notifyPlayer(p, { kind: 'mission', text: 'Właściciel: „Wywrotka stoi w garażu za mną. Jedź do szopy na Spokojnej Farmie po Artura i wrzuć go do wulkanu. [Y] podnosi pakę”. Trasa na mapie [M].', ttl: 16 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} przyjął zlecenie: Artur do wulkanu (Zielone Pola → Spokojna Farma → Gorące Szczyty).` });
   return v;
 }
 
@@ -126,7 +126,7 @@ export function take(g, p) {
   if (!M.alerted) {
     M.alerted = true; M.phase = 2;
     const B = vm(g).b;
-    g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'volcano', text: 'ZGŁOSZENIE: porwanie w Leśnej Osadzie! Złodzieje wiozą Artura wywrotką w Gorące Szczyty, do wulkanu. Trasa na mapie [M]. Odbij go [E]!', x: p.x, z: p.z, ttl: 40 });
+    g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'volcano', text: 'ZGŁOSZENIE: porwanie na Spokojnej Farmie! Złodzieje wiozą Artura wywrotką w Gorące Szczyty, do wulkanu. Trasa na mapie [M]. Odbij go [E]!', x: p.x, z: p.z, ttl: 40 });
     g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Sąsiad zadzwonił na policję – policja zna trasę do wulkanu!' });
     g.notifyPlayer(p, { kind: 'mission', text: `Masz Artura! Połóż go na pace wywrotki ([E] przy tylnej klapie) i jedź na parking przy wulkanie (${Math.round(B.length / 100) / 10} km).`, ttl: 12 });
     p.flaggedUntil = Math.max(p.flaggedUntil || 0, g.now + 8);
@@ -246,7 +246,7 @@ export function update(g, now, dt = 0.05) {
     else { syncBed(g, v); if ((v.tip || 0) >= BED_TIP_DROP) slideOff(g, v); }
   } else if (m.at === 'ground' && now - m.since > g.cfg.volcanoGroundSec) {
     mamHome(g);
-    if (M.state === 'active') g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Artur wstał i poszedł do swojej szopy w Leśnej Osadzie.' });
+    if (M.state === 'active') g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Artur wstał i poszedł do swojej szopy na Spokojnej Farmie.' });
   }
   if (M.state !== 'active') return;
   // porzucona wywrotka (bez kierowcy, a Artur nie jest niesiony)

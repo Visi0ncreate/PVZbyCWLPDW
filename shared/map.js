@@ -927,7 +927,7 @@ function buildMap() {
   {
     const hy = heightAt(map, hut.x, hut.z);
     addBuilding(null, hut.x, hut.z, 8, 7, 4, 0x5c4033, 'house', { y0: Math.max(0.5, hy), roof: 'gable', roofAxis: 'x', style: 'wood', facing: [1, 0] });
-    map.props.push({ type: 'boardwalk', x: hut.x + 22, z: hut.z, y: 0.35, w: 32, d: 3 });
+    map.props.push({ type: 'boardwalk', x: hut.x + 22, z: hut.z, y: 0.8, w: 32, d: 3 });
   }
   buildLightYard(map, light);
   buildPort(map, addBuilding, light);
@@ -977,7 +977,7 @@ function buildMap() {
       map.props.push({ type: 'powerline', pts });
     }
     // billboardy przy drogach
-    const boards = [['PVZ – Policja vs Złodzieje', 0, 0.35], ['Witamy w Jastrzębim Mieście!', 6, 0.5], ['Stacja Paliw – tankuj taniej', 10, 0.5], ['Leśna Osada – świeże mleko', 11, 0.55], ['Zielone Pola – wieś nad rzeką', 1, 0.75]];
+    const boards = [['PVZ – Policja vs Złodzieje', 0, 0.35], ['Witamy w Jastrzębim Mieście!', 6, 0.5], ['Stacja Paliw – tankuj taniej', 10, 0.5], ['Spokojna Farma – świeże mleko', 11, 0.55], ['Zielone Pola – wieś nad rzeką', 1, 0.75]];
     for (const [text, li, t] of boards) {
       const rl = map.roadLines[li]; if (!rl) continue;
       const r = rl.segs[Math.min(rl.segs.length - 1, Math.floor(t * rl.segs.length))];

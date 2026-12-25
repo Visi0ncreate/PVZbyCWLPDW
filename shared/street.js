@@ -1,6 +1,7 @@
 // v50: rozmieszczenie wyposażenia ulic i szos (latarnie, ławki, kosze, donice, wiaty, szafki, billboardy…) – wspólne dla
 // klienta (wygląd: client/js/street.js) i serwera – oraz przeszkody dla pieszych: hitboxy tych rekwizytów. Na niskie
 // (ławka, kosz, kontener, szafka) da się wskoczyć, w wysokie nie da się wejść. Pociski je mijają. Auta (v66) większość z nich rozbijają: SMASH i smash.js.
+import { pierSolids } from './pier.js';
 import { heightAt } from './map.js';
 import { streetClearance, trafficOf } from './traffic.js';
 import { roadsideOf } from './roadside.js';
@@ -133,7 +134,8 @@ export function footObstacles(map) {
     else if (p.type === 'portFence') for (let k = 1; k < p.pts.length; k++) { const [ax, az] = p.pts[k - 1], [bx, bz] = p.pts[k]; put((ax + bx) / 2, p.y, (az + bz) / 2, Math.atan2(-(bz - az), bx - ax), [0, 0, Math.hypot(bx - ax, bz - az) + 0.16, 0.18, 1.1], -1, true); }
     else if (p.type === 'powerline') { for (const q of p.pts) if (q) put(q[0], q[1], q[2], 0, [0, 0, 0.42, 0.42, 10], -1, true); }
     else if (p.type === 'campfire') put(p.x, p.y, p.z, 0, [0, 0, 1, 1, 0.4]);
-    else if (p.type === 'boardwalk') put(p.x, p.y, p.z, 0, [0, 0, p.w, p.d, 0.73, 1]);
+    else if (p.type === 'pier') for (const [x, y, z, w, d, h] of pierSolids(p)) put(x, y, z, 0, [0, 0, w, d, h]);
+    else if (p.type === 'boardwalk') { put(p.x, p.y, p.z, 0, [0, 0, p.w, p.d, 0.73, 1]); put(p.x, p.y, p.z, 0, [-p.w / 2 - 0.35, 0, 0.7, 1.8, 0.26, 1]); } // stopień od strony chaty
     else if (p.type === 'rock' && p.s <= 1.4 && p.s > 0.7) put(p.x, p.y, p.z, p.rot, [0, 0, p.s * 1.4, p.s * 1.4, p.s * 0.75, 1]);
   }
   return G;

@@ -27,5 +27,5 @@ window.shot = ({ from, to, fov = 62, abs = false, fog = true }) => {
   for (let i = 0; i < 12; i++) parked.update(cam.position);
   w.sky.position.copy(cam.position); r.render(s, cam);
 };
-window.done = true;
+window.gl = r; window.done = true;
 </script></body></html>
