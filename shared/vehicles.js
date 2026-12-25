@@ -87,10 +87,10 @@ export const LIMITED_VEHICLES = [LIMITED_TRACTOR, LIMITED_TRACTOR_POLICE];
 // na pasie startowym na morzu (10 uderzeń łomem). Pływa się tylko po głębokiej wodzie, a samolot wznosi się
 // dopiero od prędkości startowej (stall, km/h) – wolniej spada. Każde uderzenie samolotu w budynek = wybuch.
 export const MISSION_BOAT = V({ id: 'm_boat', team: 'thieves', kind: 'boat', name: 'Łódź motorowa', price: null, mission: true, lockHits: 3, paint: 0xf8fafc,
-  maxSpeed: 80, accel: 5.5, handling: 0.75, hp: 260, seats: 4, mass: 1.6, offroad: 1, body: 'speedboat', desc: 'Łódź motorowa spod latarni morskiej.' });
+  maxSpeed: 110, accel: 9, handling: 0.75, hp: 260, seats: 4, mass: 1.6, offroad: 1, body: 'speedboat', desc: 'Łódź motorowa spod latarni morskiej.' });
 // v55: zwykłe łodzie dla każdego (obie drużyny, bez kluczyków) – miejsca: map.freeBoats, serwer: systems/boats.js
 export const FREE_BOAT = V({ id: 'w_boat', team: 'free', kind: 'boat', name: 'Łódka', price: null, free: true, paint: 0x2563eb,
-  maxSpeed: 60, accel: 4.5, handling: 0.75, hp: 220, seats: 4, mass: 1.5, offroad: 1, body: 'speedboat', desc: 'Łódka z rzeki albo z portu. Kto pierwszy, ten płynie.' });
+  maxSpeed: 110, accel: 8.5, handling: 0.75, hp: 220, seats: 4, mass: 1.5, offroad: 1, body: 'speedboat', desc: 'Łódka z rzeki albo z portu. Kto pierwszy, ten płynie.' });
 export const MISSION_PLANE = V({ id: 'm_plane', team: 'thieves', kind: 'plane', name: 'Samolot Ślusarza', price: null, mission: true, lockHits: 10, paint: 0xf1f5f9,
   maxSpeed: 230, accel: 7.5, handling: 0.7, hp: 220, seats: 2, mass: 1.4, offroad: 1, stall: 70, body: 'plane', desc: 'Mały samolot z pasa startowego na morzu.' });
 

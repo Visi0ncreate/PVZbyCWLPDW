@@ -300,7 +300,7 @@ tests/                    testy node:test
 
 - **Ślusarz** zamiast rybaka w porcie. Misja nazywa się teraz „Robota dla Ślusarza” i ma 3 etapy (`server/systems/mission.js`):
   1. **Bus** – jak dotąd, trasą do latarni. Oddanie busa nie daje już pieniędzy, tylko otwiera etap 2.
-  2. **Łódź** – przy pomoście pod latarnią stoi motorówka z kłódką. 3 uderzenia **łomem** ją otwierają. Płyniesz na północ i na zachód do **pasa startowego na morzu** (pływa tylko po głębokiej wodzie; wysiąść można na pomoście, pasie albo przy brzegu).
+  2. **Łódź** – przy pomoście pod latarnią stoi motorówka z kłódką. 3 uderzenia **łomem** ją otwierają. Płyniesz na północ i na zachód do **pasa startowego na morzu** (na brzegu osiada i boksuje; wysiąść można na pomoście, pasie albo przy brzegu).
   3. **Samolot** – na wschodnim końcu pasa stoi samolot z kłódką: 10 uderzeń łomem. Po otwarciu policja dostaje zgłoszenie. Lecisz na zachód, potem na południe nad Skołyszynem i parkiem, potem na wschód do Jasła.
 - **Dwa najwyższe wieżowce w Jaśle** (zachodni skraj miasta): Wieża Zachodnia 128 m i Wieża Wschodnia 112 m, z lądowiskiem na dachu („🛬 LĄDUJ TUTAJ”).
 - **Nagroda:** wyląduj i zatrzymaj się na dachu jednej z wież. Drużyna dostaje **35% celu złodziei** (`missionRewardShare`), a pilot i pasażer dostają **paralotnię**.
@@ -609,11 +609,26 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Pancerz (+50 HP)** za 2000 $ u kwatermistrza i magazyniera, dla obu drużyn. Zakłada się od razu, nie zajmuje miejsca w ekwipunku, a obrażenia zabierają najpierw jego. Zużyty można uzupełnić za pełną cenę. Przepada po powaleniu, śmierci, wybuchu auta i w areszcie. Na ekranie to niebieski pasek pod zdrowiem.
 - Testy: `tests/v67-strefy-pancerz.test.js`.
 
+### Nowości v68 – łódki
+
+- **Obie łodzie płyną 110 km/h** (wcześniej 60 i 80) i szybciej się rozpędzają. Płynąc pod falę, traci się około 10 km/h.
+- **Skoki na falach:** kadłub ma wyporność i masę, więc z grzbietu fali wylatuje, leci dziobem za torem lotu i siada z pluskiem. Pod falę skacze najwyżej (do ok. 2 m, `BOAT_HOP`), na rzece ledwo podskakuje. W powietrzu gaz i ster nie działają. W zakręcie łódź lekko się ślizga. Skoki widzą też inni gracze.
+- **Brzeg zamiast niewidzialnej ściany:** łódź wjeżdża na płyciznę i ląd, po kilkunastu metrach staje i boksuje, a gaz już jej nie ruszy. **[S]** powoli ściąga ją z powrotem do wody. Pomosty, pas na morzu, budynki i urwiska (powyżej ok. 50°) dalej zatrzymują od razu.
+- Kod: `stepBoat` w `shared/physics.js`. Testy: `tests/v68-lodki.test.js`.
+
 ### Nowości v67 – odnawianie misji
 
 - **Każda misja wraca 15 min po sukcesie i 7 min po porażce** (`missionCooldownSec`, `missionFailSec` w `shared/config.js`): Ślusarz, Artur, Łysy, Rotex i Kombajn. Artur, Łysy i Rotex nie są już „raz na rundę”.
 - Po przerwie wszystko wraca na miejsce: Artur do szopy, nowa wywrotka i dostawczak, puste billboardy. Zniżka za Artura się nie sumuje.
 - Okna misji i podpowiedzi pokazują czas w minutach i sekundach. Testy: `tests/v67-misje-czas.test.js`.
+
+### Nowości v68 – wsiadanie, wysiadanie i wyskok z auta
+
+* **Bieg do drzwi:** [E] przy aucie, motocyklu albo helikopterze nie przenosi już postaci. Biegnie ona dookoła auta do swoich drzwi i dopiero tam zaczyna się wsiadanie (`client/js/doorRun.js`). To zwykły ruch gracza: inni go widzą i mogą go trafić. Własny ruch (WASD, Spacja, C) albo drugie [E] przerywa bieg. Gdy drzwi są zastawione, postać wsiada drugimi i przesuwa się przez fotele.
+* **Wysiadanie:** drzwi się otwierają, postać wysuwa się z fotela, staje obok auta i drzwi się zamykają. Kierowca wysiada z lewej, pasażer z prawej, a gdy jest tam ściana albo inne auto – drugą stroną, z tyłu lub z przodu. Motocykl i traktor też mają zsiadanie i wsiadanie.
+* **Wyskok z jadącego auta** (od 18 km/h, także pasażer): postać koziołkuje i wytraca pęd, podpowiedź pokazuje, ile zdrowia to kosztuje. Obrażenia: 50 km/h ≈ 9, 100 ≈ 30, 150 ≈ 62, 200 ≈ 105 HP (najpierw schodzi pancerz). Wzory: `shared/bail.js`.
+* **Auto toczy się dalej** i staje: z 50 km/h po ok. 14 m, ze 100 km/h po ok. 45 m (`server/systems/coast.js`). Po drodze zderza się ze ścianami i autami, potrąca przechodniów i przeciwników, a w głębokiej wodzie zalewa silnik.
+* Testy: `tests/v68-wyskok.test.js`.
 
 ### Nowości v66 – przechodnie
 

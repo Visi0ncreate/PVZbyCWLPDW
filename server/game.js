@@ -2,7 +2,7 @@
 // i zegar, dzięki czemu cała rozgrywka jest testowalna w node:test.
 import { spawnSpot, nearStairs } from '../shared/bases.js';
 import { CONFIG, TEAMS, CREWS } from '../shared/config.js';
-import { gameMap, inBase, heightAt, groundAt, standAt, STAND_MAX, baseAt, basesOf, nearestBase, WATER_LEVEL, DEEP_WATER, deckAt } from '../shared/map.js';
+import { gameMap, inBase, heightAt, groundAt, standAt, STAND_MAX, baseAt, basesOf, nearestBase, DEEP_WATER, deckAt } from '../shared/map.js';
 import { STARTER_ITEMS, starterOwned } from '../shared/items.js';
 import { VEHICLE_BY_ID, freeVehicleFor, vehicleSize, topCarFor } from '../shared/vehicles.js';
 import { WEAPON_BY_ID } from '../shared/weapons.js';
@@ -235,7 +235,7 @@ export class Game {
     const def = veh ? vehicles.defOf(veh) : null; // v25: z tuningiem silnika
     const dt = Math.max(0.05, now - p.lastMoveAt);
     const flying = !veh && m.gl && (p.glide || deckAt(this.map, p.x, p.z)) && (inventory.hasItem(p, 'paraglider') || inventory.hasItem(p, 'hangglider')); // v43: lotnia w nurkowaniu jest szybsza niż bieg
-    const maxD = (flying ? GLIDERS.hang.max * 1.25 : !veh && p.pallet != null ? PALLET_SPEED * 1.5 : !veh && p.haul != null ? HAUL_SPEED * 1.5 : vehicles.plausibleSpeed(def)) * dt + 2.5; // v29: z wózkiem paletowym wolniej
+    const maxD = (flying ? GLIDERS.hang.max * 1.25 : !veh && p.pallet != null ? PALLET_SPEED * 1.5 : !veh && p.haul != null ? HAUL_SPEED * 1.5 : p.bailUntil > now - 0.3 && !veh ? 30 : vehicles.plausibleSpeed(def)) * dt + 2.5; // v29: z wózkiem paletowym wolniej
     const d = dist(p.x, p.z, m.x, m.z);
     const lim = this.map.half;
     if (d > maxD || Math.abs(m.x) > lim || Math.abs(m.z) > lim) {
@@ -255,8 +255,8 @@ export class Game {
       // v43: wyżej niż pułap nad terenem tylko wtedy, gdy teren opadł pod maszyną (wtedy nie da się już wznosić)
       p.y = def.kind === 'heli' ? Math.max(ground, Math.min(Math.max(ground + 125, veh.y), m.y))
         : def.kind === 'plane' ? Math.max(ground, Math.min(PLANE_MAX_ALT, m.y))
-        : def.kind === 'boat' ? WATER_LEVEL : vehicles.groundVehicleY(this, veh, ground, m.y); // v38: auta i motocykle skaczą
-      Object.assign(veh, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, speed: p.speed,
+        : def.kind === 'boat' ? vehicles.boatY(this, veh, m.y) : vehicles.groundVehicleY(this, veh, ground, m.y); // v38: auta i motocykle skaczą
+      Object.assign(veh, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, speed: p.speed, rev: m.speed < 0,
         lean: +m.lean || 0, pitch: +m.pitch || 0, roll: +m.roll || 0,
         wheelie: def.kind === 'moto' && m.wl > 0 ? Math.min(WHEELIE_MAX, +m.wl) : 0 }); // v50: jazda na tylnym kole
       if (m.tw !== undefined) kombajn.reportTrailer(this, veh, m.tw);
@@ -312,7 +312,7 @@ export class Game {
     heists.update(this, now);
     arrests.update(this, now);
     cameras.update(this, now);
-    vehicles.update(this, now, dt);
+    vehicles.update(this, now, dt, slow);
     economy.update(this, now);
     inventory.update(this, now);
     crews.step(this, 'mission', () => mission.update(this, now));
@@ -559,6 +559,7 @@ export class Game {
         v: p.vehicleId, hp: Math.round(p.hp), st: p.state, w: p.cur,
         rl: p.reloadUntil > now ? 1 : 0, stn: p.stunnedUntil > now ? 1 : 0, cr: p.crouch && !p.vehicleId ? 1 : 0, gl: p.glide && !p.vehicleId ? (inventory.hasItem(p, 'paraglider') ? 1 : 2) : 0, fl: p.fall && !p.vehicleId ? 1 : 0,
         wo: p.vehicleId && p.windowUntil > now ? 1 : undefined, // v27: pasażer wychylony przez okno
+        bl: p.bailUntil > now && !p.vehicleId && p.state === 'alive' ? r2(p.bailDur) : undefined, // v68: koziołkuje po wyskoku z auta
         sp: p.spottedUntil > now ? 1 : 0,
         ch: p.chaseUntil > now ? 1 : 0,
       })),
