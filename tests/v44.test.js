@@ -97,7 +97,7 @@ test('cichy skok: rzeczy na pick-upa, po 3/4 zgłoszenie bez blokady, sprzedaż 
   c.place('t0', pawn.x, pawn.z); g.handle('t0', { t: 'kombajn', a: 'sell' }); assert.equal(g.kombajn.state, 'active', 'bez pick-upa nie ma sprzedaży');
   park(pawn.x + 12, pawn.z); g.handle('t0', { t: 'kombajn', a: 'sell' });
   assert.equal(t.money - money, 20000); assert.equal(g.kombajn.state, 'idle'); assert.equal(g.map.home, null); assert.equal(g.stats.missions, 1);
-  c.advance(g.cfg.kombajnCooldownSec + 1); // pick-up wraca na rynek, zlecenie można wziąć znowu
+  c.advance(g.cfg.missionCooldownSec + 1); // pick-up wraca na rynek, zlecenie można wziąć znowu
   const n = g.map.kombajn.npc; c.place('t0', n.x, n.z + 1); g.handle('t0', { t: 'kombajn', a: 'accept' }); assert.equal(g.kombajn.state, 'active');
 });
 
@@ -134,7 +134,7 @@ test('zahaczenie niesioną rzeczą i cios łomem robią hałas, strzelać z łup
 test('porażki: zniszczony pick-up, zabezpieczenie przez policję, areszt całej ekipy; kieszenie przepadają', () => {
   let c = start(), { g } = c;
   g._vehicles.despawn(g, g.kombajn.vid); c.advance(0.1); assert.equal(g.kombajn.state, 'idle'); assert.ok(g.kombajn.readyAt > g.now); assert.equal(g.map.home, null);
-  c.advance(g.cfg.kombajnFailSec + 1); assert.ok(c.truck(), 'nowy pick-up na rynku');
+  c.advance(g.cfg.missionFailSec + 1); assert.ok(c.truck(), 'nowy pick-up na rynku');
 
   c = start(); g = c.g; c.door(); c.take('i', I.tv); c.door(); c.stow();
   const cop = c.P('c0'), b = K.bedPoint(c.truck()), m0 = cop.money; c.place('c0', b.x, b.z);

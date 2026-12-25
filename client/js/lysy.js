@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { heightAt } from '/shared/map.js';
 import { dist } from '/shared/geom.js';
+import { fmtWait } from '/shared/config.js';
 import * as SH from '/shared/lysy.js';
 import { textSprite } from './world.js';
 import { buildCharacter, setCharacterWeapon, blobShadow, buildVehicle, box, cyl, mat, bake } from './models.js';
@@ -360,7 +361,7 @@ export class LysyClient {
       if (!thief) return g.snap?.me?.lt ? { text: '[E] Łysy – odbierz traktor za powstrzymanie jego ludzi', action: () => g.net.send({ t: 'lysy', a: 'accept' }) } // v27
         : { text: 'Łysy: „Panie władzo, ja tu tylko podpisy pod kandydaturą zbieram”.' };
       if (lc.st === 2) return { text: '[E] Łysy – odbierz nagrodę i „furę marzeń”', action: () => g.net.send({ t: 'lysy', a: 'accept' }) };
-      if (lc.st === 3) return { text: 'Łysy: „Jak tam traktorek? Głosujcie na Łysego!”' };
+      if (lc.st === 3) return { text: `Łysy: „Jak tam traktorek? Następna kampania za ${fmtWait(lc.cd || 0)}”.` };
       return { text: '[E] Łysy – zlecenie „Na kopaninach”', action: () => this.open() };
     }
     return null;
@@ -376,9 +377,10 @@ export class LysyClient {
     const g = this.g, lc = this.lc || {}, S = g.setup;
     $('missionModal').querySelector('h2').textContent = 'Na kopaninach';
     let status, can = false;
-    if (lc.st === 3) status = 'Plakaty wiszą, nagroda wydana.';
+    if (lc.st === 3) status = `Plakaty wiszą, nagroda wydana. Następne zlecenie za ${fmtWait(lc.cd || 0)}.`;
     else if (lc.st === 2) status = 'Wszystko wisi! Zamknij okno i odbierz nagrodę [E].';
     else if (lc.st === 1) status = 'Ktoś z twojej drużyny już rozwiesza plakaty.';
+    else if (lc.cd > 0) status = `Łysy czeka na nowe plakaty z drukarni – wróć za ${fmtWait(lc.cd)}.`;
     else { status = 'Łysy czeka na odpowiedź. Bierzesz?'; can = true; }
     $('missionBody').innerHTML = `<p class="mission-quote">„Słuchaj, wybory za pasem, a ja potrzebuję, żeby cały powiat zobaczył moją łysinę. Rozwieś mi plakaty w pięciu miastach. Zrobisz to porządnie – dostaniesz furę, o jakiej ci się nie śniło. Czerwona jak Ferrari, 140 na liczniku, limitowana, a w całym powiecie drugiej takiej nie ma. Słowo Łysego!”</p>
       <ul class="mission-list"><li>Billboardy: <b>Jasło, Święcany, Gamrat, Szerzyny, Skołyszyn</b> – na placu w każdym mieście (zielone promienie, mapa [M])</li>
@@ -419,7 +421,7 @@ export class LysyClient {
       const r = 3.2 * k; ctx.globalAlpha = active ? 1 : 0.55; ctx.fillStyle = this.posted(b.i) ? '#22c55e' : '#f59e0b'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2 * k;
       ctx.fillRect(-r, -r, r * 2, r * 2); ctx.strokeRect(-r, -r, r * 2, r * 2); ctx.globalAlpha = 1;
     });
-    if (g.team === 'thieves') at(LY.npc.x, LY.npc.z, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: lc.st === 0 || lc.st === 2 ? 1 : 0.6 }));
+    if (g.team === 'thieves') at(LY.npc.x, LY.npc.z, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: (lc.st === 0 && !lc.cd) || lc.st === 2 ? 1 : 0.6 }));
     else if (g.snap?.me?.lt) at(LY.npc.x, LY.npc.z, () => pin(ctx, 'misja', PIN * MISSION_PIN)); // v27: policjant może odebrać traktor
   }
 }

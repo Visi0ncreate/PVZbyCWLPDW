@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { heightAt, collidersInBox } from '/shared/map.js';
 import { dist } from '/shared/geom.js';
+import { fmtWait } from '/shared/config.js';
 import * as SH from '/shared/rotex.js';
 import { cellarRoom } from './interiorsHeist.js';
 import { textSprite } from './world.js';
@@ -282,7 +283,7 @@ export class RotexClient {
     }
     if (dist(me.x, me.z, R.fneg.x, R.fneg.z) < SH.NPC_R && Math.abs(me.y - R.y) < 1.5 && !at(R.liftTop, SH.SPOT_R + 0.4)) { // przy drzwiach windy [E] należy do windy
       if (!thief) return { text: 'T. Fnęg: „Dzień dobry, panie władzo. Inwentaryzacja, nic ciekawego”.' };
-      if (rc.st === 2) return { text: 'T. Fnęg: „Simon zadowolony. Na dziś koniec, idź już”.' };
+      if (rc.st === 2) return { text: `T. Fnęg: „Simon zadowolony. Następna dostawa za ${fmtWait(m.cd || 0)}”.` };
       return { text: '[E] T. Fnęg – zlecenie „Dostawa z Rotexu”', action: () => this.open() };
     }
     if (at(R.stairsTop)) return rc.st === 1 ? { text: '[E] Zejdź do piwnicy', action: () => g.net.send({ t: 'rotex', a: 'stairs' }) } : { text: '{klodka-zamknieta} Drzwi do piwnicy – zamknięte na klucz' };
@@ -312,9 +313,9 @@ export class RotexClient {
     const g = this.g, rc = this.rc || {}, m = this.me || {}, S = g.setup;
     $('missionModal').querySelector('h2').textContent = 'Dostawa z Rotexu';
     let status, can = false;
-    if (rc.st === 2) status = 'Towar dostarczony – na dziś koniec.';
+    if (rc.st === 2) status = `Towar dostarczony. Następna dostawa za ${fmtWait(m.cd || 0)}.`;
     else if (rc.st === 1) status = 'Ktoś z twojej drużyny już wynosi palety.';
-    else if (m.cd > 0) status = `T. Fnęg musi odczekać po ostatniej wpadce: ${m.cd} s.`;
+    else if (m.cd > 0) status = `T. Fnęg musi odczekać po ostatniej wpadce: ${fmtWait(m.cd)}.`;
     else { status = 'T. Fnęg czeka na odpowiedź. Bierzesz?'; can = true; }
     const full = S.rotexReward ?? 20000, bonus = Math.round((S.rotexSilentBonus ?? 0.5) * 100);
     $('missionBody').innerHTML = `<p class="mission-quote">„Słuchaj, ja tu jestem tylko kierownikiem zmiany. Drzwi do piwnicy na zapleczu dziś… przypadkiem nie będą zamknięte. Na dole stoi dziesięć palet – mają trafić do dostawczaka przy rampie, a potem do Simona w Gamracie. Jedź przez Święcany, tak jak się umawialiśmy. I uważaj na ochroniarza z latarką – jak cię zobaczy, to mnie tu nie było.”</p>
@@ -370,7 +371,7 @@ export class RotexClient {
       const v = this.van();
       if (v) { const [vx, vy] = P(v.x, v.z); if (inView(vx, vy)) { ctx.strokeStyle = thief ? '#f59e0b' : '#ef4444'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
-    if (thief && rc.st !== 2) at(R.fneg.x, R.fneg.z, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: rc.st === 0 && !m.cd ? 1 : 0.55 }));
+    if (thief) at(R.fneg.x, R.fneg.z, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: rc.st === 0 && !m.cd ? 1 : 0.55 }));
     if (!thief && rc.al && active) at(R.b.x, R.b.z, () => waypoint(ctx, k, '#ef4444', now));
   }
 }

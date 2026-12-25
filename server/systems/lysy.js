@@ -1,4 +1,4 @@
-// v17: misja „Na kopaninach” (dla złodziei, jedna na rundę):
+// v17: misja „Na kopaninach” (dla złodziei, v67: wraca po przerwie):
 //   1. W willi w środku lasu Kopaniny stoi Łysy [E] – zleca rozwieszenie 5 plakatów wyborczych
 //      (Jasło, Święcany, Gamrat, Szerzyny, Skołyszyn) i obiecuje „furę marzeń”.
 //   2. W każdym z tych miast na placu stoi billboard: na pomost wchodzi się po drabinie (v42: idąc prosto na nią),
@@ -9,7 +9,7 @@
 //      (140 km/h, w terenie 130) do garażu złodzieja, który odebrał nagrodę (stoi od razu przed willą).
 //   v27: policjant, który powstrzymał złodziei w tej misji (zerwał plakat albo powalił / skuł złodzieja, który ją robił),
 //   może pójść do Łysego [E] i dostaje policyjnego Ursusa do swojego garażu (raz na rundę, każdy taki policjant).
-import { TEAMS } from '../../shared/config.js';
+import { TEAMS, fmtWait } from '../../shared/config.js';
 import { LIMITED_TRACTOR, LIMITED_TRACTOR_POLICE } from '../../shared/vehicles.js';
 import { dist } from '../../shared/geom.js';
 import { heightAt, townAt } from '../../shared/map.js';
@@ -19,8 +19,17 @@ const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
 const L = (g) => g.map.lysy;
 
 export function initLysy(g) {
-  g.lysy = { state: 'idle', by: null, posted: L(g).boards.map(() => false), alerted: new Set(), hangs: new Map(), no: 0, crew: new Set(), stoppers: new Set(), copGift: new Set() };
+  g.lysy = { state: 'idle', by: null, readyAt: g.now, posted: L(g).boards.map(() => false), alerted: new Set(), hangs: new Map(), no: 0, crew: new Set(), stoppers: new Set(), copGift: new Set() };
 }
+
+// v67: nowe zlecenie po przerwie – tablice znów są puste. Policjanci zachowują prawo do traktora (i to, że już go dostali).
+function renew(g) {
+  const { no, stoppers, copGift } = g.lysy;
+  initLysy(g);
+  Object.assign(g.lysy, { no, stoppers, copGift });
+}
+// zlecenie przepadło (ekipa trzymała je za długo)
+export function expire(g) { renew(g); g.lysy.readyAt = g.now + g.cfg.missionFailSec; }
 
 export const nearNpc = (g, p) => dist(p.x, p.z, L(g).npc.x, L(g).npc.z) <= NPC_R;
 const boardName = (b) => `billboard w ${b.town === 'Jasło' ? 'Jaśle' : b.town === 'Święcany' ? 'Święcanach' : b.town === 'Skołyszyn' ? 'Skołyszynie' : b.town === 'Gamrat' ? 'Gamracie' : b.town === 'Szerzyny' ? 'Szerzynach' : b.town}`;
@@ -32,9 +41,10 @@ export function accept(g, p) {
   if (p.state !== 'alive' || p.vehicleId) return;
   if (!nearNpc(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do Łysego (willa w lesie Kopaniny).' });
   if (!g.mine(p)) return copReward(g, p);
-  if (M.state === 'done') return g.notifyPlayer(p, { kind: 'error', text: 'Łysy: „Plakaty wiszą, traktor wydany. Głosujcie na Łysego!”' });
+  if (M.state === 'done') return g.notifyPlayer(p, { kind: 'error', text: `Łysy: „Plakaty wiszą, traktor wydany. Następna kampania za ${fmtWait(M.readyAt - g.now)}!”` });
   if (M.state === 'return') return finish(g, p);
   if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: `Łysy: „No dalej, zostało ${left(g)} plakatów!”` });
+  if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Łysy: „Drukarnia nie wyrabia. Wróć za ${fmtWait(M.readyAt - g.now)}”.` });
   Object.assign(M, { state: 'active', by: p.id, no: M.no + 1 });
   M.alerted.clear(); M.crew.clear(); M.crew.add(p.id);
   g.notifyPlayer(p, { kind: 'mission', text: 'Łysy: „Pięć plakatów, pięć miast: Jasło, Święcany, Gamrat, Szerzyny, Skołyszyn. Na każdym placu stoi billboard – wejdź po drabinie i wieszaj [E]. A potem wracaj po furę, o jakiej ci się nie śniło!”', ttl: 18 });
@@ -45,7 +55,7 @@ export function accept(g, p) {
 function finish(g, p) {
   const M = g.lysy, LY = L(g);
   const reward = Math.round(g.cfg.lootThreshold * g.cfg.lysyRewardShare); // v24: 20% celu
-  M.state = 'done';
+  M.state = 'done'; M.readyAt = g.now + g.cfg.missionCooldownSec;
   g.teamBank += reward;
   g.stats.deposited += reward;
   g.stats.lysy = (g.stats.lysy || 0) + 1;
@@ -148,6 +158,7 @@ function complete(g, h) {
 }
 
 export function update(g, now) {
+  if (g.lysy?.state === 'done' && now >= g.lysy.readyAt) renew(g);
   const M = g.lysy; if (!M) return;
   const boards = L(g).boards;
   for (const h of [...M.hangs.values()]) {
@@ -174,6 +185,7 @@ export function snapshotCommon(g) {
   const M = g.lysy; if (!M) return undefined;
   return {
     st: M.state === 'idle' ? 0 : M.state === 'active' ? 1 : M.state === 'return' ? 2 : 3,
+    cd: M.state === 'idle' || M.state === 'done' ? Math.max(0, Math.ceil(M.readyAt - g.now)) : 0,
     b: M.posted.map((x) => (x ? 1 : 0)).join(''),
     hg: [...M.hangs.values()].map((h) => ({ b: h.b, pid: h.pid, tr: h.tear ? 1 : 0, pr: Math.round(Math.min(1, (g.now - h.t0) / h.dur) * 100) / 100 })),
   };
