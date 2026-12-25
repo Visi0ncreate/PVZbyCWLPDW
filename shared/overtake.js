@@ -31,9 +31,23 @@ function limits(c, hw) {
   return [-(0.75 * w - hw + 0.2), c.turn ? 0.6 : 0.25 * w - hw + 0.2];
 }
 
+// v69: czy przed miejscem, w którym auto i tak musi stanąć (stop – m od środka auta do linii świateł albo przystanku), stoi już inne auto
+// i nie ma za nim miejsca na powrót na pas? Wtedy nie wolno go objeżdżać – trzeba stanąć za nim.
+export function leadBefore(c, items, stop) {
+  const half = c.type.len / 2, hw = c.type.wid / 2;
+  if (c.turn || stop < 0) return false;
+  return items.some((o) => {
+    if (!o.still) return false;
+    const rx = o.x - c.x, rz = o.z - c.z; if (rx * rx + rz * rz > (REACH + 8) ** 2) return false;
+    const { d, q } = project(c, o.x, o.z), a = Math.abs(Math.cos(o.yaw - c.lane.yaw)), b = Math.sqrt(Math.max(0, 1 - a * a)), al = a * o.hl + b * o.hw, bl = b * o.hl + a * o.hw;
+    return d > 0 && d < REACH && Math.abs(q) < bl + hw + GAP - 0.1 && Math.abs(q - c.lat) < bl + hw && d + al + 2 * half + 7 > stop; // drugi warunek: już go mija
+  });
+}
+
 // items: przeszkody { x, z, yaw, hl, hw, v (prędkość wzdłuż własnego kierunku), npc }; still – czy wolno je omijać.
+// behind – ma stanąć za stojącym autem, a nie je omijać (v69).
 // Ustawia c.latT i zwraca { v – najwyższa prędkość, wait – czeka na wolny przeciwny pas, back – musi się cofnąć }.
-export function plan(c, items) {
+export function plan(c, items, behind = false) {
   const half = c.type.len / 2, hw = c.type.wid / 2, near = [], coming = [];
   for (const o of items) {
     const rx = o.x - c.x, rz = o.z - c.z, r = Math.hypot(rx, rz); if (r > 95) continue;
@@ -52,13 +66,13 @@ export function plan(c, items) {
   for (const e of block) for (const s of [-1, 1]) { const t = e.q + s * (e.bl + hw + GAP); if (t >= lo && t <= hi && free(t)) cand.push(t); }
   cand.sort((a, b) => Math.abs(a) + Math.abs(a - c.latT) * 0.6 - Math.abs(b) - Math.abs(b - c.latT) * 0.6);
   const end = Math.max(...block.map((e) => e.d + e.al)) + half + 7;
-  for (const t of cand) {
+  if (!behind) for (const t of cand) {
     const cross = t - hw < -0.25 * c.lane.e.w - 0.1, out = c.lat - hw < -0.25 * c.lane.e.w - 0.3; // wjazd na przeciwny pas; już na nim jest
     if (cross && !out) { const T = end / Math.max(4, Math.min(PASS_SPEED, c.speed + 2)) + 0.6; if (coming.some((e) => hits(t, e, 0.2) && e.d > -4 && e.d < end + e.v * T)) continue; }
     c.latT = t; return limitFor(c, block, half, hw);
   }
   // nie ma jak przejechać: zostaje w swoim pasie i czeka z zapasem miejsca na wykręcenie
-  if (Math.abs(c.lat) < 0.5) c.latT = 0;
+  if (behind || Math.abs(c.lat) < 0.5) c.latT = 0;
   const r = limitFor(c, block.map((e) => ({ ...e, room: 4.6 })), half, hw); r.wait = true; return r;
 }
 // Prędkość, przy której auto zdąży zjechać w bok przed przeszkodą.

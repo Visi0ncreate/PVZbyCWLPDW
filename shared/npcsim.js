@@ -3,12 +3,12 @@
 // (wygładza ruch między snapshotami) i zgłasza potrącenia / zderzenia swojego pojazdu.
 //  • przechodnie chodzą po chodnikach wokół kwartałów, uciekają po strzałach, przewracają się potrąceni,
 //  • cywilne auta jeżdżą szosami i ulicami miast prawym pasem, stają na czerwonym, ustępują pierwszeństwa,
-//    hamują przed ludźmi, a stojące auta omijają (v64, shared/overtake.js), autobusy zatrzymują się na przystankach. Po zderzeniu stają
+//    hamują przed ludźmi, a stojące auta omijają (v64, shared/overtake.js), chyba że same zaraz muszą stanąć – wtedy stają za nimi (v69), autobusy zatrzymują się na przystankach. Po zderzeniu stają
 //    (światła awaryjne), a mocno rozbite wybuchają i po chwili pojawiają się gdzie indziej. Autobusy się nie psują (v57).
 //    Graf dróg, światła i tory jazdy: shared/traffic.js.
 import { wrapAngle, boxHit } from './geom.js';
 import { resolveCircle, heightAt } from './map.js';
-import { plan, slide } from './overtake.js';
+import { plan, slide, leadBefore } from './overtake.js';
 import { trafficOf, laneOf, laneExits, turnOf, turnPose, roundBlocks, civType, signalState } from './traffic.js';
 
 export const NPC_PED_RANGE = 190;   // przechodnie wysyłani graczowi w tym promieniu (m)
@@ -211,6 +211,8 @@ export class NpcSim {
       if (c.wreckUntil > now) { this.release(c); continue; }
       if (c.wreckUntil) { c.wreckUntil = 0; c.hp = 100; this.spawnCar(c, viewers); } // wrak znika, auto pojawia się w innym miejscu
       if (c.stuck > 40 && viewers.every((v) => Math.hypot(v.x - c.x, v.z - c.z) > 130)) this.spawnCar(c, viewers); // utknęło za czyimś autem
+      const near = cars.filter((o) => o.npc !== c && Math.abs(o.x - c.x) < 95 && Math.abs(o.z - c.z) < 95);
+      let behindLead = false; // v69: przed nami stoi auto, a my też zaraz musimy stanąć
       const L = c.lane, fx = Math.sin(c.yaw - c.dyaw - c.latYaw), fz = Math.cos(c.yaw - c.dyaw - c.latYaw);
       let v = L.limit * c.style * (c.type.slow || 1) * (c.hp < 50 ? 0.6 : 1), held = false;
       const stopIn = (d) => { v = Math.min(v, d <= 0.15 ? 0 : Math.sqrt(9 * d)); }; // hamowanie 4,5 m/s² tak, żeby stanąć za d metrów
@@ -219,16 +221,18 @@ export class NpcSim {
       else {
         const tn = turnOf(L, c.next), end = L.len - c.s; v = Math.min(v, Math.sqrt(tn.v * tn.v + 6 * end));
         const node = L.to, d = L.stopS - c.half - 0.4 - c.s; // do linii zatrzymania
-        if (node.arms.length >= 3 && c.hold !== node && d < c.speed * c.speed / 9 + 9) {
+        const lead = node.arms.length >= 3 && c.hold !== node && d < 50 && leadBefore(c, near, d + c.half); // stoi ktoś między nami a linią: o wjeździe decydujemy wcześniej
+        if (node.arms.length >= 3 && c.hold !== node && (lead || d < c.speed * c.speed / 9 + 9)) {
           if (this.mayEnter(c, node, Math.max(0, d), time)) {
             this.release(c); c.hold = node; c.holdArm = L.arm; c.holdGroup = L.arm.group; c.holdLeft = tn.left;
             if (!this.holds.has(node)) this.holds.set(node, new Set()); this.holds.get(node).add(c);
-          } else { stopIn(d); held = true; }
+          } else { stopIn(d); held = true; behindLead = lead; }
         }
         if (c.type.bus) L.stops.forEach((s, k) => { // przystanek: postój 5 s
           const dd = s - c.s; if (c.stopDone === k || dd < -2) return;
-          if (dd < 0.6 && c.speed < 0.7) { if (!c.stopUntil) c.stopUntil = now + 5; if (now >= c.stopUntil) { c.stopUntil = 0; c.stopDone = k; return; } }
-          stopIn(dd); held = true;
+          const lead = dd < 30 && leadBefore(c, near, dd + c.half); behindLead ||= lead; // przystanek zajęty: postój za stojącym autem
+          if ((c.stopUntil || dd < 0.6 || lead && dd < 25) && c.speed < 0.7) { if (!c.stopUntil) c.stopUntil = now + 5; if (now >= c.stopUntil) { c.stopUntil = 0; c.stopDone = k; return; } }
+          stopIn(c.stopUntil ? 0 : dd); held = true;
         });
       }
       const look = Math.max(9, c.speed * c.speed / 9 + 5) + c.half;
@@ -238,7 +242,7 @@ export class NpcSim {
         const ahead = rx * fx + rz * fz, side = Math.abs(rx * fz - rz * fx), r = o.r || 0;
         if (ahead > 0 && ahead < look + r && side < 1.2 + r * 0.7) { stopIn(ahead - c.half - r - 1.5); jam = true; }
       }
-      const pass = plan(c, cars.filter((o) => o.npc !== c && Math.abs(o.x - c.x) < 95 && Math.abs(o.z - c.z) < 95));
+      const pass = plan(c, near, behindLead);
       let queue = held || pass.wait; if (pass.wait || pass.back) jam = true; v = Math.min(v, pass.v);
       for (const q of cars) { // jadące przed nami (także auto gracza) – trzymamy odstęp
         const o = q.npc || q; if (o === c || q.still) continue;
