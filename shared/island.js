@@ -101,9 +101,11 @@ export const POIS = {
 export const SZERZYNY_TATRY = [[237.51, 277.44], [276.15, 277.44]];
 // v46: zachodni wjazd do Święcan na wprost ulicy (dawniej ukośnie przez narożny kwartał – zostawał pusty plac asfaltu)
 export const SWIECANY_ZACHOD = [[738, 604], [760, 632.56], [783.46, 632.56]];
+// v72: zjazd z ronda do Słonecznej Doliny: prosto w ulicę miasta (dawniej urywał się kilka metrów przed skrajną ulicą, między dwiema przecznicami)
+export const SLONECZNA_RONDO = [[580.54, 194], [580.54, 175.98]];
 export const ROADS = [
   // północna i zachodnia obwodnica: baza #1 → Skołyszyn → góry → baza #2
-  [[1130, 192], [1055, 196], [900, 196], [780, 200], [700, 196], [590, 194], [460, 194], [400, 203], [330, 214], [245, 262], [237.51, 277.44], [212, 330], [205, 396], [195, 470], [160, 560], [175, 602]],
+  [[1130, 192], [1055, 196], [900, 196], [780, 200], [700, 196], [580.54, 194], [460, 194], [400, 203], [330, 214], [245, 262], [237.51, 277.44], [212, 330], [205, 396], [195, 470], [160, 560], [175, 602]],
   // południowa obwodnica: Rotex → Święcany → baza #3
   [[175, 602], [300, 616], [450, 612], [528, 606], [546, 604], [690, 598], [738, 604], [748, 706], [880, 708], [1030, 738], [1080, 716], [1115, 710]],
   // wschodnia droga: baza #1 → komenda → Gamrat → Święcany
@@ -125,8 +127,8 @@ export const ROADS = [
   [[682, 252], [740, 266], [800, 270], [880, 282], [1000, 280], [1060, 300]],
   // Orlen ↔ Jasło (most na Dopływie Klonowym)
   [[682, 252], [686, 300], [690, 352]],
-  // Skołyszyn ↔ obwodnica (wjazd od południa)
-  [[590, 194], [590, 180]],
+  // Słoneczna Dolina ↔ obwodnica (wjazd od południa, z ronda)
+  SLONECZNA_RONDO,
   // Gamrat
   [[1000, 500], [1062, 500]],
   // Święcany ↔ obwodnica
@@ -159,13 +161,13 @@ export const VOLCANO_PARK = { c: [191.5, 124], hw: 11, hd: 11 }; // hw/hd w metr
 export const TRUCK_GARAGE = { c: [897, 622] };
 export const ARTUR_SHED = { c: [982, 271] };
 export const VOLCANO_ROUTE_A = [[1060, 300], [1030, 350], [1010, 410], [1000, 500], [965, 532], [930, 562], [940, 606]]; // odwrócona: od Święcan w górę
-export const VOLCANO_ROUTE_B = [[1000, 280], [1060, 300], [1055, 196], [900, 196], [780, 200], [700, 196], [590, 194], [460, 194], [400, 203]];
+export const VOLCANO_ROUTE_B = [[1000, 280], [1060, 300], [1055, 196], [900, 196], [780, 200], [700, 196], [580.54, 194], [460, 194], [400, 203]];
 
 // v11: trasa misji „Przewóz tajnego towaru”: port → na zachód, obok Bazy #2 → północna
 // obwodnica → latarnia morska. Wierzchołki pokrywają się z drogami powyżej (jazda po istniejących drogach).
 export const MISSION_ROUTE = [
   [337, 711], [318, 680], [300, 616], [175, 602], [160, 560], [195, 470], [205, 396], [212, 330], [245, 262], [330, 214],
-  [460, 194], [590, 194], [700, 196], [780, 200], [900, 196], [1055, 196], [1130, 192], [1190, 190], [1268, 184],
+  [460, 194], [580.54, 194], [700, 196], [780, 200], [900, 196], [1055, 196], [1130, 192], [1190, 190], [1268, 184],
 ];
 
 // v29: misja „Dostawa z Rotexu” (zamiast napadu na Rotex). Trasa GPS dostawczaka: zjazd spod Rotexu na południową
@@ -184,7 +186,7 @@ export const ROUND = { R: 17, r: 8.5, lane: 12.7, core: 3.4, lift: 0.26 };
 export const ROUNDABOUTS = [
   { c: [1010, 410], y: 5, deco: 'cuffs' },     // przed komendą: wielkie kajdanki
   { c: [690, 598], y: 5.1, deco: 'fountain' }, // południowy wjazd do Jasła: fontanna
-  { c: [590, 194], y: 7.5, deco: 'loot' },     // wjazd do Skołyszyna: worek z łupem i sztabki złota
+  { c: [580.54, 194], y: 7.5, deco: 'loot' },     // wjazd do Skołyszyna: worek z łupem i sztabki złota
 ];
 export const ROTEX_VIA = 'Zielone Pola';
 

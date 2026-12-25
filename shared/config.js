@@ -37,7 +37,6 @@ export const CONFIG = {
   heistDurationSec: 20,
   heistAlertAfterSec: 5,
   heistCooldownSec: 180,
-  heistRadius: 7,
   lootPawn: [6000, 9000],
   lootShop: [1500, 2500],
   lootFuel: [3500, 5000],       // Orlen

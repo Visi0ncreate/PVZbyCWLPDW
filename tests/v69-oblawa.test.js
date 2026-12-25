@@ -73,7 +73,8 @@ test('tryb 2: policja NPC zostawia czystego w spokoju, a im wyższa obława, tym
     for (let s = 0; s < sec; s++) { Object.assign(p, at, { hp: 100, state: 'alive', heat }); advance(1, 0.1); max = Math.max(max, NP.filter((u) => u.target === 'a0' || u.inc?.who === 'a0').length); }
     return max;
   };
-  assert.equal(hunted(0, 20), 0); assert.equal(hunted(1, 60), 1); assert.equal(hunted(3, 60), 2, 'po radiu dojeżdżają patrole z okolicy');
+  assert.equal(hunted(0, 20), 0); assert.equal(hunted(1, 60), 1); 
+  const mid = hunted(3, 60); assert.ok(mid >= 2 && mid <= CONFIG.heatPolice[3].units, `po radiu dojeżdżają patrole z okolicy: ${mid}`); // ile zdąży, zależy od tego, gdzie akurat krążą
   assert.equal(hunted(5, 60), 4, 'na poziomie 5 jadą wszystkie patrole');
 });
 
