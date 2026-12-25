@@ -388,7 +388,7 @@ export class LysyClient {
       <ul class="mission-list"><li>Billboardy: <b>Jastrzębie Miasto, Zielone Pola, Strefa Przemysłowa, Ciche Wzgórza, Słoneczna Dolina</b> – na placu w każdym mieście (zielone promienie, mapa [M])</li>
       <li>Idź prosto na drabinę – sam się po niej wspinasz, <b>[E]</b> przy tablicy – wieszanie plakatu (${S.lysyHangSec ?? 10} s, nie schodź z pomostu)</li>
       <li>Policja dostaje cynk, gdy wjedziesz do miasta z billboardem, i przy każdym wieszaniu – może wejść na pomost i zerwać plakat</li>
-      <li>Nagroda: <b>${fmtM(S.lysyReward ?? 25000)}</b> do sejfu i <b>limitowana fura</b> do twojego garażu</li></ul>
+      <li>Nagroda: <b>${fmtM(S.lysyReward ?? 25000)}</b> i <b>limitowana fura</b> dla szefa misji</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
     const btn = $('missionAccept'); btn.disabled = !can;
     btn.onclick = () => { g.net.send({ t: 'lysy', a: 'accept' }); g.closeMission(); };

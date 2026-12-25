@@ -7,7 +7,7 @@
 //      latarki (bez zasłony) dłużej niż chwilę, włącza alarm: policja od razu dostaje zgłoszenie. Bez alarmu
 //      zgłoszenie przychodzi dopiero po ostatniej palecie (ktoś zauważył wyjeżdżający dostawczak).
 //   4. Dostawczakiem z 10 paletami przez Święcany do Simona kicked w Gamracie: zatrzymać się na znaczniku przed nim.
-//      Nagroda do sejfu: rotexRewardShare celu × wytrzymałość auta (im więcej szkód, tym mniej) × 1,5 bez alarmu.
+//      Nagroda dla szefa misji: rotexRewardShare celu × wytrzymałość auta (im więcej szkód, tym mniej) × 1,5 bez alarmu.
 //   5. v37: po zatrzymaniu wokół dostawczaka pojawia się kółko, a złodzieje rozpakowują palety: [E] przy tylnych
 //      drzwiach, rotexUnpackSec na paletę. Wszystkie rozpakowane = wygrana. Policjant stojący w kółku pieszo
 //      wstrzymuje rozpakowywanie, a po rotexCaptureSec bez przerwy przejmuje towar (rotexCaptureReward).
@@ -310,15 +310,14 @@ function succeed(g, v) {
   g._vehicles.despawn(g, v.id);
   M.vanId = null;
   for (const P of M.pallets) P.at = 'done';
-  g.teamBank += reward;
-  g.stats.deposited += reward;
+  const boss = g._squads.payBoss(g, 'rotex', reward, drv || [...M.crew].map((id) => g.players.get(id)).find((q) => q && g.mine(q))); // v74
   g.stats.rotex = (g.stats.rotex || 0) + 1;
   g.stats.missions = (g.stats.missions || 0) + 1;
   for (const id of M.crew) { const q = g.players.get(id); if (q && g.mine(q)) q.missions = (q.missions || 0) + 1; }
   const dmg = Math.round((1 - hpK) * 100);
   heat.addAll(g, M.crew, g.cfg.heat.missionDone);
   g.fx({ k: 'rxDone', x: v.x, z: v.z });
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Kierownik Sprzedaży: „Wszystko jest, dobra robota”. ${fmt(reward)} trafia do sejfu${M.alarm ? '' : ' (z premią za cichą robotę +50%)'}${dmg > 0 ? ` – auto uszkodzone w ${dmg}%, więc mniej kasy` : ' – auto bez rysy'}.`, ttl: 16 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Kierownik Sprzedaży: „Wszystko jest, dobra robota”. ${fmt(reward)} dla szefa misji (${boss?.name || '?'})${M.alarm ? '' : ' (z premią za cichą robotę +50%)'}${dmg > 0 ? ` – auto uszkodzone w ${dmg}%, więc mniej kasy` : ' – auto bez rysy'}.`, ttl: 16 });
   g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'rotex', text: 'Dostawczak z Cichego Sklepu dojechał do Strefy Przemysłowej – towar zniknął.' });
 }
 

@@ -79,14 +79,14 @@ test('kółko: wyjście zeruje licznik, w radiowozie i poza kółkiem się nie l
 // t (gracz) staje przy tylnych drzwiach i zaczyna rozpakowywać
 function atRear(c, id) { const r = rearPoint(c.v); if (c.P(id).vehicleId) c.game._vehicles.exit(c.game, c.P(id), true); Object.assign(c.P(id), { x: r.x, y: c.v.y, z: r.z }); c.game.handle(id, { t: 'rotex', a: 'unpack' }); }
 
-test('rozpakowywanie: samo czekanie nic nie daje; 10 palet [E] = wygrana i kasa do sejfu', () => {
-  const c = parked(), { game, advance, M } = c, bank = game.teamBank;
+test('rozpakowywanie: samo czekanie nic nie daje; 10 palet [E] = wygrana i kasa dla szefa misji', () => {
+  const c = parked(), { game, advance, M, P } = c, cash = P('t0').money;
   advance(100); assert.equal(M.state, 'active'); assert.equal(M.un.n, 0);
   for (let i = 1; i <= PALLETS; i++) {
     atRear(c, 't0'); advance(game.cfg.rotexUnpackSec + 0.1);
     if (i < PALLETS) { assert.equal(M.un.n, i); assert.equal(M.pallets.filter((p) => p.at === 'out').length, i); }
   }
-  assert.equal(M.state, 'done'); assert.ok(game.teamBank > bank);
+  assert.equal(M.state, 'done'); assert.ok(P('t0').money > cash); assert.equal(game.teamBank, 0);
 });
 
 test('rozpakowywanie: we dwóch naraz szybciej; policjant ani ktoś z dala od drzwi nie rozpakuje', () => {

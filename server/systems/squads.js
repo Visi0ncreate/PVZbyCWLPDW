@@ -1,6 +1,6 @@
-// v74: ekipy z laptopa złodziei [X]. Szef wybiera misję albo napad i zaprasza kolegów, a zlecenie należy tylko do nich:
+// v74: ekipy z laptopa złodziei [X]. Misję bierze się u zleceniodawcy, a napad wybiera w laptopie; szef zaprasza kolegów i zlecenie należy tylko do nich:
 //  – reszta drużyny (w trybie 2: reszta tej samej ekipy) nie może go zacząć ani się w nie wtrącić, dopóki nie dostanie zaproszenia;
-//  – kto po prostu pójdzie do zleceniodawcy i weźmie misję, zostaje szefem jednoosobowej ekipy (może potem kogoś zaprosić);
+//  – kto weźmie misję, zostaje jej szefem: misja sama pojawia się w laptopie, może kogoś zaprosić, a cała nagroda jest jego (payBoss);
 //  – gdy w trwającym zleceniu są co najmniej dwie osoby, wokół szefa jest koło; kto z niego wyjdzie, ma squadReturnSec na powrót;
 //  – napad w kilka osób daje większy łup (squadLoot), dzielony po równo;
 //  – po skończonym zleceniu ekipa się rozpada.
@@ -38,7 +38,7 @@ export function denied(g, p, job) {
   if (!thief(p)) return null;
   const S = owner(g, p, job), my = of(g, p);
   if (S && S !== my) return `To zlecenie należy do innej ekipy (${names(g, S)}). Poproś szefa o zaproszenie w laptopie [X].`;
-  if (my && my.job !== job && (my.on || my.m.size > 1)) return `Twoja ekipa ma teraz inne zlecenie: ${jobName(g.map, my.job)}. Zmień je w laptopie [X].`;
+  if (my && my.job !== job && (my.on || (my.m.size > 1 && !(isMission(job) && my.boss === p.id)))) return `Twoja ekipa ma teraz inne zlecenie: ${jobName(g.map, my.job)}. Zmień je w laptopie [X].`;
   return null;
 }
 export function guard(g, p, job, fn) {
@@ -50,7 +50,11 @@ export function guard(g, p, job, fn) {
 // Gracz właśnie zaczął zlecenie: jego ekipa (albo nowa, jednoosobowa) je przejmuje.
 export function claim(g, p, job) {
   const S = of(g, p) || create(g, p, job);
-  S.job = job; if (!S.on) begin(g, S);
+  if (S.job !== job) { S.job = job; S.inv.clear(); }
+  if (!S.on) {
+    begin(g, S);
+    if (isMission(job) && S.boss === p.id && [...g.players.values()].some((q) => thief(q) && q.crew === p.crew && !S.m.has(q.id))) say(g, p, `Masz misję: ${jobName(g.map, job)}. Możesz zaprosić kolegów w laptopie [X].`);
+  }
   return S;
 }
 function begin(g, S) {
@@ -62,6 +66,20 @@ function begin(g, S) {
 }
 // Kto zaczyna daleko od szefa, ma więcej czasu na dojazd niż ktoś, kto z koła wyszedł.
 function gather(g, S, id) { const q = g.players.get(id); if (!inCircle(g, S, q)) S.out.set(id, g.now + g.cfg.squadGatherSec); }
+
+// ---------------------------------------------------------------- nagroda za misję
+// Całą nagrodę dostaje szef misji, w gotówce. by = kto właśnie kończy zlecenie (gdy misja nie ma już ekipy).
+export function bossOf(g, key, by = null) {
+  const M = g[key], S = [...g.squads.values()].find((q) => q.job === key && q.on && (M.side == null || q.side === M.side));
+  const ok = (q) => q && q.state !== 'jailed' && !q.left;
+  return [S?.boss, ...(S?.m || []), by?.id, M.by].map((id) => g.players.get(id)).find(ok) || null;
+}
+export function payBoss(g, key, sum, by = null) {
+  const q = bossOf(g, key, by); if (!q || !(sum > 0)) return q;
+  q.money += sum; q.stolen += sum; g.stats.totalLoot += sum;
+  say(g, q, `Nagroda za misję: +$${sum.toLocaleString('en-US')}. Zanieś gotówkę do sejfu!`, 'loot', 10);
+  return q;
+}
 
 // ---------------------------------------------------------------- laptop
 export function handle(g, p, m) {
@@ -80,27 +98,21 @@ export function handle(g, p, m) {
 }
 function plan(g, p, job) {
   if (!jobOk(g.map, job)) return;
-  const S = of(g, p), M = g[job];
+  if (isMission(job)) return err(g, p, 'Misję bierze się u zleceniodawcy. W laptopie pojawi się sama.');
+  const S = of(g, p);
   if (S?.job === job) return;
   if (S && S.boss !== p.id) return err(g, p, 'Zlecenie wybiera szef ekipy.');
   if (S?.on) return err(g, p, 'Najpierw skończcie to, co robicie, albo rozwiąż ekipę.');
   const O = owner(g, p, job); if (O) return err(g, p, `To zlecenie należy do innej ekipy (${names(g, O)}). Poproś szefa o zaproszenie w laptopie [X].`);
-  if (isMission(job) && busy(M) && M.side != null && M.side !== p.crew) return err(g, p, 'To zlecenie robi teraz konkurencja.');
-  if (left(g, p, job) > 0) return err(g, p, 'To zlecenie jeszcze nie jest gotowe.');
+  if (isShop(job) && (g.targetReadyAt.get(+job.slice(1)) || 0) > g.now) return err(g, p, 'To zlecenie jeszcze nie jest gotowe.');
   if (S) { S.job = job; S.at = g.now; S.inv.clear(); return all(g, S, `Nowy plan ekipy: ${jobName(g.map, job)}.`); }
   create(g, p, job);
   say(g, p, `Plan: ${jobName(g.map, job)}. Zaproś ekipę albo jedź sam.`);
 }
-// ile sekund zlecenie jeszcze odpoczywa
-function left(g, p, job) {
-  if (isShop(job)) return (g.targetReadyAt.get(+job.slice(1)) || 0) - g.now;
-  if (!isMission(job) || busy(g[job])) return 0;
-  return Math.max(g[job].readyAt, g.crewDone?.[job].get(p.crew) || 0) - g.now;
-}
 const taken = (g, q) => { const S = of(g, q); return !!S && (S.on || S.m.size > 1); };
 function invite(g, p, t) {
   const S = of(g, p);
-  if (!S || S.boss !== p.id) return err(g, p, 'Zaprasza tylko szef ekipy. Najpierw wybierz misję albo napad.');
+  if (!S || S.boss !== p.id) return err(g, p, 'Zaprasza tylko szef ekipy. Najpierw weź misję u zleceniodawcy albo wybierz napad.');
   if (!thief(t) || t === p || t.crew !== p.crew || !t.connected || S.m.has(t.id) || S.inv.has(t.id)) return;
   if (S.on && isShop(S.job)) return err(g, p, 'Napad już trwa. Ekipę zbiera się przed nim.');
   if (S.m.size + S.inv.size >= g.cfg.squadMax) return err(g, p, `Ekipa ma najwyżej ${g.cfg.squadMax} osób.`);
@@ -184,8 +196,7 @@ export function update(g, now, dt) {
     if (!g.squads.has(S.id)) continue;
     if (isMission(S.job)) {
       const M = g[S.job];
-      if (S.on ? !busy(M) || M.no !== S.no : false) { finished(g, S); continue; }
-      if (!S.on && busy(M) && (M.side == null || M.side === S.side)) begin(g, S);
+      if (!busy(M) || M.no !== S.no) { finished(g, S); continue; }
     } else if (S.on && S.job === 'jeweler') {
       if ([...S.m].some((id) => g._jeweler.robbing(g, g.players.get(id)))) S.quietAt = 0;
       else if (!S.quietAt) S.quietAt = now;

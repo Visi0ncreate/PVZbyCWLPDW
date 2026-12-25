@@ -189,10 +189,10 @@ test('misja: samolot – 10 uderzeń łomem, zgłoszenie dla policji, lądowanie
   // v30: sam przelot nad dachem (60 m/s, 10 m wyżej) wystarcza – samolot parkuje automatycznie
   advance(0.1);
   assert.equal(game.mission.state, 'idle');
-  // v24: 35% celu jako gotówka załogi (po równo), sejf bez zmian
+  // v74: 35% celu jako gotówka szefa misji, sejf bez zmian
   assert.equal(game.teamBank, 0);
   assert.equal(crew.reduce((a, q, i) => a + q.money - m0[i], 0), Math.round(game.cfg.lootThreshold * 0.35));
-  for (const [i, q] of crew.entries()) assert.equal(q.money - m0[i], Math.floor(35000 / crew.length));
+  for (const [i, q] of crew.entries()) assert.equal(q.money - m0[i], q.id === 't0' ? 35000 : 0);
   assert.ok(!game.vehicles.has(plane.id));
   for (const id of ['t0', 't1']) {
     const p = P(id);

@@ -239,7 +239,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
   2. W hangarze pojawia się *Furgon przemytnika* (duża furgonetka, VMAX 90 km/h, wolno przyspiesza). Nie ma go w sklepie ani w garażu.
   3. Na minimapie i mapie [M] pojawia się trasa po istniejących drogach: na zachód obok Bazy #2, północną obwodnicą do latarni morskiej. Postęp rośnie tylko wtedy, gdy bus jedzie wzdłuż trasy (do 35 m od niej), więc skróty nie działają.
   4. Po 30% trasy policja dostaje jedno zgłoszenie i od tej chwili widzi trasę oraz bus.
-  5. Bus trzeba zatrzymać na zielonym znaczniku przy latarni i oddać [E]. Drużyna dostaje wtedy **$30 000 do sejfu**, raz, a bus znika.
+  5. Bus trzeba zatrzymać na zielonym znaczniku przy latarni i oddać [E]. Bus znika, a dalej jest łódź i samolot (v19); nagrodę opisuje v74.
   6. Następne zlecenie można wziąć po 200 s, także po porażce. Porażka to zniszczony bus albo bus porzucony bez kierowcy na 3 min.
   - Parametry są w `shared/config.js` (`mission*`), trasa w `shared/island.js` (`MISSION_ROUTE`), układ portu w `shared/map.js` (`PORT`).
 - **Losowa kryjówka startowa:** każdy złodziej zaczyna (i wraca po powaleniu) w losowej z 3 kryjówek. `randomThiefBase: false` przywraca stary podział po kolei.
@@ -278,7 +278,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
   1. W Święcanach przed garażem stoi **Właściciel wywrotki**. Rozmowa [E] i „Przyjmij zlecenie” otwiera wywrotkę w garażu (wcześniej jest zamknięta).
   2. Fioletowa linia GPS prowadzi do szopy w Bieździadce. Stoi tam **Artur** (model od Patryka, 2× większy od gracza). [E] bierze go do ekwipunku (nie da się go wyrzucić). W tej chwili **policja dostaje zgłoszenie** i widzi trasę do wulkanu.
   3. [E] przy tylnej klapie wywrotki kładzie Artura na pace. Potem jazda drogą w Tatry na parking przy kraterze.
-  4. Wywrotka **tyłem do krateru** + **[Y]** (podnosi pakę, tylko na postoju) – Artur zsuwa się i wpada do lawy. Nagroda: **$25 000 do sejfu** i **−20% na wszystkie zakupy złodziei** (broń, magazynki, pojazdy) do końca rundy.
+  4. Wywrotka **tyłem do krateru** + **[Y]** (podnosi pakę, tylko na postoju) – Artur zsuwa się i wpada do lawy. Nagroda: **$25 000 dla szefa misji** (od v74) i **−20% na wszystkie zakupy złodziei** (broń, magazynki, pojazdy) do końca rundy.
   - Wywrot w złym miejscu albo przodem do krateru zrzuca Artura na ziemię za wywrotką. Gdy niosący zostanie powalony, skuty albo się rozłączy, Artur też spada na ziemię.
   - Policjant [E] przy leżącym Arturze (albo przy tylnej klapie stojącej wywrotki) odprowadza go do domu = misja nieudana. Porażka to też zniszczona albo porzucona (4 min) wywrotka. Po porażce właściciel da nową wywrotkę po 150 s.
   - Parametry: `volcano*` i `tipSec` w `shared/config.js`. Model wywrotki: `tools/wywrotka/truck.mjs` (eksport: `node tools/wywrotka/export.mjs` → `client/models/wywrotka.glb`). Model Artura: `client/models/artur.glb`.
@@ -317,7 +317,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
   2. **Łódź** – przy pomoście pod latarnią stoi motorówka z kłódką. 3 uderzenia **łomem** ją otwierają. Płyniesz na północ i na zachód do **pasa startowego na morzu** (na brzegu osiada i boksuje; wysiąść można na pomoście, pasie albo przy brzegu).
   3. **Samolot** – na wschodnim końcu pasa stoi samolot z kłódką: 10 uderzeń łomem. Po otwarciu policja dostaje zgłoszenie. Lecisz na zachód, potem na południe nad Skołyszynem i parkiem, potem na wschód do Jasła.
 - **Dwa najwyższe wieżowce w Jaśle** (zachodni skraj miasta): Wieża Zachodnia 128 m i Wieża Wschodnia 112 m, z lądowiskiem na dachu („🛬 LĄDUJ TUTAJ”).
-- **Nagroda:** wyląduj i zatrzymaj się na dachu jednej z wież. Drużyna dostaje **35% celu złodziei** (`missionRewardShare`), a pilot i pasażer dostają **paralotnię**.
+- **Nagroda:** wyląduj i zatrzymaj się na dachu jednej z wież. Szef misji dostaje **35% celu złodziei** (`missionRewardShare`), a pilot i pasażer dostają **paralotnię**.
 - **Rozbicie:** uderzenie w budynek, teren albo za twarde lądowanie (lub na wodzie) = samolot wybucha, złodziej ginie i odradza się w losowej kryjówce, misja kończy się bez nagrody. Odszkodowanie można włączyć w `shared/config.js`: `planeCrashShare` (domyślnie 0, np. 0.34 = 34% celu).
 - **Paralotnia:** z paralotnią w ekwipunku zejście z krawędzi dachu = lot ślizgowy w dół. (Od v20 nie ma już schodów z dachu – patrz niżej.)
 - **v19b – tylko wyższa wieża:** nagroda jest wyłącznie za lądowanie na **Wieży Zachodniej (128 m)**. Jest zaznaczona na minimapie i mapie [M] zielonym kółkiem z 🛬 (`map.mission.target`). Na niższej wieży gra podpowiada, żeby lecieć na wyższą. Lądowanie liczy się też wtedy, gdy pilot wysiądzie, zanim samolot całkiem stanie.
@@ -486,8 +486,9 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 
 ### Nowości v74 – laptop złodziei i ekipy
 - **Laptop `[X]`** (tylko złodzieje, każdy ma swój; `client/js/laptop.js`, `client/laptop.css`): Misje, Napady, Portfel, Wygląd i panel ekipy. Tryb dzień / noc / jak na zegarze, trzy tapety i pięć kolorów zapisują się w przeglądarce.
-- **Ekipa:** szef wybiera misję albo napad i zaprasza kolegów (do 5 osób, zaproszenie ważne 60 s). Reszta drużyny nie zacznie tego zlecenia ani nie wsiądzie do jego pojazdów. Kto weźmie misję prosto u zleceniodawcy, zostaje szefem jednoosobowej ekipy i może kogoś zaprosić w trakcie. W trybie 2 zlecenie blokuje się tylko dla własnej ekipy, konkurencja ściga się jak dawniej.
+- **Ekipa:** misję bierze się tylko u zleceniodawcy (NPC). Od razu pojawia się w laptopie, a kto ją wziął, zostaje szefem i może zaprosić kolegów także w trakcie (do 5 osób, zaproszenie ważne 60 s). Napad szef wybiera w laptopie. Reszta drużyny nie zacznie tego zlecenia ani nie wsiądzie do jego pojazdów. W trybie 2 zlecenie blokuje się tylko dla własnej ekipy, konkurencja ściga się jak dawniej.
 - **Napady:** 2 / 3 / 4 / 5 osób = łup ×1,15 / ×1,25 / ×1,40 / ×1,50, dzielony po równo. Liczą się osoby w kole w chwili zakończenia napadu, a ekipę zbiera się przed nim. U jubilera premię wypłaca lombard. Misje nie mają mnożnika.
+- **Nagroda za misję:** całość dostaje szef misji, w gotówce, którą trzeba donieść do sejfu (`payBoss` w `server/systems/squads.js`). To także pieniądze i traktor od Łysego (szef odbiera je sam) oraz cały łup z domku. Paralotnie u Rybaka dostaje załoga, a zniżka za Artura działa dla całej drużyny. Gdy szefem zostaje ktoś inny, nagroda należy do niego.
 - **Białe koło:** 120 m wokół szefa, gdy w trwającym zleceniu są co najmniej 2 osoby; widać sam brzeg w świecie (`squadRing.js`), na minimapie i na mapie. Kto wyjdzie, ma 15 s na powrót (60 s na pierwszy dojazd), potem wypada z ekipy. Gdy szef zginie, trafi do aresztu albo się rozłączy, dowodzi następna osoba. Koło nie działa w locie samolotem u Rybaka (2 miejsca).
 - **Koniec:** po skończonym zleceniu ekipa się rozpada. Przerwany napad można powtórzyć tą samą ekipą. Liczby: `squad*` w `shared/config.js`, zasady: `server/systems/squads.js`, testy: `tests/v74-laptop-ekipy.test.js`.
 
@@ -589,7 +590,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Łup**: 20 rzeczy po $1000, razem dokładnie $20 000. 10 dużych (telewizor, lodówka…) nosi się pojedynczo w rękach, 6 drobnych mieści się w kieszeniach, a gotówka (też po $1000) leży w 4 z 10 schowków do przeszukania. Duże rzeczy ładuje się na pakę i przyczepkę.
 - **Poziom hałasu**: chodzenie bez kucania, zahaczenie niesioną rzeczą, cios i strzał budzą domownika, bliżej łóżka szybciej. Od v54 domownik śpi czujniej: każdy hałas w domu liczy się 1,5 raza mocniej (`SENS`). Cisza i kucanie obniżają pasek.
 - **Pobudka**: policja od razu dostaje zgłoszenie, drzwi są zablokowane na 25 s (`kombajnLockSec`), a z domu nic więcej się nie weźmie. Bez pobudki policja dostaje cynk po 15 z 20 rzeczy, a dom zostaje otwarty.
-- **Lombard**: pick-up musi stać do 40 m od dowolnego lombardu. Sprzedaż [E] kończy zlecenie i dzieli pieniądze po równo na ekipę. Policjant może zabezpieczyć pick-up z łupem [E], gdy w pobliżu nie ma złodziei.
+- **Lombard**: pick-up musi stać do 40 m od dowolnego lombardu. Sprzedaż [E] kończy zlecenie, a wszystkie pieniądze dostaje szef misji (od v74). Policjant może zabezpieczyć pick-up z łupem [E], gdy w pobliżu nie ma złodziei.
 
 ### Nowości v47 – tryby gry
 

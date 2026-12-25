@@ -136,11 +136,12 @@ export class Laptop {
     if (st === 'taken') return `<span class="lp-tag"><span>Zajęte:</span> <b translate="no">${this.holders(job).map((id) => esc(this.name(id))).join(', ')}</b></span>`;
     if (st === 'rival') return '<span class="lp-tag">Robi to konkurencja</span>';
     if (st === 'wait') return `<span class="lp-tag"><span>Gotowe za</span> <b data-live="cd|${job}"></b></span>`;
+    if (isMission(job)) return `<span class="lp-tag"><span>Daje:</span> <b>${MISSIONS.find((q) => q.id === job).who}</b></span>`; // v74: misję bierze się u NPC
     if (S && (S.b !== this.g.myId || S.on)) return '';
     return `<button class="lp-b${S ? ' quiet' : ''}" data-a="plan" data-v="${job}">${S ? 'Zmień cel' : 'Wybierz'}</button>`;
   }
   missions() {
-    return `<header><h2>Misje</h2><p>Wybierz zlecenie i zaproś ludzi. Reszta drużyny nie ma wtedy do niego dostępu.</p></header><div class="lp-cards">` + MISSIONS.map((q) => `<article class="${this.state(q.id)}"><div class="lp-top"><h3>${q.name}</h3><span class="lp-pay">${this.reward(q.id)}</span></div><p>${q.desc}</p><footer><button class="lp-loc" data-a="map" data-v="${q.id}" title="Pokaż na mapie">${PIN}<span>${q.where}</span><em data-live="d|${q.id}"></em></button>${this.button(q.id)}</footer></article>`).join('') + '</div>';
+    return `<header><h2>Misje</h2><p>Misję bierze się u zleceniodawcy. Od razu pojawia się tutaj i można zaprosić kolegów. Całą nagrodę dostaje szef misji.</p></header><div class="lp-cards">` + [...MISSIONS].sort((a, b) => (this.squad?.j === b.id) - (this.squad?.j === a.id)).map((q) => `<article class="${this.state(q.id)}"><div class="lp-top"><h3>${q.name}</h3><span class="lp-pay">${this.reward(q.id)}</span></div><p>${q.desc}</p><footer><button class="lp-loc" data-a="map" data-v="${q.id}" title="Pokaż na mapie">${PIN}<span>${q.where}</span><em data-live="d|${q.id}"></em></button>${this.button(q.id)}</footer></article>`).join('') + '</div>';
   }
   heists() {
     const g = this.g, S = this.squad, T = g.setup.squadLoot, n = S && !isMission(S.j) ? S.m.length : 1;
@@ -153,7 +154,7 @@ export class Laptop {
     const lv = Math.max(0, Math.min(5, Math.floor(this.me.ht || 0)));
     return `<header><h2>Portfel</h2><p>Pieniądze przy sobie można stracić. Bezpieczne są dopiero w sejfie.</p></header><div class="lp-money"><div><span>Przy sobie</span><b data-live="cash"></b></div><div><span>W sejfie</span><b data-live="safe"></b></div></div>
       <section class="lp-heat"><h3>Obława</h3><div class="lp-bars">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= lv ? 'on' : ''}"></i>`).join('')}</div><p>${LEVELS[lv]}</p></section>
-      <section class="lp-rules"><h3>Zasady ekipy</h3><ul><li>Koło ma ${this.g.setup.squadRadius} m wokół szefa. Widać je w świecie, na minimapie i na mapie.</li><li>Kto z niego wyjdzie, ma ${this.g.setup.squadReturnSec} s na powrót.</li><li>Po skończonym zleceniu ekipa się rozchodzi.</li></ul></section>`;
+      <section class="lp-rules"><h3>Zasady ekipy</h3><ul><li>Koło ma ${this.g.setup.squadRadius} m wokół szefa. Widać je w świecie, na minimapie i na mapie.</li><li>Kto z niego wyjdzie, ma ${this.g.setup.squadReturnSec} s na powrót.</li><li>Po skończonym zleceniu ekipa się rozchodzi.</li><li>Nagrodę za misję dostaje szef. Łup z napadu dzieli się po równo.</li></ul></section>`;
   }
   look() {
     const p = this.pref, pick = (a, v, cur, inner) => `<button data-a="${a}" data-v="${v}" class="${v === cur ? 'on' : ''}"${a === 'accent' ? ` style="--c:${ACCENTS[v]}" aria-label="Kolor"` : ''}>${inner}</button>`;
@@ -166,10 +167,10 @@ export class Laptop {
     const g = this.g, boss = S?.b === g.myId, full = !!S && S.m.length + S.i.length >= g.setup.squadMax, lockd = !!S && S.on && !isMission(S.j) && S.j !== 'jeweler';
     const nm = (id) => `<b translate="no">${esc(this.name(id))}</b>${id === g.myId ? '<small>(ty)</small>' : ''}`;
     let h = `<h2 data-en="Squad">Ekipa</h2>`;
-    if (!S) h += '<p class="lp-none">Nie masz jeszcze ekipy. Wybierz misję albo napad, a potem zaproś kolegów.</p>';
+    if (!S) h += '<p class="lp-none">Nie masz jeszcze ekipy. Weź misję u zleceniodawcy albo wybierz napad, a potem zaproś kolegów.</p>';
     else {
       const mul = lootMul(g.setup.squadLoot, S.m.length);
-      h += `<div class="lp-goal"><span>${S.on ? 'W toku' : 'Cel'}</span><strong>${esc(jobName(g.map, S.j))}</strong><button class="lp-loc" data-a="map" data-v="${S.j}" title="Pokaż na mapie">${PIN}<em data-live="d|${S.j}"></em></button>${isMission(S.j) ? '' : `<span class="lp-x">Łup ×${mul.toFixed(2).replace('.', ',')}</span>`}</div><ul class="lp-crew">`
+      h += `<div class="lp-goal"><span>${S.on ? 'W toku' : 'Cel'}</span><strong>${esc(jobName(g.map, S.j))}</strong><button class="lp-loc" data-a="map" data-v="${S.j}" title="Pokaż na mapie">${PIN}<em data-live="d|${S.j}"></em></button>${isMission(S.j) ? '<span class="lp-x">Nagroda dla szefa</span>' : `<span class="lp-x">Łup ×${mul.toFixed(2).replace('.', ',')}</span>`}</div><ul class="lp-crew">`
         + S.m.map((id) => `<li class="${S.o.includes(id) ? 'out' : ''}">${id === S.b ? `<i class="lp-crown" title="Szef">${CROWN}</i>` : '<i></i>'}<div>${nm(id)}<small data-live="p|${id}"></small><span class="lp-hp"><u data-hp="${id}"></u></span></div>${boss && id !== S.b ? `<button class="lp-i" data-a="boss" data-v="${id}" title="Zrób szefem" aria-label="Zrób szefem">${CROWN}</button><button class="lp-i" data-a="kick" data-v="${id}" title="Usuń z ekipy" aria-label="Usuń z ekipy">${OFF}</button>` : ''}</li>`).join('')
         + S.i.map(([id]) => `<li class="wait"><i></i><div>${nm(id)}<small><span>czeka na odpowiedź</span> <span data-live="in|${id}"></span></small></div>${boss ? `<button class="lp-i" data-a="kick" data-v="${id}" title="Cofnij zaproszenie" aria-label="Cofnij zaproszenie">${OFF}</button>` : ''}</li>`).join('') + '</ul>';
     }

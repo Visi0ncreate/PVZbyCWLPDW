@@ -6,7 +6,7 @@
 //   3. SEA: przy pomoście latarni cumuje łódź (kłódka – 3 uderzenia łomem), a na pasie startowym na morzu
 //      stoi samolot (10 uderzeń łomem); łodzią płynie się na pas,
 //   4. PLANE: po rozbiciu zamka samolotu policja dostaje zgłoszenie; trzeba wylądować na dachu jednego
-//      z dwóch wieżowców w Jaśle (v30: wystarczy nadlecieć nad wyższy – samolot sam parkuje) → 35% celu złodziei do sejfu + paralotnia dla załogi,
+//      z dwóch wieżowców w Jaśle (v30: wystarczy nadlecieć nad wyższy – samolot sam parkuje) → 35% celu złodziei w gotówce dla szefa misji + paralotnia dla załogi,
 //   5. każde uderzenie samolotu w budynek / wodę = wybuch: załoga ginie i odradza się w losowej kryjówce,
 //      misja przepada (odszkodowanie tylko jeśli planeCrashShare > 0),
 //   6. potem przerwa do następnego zlecenia (także po porażce).
@@ -116,17 +116,13 @@ function finish(g, ok, why, crew = []) {
   M.state = 'idle'; M.stage = null; M.vanId = M.boatId = M.planeId = null; M.readyAt = g.now + (ok ? g.cfg.missionCooldownSec : g.cfg.missionFailSec);
   for (const id of ids) if (id != null && g.vehicles.has(id)) g._vehicles.despawn(g, id);
   if (ok) {
-    // v24: nagroda jako gotówka załogi (po równo), a nie do sejfu – nie liczy się do celu złodziei
-    const reward = rewardFor(g);
-    const thieves = crew.filter((q) => q && g.mine(q));
-    const S = [...g.squads.values()].find((q) => q.job === 'mission' && q.on && (M.side == null || q.side === M.side)); // v74: zaproszona ekipa dzieli się po równo, także ci, dla których zabrakło miejsca w samolocie
-    const squad = S && S.m.size > 1 ? [...S.m].map((id) => g.players.get(id)).filter((q) => q?.connected && q.state !== 'jailed') : [];
-    const payees = squad.length ? squad : thieves.length ? thieves : [g.players.get(M.by)].filter(Boolean);
-    const each = payees.length ? Math.floor(reward / payees.length) : 0;
-    for (const q of payees) { q.money += each; q.stolen += each; q.missions = (q.missions || 0) + 1; heat.add(g, q, g.cfg.heat.missionDone); g.notifyPlayer(q, { kind: 'loot', text: `Rybak płaci: +${fmt(each)} gotówki dla ciebie.` }); }
+    // v24: nagroda jako gotówka, a nie do sejfu; v74: całość dla szefa misji, paralotnie dla załogi
+    const reward = rewardFor(g), thieves = crew.filter((q) => q && g.mine(q));
+    const boss = g._squads.payBoss(g, 'mission', reward, thieves[0]);
+    const S = g._squads.of(g, boss), team = new Set([...thieves, ...(S?.job === 'mission' ? [...S.m].map((id) => g.players.get(id)) : []), boss].filter(Boolean));
+    for (const q of team) { q.missions = (q.missions || 0) + 1; heat.add(g, q, g.cfg.heat.missionDone); }
     g.stats.missions = (g.stats.missions || 0) + 1;
-    g.stats.totalLoot += each * payees.length;
-    g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Samolot wylądował na dachu ${why}! ${fmt(reward)} gotówki dla załogi (${payees.map((q) => q.name).join(', ')}) i paralotnie.`, ttl: 14 });
+    g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Samolot wylądował na dachu ${why}! ${fmt(reward)} gotówki dla szefa misji (${boss?.name || '?'}) i paralotnie dla załogi.`, ttl: 14 });
     g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'mission', text: `Skradziony samolot wylądował na dachu ${why} – złodzieje wygrali tę robotę.` });
   } else {
     g.stats.missionsFailed = (g.stats.missionsFailed || 0) + 1;

@@ -4,7 +4,7 @@
 //      w tej chwili policja dostaje zgłoszenie i widzi trasę do wulkanu,
 //   3. [E] przy tyle wywrotki kładzie Artura na pace, potem jazda drogą w Tatry na parking przy kraterze,
 //   4. wywrotka tyłem do krateru + [Y] (wywrot paki) → Artur wpada do lawy:
-//      $25 000 do sejfu i −20% na wszystkie zakupy złodziei do końca rundy.
+//      $25 000 dla szefa misji i −20% na wszystkie zakupy złodziei do końca rundy.
 // Wywrot w innym miejscu zrzuca Artura na ziemię za wywrotką (można go podnieść). Gdy niosący zostanie
 // powalony, skuty albo się rozłączy – Artur spada na ziemię. Policjant [E] przy leżącym (albo leżącym
 // na pace stojącej wywrotki) Arturze odprowadza go do domu = misja nieudana.
@@ -190,15 +190,14 @@ function succeed(g, v, from) {
   const to = { x: c.x + dx * k, y: c.lavaY, z: c.z + dz * k };
   Object.assign(M.mam, { at: 'lava', pid: null, x: to.x, y: to.y, z: to.z, since: g.now });
   g.fx({ k: 'artur', x0: from.x, y0: from.y, z0: from.z, x1: to.x, y1: to.y, z1: to.z, yaw: v.yaw });
-  g.teamBank += reward;
-  g.stats.deposited += reward;
+  const boss = g._squads.payBoss(g, 'volcano', reward, v.driver && g.players.get(v.driver)); // v74
   g.stats.volcano = (g.stats.volcano || 0) + 1;
   g.thiefDiscount = Math.max(g.thiefDiscount || 0, g.cfg.volcanoDiscount);
   const drv = v.driver && g.players.get(v.driver);
   if (drv) drv.missions = (drv.missions || 0) + 1;
   heat.addAll(g, v.occupants, g.cfg.heat.missionDone);
   const pc = Math.round(g.cfg.volcanoDiscount * 100);
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Artur wpadł do wulkanu! ${fmt(reward)} trafia do sejfu, a wszystkie zakupy złodziei są tańsze o ${pc}% do końca rundy.`, ttl: 14 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Artur wpadł do wulkanu! ${fmt(reward)} dla szefa misji (${boss?.name || '?'}), a wszystkie zakupy złodziei są tańsze o ${pc}% do końca rundy.`, ttl: 14 });
   g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'volcano', text: 'Artur zniknął w kraterze wulkanu – złodzieje dostali zniżkę na wszystko!' });
 }
 

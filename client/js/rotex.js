@@ -325,7 +325,7 @@ export class RotexClient {
       <li>Z ${SH.PALLETS} paletami: <b>przez Zielone Pola do Kierownika Sprzedaży w Strefie Przemysłowej</b> (trasa na mapie [M])</li>
       <li>Na miejscu rozpakujcie wszystkie palety: <b>[E]</b> przy tylnych drzwiach. Policjant, który postoi w kółku wokół auta ${S.rotexCaptureSec ?? 15} s, przejmuje towar</li>
       <li>Koniec także, gdy policja złapie całą ekipę albo auto zostanie zniszczone</li>
-      <li>Nagroda do sejfu: do <b>${fmtM(full)}</b> – im więcej szkód na aucie, tym mniej. Bez alarmu: <b>+${bonus}%</b></li></ul>
+      <li>Nagroda dla szefa misji: do <b>${fmtM(full)}</b> – im więcej szkód na aucie, tym mniej. Bez alarmu: <b>+${bonus}%</b></li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
     const btn = $('missionAccept'); btn.disabled = !can;
     btn.onclick = () => { g.net.send({ t: 'rotex', a: 'accept' }); g.closeMission(); };

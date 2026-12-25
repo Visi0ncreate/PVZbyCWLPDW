@@ -33,7 +33,7 @@ for (const [key, J] of Object.entries(JOBS)) test(`${key}: po sukcesie wraca po 
   const ask = () => { at(c, 't0', J.npc(g)); g.handle('t0', { t: key, a: 'accept' }); };
   ask(); assert.equal(g[key].state, 'active');
   J.win(g); c.advance(0.1); assert.equal(g[key].state, 'done');
-  assert.ok(g.teamBank > 0);
+  assert.ok(g.players.get('t0').money > 0);
   jump(c, OK - 5); ask(); assert.equal(g[key].state, 'done'); assert.match(last(c, 't0'), /\d s/);
   assert.ok(g.snapshotFor(g.players.get('t0'), g.snapshotCommon()).me[key === 'volcano' ? 'vm' : 'rx'].cd > 0);
   jump(c, 6); assert.equal(g[key].state, 'idle');

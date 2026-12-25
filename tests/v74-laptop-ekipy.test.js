@@ -10,6 +10,7 @@ const errs = (c, id) => c.evs(id, 'error').map((e) => e.text);
 const shop = (c) => c.game.map.targets.find((t) => t.type === 'shop');
 function rob(c, id, t) { c.place(id, t.x, t.z); c.P(id).cur = 'crowbar'; c.game._heists.tryStart(c.game, c.P(id)); }
 function owner(c, id) { const o = c.game.map.volcanoMission.owner; c.place(id, o.x, o.z - 1); }
+const take = (c, id, job, ...ids) => { const n = jobSpot(c.game.map, job), p = c.place(id, n.x, n.z) || c.P(id); if (n.y != null) p.y = n.y; c.game.handle(id, { t: job, a: 'accept' }); squadUp(c, id, ...ids); };
 const plan = (c, boss, job, ...ids) => { sq(c, boss, 'plan', { job }); squadUp(c, boss, ...ids); };
 
 test('każde zlecenie z laptopa istnieje na mapie', () => {
@@ -21,12 +22,12 @@ test('każde zlecenie z laptopa istnieje na mapie', () => {
 
 test('misja: dostęp mają tylko zaproszeni, reszta drużyny i policja nic nie zmienia', () => {
   const c = makeGame({ thieves: 3 });
-  plan(c, 't0', 'volcano', 't1');
-  assert.deepEqual([...S(c, 't0').m], ['t0', 't1']);
-  owner(c, 't2'); c.game.handle('t2', { t: 'volcano', a: 'accept' });
-  assert.equal(c.game.volcano.state, 'idle'); assert.match(errs(c, 't2').at(-1), /innej ekipy \(Zbir0, Zbir1\)/);
-  owner(c, 't1'); c.place('t0', c.P('t1').x + 5, c.P('t1').z); c.game.handle('t1', { t: 'volcano', a: 'accept' });
-  assert.equal(c.game.volcano.state, 'active'); assert.ok(S(c, 't0').on);
+  sq(c, 't0', 'plan', { job: 'volcano' }); assert.equal(S(c, 't0'), null, 'z laptopa misji się nie weźmie'); assert.match(errs(c, 't0').at(-1), /u zleceniodawcy/);
+  take(c, 't0', 'volcano');
+  assert.equal(c.game.volcano.state, 'active'); assert.ok(S(c, 't0').on); assert.equal(S(c, 't0').boss, 't0', 'misja sama jest w laptopie');
+  assert.ok(c.evs('t0', 'squad').some((e) => /Możesz zaprosić/.test(e.text)));
+  squadUp(c, 't0', 't1'); assert.deepEqual([...S(c, 't0').m], ['t0', 't1']);
+  owner(c, 't2'); c.game.handle('t2', { t: 'volcano', a: 'accept' }); assert.match(errs(c, 't2').at(-1), /innej ekipy \(Zbir0, Zbir1\)/);
   const m = c.game.volcano.mam; c.place('t2', m.x + 1.5, m.z); c.game.handle('t2', { t: 'volcano', a: 'take' });
   assert.notEqual(m.at, 'carried');
   const truck = c.game.vehicles.get(c.game.volcano.truckId); c.place('t2', truck.x + 2, truck.z); c.game.handle('t2', { t: 'enter', id: truck.id });
@@ -37,7 +38,7 @@ test('misja: dostęp mają tylko zaproszeni, reszta drużyny i policja nic nie z
 test('zaproszenie: tylko szef, tylko do swoich, wygasa, można odrzucić; najwyżej 5 osób', () => {
   const c = makeGame({ thieves: 7 });
   sq(c, 't0', 'invite', { to: 't1' }); assert.equal(S(c, 't0'), null);
-  plan(c, 't0', 'lysy', 't1');
+  plan(c, 't0', 't' + shop(c).id, 't1');
   sq(c, 't1', 'invite', { to: 't2' }); assert.equal(S(c, 't0').inv.size, 0, 'nie szef');
   sq(c, 't0', 'invite', { to: 'c0' }); assert.equal(S(c, 't0').inv.size, 0, 'nie policja');
   sq(c, 't0', 'invite', { to: 't2' }); sq(c, 't2', 'decline', { id: S(c, 't0').id }); assert.equal(S(c, 't0').inv.size, 0);
@@ -79,8 +80,7 @@ test('napad: liczą się tylko ci w kole; w trakcie nikogo się nie dobierze; pr
 });
 
 test('koło: 15 s na powrót, potem wypada; powrót kasuje licznik', () => {
-  const c = makeGame({ thieves: 2 }), R = c.game.cfg.squadRadius; plan(c, 't0', 'volcano', 't1');
-  owner(c, 't0'); const b = c.P('t0'); c.place('t1', b.x + 5, b.z); c.game.handle('t0', { t: 'volcano', a: 'accept' });
+  const c = makeGame({ thieves: 2 }), R = c.game.cfg.squadRadius; owner(c, 't0'); const b = c.P('t0'); c.place('t1', b.x + 5, b.z); take(c, 't0', 'volcano', 't1');
   c.advance(0.2); assert.equal(c.game._squads.outLeft(c.game, c.P('t1')), undefined);
   c.place('t1', b.x + R + 20, b.z); c.advance(0.1); assert.equal(c.game._squads.outLeft(c.game, c.P('t1')), 15);
   c.advance(10); c.place('t1', b.x + R - 5, b.z); c.advance(0.1); assert.equal(c.game._squads.outLeft(c.game, c.P('t1')), undefined);
@@ -102,6 +102,30 @@ test('koniec misji rozwiązuje ekipę', () => {
   assert.equal(g.squads.size, 0); assert.ok(c.evs('t1', 'squad').some((e) => /rozchodzi/.test(e.text)));
 });
 
+test('nagrodę za misję dostaje tylko szef: Łysy płaci i daje traktor jemu, kolega nie odbierze', () => {
+  const c = makeGame({ thieves: 3 }), g = c.game; take(c, 't0', 'lysy', 't1');
+  g.lysy.posted = g.lysy.posted.map(() => true); g.lysy.state = 'return';
+  const n = jobSpot(g.map, 'lysy'), t1 = c.place('t1', n.x, n.z) || c.P('t1'); if (n.y != null) t1.y = n.y;
+  g.handle('t1', { t: 'lysy', a: 'accept' }); assert.equal(g.lysy.state, 'return'); assert.match(errs(c, 't1').at(-1), /szef misji: Zbir0/);
+  g.handle('t0', { t: 'lysy', a: 'accept' }); assert.equal(g.lysy.state, 'done');
+  assert.deepEqual(['t0', 't1', 't2'].map((id) => c.P(id).money), [20000, 0, 0]); assert.equal(g.teamBank, 0);
+  assert.ok(c.P('t0').garage.has('l_ursus')); assert.ok(!c.P('t1').garage.has('l_ursus'));
+});
+
+test('nagroda idzie za szefostwem: przekazane albo po areszcie; bez ekipy dostaje ten, kto kończy', () => {
+  const c = makeGame({ thieves: 3 }), g = c.game, Q = g._squads; take(c, 't0', 'volcano', 't1');
+  assert.equal(Q.bossOf(g, 'volcano').id, 't0');
+  sq(c, 't0', 'boss', { to: 't1' }); assert.equal(Q.payBoss(g, 'volcano', 700).id, 't1'); assert.deepEqual([c.P('t0').money, c.P('t1').money, c.P('t1').stolen], [0, 700, 700]);
+  c.P('t1').state = 'jailed'; assert.equal(Q.bossOf(g, 'volcano').id, 't0'); c.P('t1').state = 'alive';
+  g.squads.clear(); assert.equal(Q.bossOf(g, 'volcano', c.P('t2')).id, 't2'); assert.equal(Q.bossOf(g, 'volcano').id, 't0');
+});
+
+test('szef z zaplanowanym napadem może wziąć misję: ekipa idzie z nim, zwykły członek nie może', () => {
+  const c = makeGame({ thieves: 3 }), g = c.game; plan(c, 't0', 't' + shop(c).id, 't1');
+  take(c, 't1', 'volcano'); assert.equal(g.volcano.state, 'idle'); assert.match(errs(c, 't1').at(-1), /inne zlecenie/);
+  take(c, 't0', 'volcano'); assert.equal(g.volcano.state, 'active'); assert.equal(S(c, 't1').job, 'volcano'); assert.equal(S(c, 't1').boss, 't0');
+});
+
 test('jubiler: premia za ekipę płacona w lombardzie', () => {
   const c = makeGame({ thieves: 3 }), g = c.game, J = g.map.jeweler; plan(c, 't0', 'jeweler', 't1');
   c.place('t0', J.x, J.z); c.place('t1', J.x + 2, J.z);
@@ -114,6 +138,6 @@ test('jubiler: premia za ekipę płacona w lombardzie', () => {
 
 test('tryb 2: dwie ekipy mogą planować to samo, nie zapraszają się nawzajem', () => {
   const c = makeGame({ crews: [2, 2] });
-  sq(c, 'a0', 'plan', { job: 'lysy' }); sq(c, 'b0', 'plan', { job: 'lysy' }); assert.ok(S(c, 'a0') && S(c, 'b0'));
+  sq(c, 'a0', 'plan', { job: 't0' }); sq(c, 'b0', 'plan', { job: 't0' }); assert.ok(S(c, 'a0') && S(c, 'b0'));
   sq(c, 'a0', 'invite', { to: 'b1' }); assert.equal(S(c, 'a0').inv.size, 0);
 });

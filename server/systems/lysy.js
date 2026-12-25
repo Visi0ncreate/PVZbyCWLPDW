@@ -5,8 +5,8 @@
 //      [E] przy tablicy – wieszanie plakatu (10 s, trzeba stać na pomoście).
 //      Policja dostaje cynk, gdy złodziej wjedzie do miasta z niewywieszonym plakatem, i przy każdym wieszaniu.
 //      Policjant może wejść na pomost i zerwać plakat (4 s) – trzeba go powiesić jeszcze raz.
-//   3. Po 5 plakatach – powrót do Łysego: $25 000 do sejfu i „fura marzeń”, czyli traktor Ursus C-330
-//      (140 km/h, w terenie 130) do garażu złodzieja, który odebrał nagrodę (stoi od razu przed willą).
+//   3. Po 5 plakatach – powrót do Łysego: $25 000 dla szefa misji i „fura marzeń”, czyli traktor Ursus C-330
+//      (140 km/h, w terenie 130) do garażu szefa misji, który sam odbiera nagrodę (stoi od razu przed willą).
 //   v27: policjant, który powstrzymał złodziei w tej misji (zerwał plakat albo powalił / skuł złodzieja, który ją robił),
 //   może pójść do Łysego [E] i dostaje policyjnego Ursusa do swojego garażu (raz na rundę, każdy taki policjant).
 import { TEAMS, fmtWait } from '../../shared/config.js';
@@ -44,7 +44,10 @@ export function accept(g, p) {
   if (!nearNpc(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do Łysego (willa w lesie Cicha Knieja).' });
   if (!g.mine(p)) return copReward(g, p);
   if (M.state === 'done') return g.notifyPlayer(p, { kind: 'error', text: `Łysy: „Plakaty wiszą, traktor wydany. Następna kampania za ${fmtWait(M.readyAt - g.now)}!”` });
-  if (M.state === 'return') return finish(g, p);
+  if (M.state === 'return') {
+    const boss = g._squads.bossOf(g, 'lysy', p); // v74: traktor i pieniądze odbiera szef misji
+    return boss === p ? finish(g, p) : g.notifyPlayer(p, { kind: 'error', text: `Nagrodę odbiera szef misji: ${boss.name}.` });
+  }
   if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: `Łysy: „No dalej, zostało ${left(g)} plakatów!”` });
   if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Łysy: „Drukarnia nie wyrabia. Wróć za ${fmtWait(M.readyAt - g.now)}”.` });
   Object.assign(M, { state: 'active', by: p.id, no: M.no + 1 });
@@ -58,13 +61,12 @@ function finish(g, p) {
   const M = g.lysy, LY = L(g);
   const reward = Math.round(g.cfg.lootThreshold * g.cfg.lysyRewardShare); // v24: 20% celu
   M.state = 'done'; M.readyAt = g.now + g.cfg.missionCooldownSec;
-  g.teamBank += reward;
-  g.stats.deposited += reward;
+  g._squads.payBoss(g, 'lysy', reward, p);
   g.stats.lysy = (g.stats.lysy || 0) + 1;
   p.missions = (p.missions || 0) + 1;
   giveTractor(g, p, LIMITED_TRACTOR);
-  g.notifyPlayer(p, { kind: 'missionDone', text: `Łysy: „Obiecałem furę marzeń? No to proszę – Ursus C-330! Legenda polskich pól, podrasowana: 120 po ulicy, a po polu 160 na godzinę. Lepszej fury w tym powiecie nie ma!” ${fmt(reward)} trafia do sejfu, traktor stoi przed willą i czeka w twoim garażu.`, ttl: 18 });
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Misja „W Cichej Kniei” zaliczona! ${fmt(reward)} do sejfu, a ${p.name} dostał od Łysego… traktor.`, ttl: 12 });
+  g.notifyPlayer(p, { kind: 'missionDone', text: `Łysy: „Obiecałem furę marzeń? No to proszę – Ursus C-330! Legenda polskich pól, podrasowana: 120 po ulicy, a po polu 160 na godzinę. Lepszej fury w tym powiecie nie ma!” ${fmt(reward)} jest twoje, traktor stoi przed willą i czeka w twoim garażu.`, ttl: 18 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Misja „W Cichej Kniei” zaliczona! ${p.name} dostaje ${fmt(reward)} i od Łysego… traktor.`, ttl: 12 });
   g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'lysy', text: 'Plakaty Łysego wiszą w całym powiecie – złodzieje zgarnęli nagrodę.' });
   return true;
 }

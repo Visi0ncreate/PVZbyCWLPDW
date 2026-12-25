@@ -145,7 +145,7 @@ test('porażki: zniszczony pick-up, zabezpieczenie przez policję, areszt całej
   g._arrests.arrest(g, c.t, c.P('c0')); assert.equal(g.kombajn.state, 'idle'); assert.equal(c.t.haul, null); assert.equal(c.t.state, 'jailed');
 });
 
-test('powalony złodziej upuszcza rzecz, kolega może ją podnieść; łup sprzedany dzieli się po równo', () => {
+test('powalony złodziej upuszcza rzecz, kolega może ją podnieść; pieniądze za łup dostaje szef misji', () => {
   const c = start(), { g, t, door, take, stow, park } = c;
   squadUp({ game: g, P: c.P }, 't0', 't1'); // v74
   door(); take('i', I.fridge); door(); t.state = 'downed'; t.downedAt = g.now; c.advance(0.1);
@@ -153,5 +153,5 @@ test('powalony złodziej upuszcza rzecz, kolega może ją podnieść; łup sprze
   t.state = 'alive';
   const o = g.kombajn.items[I.fridge]; c.place('t1', o.x, o.z + 0.5); g.handle('t1', { t: 'kombajn', a: 'take', k: 'i', i: I.fridge }); assert.equal(c.P('t1').haul, I.fridge); stow('t1');
   const pawn = g.map.targets.find((q) => q.type === 'pawn'), a = t.money, b = c.P('t1').money; park(pawn.x + 10, pawn.z); c.place('t1', pawn.x, pawn.z);
-  g.handle('t1', { t: 'kombajn', a: 'sell' }); assert.equal(t.money - a, 500); assert.equal(c.P('t1').money - b, 500);
+  g.handle('t1', { t: 'kombajn', a: 'sell' }); assert.equal(t.money - a, 1000); assert.equal(c.P('t1').money - b, 0);
 });
