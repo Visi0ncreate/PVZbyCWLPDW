@@ -180,10 +180,10 @@ export class Effects {
   }
 
   // Spalony wrak w miejscu wybuchu: ciemny model, który dymi i płonie przez chwilę.
-  addWreck(obj, x, y, z, yaw, life = 28) {
+  addWreck(obj, x, y, z, yaw, size = null, life = 28) { // size – obrys, którego pilnuje pushOutOfVehicles (game.js)
     obj.traverse((o) => { if (o.isMesh) { const m = (Array.isArray(o.material) ? o.material[0] : o.material).clone(); m.color = new THREE.Color(0x1f1d1b); if (m.emissive) m.emissive.setHex(0); m.map = null; m.transparent = false; o.material = m; } });
     obj.position.set(x, y, z); obj.rotation.set(0, yaw, 0.08);
-    this.scene.add(obj); this.wrecks.push({ obj, x, y, z, t: 0, life });
+    this.scene.add(obj); this.wrecks.push({ obj, x, y, z, yaw, hw: size?.hw, hl: size?.hl, t: 0, life });
   }
 
   // Ślad opony od poprzedniego punktu (klucz = koło) do bieżącego.

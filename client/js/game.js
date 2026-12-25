@@ -26,7 +26,7 @@ import { slowK, brakeK } from '/shared/slowmo.js';
 import { Breakables } from './breakables.js';
 import { roadsideTouching } from '/shared/roadside.js';
 import { smashOf } from '/shared/smash.js';
-import { bodyOf, hitBodies, pushFromCar, slideStep } from '/shared/collide.js';
+import { bodyOf, hitBodies, keepOut, NPC_CAR_GAP, slideStep } from '/shared/collide.js';
 import { buildWorld, textSprite, SWAY_TIME } from './world.js';
 import { SKY_TIME, HORIZON, makeEnvironment } from './sky.js';
 import { Rain, RAIN, RAIN_HORIZON } from './rain.js';
@@ -568,7 +568,7 @@ export class GameClient {
       const y = m.y ?? heightAt(this.map, m.x, m.z);
       this.effects.explosion(m.x, y, m.z, 1);
       const def = m.vd === 'civ' ? { id: 'civwreck', team: 'civ', kind: 'car', body: 'sedan', paint: 0x333333 } : VEHICLE_BY_ID[m.vd];
-      if (def && d < 600) this.effects.addWreck(buildVehicle(def), m.x, y, m.z, m.yaw || 0);
+      if (def && d < 600) this.effects.addWreck(buildVehicle(def), m.x, y, m.z, m.yaw || 0, def.kind === 'car' ? vehicleSize(def) : null);
       sfx.playExplosion(Math.max(0, 1 - d / 400));
       this.shake = Math.max(this.shake, Math.max(0, 1 - d / 60) * 1.2);
     } else if (m.k === 'clang') { // v19: łom w kłódkę / zamek samolotu
@@ -776,7 +776,7 @@ export class GameClient {
     let best = null, bd = Infinity;
     for (const v of this.vehicles.values()) {
       // v12: auta własnej drużyny oraz auta innych graczy (także drugiej drużyny); bez busa misji
-      if (v.def.team !== this.team && !v.def.free && (!v.own || v.def.mission)) continue;
+      if (v.def.team !== this.team && !v.def.free && v.def.mission) continue; // v72: także puste radiowozy policji NPC
       const d = dist(this.me.x, this.me.z, v.x, v.z);
       if (d < vehicleRadius(v.def) + 3.5 && d < bd && Math.abs(this.me.y - v.y) < 4.5 && !underCar(this.me, v) && (v.def.kind === 'boat' || this.alt(v) < 3)) { bd = d; best = v; }
     }
@@ -909,9 +909,9 @@ export class GameClient {
         return { text: `{klodka-zamknieta} ${nm} ${k} · uderzaj łomem [LPM]` };
       }
       if (v.lk) return { text: v.def.tipper ? 'Wywrotka – zamknięta. Pogadaj z właścicielem przed garażem.' : `${v.def.name} – zamknięty${mine ? ' · [U] otwórz kluczykami' : ''}` };
-      const foe = (v.occ || []).some((id) => id && !this.same(this.players.get(id)));
+      const foe = (v.occ || []).some((id) => { const q = id && this.players.get(id); return id && !this.same(q) && !(q?.npc && q.st === 'downed'); });
       if (foe) return { text: `${v.def.name} – w środku jest przeciwnik` };
-      return { text: `[E] ${enemy ? 'Ukradnij' : 'Wsiądź'}: ${v.def.name}${v.drv ? ' (pasażer)' : ''}${!mine && v.own ? ` · auto gracza ${this.names.get(v.own) || ''}` : ''}${mine ? ' · [U] zamknij' : ''}`, action: () => this.board(v) };
+      return { text: `[E] ${enemy ? 'Ukradnij' : 'Wsiądź'}: ${v.def.name}${v.drv && this.players.get(v.drv)?.st !== 'downed' ? ' (pasażer)' : ''}${!mine && v.own ? ` · auto gracza ${this.names.get(v.own) || ''}` : ''}${mine ? ' · [U] zamknij' : ''}`, action: () => this.board(v) };
     }
     // v42: drabina – bez [E], wystarczy w nią wejść
     const ld = this.map.ladders.find((L) => d(L.foot) < 1.8 && Math.abs(this.me.y - L.y0) < 1.5);
@@ -1241,7 +1241,7 @@ export class GameClient {
         if (this.me.fall && !wasFall) { sfx.playHurt(); this.shake = Math.max(this.shake, 0.3); } // v20: skok z dachu bez lotni
         if (wasFall && !this.me.fall && (this.me.fellH || 0) > 10) { this.shake = 1; sfx.playThud(1); }
         if (!this.me.perch && !this.me.ladder) {
-          this.pushOutOfVehicles();
+          this.pushOutOfVehicles({ x: px, z: pz });
           this.kombajn.pushOut(this.me);
           if (this.blockedBase(px, pz, this.me.x, this.me.z, now)) { this.me.x = px; this.me.z = pz; this.me.vx = 0; this.me.vz = 0; }
         }
@@ -1745,23 +1745,21 @@ export class GameClient {
       this.signFx(q, v); this.shake = Math.max(this.shake, Math.min(0.25, v / 90));
     }
   }
-  pushOutOfVehicles() {
+  // from – miejsce postaci sprzed tego kroku
+  pushOutOfVehicles(from) {
+    const cars = this._solid ||= []; cars.length = 0;
+    const add = (o, hw, hl, r) => { if (Math.abs(this.me.x - o.x) < 9 && Math.abs(this.me.z - o.z) < 9) cars.push({ x: o.x, z: o.z, yaw: o.yaw, hw, hl, r }); };
     for (const v of this.vehicles.values()) {
       if (this.alt(v) > 2 || this.me.y - v.y > 4.5 || underCar(this.me, v)) continue; // v68: auto na parkingu nad piwnicą albo na moście nie rozpycha tych, co są pod spodem
-      if (v.def.kind === 'car' || v.def.kind === 'moto') { // v66: prawdziwy obrys, a nie koło
-        const q = pushFromCar(this.me.x, this.me.z, v, vehicleSize(v.def)); if (q) Object.assign(this.me, q);
-        continue;
-      }
+      if (v.def.kind === 'car' || v.def.kind === 'moto') { const q = vehicleSize(v.def); add(v, q.hw, q.hl, 0.4); continue; } // v66: prawdziwy obrys, a nie koło
       const rr = vehicleRadius(v.def) * 0.75 + 0.4;
       const d = dist(this.me.x, this.me.z, v.x, v.z);
       if (d < rr && d > 1e-3) { this.me.x = v.x + ((this.me.x - v.x) / d) * rr; this.me.z = v.z + ((this.me.z - v.z) / d) * rr; }
     }
-    for (const c of this.npcs.liveCars(this.gameSec())) { // v70: auta NPC też są twarde, nie da się wejść do środka
-      if (Math.abs(this.me.y - c.y) > 4) continue; // na moście nad autem albo w piwnicy pod nim
-      const q = pushFromCar(this.me.x, this.me.z, c, { hw: c.def.type.wid / 2, hl: c.def.type.len / 2 }); if (q) Object.assign(this.me, q);
-    }
-    const res = resolveCircle(this.map, this.me.x, this.me.z, 0.5, this.me.y + 0.5);
-    this.me.x = res.x; this.me.z = res.z;
+    // v70: auta NPC też są twarde; v72: a po wybuchu także ich wraki. Na moście nad autem albo w piwnicy pod nim nie przeszkadzają.
+    for (const c of this.npcs.liveCars(this.gameSec())) if (Math.abs(this.me.y - c.y) <= 4) add(c, c.def.type.wid / 2, c.def.type.len / 2, NPC_CAR_GAP);
+    for (const w of this.effects.wrecks) if (w.hw && Math.abs(this.me.y - w.y) <= 4 && !underCar(this.me, w)) add(w, w.hw, w.hl, NPC_CAR_GAP);
+    keepOut(this.map, this.me, from, cars);
   }
 
   // v55: wejście na drabinę i zejście z niej (ok. metra w bok w jednej klatce) – postać i kamera przechodzą płynnie, a nie skokiem

@@ -32,7 +32,7 @@ test('piwnica Cichego Sklepu: auto na parkingu nad piwnicą nie blokuje postaci 
   Object.assign(car, { x, z, y: v.y, owner: 't0', locked: false });
   game.handle('t0', { t: 'enter', id: car.id }); assert.ok(!p.vehicleId, 'z piwnicy się nie wsiada');
   game.teleport(p, x + 2, v.y, z, 0); game.handle('t0', { t: 'enter', id: car.id }); assert.equal(p.vehicleId, car.id, 'z parkingu tak');
-  assert.match(readFileSync(new URL('../client/js/game.js', import.meta.url), 'utf8'), /pushOutOfVehicles\(\) \{[^]{0,200}underCar\(this\.me, v\)/);
+  assert.match(readFileSync(new URL('../client/js/game.js', import.meta.url), 'utf8'), /pushOutOfVehicles\(from\) \{[^]{0,500}underCar\(this\.me, v\)/);
 });
 
 test('piwnica Cichego Sklepu: kamera nigdy nie wychodzi za ściany ani w regały', () => {

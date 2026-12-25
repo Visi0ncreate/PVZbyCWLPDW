@@ -482,6 +482,14 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v72 – twarde auta NPC i kradzież radiowozów
+
+- **Pieszy staje przed autem NPC** (`keepOut` w `shared/collide.js`): odstęp od blachy to 0,6 m, więc noga w wykroku i ręka z bronią nie wchodzą w karoserię. Postać traci prędkość „w głąb” auta, zamiast biec w miejscu. Auto trzeba obejść.
+- **Wrak auta po wybuchu** też jest twardy dla pieszych, dopóki nie zniknie.
+- **Puste radiowozy policji NPC** (tryb z ekipami) można ukraść, gdy policjanci wysiądą albo zginą (`stolen` w `server/systems/npcPolice.js`). Patrol zostaje pieszo, a po zejściu ze służby zastępuje go nowy. Porzucone auto znika po chwili.
+- Auta graczy: policja wsiada do aut złodziei i odwrotnie, chyba że właściciel zamknął je kluczykami. Pojazdy misji są tylko dla złodziei.
+- Testy: `tests/v72-auta-kolizje.test.js`.
+
 ### Nowości v72 – kółka napadów, rondo, drzewa na chodnikach
 
 - **Kółko napadu mieści się w budynku** we wszystkich 17 miejscach. Każdy cel ma własny promień (`r` w `map.targets`, 3,5–5,7 m zależnie od lokalu) zamiast wspólnych 7 m, więc napad robi się w środku, a nie z ulicy. Ta sama strefa służy do sprzedaży biżuterii w lombardzie.
