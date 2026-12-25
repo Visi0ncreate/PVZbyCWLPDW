@@ -484,6 +484,13 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v76 – wypukłe okna i drzwi, okrągłe lampy
+
+- **Bez pokoi za szybami** (`client/js/materials.js`, `textures.js`): zwykłe budynki nie udają już wnętrz ani półek z towarem. Szyby są gładkie i odbijają niebo. Wnętrza, do których się wchodzi (sklepy, jubiler, bazy, salon, domki z misji), zostały.
+- **Wypukłe okna i drzwi** (`client/js/relief.js`): opaski, ramy, szprosy, nadproża, parapety, okiennice, witryny i drzwi z tłoczonymi płycinami (5 kolorów) wystają ze ściany. Układ okien jest jeden dla rysunku fasady i dla brył (`windowsOf`). Kolizje bez zmian.
+- **Okrągłe lampy**: gięta rura i okrągła głowica z kloszem przy ulicach i szosach (`lampParts` w `street.js`) i na placach baz (`basesExterior.js`).
+- Koszt: pełne bryły rysują się do 34 m, same przednie ścianki do 100 m, dalej tylko rysunek. FPS na prawdziwej karcie graficznej nie był mierzony. Testy: `tests/v76-okna-lampy.test.js`.
+
 ### Nowości v75 – ładniejsza grafika
 
 - **Powietrze** (`client/js/atmosphere.js`): słońce stoi trochę niżej i świeci cieplej. Mgła ma jeden wzór dla wszystkich materiałów i dla nieba na horyzoncie, więc góry i miasta w oddali wtapiają się w niebo. W stronę słońca jest złota.
