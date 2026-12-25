@@ -24,6 +24,7 @@ import { buildSpeedCamera, buildCctvMast } from './speedcam.js';
 import { cctvOf } from '/shared/cctv.js';
 import { buildSeaAirport } from './seaAirport.js';
 import { buildSalonExterior } from './salon.js';
+import { buildParkingLot } from './parking.js';
 import { buildCombine, buildTractor } from './farm.js';
 import { buildViewpointProps } from './viewpoint.js';
 import { waterGeometry, waveUniforms, WAVE_VERT, WAVE_FRAG } from './water.js';
@@ -51,6 +52,7 @@ export function buildWorld(map, myTeam) {
   buildBoulders(root, map, hAt);
   buildViewpointProps(root, map);
   buildSalonExterior(root, map); // v50
+  buildParkingLot(root, map); // v66
 
   buildStreets(root, map);
   buildRoundabouts(root, map);
@@ -704,7 +706,7 @@ function buildRoads(root, map, hAt) {
     { const c = 0.22, yc = y + 0.012, q = (a0, a1, b0, b1) => curb.quad([a0, yc, b1], [a1, yc, b1], [a1, yc, b0], [a0, yc, b0], [0, 1, 0], uvq(a0, a1, b0, b1), curbCol); q(x0, x1, z1 - c, z1); q(x0, x1, z0, z0 + c); q(x0, x0 + c, z0 + c, z1 - c); q(x1 - c, x1, z0 + c, z1 - c); }
     const type = districtOf((x0 + x1) / 2, (z0 + z1) / 2);
     const m = 3.2;
-    if (type !== 'downtown') {
+    if (type !== 'downtown' && !s.parking) {
       const a0 = x0 + m, a1 = x1 - m, b0 = z0 + m, b1 = z1 - m, yy = y + 0.02;
       (type === 'industrial' ? paving : lawn).quad([a0, yy, b1], [a1, yy, b1], [a1, yy, b0], [a0, yy, b0], [0, 1, 0], uvq(a0, a1, b0, b1, type === 'industrial' ? 6 : 7), type === 'industrial' ? concrete : grass);
     }

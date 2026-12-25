@@ -121,7 +121,7 @@ export function streetClearance(map) {
   const nearHwy = (x, z, d = 11) => hwy.some((pts) => { for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], vx = b[0] - a[0], vz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / (vx * vx + vz * vz || 1))); if (Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t) < d) return true; } return false; });
   const special = [...map.targets, ...Object.values(map.cityShops || {})].filter((t) => t.face).map((t) => { const b = map.buildings[t.buildingId], [fx, fz] = t.face; return [b.x + fx * (b.w / 2 + 3), b.z + fz * (b.d / 2 + 3), fx ? 4.5 : b.w / 2 + 1, fx ? b.d / 2 + 1 : 4.5]; });
   const doors = map.buildings.filter((b) => b.facing).map((b) => [b.x + b.facing[0] * (b.w / 2 + 2), b.z + b.facing[1] * (b.d / 2 + 2), b.facing[0] ? 2 : 2.2, b.facing[1] ? 2 : 2.2]);
-  const zones = [...special, ...doors, ...(map.cityGarages || []).map((g) => [g.zone.x, g.zone.z, 6, 6]), ...(map.salon?.keep || [])];
+  const zones = [...special, ...doors, ...(map.cityGarages || []).map((g) => [g.zone.x, g.zone.z, 6, 6]), ...(map.salon?.keep || []), ...(map.parking?.keep || [])];
   const busy = (x, z, r) => zones.some(([sx, sz, w, d]) => Math.abs(x - sx) < w + r && Math.abs(z - sz) < d + r);
   return { nearHwy, busy };
 }

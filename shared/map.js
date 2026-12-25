@@ -17,6 +17,7 @@ import { buildFences, FARM_STYLE } from './fences.js';
 import { buildLightYard } from './lightyard.js';
 import { viewpointFlat, buildViewpoint } from './viewpoint.js';
 import { buildSalon, SALON_AT } from './salon.js';
+import { PARKING_AT, buildParking } from './parking.js';
 import { pushFromObstacles, obstaclesAt } from './street.js';
 import { buildLadders, platformHeight, TOWER_ROOF } from './ladders.js';
 const { storeyHeight } = BS;
@@ -370,7 +371,7 @@ function buildMap() {
     b.walls.push({ alongX, a0, a1, fixed, gaps: gs, h, kind, out });
   }
   const candidatesT = new Map();
-  let salonBlock = null;
+  let salonBlock = null, parkingBlock = null;
   const truckGarageAt = L.px(...L.TRUCK_GARAGE.c);
   let truckBlock = null;
   const lysyBoardAt = L.LYSY_BOARDS.map((d) => L.px(...d.block)), lysyBlocks = [];
@@ -382,6 +383,7 @@ function buildMap() {
       for (let bx = d.cx - d.hw; bx < d.cx + d.hw - 1; bx += BLOCK) for (let bz = d.cz - d.hd; bz < d.cz + d.hd - 1; bz += BLOCK) {
         const m = STREET_WIDTH / 2 + 2.5;
         const x0 = bx + m, x1 = bx + BLOCK - m, z0 = bz + m, z1 = bz + BLOCK - m;
+        if (t.name === PARKING_AT.town && Math.abs(bx + BLOCK / 2 - PARKING_AT.x) < 1 && Math.abs(bz + BLOCK / 2 - PARKING_AT.z) < 1) { parkingBlock = { t, bx, bz, size: BLOCK }; continue; } // v66
         if (hitsHighway(bx + BLOCK / 2, bz + BLOCK / 2, BLOCK / 2 - 8)) continue; // kwartał przecięty drogą krajową
         map.sidewalks.push({ x0: bx + STREET_WIDTH / 2, x1: bx + BLOCK - STREET_WIDTH / 2, z0: bz + STREET_WIDTH / 2, z1: bz + BLOCK - STREET_WIDTH / 2, y: t.plateau, town: t.id });
         // v15: kwartał z garażem wywrotki (Święcany) zostaje pusty – plac i garaż budujemy niżej
@@ -405,6 +407,8 @@ function buildMap() {
       }
     }
   }
+  if (!parkingBlock) throw new Error('Jasło: brak kwartału na parking');
+  buildParking(map, parkingBlock, { addTree }); // v66: shared/parking.js
   // v27: specjalne miejsca w miastach (napady, sklepy, garaże, billboardy Łysego, wieżowce) trzymamy z dala od siebie,
   // żeby nie stały jedno na drugim i żeby ich pinezki na mapie się nie nakładały. Próbujemy po kolei coraz mniejszych odstępów.
   const SPECIAL_SEP = [110, 90, 70, 55, 45];
@@ -1247,12 +1251,14 @@ function buildHeight(map) {
   for (let k = 0; k < n * n; k++) if (dBest[k] < rBest[k]) data[k] = lerp(hBest[k], data[k], smoothstep(ROAD_WIDTH / 2 + 2, rBest[k], dBest[k]));
   applyFlats(true);
   // 5. v65: jeziora – misa z plażą; nisko położony brzeg jest podsypany, żeby woda się nie rozlewała
+  // v66: misa nie wchodzi pod miasta, bazy i place (asfalt z tyłu Jasła wisiał do 1,2 m nad gruntem); poza nimi grunt opada najwyżej 0,45 m na metr
+  const yardFloor = (x, z, list = flats) => { let y = -1e9; for (const f of list) y = Math.max(y, f.y - 0.45 * Math.hypot(Math.max(0, f.minX - x, x - f.maxX), Math.max(0, f.minZ - z, z - f.maxZ))); return y; };
   for (const q of map.lakes) {
     const B = 75, M = Math.max(q.rx, q.rz) * 1.17 * (1 + B / Math.min(q.rx, q.rz)); // B – jak daleko od wody misa przechodzi w naturalny teren
     forRect(q.x - M, q.x + M, q.z - M, q.z + M, (i, j, x, z) => {
       const d = lakeDist(q, x, z), k = j * n + i; if (d >= B) return;
       const y = d < 0 ? Math.max(-4.5, d * 0.24) : lerp(d * 0.13, data[k], smoothstep(6, B, d));
-      if (y < data[k]) data[k] = y; else if (d > 0 && d < 14) data[k] = Math.max(data[k], Math.min(d * 0.13, 1.6));
+      if (y < data[k]) data[k] = Math.min(data[k], Math.max(y, yardFloor(x, z))); else if (d > 0 && d < 14) data[k] = Math.max(data[k], Math.min(d * 0.13, 1.6));
     });
   }
   // 5a. koryta rzek
@@ -1291,7 +1297,7 @@ function buildHeight(map) {
     });
   }
   // 6. morze: plaże i dno
-  const polys = [map.coast, ...map.islets];
+  const polys = [map.coast, ...map.islets], townFlats = flats.slice(0, map.towns.length);
   const quays = map.flats.filter((f) => f.quay);
   for (let j = 0; j < n; j++) {
     const z = X(j);
@@ -1305,7 +1311,7 @@ function buildHeight(map) {
       const mk = (x > mBox.minX - 200 && x < mBox.maxX + 200 && z > mBox.minZ - 200 && z < mBox.maxZ + 200) ? smoothstep(-120, 40, signedPolyDist(x, z, map.mountains.area)) : 0;
       const mh = hillsAt(map, x, z) > 0 ? smoothstep(4, 22, hillsAt(map, x, z)) : 0; // v65: góry za Rotexem stoją blisko morza
       const cap = -0.8 + sd * lerp(lerp(0.11, 0.75, mh), 2.4, mk);
-      if (cap < data[k]) data[k] = cap;
+      if (cap < data[k]) data[k] = sd > 0 ? Math.min(data[k], Math.max(cap, yardFloor(x, z, townFlats))) : cap; // v66: plaża nie podcina ulic miasta (północny brzeg Skołyszyna)
       if (data[k] < -14) data[k] = -14;
     }
   }

@@ -155,7 +155,7 @@ export function buildGrass(root, map) {
   const rect = (x0, x1, z0, z1) => x.fillRect(P(x0), P(z0), (x1 - x0) * k, (z1 - z0) * k);
   for (const t of map.towns) for (const d of t.districts) rect(d.cx - d.hw - 8, d.cx + d.hw + 8, d.cz - d.hd - 8, d.cz + d.hd + 8);
   x.fillStyle = '#fff'; // trawniki w dzielnicach mieszkalnych
-  for (const s of map.sidewalks) { const mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2, d = map.towns[s.town]?.districts.find((q) => Math.abs(mx - q.cx) <= q.hw && Math.abs(mz - q.cz) <= q.hd); if (d?.type === 'residential') rect(s.x0 + 4, s.x1 - 4, s.z0 + 4, s.z1 - 4); }
+  for (const s of map.sidewalks) { const mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2, d = map.towns[s.town]?.districts.find((q) => Math.abs(mx - q.cx) <= q.hw && Math.abs(mz - q.cz) <= q.hd); if (d?.type === 'residential' && !s.parking) rect(s.x0 + 4, s.x1 - 4, s.z0 + 4, s.z1 - 4); }
   x.fillStyle = '#000';
   for (const b of map.allBases) rect(b.x - b.halfW - 2, b.x + b.halfW + 2, b.z - b.halfD - 2, b.z + b.halfD + 2);
   for (const f of map.flats) if (f.paved) rect(f.x - f.hw - 1, f.x + f.hw + 1, f.z - f.hd - 1, f.z + f.hd + 1);

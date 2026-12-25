@@ -50,6 +50,7 @@ import { JewelerClient } from './jeweler.js';
 import { Interiors, FLOOR_Y } from './interiors.js';
 import { DrawnGround, easeLift } from './drawnGround.js';
 import { SalonCars } from './salon.js';
+import { ParkedCars } from './parking.js';
 import { Wrecks } from './wreck.js';
 import { RotexClient } from './rotex.js';
 import { KombajnClient } from './kombajn.js';
@@ -262,6 +263,7 @@ export class GameClient {
       this.baseNpcs.push({ obj, b: { team: 'civ', npc: s.npc } });
     }
     this.salonCars = new SalonCars(this); // v50
+    this.parkedCars = new ParkedCars(this); // v66
     this.wrecks = new Wrecks(this); // v64
     // v11/v19: Ślusarz w porcie – zleceniodawca misji „Robota dla Ślusarza”
     const M = this.map.mission;
@@ -1352,7 +1354,7 @@ export class GameClient {
     const room = this.roomAt(eye.x, eye.y, eye.z);
     for (const e of this.world.enterables) if (e.floorY == null) e.upper.visible = room !== e;
     this.interiors.update(this.camera.position.x, eye.y, this.camera.position.z);
-    this.salonCars.update(this.camera.position, dt); this.wrecks.update(this.camera.position);
+    this.salonCars.update(this.camera.position, dt); this.parkedCars.update(this.camera.position); this.wrecks.update(this.camera.position);
     this.hemi.intensity += (HEMI * (room && room.floorY != null ? 1.75 : 1 - 0.1 * RAIN.value) - this.hemi.intensity) * Math.min(1, dt * 5);
     { // słońce (i obszar cieni) podąża za kamerą; pozycja zaokrąglona, żeby cienie nie migotały
       const cp = this.camera.position, d = this.world.sunDir;
