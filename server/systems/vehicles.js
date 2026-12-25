@@ -6,6 +6,8 @@ import { tunedDef, normTune, tunePrice, tunable, PAINTS, ENGINE_LEVELS, ARMOR_LE
 import { dist, sameFloor } from '../../shared/geom.js';
 import { civMass } from '../../shared/npcsim.js';
 import { slideStep } from '../../shared/collide.js';
+import { BAIL_MIN, bailDamage, bailTime, bailVelocity, doorSpot, fromCar, toCar } from '../../shared/bail.js';
+import * as coast from './coast.js';
 import { heightAt, terrainAt, deckAt, resolveCircle, isSea, WATER_LEVEL, DEEP_WATER } from '../../shared/map.js';
 
 const alt = (g, v) => (VEHICLE_BY_ID[v.def]?.kind === 'boat' || v.flooded ? 0 : v.y - heightAt(g.map, v.x, v.z));
@@ -233,9 +235,11 @@ export function exit(g, p, force = false) {
   }
   const i = v.occupants.indexOf(p.id);
   if (i >= 0) v.occupants[i] = null;
+  const vk = VEHICLE_BY_ID[v.def].kind, land = vk === 'car' || vk === 'moto', going = v.coast ? v.coast.v : v.speed * (v.rev ? -1 : 1); // v68: prędkość ze znakiem
   if (v.driver === p.id) {
     const sp = v.speed;
     v.driver = null; v.speed = 0;
+    if (land && !force && !v.gone) coast.start(g, v, going, p.id); // v68: auto toczy się dalej
     // na ziemi pasażer przejmuje kierownicę tylko, gdy sam się przesiądzie (wyjdź/wejdź);
     // w powietrzu (v34) – od razu, inaczej maszyna wisiałaby bez pilota, a on nie mógłby wysiąść
     if (!v.gone && isAir(VEHICLE_BY_ID[v.def]) && alt(g, v) > AIR_ALT) takeControls(g, v, sp);
@@ -243,10 +247,13 @@ export function exit(g, p, force = false) {
   const def = VEHICLE_BY_ID[v.def];
   const off = vehicleRadius(def) + 1.2;
   let x = v.x - Math.cos(v.yaw) * off, z = v.z + Math.sin(v.yaw) * off;
-  // v66: auto staje teraz tuż przy ścianie – jeśli z lewej jest mur albo płot, wysiada się z prawej, a w ostateczności z tyłu
-  if (def.kind === 'car' || def.kind === 'moto') {
-    const s = Math.sin(v.yaw), c = Math.cos(v.yaw), free = ([dx, dz]) => { for (let d = 0.6; d <= off; d += 0.3) if (resolveCircle(g.map, v.x + dx * d, v.z + dz * d, 0.3, v.y + 0.5).hit) return false; return true; };
-    const way = [[-c, s], [c, -s], [-s, -c], [s, c]].find(free); if (way) { x = v.x + way[0] * off; z = v.z + way[1] * off; }
+  // v66: auto staje tuż przy ścianie. v68: wysiada się przy drzwiach swojego fotela; gdy jest tam mur, płot albo inne auto –
+  // drugimi drzwiami, a w ostateczności z tyłu lub z przodu.
+  let side = 1;
+  if (land) {
+    const own = doorSpot(def, Math.max(0, i)), other = { l: -own.l, f: own.f }, end = vehicleSize(def).hl + 0.9;
+    const way = [own, other, { l: 0, f: -end }, { l: 0, f: end }].find((q) => clearWay(g, v, q)) || own, w = fromCar(v, way.l, way.f);
+    x = w.x; z = w.z; side = Math.sign(way.l) || 1;
   }
   // v19: z łodzi – na najbliższy suchy ląd / pomost / pas startowy
   if (def.kind === 'boat') {
@@ -266,8 +273,24 @@ export function exit(g, p, force = false) {
     const dk = deckAt(g.map, v.x, v.z);
     if (dk) { x = Math.min(dk.maxX - 1.2, Math.max(dk.minX + 1.2, x)); z = Math.min(dk.maxZ - 1.2, Math.max(dk.minZ + 1.2, z)); }
   }
-  g.teleport(p, x, null, z, v.yaw);
-  g.send(p.id, { t: 'seat', vid: null });
+  const bail = land && !force && Math.abs(going) >= BAIL_MIN; // v68: wyskok z jadącego auta
+  g.teleport(p, x, null, z, bail && going < 0 ? v.yaw + Math.PI : v.yaw);
+  if (!bail) return g.send(p.id, { t: 'seat', vid: null });
+  const dur = bailTime(going), { vx, vz } = bailVelocity(going, v.yaw, side), dmg = bailDamage(going);
+  p.bailUntil = g.now + dur; p.bailDur = dur;
+  g.send(p.id, { t: 'seat', vid: null, bail: { vx: +vx.toFixed(2), vz: +vz.toFixed(2), dur: +dur.toFixed(2), dmg } });
+  g._combat.applyDamage(g, p, dmg, null, { bail: true });
+}
+// v68: czy z fotela do punktu q (układ auta) nie ma ściany i czy nie stoi tam inny pojazd
+function clearWay(g, v, q) {
+  const n = Math.ceil(Math.hypot(q.l, q.f) / 0.3), a = { l: 0, f: q.l ? q.f : 0 };
+  for (let k = 2; k <= n; k++) { const w = fromCar(v, a.l + (q.l - a.l) * k / n, a.f + (q.f - a.f) * k / n); if (resolveCircle(g.map, w.x, w.z, 0.3, v.y + 0.5).hit) return false; }
+  const w = fromCar(v, q.l, q.f);
+  for (const o of g.vehicles.values()) {
+    if (o === v || Math.abs(o.y - v.y) > 2 || dist(o.x, o.z, w.x, w.z) > 7) continue;
+    const s = vehicleSize(VEHICLE_BY_ID[o.def]), c = toCar(o, w.x, w.z); if (Math.abs(c.l) < s.hw + 0.35 && Math.abs(c.f) < s.hl + 0.35) return false;
+  }
+  return true;
 }
 
 function takeControls(g, v, speed) {
@@ -486,11 +509,12 @@ export function ram(g, p, m) {
   }
 }
 
-export function update(g, now, dt = 0.05) {
-  // pojazdy bez kierowcy hamują; ruch pozostałych liczy klient kierowcy
+export function update(g, now, dt = 0.05, slow = dt) { // slow – czas świata w ostatnich sekundach gry
+  // pojazdy bez kierowcy dotaczają się i stają; ruch pozostałych liczy klient kierowcy
   for (const v of [...g.vehicles.values()]) {
-    if (v.driver) { v.slide = null; continue; }
-    v.speed = 0;
+    if (v.driver) { v.slide = v.coast = null; continue; }
+    if (v.coast) coast.step(g, v, slow); else v.speed = 0; // v68
+    if (!g.vehicles.has(v.id)) continue; // rozbite do końca
     if (v.slide) slide(g, v, dt);
     const kind = VEHICLE_BY_ID[v.def].kind;
     if (SINK[kind]) sink(g, v, kind, dt);

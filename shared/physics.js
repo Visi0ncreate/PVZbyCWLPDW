@@ -76,6 +76,7 @@ export function stepFoot(s, input, dt, map) {
   const acc = air ? 2.5 : swim ? 3 : 12;
   s.vx = (s.vx || 0) + (vx - (s.vx || 0)) * Math.min(1, dt * acc);
   s.vz = (s.vz || 0) + (vz - (s.vz || 0)) * Math.min(1, dt * acc);
+  if (input.push) { s.vx = input.push.vx; s.vz = input.push.vz; } // v68: koziołkuje po wyskoku z auta
   // v17: na pomoście billboardu – ruch tylko po pomoście (s.perch = billboard z map.lysy.boards)
   if (s.perch) {
     const c = clampPerch(s.perch, s.x + s.vx * dt, s.z + s.vz * dt);
