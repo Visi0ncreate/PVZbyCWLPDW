@@ -608,6 +608,14 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - Po przerwie wszystko wraca na miejsce: Artur do szopy, nowa wywrotka i dostawczak, puste billboardy. Zniżka za Artura się nie sumuje.
 - Okna misji i podpowiedzi pokazują czas w minutach i sekundach. Testy: `tests/v67-misje-czas.test.js`.
 
+### Nowości v68 – wsiadanie, wysiadanie i wyskok z auta
+
+* **Bieg do drzwi:** [E] przy aucie, motocyklu albo helikopterze nie przenosi już postaci. Biegnie ona dookoła auta do swoich drzwi i dopiero tam zaczyna się wsiadanie (`client/js/doorRun.js`). To zwykły ruch gracza: inni go widzą i mogą go trafić. Własny ruch (WASD, Spacja, C) albo drugie [E] przerywa bieg. Gdy drzwi są zastawione, postać wsiada drugimi i przesuwa się przez fotele.
+* **Wysiadanie:** drzwi się otwierają, postać wysuwa się z fotela, staje obok auta i drzwi się zamykają. Kierowca wysiada z lewej, pasażer z prawej, a gdy jest tam ściana albo inne auto – drugą stroną, z tyłu lub z przodu. Motocykl i traktor też mają zsiadanie i wsiadanie.
+* **Wyskok z jadącego auta** (od 18 km/h, także pasażer): postać koziołkuje i wytraca pęd, podpowiedź pokazuje, ile zdrowia to kosztuje. Obrażenia: 50 km/h ≈ 9, 100 ≈ 30, 150 ≈ 62, 200 ≈ 105 HP (najpierw schodzi pancerz). Wzory: `shared/bail.js`.
+* **Auto toczy się dalej** i staje: z 50 km/h po ok. 14 m, ze 100 km/h po ok. 45 m (`server/systems/coast.js`). Po drodze zderza się ze ścianami i autami, potrąca przechodniów i przeciwników, a w głębokiej wodzie zalewa silnik.
+* Testy: `tests/v68-wyskok.test.js`.
+
 ### Nowości v66 – przechodnie
 
 - **Realistyczniejsi przechodnie i postacie z misji**: prawdziwe sylwetki, twarze, włosy, ubrania i buty zamiast prostych brył. Są 4 sylwetki, różne stroje, fryzury, wiek, wzrost i dodatki,
