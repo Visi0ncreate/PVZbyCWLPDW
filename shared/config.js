@@ -8,6 +8,7 @@ export const CONFIG = {
   roundDurationSec: 30 * 60,
   maxRoundMinutes: 120,     // v57: najdłuższa gra, jaką host może ustawić w lobby (domyślnie roundDurationSec)
   lootThreshold: 100000,   // łup drużyny złodziei potrzebny do wygranej po czasie
+  endSlowSec: 5,           // v66: przez tyle ostatnich sekund gra powoli zwalnia, a auta hamują (0 = bez zwalniania)
   halfBreakSec: 12,        // v47: przerwa między połowami w trybie „Zamiana stron”
   tickRate: 20,
   snapshotRate: 15,        // snapshotów na sekundę wysyłanych graczom (klient interpoluje między nimi)

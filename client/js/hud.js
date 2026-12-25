@@ -59,16 +59,22 @@ export class Hud {
 
   addMarker(ev) {
     if (ev.x == null) return;
-    this.markers.push({ x: ev.x, z: ev.z, kind: ev.kind, until: performance.now() / 1000 + (ev.ttl || 15), dir: ev.dir });
+    this.markers.push({ x: ev.x, z: ev.z, kind: ev.kind, src: ev.src, until: this.g.gameSec() + (ev.ttl || 15), dir: ev.dir });
   }
 
   feed(ev) {
     const el = document.createElement('div');
     el.className = 'fe ' + ev.kind;
-    el.textContent = ev.text;
+    el.textContent = ev.text; if (ev.src) el.dataset.src = ev.src;
     this.feedEl.prepend(el);
     while (this.feedEl.children.length > 7) this.feedEl.lastChild.remove();
     setTimeout(() => el.remove(), (ev.ttl ? Math.min(ev.ttl, 20) : 9) * 1000);
+  }
+
+  // v66: koniec akcji, o której było zgłoszenie – usuwa wpis i znacznik
+  endAlert(src) {
+    this.markers = this.markers.filter((m) => m.src !== src);
+    for (const el of [...this.feedEl.children]) if (el.dataset.src === src) el.remove();
   }
 
   // Rysuje mapę: minimapa okrągła, obracana zgodnie z kamerą (kierunek patrzenia = góra); duża mapa – całość, północ u góry.
@@ -93,7 +99,7 @@ export class Hud {
       ctx.globalAlpha = 0.22; ctx.fillStyle = col; ctx.fillRect(x, y, w, h);
       ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 2 * k; ctx.strokeRect(x, y, w, h);
     }
-    const now = performance.now() / 1000;
+    const now = this.g.gameSec();
     const team = g.team;
     const inView = (x, y) => (full ? Math.abs(x) < HW + 60 * k && Math.abs(y) < HH + 60 * k : Math.hypot(x, y) < R - 10 * k);
     // ikonka, która nie obraca się razem z mapą
@@ -421,7 +427,7 @@ export class Hud {
       const n = pipSig ? Math.min(30, w.mag) : 0, full = pipSig ? Math.round((a[0] / w.mag) * n) : 0;
       this.html('ammoPips', Array.from({ length: n }, (_, i) => `<i class="${i < full ? 'on' : ''}"></i>`).join(''));
     }
-    const rl = g.reloadingUntil - performance.now() / 1000;
+    const rl = g.reloadingUntil - g.gameSec();
     this.css('reloadFill', 'width', rl > 0 && w ? `${100 - (rl / w.reload) * 100}%` : '0');
     // pasek szybkiego dostępu 1–5 (z ekwipunku)
     const hot = (mm.inv || []).slice(0, HOTBAR);
@@ -434,7 +440,7 @@ export class Hud {
       }).join(''));
     }
     // celownik rozszerza się w ruchu i po strzale
-    const spread = (6 + Math.min(14, (g.me.speed || 0) * 1.2) + Math.max(0, 0.25 - (performance.now() / 1000 - g.lastShotT)) * 40) * (1 - 0.6 * (g.zoom || 0));
+    const spread = (6 + Math.min(14, (g.me.speed || 0) * 1.2) + Math.max(0, 0.25 - (g.gameSec() - g.lastShotT)) * 40) * (1 - 0.6 * (g.zoom || 0));
     const gap = spread.toFixed(1) + 'px';
     if (gap !== this.gap) { this.gap = gap; this.el('crosshair').style.setProperty('--gap', gap); }
     // napad

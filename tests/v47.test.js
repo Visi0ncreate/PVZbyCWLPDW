@@ -5,7 +5,7 @@ import { LobbyManager } from '../server/lobby.js';
 import { CONFIG } from '../shared/config.js';
 
 function setup({ mode = 'halves', minutes = 10, breakSec = 0.02, n = 2 } = {}) {
-  const mgr = new LobbyManager({ autoTick: false, configOverrides: { halfBreakSec: breakSec, npcPedestrians: 0, npcCars: 0, forfeitGraceSec: 30 } });
+  const mgr = new LobbyManager({ autoTick: false, configOverrides: { halfBreakSec: breakSec, npcPedestrians: 0, npcCars: 0, forfeitGraceSec: 30, endSlowSec: 0 } });
   const conns = Array.from({ length: n }, () => ({ msgs: [], send(m) { this.msgs.push(m); }, close() {}, last(t) { return this.msgs.findLast((m) => m.t === t); } }));
   mgr.handle(conns[0], { t: 'create', name: 'G0' });
   const lobby = [...mgr.lobbies.values()][0];

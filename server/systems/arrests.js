@@ -154,7 +154,7 @@ export function tryBreakout(g, p) {
   p.flaggedUntil = Math.max(p.flaggedUntil, g.now + 30);
   const d = g.map.bases.police.jailDoor;
   g.notifyPlayer(p, { kind: 'heist', text: `Wyważasz drzwi aresztu! Zostań przy nich ${g.cfg.breakoutSec} s.` });
-  g.notifyTeam(TEAMS.POLICE, { kind: 'heistAlert', text: `ALARM W KOMENDZIE! ${p.name} próbuje odbić więźniów!`, x: d.x, z: d.z, ttl: 20 });
+  g.notifyTeam(TEAMS.POLICE, { kind: 'heistAlert', src: 'breakout', text: `ALARM W KOMENDZIE! ${p.name} próbuje odbić więźniów!`, x: d.x, z: d.z, ttl: 20 });
   return true;
 }
 
@@ -163,6 +163,7 @@ function cancelBreakout(g, why) {
   g.breakout = null;
   const p = g.players.get(b.by);
   if (p) g.notifyPlayer(p, { kind: 'heistFail', text: `Odbijanie przerwane: ${why}.` });
+  g.notifyTeam(TEAMS.POLICE, { kind: 'heistEnd', end: 'breakout', text: 'Próba odbicia więźniów przerwana.' }); // v66
 }
 export function cancelBreakoutFor(g, p, why) { if (g.breakout?.by === p.id) cancelBreakout(g, why); }
 
@@ -179,7 +180,7 @@ function updateBreakout(g, now) {
   for (const q of freed) release(g, q, 'door');
   g.stats.breakouts++;
   p.breakouts = (p.breakouts || 0) + 1;
-  g.notifyAll({ kind: 'bail', text: `${p.name} odbił z aresztu: ${freed.map((q) => q.name).join(', ')}! Uciekajcie!` });
+  g.notifyAll({ kind: 'bail', end: 'breakout', text: `${p.name} odbił z aresztu: ${freed.map((q) => q.name).join(', ')}! Uciekajcie!` });
 }
 
 export function breakoutProgress(g) {

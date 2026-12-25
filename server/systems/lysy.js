@@ -53,7 +53,7 @@ function finish(g, p) {
   giveTractor(g, p, LIMITED_TRACTOR);
   g.notifyPlayer(p, { kind: 'missionDone', text: `Łysy: „Obiecałem furę marzeń? No to proszę – Ursus C-330! Legenda polskich pól, podrasowana: 120 po ulicy, a po polu 160 na godzinę. Lepszej fury w tym powiecie nie ma!” ${fmt(reward)} trafia do sejfu, traktor stoi przed willą i czeka w twoim garażu.`, ttl: 18 });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Misja „Na kopaninach” zaliczona! ${fmt(reward)} do sejfu, a ${p.name} dostał od Łysego… traktor.`, ttl: 12 });
-  g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: 'Plakaty Łysego wiszą w całym powiecie – złodzieje zgarnęli nagrodę.' });
+  g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'lysy', text: 'Plakaty Łysego wiszą w całym powiecie – złodzieje zgarnęli nagrodę.' });
   return true;
 }
 
@@ -114,7 +114,7 @@ export function hang(g, p) {
     if (M.state === 'idle') return g.notifyPlayer(p, { kind: 'error', text: 'Najpierw weź plakaty od Łysego (willa w lesie Kopaniny).' });
     if (M.state === 'done' || M.posted[b.i]) return g.notifyPlayer(p, { kind: 'info', text: 'Tu już wisi plakat Łysego.' });
     M.hangs.set(b.i, { b: b.i, pid: p.id, t0: g.now, dur: g.cfg.lysyHangSec, tear: false });
-    g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text: `CYNK: ktoś wiesza plakat wyborczy Łysego – ${boardName(b)}! Zdejmijcie go z pomostu.`, x: b.x, z: b.z, ttl: 20 });
+    g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'lysy', text: `CYNK: ktoś wiesza plakat wyborczy Łysego – ${boardName(b)}! Zdejmijcie go z pomostu.`, x: b.x, z: b.z, ttl: 20 });
     g.notifyPlayer(p, { kind: 'info', text: `Wieszasz plakat (${g.cfg.lysyHangSec} s) – nie schodź z pomostu! Policja dostała cynk.` });
     return true;
   }
@@ -164,7 +164,7 @@ export function update(g, now) {
       const b = boards.find((q) => q.townId === t.id);
       if (!b || M.posted[b.i] || M.alerted.has(b.i)) continue;
       M.alerted.add(b.i);
-      g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text: `CYNK: ludzie Łysego wjechali do miasta ${t.name} – chcą okleić tamtejszy billboard plakatami!`, x: b.x, z: b.z, ttl: 18 });
+      g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'lysy', text: `CYNK: ludzie Łysego wjechali do miasta ${t.name} – chcą okleić tamtejszy billboard plakatami!`, x: b.x, z: b.z, ttl: 18 });
       p.flaggedUntil = Math.max(p.flaggedUntil || 0, now + 5);
     }
   }

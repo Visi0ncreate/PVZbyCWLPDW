@@ -265,7 +265,7 @@ export class JewelerClient {
         return { text: `${emo} Gablota: ${best.name} (${h}/${need}) · uderzaj łomem [LPM]` };
       }
     }
-    if (JW.LASER_FLOORS.includes(f)) return { text: thief ? 'Lasery: przy ziemi – przeskocz [Spacja] · wysokie – kucnij [C] · ściany i skanery – przebiegnij w dobrym momencie' : 'Lasery nie reagują na policję (kody do systemu)' };
+    if (JW.LASER_FLOORS.includes(f)) return { text: 'Lasery: przy ziemi – przeskocz [Spacja] · wysokie – kucnij [C] · ściany – obejdź wolną stroną' };
     return null;
   }
 

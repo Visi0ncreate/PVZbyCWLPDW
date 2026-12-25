@@ -33,6 +33,7 @@ import * as crews from './systems/crews.js'; // v48
 import * as npcPolice from './systems/npcPolice.js';
 import { PALLET_SPEED } from '../shared/rotex.js';
 import { HAUL_SPEED, inHome } from '../shared/kombajn.js';
+import { slowK } from '../shared/slowmo.js';
 import { rainAt } from '../shared/weather.js';
 
 // v34: czego nie robi się sparaliżowanym (taser). Ruch, jazdę i strzelanie blokują osobne sprawdzenia.
@@ -77,6 +78,7 @@ export class Game {
     this.breakout = null;             // trwające odbijanie z aresztu
     this.thiefCount = 0;
     this.ended = false;
+    this.finishing = null;            // v66: wynik już znany (wszyscy w areszcie), trwa zwalnianie: { winner, reason, at }
     this.result = null;
     this.events = []; // log (przydaje się w testach)
     // referencje między systemami (unikamy cyklicznych importów)
@@ -97,6 +99,9 @@ export class Game {
   get now() { return this.clock(); }
   get elapsed() { return this.now - this.startedAt; }
   get timeLeft() { return Math.max(0, this.cfg.roundDurationSec - this.elapsed); }
+
+  // v66: ile sekund do końca gry (koniec czasu albo ustalony już wynik)
+  get endsIn() { return Math.max(0, Math.min(this.timeLeft, this.finishing ? this.finishing.at - this.now : Infinity)); }
 
   // wspólny, bezpieczny sejf złodziei (3 kryjówki = jedno konto); v48: w trybie z ekipami – sejf ekipy z this.side
   get teamBank() { return this.cfg.crews && this.side == null ? this.banks.reduce((a, b) => a + b, 0) : this.banks[this.side ?? 0]; }
@@ -302,6 +307,7 @@ export class Game {
     const now = this.now;
     const dt = Math.min(0.25, now - this.lastTick);
     this.lastTick = now;
+    const slow = dt * slowK(this.endsIn, this.cfg.endSlowSec); // v66: NPC zwalniają razem z graczami, liczniki napadów i misji idą dalej normalnie
     combat.update(this, now);
     heists.update(this, now);
     arrests.update(this, now);
@@ -317,10 +323,10 @@ export class Game {
     jeweler.update(this, now);
     crews.step(this, 'kombajn', () => kombajn.update(this, now, dt));
     crews.step(this, 'rotex', () => rotex.update(this, now));
-    npcPolice.update(this, now, dt);
+    npcPolice.update(this, now, slow);
     roadside.update(this, now);
     this.updateWeather();
-    this.stepNpcs(dt, now);
+    this.stepNpcs(slow, now);
     this.updateChase(now);
     this.updateBaseIntruders(now);
     this.checkEnd();
@@ -358,6 +364,7 @@ export class Game {
 
   checkEnd() {
     if (this.ended) return;
+    if (this.finishing) { if (this.endsIn <= 0) this.end(this.finishing.winner, this.finishing.reason); return; }
     if (this.cfg.crews) return crews.checkEnd(this); // v48
     const conn = [...this.players.values()].filter((p) => p.connected);
     const thieves = conn.filter((p) => p.team === TEAMS.THIEVES);
@@ -370,11 +377,19 @@ export class Game {
     // v34: wolny złodziej, któremu właśnie zerwało łącze (np. odświeżył stronę), ma czas na powrót
     const grace = this.cfg.forfeitGraceSec ?? 0;
     const back = [...this.players.values()].some((p) => p.team === TEAMS.THIEVES && !p.connected && !p.left && p.state !== 'jailed' && this.now - (p.disconnectedAt || 0) < grace);
-    if (thieves.length && !back && thieves.every((p) => p.state === 'jailed')) return this.end(TEAMS.POLICE, 'all_jailed');
+    if (thieves.length && !back && thieves.every((p) => p.state === 'jailed')) return this.finish(TEAMS.POLICE, 'all_jailed');
     if (this.elapsed >= this.cfg.roundDurationSec) {
       if (this.cfg.half) return this.end(null, 'time'); // v47: połowę rozstrzyga dopiero porównanie zarobionych pieniędzy
       return this.end(this.teamEarned >= this.cfg.lootThreshold ? TEAMS.THIEVES : TEAMS.POLICE, 'time');
     }
+  }
+
+  // v66: wynik jest przesądzony, ale podsumowanie pojawi się dopiero po zwolnieniu tempa
+  finish(winner, reason) {
+    const sec = this.cfg.endSlowSec;
+    if (!(sec > 0)) return this.end(winner, reason);
+    this.finishing = { winner, reason, at: this.now + sec };
+    this.notifyAll({ kind: 'info', text: 'Wszyscy złodzieje siedzą w areszcie – koniec gry!' });
   }
 
   teamGone(team) {
@@ -533,6 +548,7 @@ export class Game {
     return {
       ts: Math.round(now * 1000), // czas serwera (ms) – klient interpoluje ruch po tej osi czasu
       tl: Math.round(this.timeLeft * 10) / 10,
+      fin: this.endsIn <= this.cfg.endSlowSec + 1 ? r2(this.endsIn) : undefined, // v66: sekundy do końca gry – klient zwalnia tempo
       loot: this.teamBank, ern: this.teamEarned, bk: this.cfg.crews ? this.earnedBy : undefined, // loot = sejf (do wydania), ern / bk = zarobione razem z zakupami (v50)
       stolen: this.stats.totalLoot,
       bo: this.breakout ? { by: this.breakout.by, pr: r2(arrests.breakoutProgress(this)) } : null,
@@ -610,7 +626,7 @@ export class Game {
   publicSetup() {
     const c = this.cfg;
     return {
-      gid: this.gid, half: c.half || null, crews: c.crews || 0, roundDurationSec: c.roundDurationSec, rainEverySec: c.rainEverySec, rainDurationSec: c.rainDurationSec, lootThreshold: c.lootThreshold, heistDurationSec: c.heistDurationSec,
+      gid: this.gid, endSlowSec: c.endSlowSec, half: c.half || null, crews: c.crews || 0, roundDurationSec: c.roundDurationSec, rainEverySec: c.rainEverySec, rainDurationSec: c.rainDurationSec, lootThreshold: c.lootThreshold, heistDurationSec: c.heistDurationSec,
       heistRadius: c.heistRadius, cameraSpeedLimitKmh: c.cameraSpeedLimitKmh, allowMoneyTransfer: c.allowMoneyTransfer,
       cuffRange: c.cuffRange, taserStunSec: c.taserStunSec, policeSalary: c.policeSalary, policeSalaryIntervalSec: c.policeSalaryIntervalSec, cuffHpThreshold: c.cuffHpThreshold, bailShare: c.bailShare, bailMin: c.bailMin, bailOfThreshold: c.bailOfThreshold, jailUnlimited: c.jailUnlimited,
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,

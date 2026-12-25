@@ -3,7 +3,7 @@
 //     zbiera biżuterię do ekwipunku. Na gotówkę ($1000 z gabloty) zamienia się ją w lombardzie (v42).
 //   • Po rozbiciu PIERWSZEJ gabloty policja dostaje alarm (z miejscem na mapie).
 //   • 3. i 4. piętro: tor przeszkód z laserami. Trafienie laserem: −HP i powrót na początek piętra
-//     (policjantów lasery nie ruszają – znają kody do systemu).
+//     (v66: policjanta tak samo jak złodzieja).
 //   • Na końcu 4. piętra winda na dach. Złodziej, który przeszedł cały budynek, dostaje na dachu
 //     jednorazową lotnię (raz na „towar” – do ponownego zatowarowania jubilera).
 //   • Jubiler zatowarowuje się po jewelerRestockSec od pierwszej rozbitej gabloty.
@@ -16,7 +16,7 @@ const J = (g) => g.map.jeweler;
 
 export function initJeweler(g) {
   if (!J(g)) return;
-  g.jeweler = { hits: J(g).crates.map(() => 0), alerted: false, firstAt: 0, gliders: new Set(), no: 0 };
+  g.jeweler = { hits: J(g).crates.map(() => 0), alerted: false, live: false, quietAt: 0, firstAt: 0, gliders: new Set(), no: 0 };
 }
 
 export const floorOf = (g, p) => (p.vehicleId ? -1 : JW.floorAt(J(g), p.x, p.z, p.y));
@@ -97,10 +97,10 @@ export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
   g.stats.jeweler = (g.stats.jeweler || 0) + 1;
   p.flaggedUntil = Math.max(p.flaggedUntil || 0, g.now + 20);
   g.notifyPlayer(p, { kind: 'info', text: `Szyba rozbita – ${best.name}! Naciśnij [E], żeby zebrać łup.` });
-  if (!M.alerted) {
-    M.alerted = true; M.firstAt = g.now; M.no++;
-    p.heistsDone++; g.stats.heists++;
-    g.notifyTeam(TEAMS.POLICE, { kind: 'heistAlert', text: `ALARM! Napad na jubilera w Wieży Wschodniej (Jasło)! Złodzieje rozbijają gabloty na piętrach – ucieczka możliwa z dachu.`, x: JJ.x, z: JJ.z, ttl: 45 });
+  if (!M.live) { // v66: nowy alarm także wtedy, gdy poprzedni napad już się skończył, a gabloty jeszcze nie są uzupełnione
+    if (!M.alerted) { M.alerted = true; M.firstAt = g.now; M.no++; p.heistsDone++; g.stats.heists++; }
+    M.live = true; M.quietAt = 0;
+    g.notifyTeam(TEAMS.POLICE, { kind: 'heistAlert', src: 'jeweler', text: `ALARM! Napad na jubilera w Wieży Wschodniej (Jasło)! Złodzieje rozbijają gabloty na piętrach – ucieczka możliwa z dachu.`, x: JJ.x, z: JJ.z, ttl: 45 });
     g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `${p.name} rozbił pierwszą gablotę u jubilera – policja dostała alarm!` });
     for (const q of g.players.values()) if (q.team === TEAMS.THIEVES && floorOf(g, q) >= 0) q.flaggedUntil = Math.max(q.flaggedUntil || 0, g.now + 30);
   }
@@ -148,6 +148,7 @@ export function sell(g, p, quiet = false) {
 // v24: lądowanie na lotni = koniec napadu na jubilera. Złodziej zostaje z biżuterią, którą zebrał, a łup przestaje
 // się liczyć jako „trwający napad” (nagroda policji jak za zwykłą gotówkę).
 export function landed(g, p) {
+  const M = g.jeweler;
   if (p.team !== TEAMS.THIEVES) return;
   const got = Math.max(0, Math.min(p.jwLoot || 0, jewelValue(g, p)));
   p.jwLoot = 0;
@@ -155,19 +156,38 @@ export function landed(g, p) {
   g.stats.jewelerEscapes = (g.stats.jewelerEscapes || 0) + 1;
   g.notifyPlayer(p, { kind: 'missionDone', text: `Napad na jubilera zakończony! Uciekłeś z biżuterią wartą ${fmt(got)}. Sprzedaj ją w lombardzie [E]!`, ttl: 12 });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'teamLoot', text: `${p.name} uciekł od jubilera na lotni z łupem wartym ${fmt(got)}.` });
-  g.notifyTeam(TEAMS.POLICE, { kind: 'heistEnd', text: `Złodziej uciekł z Wieży Wschodniej na lotni z łupem wartym ${fmt(got)}!`, x: p.x, z: p.z });
+  const last = M.live && ![...g.players.values()].some((q) => q !== p && robbing(g, q)); // w wieży nikogo już nie ma – koniec alarmu
+  if (last) M.live = false;
+  g.notifyTeam(TEAMS.POLICE, { kind: 'heistEnd', end: last ? 'jeweler' : undefined, text: `Złodziej uciekł z Wieży Wschodniej na lotni z łupem wartym ${fmt(got)}!`, x: p.x, z: p.z });
+}
+
+// v66: czy złodziej bierze jeszcze udział w napadzie: jest w wieży, na jej dachu albo leci stamtąd z łupem
+function robbing(g, p) {
+  if (p.team !== TEAMS.THIEVES || p.state === 'jailed' || !p.connected || p.vehicleId) return false; // powalony w wieży też się liczy
+  const JJ = J(g), onRoof = p.y > JJ.roofY - 1.5 && Math.abs(p.x - JJ.x) <= JJ.half && Math.abs(p.z - JJ.z) <= JJ.half;
+  return floorOf(g, p) >= 0 || onRoof || ((p.glide || p.fall) && p.jwLoot > 0);
+}
+const QUIET_SEC = 3; // tyle sekund bez złodziei w wieży = koniec napadu (stanie w drzwiach nie przełącza alarmu w kółko)
+function updateAlarm(g, now) {
+  const M = g.jeweler; if (!M.live) return;
+  if ([...g.players.values()].some((p) => robbing(g, p))) { M.quietAt = 0; return; }
+  if (!M.quietAt) M.quietAt = now;
+  if (now - M.quietAt < QUIET_SEC) return;
+  M.live = false;
+  g.notifyTeam(TEAMS.POLICE, { kind: 'heistEnd', end: 'jeweler', text: 'Napad na jubilera zakończony – w Wieży Wschodniej nie ma już złodziei.' });
 }
 
 export function update(g, now) {
   const JJ = J(g), M = g.jeweler;
   if (!JJ) return;
   if (M.alerted && now - M.firstAt >= g.cfg.jewelerRestockSec) {
-    M.hits = M.hits.map(() => 0); M.alerted = false; M.firstAt = 0; M.gliders.clear();
-    g.notifyAll({ kind: 'info', text: 'Jubiler w Wieży Wschodniej znów ma pełne gabloty.' });
+    M.hits = M.hits.map(() => 0); M.alerted = M.live = false; M.firstAt = 0; M.gliders.clear();
+    g.notifyAll({ kind: 'info', end: 'jeweler', text: 'Jubiler w Wieży Wschodniej znów ma pełne gabloty.' });
   }
-  // lasery (3. i 4. piętro) – tylko złodzieje
+  updateAlarm(g, now);
+  // lasery (3. i 4. piętro) – v66: na policjantów działają tak samo jak na złodziei
   for (const p of g.players.values()) {
-    if (p.team !== TEAMS.THIEVES || p.state !== 'alive' || !p.connected || p.vehicleId) continue;
+    if (p.npc || p.state !== 'alive' || !p.connected || p.vehicleId) continue;
     const f = floorOf(g, p);
     if (!JW.LASER_FLOORS.includes(f) || (p.laserSafeUntil || 0) > now) continue;
     // v22: tolerancja na opóźnienie sieci – lasery sprawdzamy w chwili sprzed jewelerLaserGrace s
@@ -191,5 +211,5 @@ function laserHit(g, p, f, l) {
 
 export function snapshotCommon(g) {
   const M = g.jeweler; if (!M) return undefined;
-  return { c: M.hits.join(''), al: M.alerted ? 1 : 0, rs: M.alerted ? Math.max(0, Math.ceil(M.firstAt + g.cfg.jewelerRestockSec - g.now)) : 0 };
+  return { c: M.hits.join(''), al: M.live ? 1 : 0, rs: M.alerted ? Math.max(0, Math.ceil(M.firstAt + g.cfg.jewelerRestockSec - g.now)) : 0 };
 }

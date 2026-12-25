@@ -146,7 +146,7 @@ export function load(g, p) {
       g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Wszystkie ${PALLETS} palet w dostawczaku! Jedź przez Święcany do Simona kicked w Gamracie (trasa na mapie [M]) i rozpakujcie tam palety. Szanuj auto – każda rysa to mniej kasy.`, ttl: 16 });
       if (!M.alerted) {
         M.alerted = true;
-        g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text: 'ZGŁOSZENIE: spod Rotexu odjeżdża podejrzany dostawczak pełen palet z piwnicy! Auto widać na mapie [M].', x: v.x, z: v.z, ttl: 40 });
+        g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'rotex', text: 'ZGŁOSZENIE: spod Rotexu odjeżdża podejrzany dostawczak pełen palet z piwnicy! Auto widać na mapie [M].', x: v.x, z: v.z, ttl: 40 });
         g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Ktoś zauważył dostawczak – policja już wie!' });
       }
     } else g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `Paleta w aucie (${M.loaded}/${PALLETS}).` });
@@ -185,7 +185,7 @@ function raiseAlarm(g, p) {
   if (M.alarm) return;
   M.alarm = true; M.alerted = true;
   g.fx({ k: 'rxAlarm', x: R.b.x, z: R.b.z });
-  g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text: `ALARM W ROTEXIE! Ochroniarz przyłapał złodzieja (${p.name}) w ${inCellar(R, p.x, p.z, p.y) ? 'piwnicy' : 'sklepie'} – wynoszą towar z piwnicy do dostawczaka.`, x: R.b.x, z: R.b.z, ttl: 40 });
+  g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'rotex', text: `ALARM W ROTEXIE! Ochroniarz przyłapał złodzieja (${p.name}) w ${inCellar(R, p.x, p.z, p.y) ? 'piwnicy' : 'sklepie'} – wynoszą towar z piwnicy do dostawczaka.`, x: R.b.x, z: R.b.z, ttl: 40 });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `Ochroniarz zauważył ${p.name} i włączył alarm! Policja już jedzie – premia za cichą robotę przepadła.`, ttl: 10 });
   p.flaggedUntil = Math.max(p.flaggedUntil || 0, g.now + 25);
 }
@@ -204,7 +204,7 @@ function fail(g, why, cop = null, cops = null) {
   g.stats.rotexFailed = (g.stats.rotexFailed || 0) + 1;
   g.stats.missionsFailed = (g.stats.missionsFailed || 0) + 1;
   g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `Dostawa z Rotexu nieudana: ${why}. T. Fnęg da nowe zlecenie za ${g.cfg.rotexCooldownSec} s.` });
-  if (wasAlerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: `Dostawa z Rotexu udaremniona: ${why}.` });
+  if (wasAlerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'rotex', text: `Dostawa z Rotexu udaremniona: ${why}.` });
   if (cops) payCapture(g, cops); else payStopper(g, 'rotex', 'Dostawa z Rotexu', cop);
   return true;
 }
@@ -226,7 +226,7 @@ function startUnload(g, v) {
   const M = g.rotex, cap = g.cfg.rotexCaptureSec;
   M.un = { x: v.x, z: v.z, n: 0, work: new Map(), cap: 0, st: 0, warnAt: 0 };
   g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `Simon kicked: „No to rozpakowujcie!” Wysiądź i [E] przy tylnych drzwiach dostawczaka, ${PALLETS} palet. Jeśli policjant postoi w kółku ${cap} s, tracicie towar.`, ttl: 14 });
-  g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text: `Dostawczak z Rotexu stoi w Gamracie i złodzieje rozpakowują towar! Wejdź pieszo w kółko wokół niego i wytrzymaj ${cap} s: ${fmt(g.cfg.rotexCaptureReward)}.`, x: v.x, z: v.z, ttl: 40 });
+  g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'rotex', text: `Dostawczak z Rotexu stoi w Gamracie i złodzieje rozpakowują towar! Wejdź pieszo w kółko wokół niego i wytrzymaj ${cap} s: ${fmt(g.cfg.rotexCaptureReward)}.`, x: v.x, z: v.z, ttl: 40 });
 }
 function updateUnload(g, v, dt, now) {
   const M = g.rotex, U = M.un;
@@ -314,7 +314,7 @@ function succeed(g, v) {
   const dmg = Math.round((1 - hpK) * 100);
   g.fx({ k: 'rxDone', x: v.x, z: v.z });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Simon kicked: „Wszystko jest, dobra robota”. ${fmt(reward)} trafia do sejfu${M.alarm ? '' : ' (z premią za cichą robotę +50%)'}${dmg > 0 ? ` – auto uszkodzone w ${dmg}%, więc mniej kasy` : ' – auto bez rysy'}.`, ttl: 16 });
-  g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: 'Dostawczak z Rotexu dojechał do Gamratu – towar zniknął.' });
+  g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'rotex', text: 'Dostawczak z Rotexu dojechał do Gamratu – towar zniknął.' });
 }
 
 export function update(g, now) {

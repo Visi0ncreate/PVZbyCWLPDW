@@ -106,7 +106,7 @@ test('v34: odświeżenie strony przez wolnego złodzieja nie kończy rundy (kole
   game.setDisconnected('t1', true); advance(5);
   assert.equal(game.ended, false);
   game.setDisconnected('t1', false); advance(5); assert.equal(game.ended, false);
-  game.setDisconnected('t1', true); advance(31);
+  game.setDisconnected('t1', true); advance(31 + game.cfg.endSlowSec);
   assert.equal(game.ended, true); assert.equal(game.result.reason, 'all_jailed');
 });
 

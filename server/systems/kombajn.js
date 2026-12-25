@@ -126,7 +126,7 @@ function leave(g, p) {
 function alert(g, text) {
   const M = g.kombajn, H = g.map.home;
   M.alerted = true;
-  g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text, x: H.outside.x, z: H.outside.z, ttl: 40 });
+  g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'kombajn', text, x: H.outside.x, z: H.outside.z, ttl: 40 });
 }
 
 // ---------------------------------------------------------------- branie rzeczy
@@ -264,7 +264,7 @@ export function sell(g, p) {
   g.stats.totalLoot += S.value; g.stats.missions = (g.stats.missions || 0) + 1;
   g.fx({ k: 'kbSold', x: S.t.x, z: S.t.z });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Lombard kupił ${S.list.length} rzeczy z domku za ${fmt(S.value)}${crew.length > 1 ? `, po ${fmt(share)} na głowę` : ''}. Kombajn: „I to ja rozumiem!”`, ttl: 14 });
-  if (M.alerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: 'Łup z okradzionego domu trafił do lombardu. Sprawcy uciekli.' });
+  if (M.alerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'kombajn', text: 'Łup z okradzionego domu trafił do lombardu. Sprawcy uciekli.' });
   finish(g, g.cfg.kombajnCooldownSec);
   const v = truckOf(g);
   if (v) { M.leaveAt = g.now + g.cfg.kombajnReturnSec; g.notifyTeam(TEAMS.THIEVES, { kind: 'info', text: `Pick-up Kombajna zniknie za ${g.cfg.kombajnReturnSec} s.` }); }
@@ -295,7 +295,7 @@ export function fail(g, why, cop = null) {
   finish(g, g.cfg.kombajnFailSec);
   g.stats.missionsFailed = (g.stats.missionsFailed || 0) + 1;
   g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `„${NAME}” nieudany: ${why}. Kombajn da nowe zlecenie za ${g.cfg.kombajnFailSec} s.` });
-  if (known) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: `Włamanie do domu zakończone: ${why}.` });
+  if (known) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'kombajn', text: `Włamanie do domu zakończone: ${why}.` });
   payStopper(g, 'kombajn', NAME, cop);
   return true;
 }

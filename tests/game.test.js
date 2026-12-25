@@ -207,6 +207,8 @@ test('koniec gry: wszyscy złodzieje w areszcie jednocześnie -> wygrywa policja
   assert.equal(game.ended, false);
   game._arrests.arrest(game, P('t1'), P('c1'));
   advance(0.1);
+  assert.equal(game.ended, false, 'v66: najpierw gra zwalnia');
+  advance(game.cfg.endSlowSec);
   assert.equal(game.ended, true);
   assert.equal(game.result.winner, 'police');
   assert.equal(game.result.reason, 'all_jailed');
