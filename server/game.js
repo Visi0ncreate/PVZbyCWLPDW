@@ -562,7 +562,7 @@ export class Game {
       p: [...this.players.values()].filter((p) => p.connected).map((p) => ({
         id: p.id, tm: p.team === TEAMS.POLICE ? 1 : 2, np: p.npc ? 1 : undefined,
         x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), s: r2(p.speed),
-        v: p.vehicleId, hp: Math.round(p.hp), st: p.state, w: p.cur,
+        v: p.vehicleId, hp: Math.round(p.hp), st: p.state, w: p.cur, fd: p.state === 'downed' && p.fallDir != null ? r2(p.fallDir) : undefined, fs: p.state === 'downed' && p.fallShot ? 1 : undefined, // v70: kierunek upadku, postrzał
         rl: p.reloadUntil > now ? 1 : 0, stn: p.stunnedUntil > now ? 1 : 0, cr: p.crouch && !p.vehicleId ? 1 : 0, ro: p.rollUntil > now && !p.vehicleId && p.state === 'alive' ? r2(p.rollDir) : undefined, gl: p.glide && !p.vehicleId ? (inventory.hasItem(p, 'paraglider') ? 1 : 2) : 0, fl: p.fall && !p.vehicleId ? 1 : 0,
         wo: p.vehicleId && p.windowUntil > now ? 1 : undefined, // v27: pasażer wychylony przez okno
         bl: p.bailUntil > now && !p.vehicleId && p.state === 'alive' ? r2(p.bailDur) : undefined, // v68: koziołkuje po wyskoku z auta

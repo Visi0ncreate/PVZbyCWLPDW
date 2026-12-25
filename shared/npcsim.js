@@ -6,7 +6,7 @@
 //    hamują przed ludźmi, a stojące auta omijają (v64, shared/overtake.js), chyba że same zaraz muszą stanąć – wtedy stają za nimi (v69), autobusy zatrzymują się na przystankach. Po zderzeniu stają
 //    (światła awaryjne), a mocno rozbite wybuchają i po chwili pojawiają się gdzie indziej. Autobusy się nie psują (v57).
 //    Graf dróg, światła i tory jazdy: shared/traffic.js.
-import { wrapAngle, boxHit } from './geom.js';
+import { wrapAngle, boxHit, raySphere, rayCapsuleY } from './geom.js';
 import { resolveCircle, heightAt } from './map.js';
 import { plan, slide, leadBefore } from './overtake.js';
 import { trafficOf, laneOf, laneExits, turnOf, turnPose, roundBlocks, civType, signalState, isLink } from './traffic.js';
@@ -17,6 +17,18 @@ export const NPC_NEAR = 250;        // dalsze auta NPC idą co drugi snapshot (m
 export const CIV_CAR_MASS = 1.1;
 export const civMass = (type) => type.bus ? 5 : CIV_CAR_MASS * Math.max(0.8, type.len * type.wid / 7.6); // v66: większe auta trudniej przepchnąć
 export const PED = { STAND: 0, WALK: 1, RUN: 2, DOWN: 3, WAVE: 4 };
+// v70: leżący przechodzień: stan w snapshocie niesie też, w którą stronę upadł (względem przodu, co 22,5°), czy od kuli i czy potrąciło go auto
+export const packPed = (p) => p.st === PED.DOWN ? PED.DOWN | (Math.round(wrapAngle((p.fallDir || 0) - p.yaw) / (Math.PI / 8)) & 15) << 3 | (p.fallShot ? 128 : 0) | (p.fallCar ? 256 : 0) : p.st;
+export const unpackPed = (v) => ({ st: v & 7, dir: wrapAngle(((v >> 3) & 15) * Math.PI / 8), shot: !!(v & 128), car: !!(v & 256) });
+export const PED_RISE = 1.25;      // tyle trwa podnoszenie się z ziemi (s) – dopiero potem ucieka
+const PED_BODY = 20;               // tyle leży zastrzelony, potem ktoś inny pojawia się gdzie indziej
+// Czy promień trafia przechodnia: stojącego (kapsuła jak u gracza) albo leżącego (nogi → głowa). fall – kierunek upadku w świecie. Zwraca t albo −1.
+export function rayPed(x, y, z, down, fall, ox, oy, oz, dx, dy, dz) {
+  if (!down) return rayCapsuleY(ox, oy, oz, dx, dy, dz, x, y + 0.45, y + 1.3, z, 0.45);
+  let best = -1; const s = Math.sin(fall), c = Math.cos(fall);
+  for (let k = 0; k < 4; k++) { const d = -0.35 + k * 0.5, t = raySphere(ox, oy, oz, dx, dy, dz, x + s * d, y + 0.2, z + c * d, 0.36); if (t >= 0 && (best < 0 || t < best)) best = t; }
+  return best;
+}
 
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -47,15 +59,26 @@ export class NpcSim {
     const S = this.map.sidewalks;
     if (!S.length) return;
     for (let i = 0; i < n; i++) {
-      const s = S[Math.floor(this.rand() * S.length)];
-      const inset = 1.4;
-      const rect = { x0: s.x0 + inset, x1: s.x1 - inset, z0: s.z0 + inset, z1: s.z1 - inset, y: s.y + 0.17 };
-      const per = 2 * (rect.x1 - rect.x0 + rect.z1 - rect.z0);
+      const { rect, per } = this.pedRect();
       const p = { i, rect, per, d: this.rand() * per, dir: this.rand() < 0.5 ? 1 : -1, speed: 1.15 + this.rand() * 0.5,
         pauseUntil: 0, fleeUntil: 0, fallUntil: 0, waveUntil: 0, ox: 0, oz: 0, kvx: 0, kvz: 0, x: 0, z: 0, yaw: 0, st: PED.WALK, sp: 0 };
       const [x, z] = this.pedPos(p); p.x = x; p.z = z;
       this.peds.push(p);
     }
+  }
+  pedRect() {
+    const S = this.map.sidewalks, s = S[Math.floor(this.rand() * S.length)], inset = 1.4;
+    const rect = { x0: s.x0 + inset, x1: s.x1 - inset, z0: s.z0 + inset, z1: s.z1 - inset, y: s.y + 0.17 };
+    return { rect, per: 2 * (rect.x1 - rect.x0 + rect.z1 - rect.z0) };
+  }
+  // v70: zastrzelony znika, a na innym chodniku, z dala od graczy, pojawia się następny przechodzień
+  replacePed(p, viewers) {
+    let best = -1, at = null;
+    for (let k = 0; k < 10 && best < 120; k++) {
+      const q = { ...this.pedRect() }; q.d = this.rand() * q.per; const [x, z] = this.pedPos(q);
+      const far = Math.min(1e4, ...viewers.map((v) => Math.hypot(v.x - x, v.z - z))); if (far > best) { best = far; at = q; }
+    }
+    Object.assign(p, at, { deadUntil: 0, fallUntil: 0, riseUntil: 0, fleeUntil: 0, pauseUntil: 0, ox: 0, oz: 0, kvx: 0, kvz: 0 });
   }
   pedPos(p) {
     const r = p.rect, w = r.x1 - r.x0, h = r.z1 - r.z0;
@@ -69,7 +92,7 @@ export class NpcSim {
   // strzał / wybuch w pobliżu: przechodnie uciekają
   panic(x, z, radius, now) {
     for (const p of this.peds) {
-      if (Math.hypot(p.x - x, p.z - z) > radius) continue;
+      if (Math.hypot(p.x - x, p.z - z) > radius || p.fallUntil > now) continue;
       p.fleeUntil = now + 7 + this.rand() * 4;
       const [, , dx, dz] = this.pedPos(p);
       p.dir = dx * (p.x - x) + dz * (p.z - z) >= 0 ? 1 : -1;
@@ -79,13 +102,25 @@ export class NpcSim {
   // potrącenie przez pojazd (vx, vz = prędkość pojazdu). Zwraca true, gdy przechodzień upadł.
   hitPed(i, vx, vz, now) {
     const p = this.peds[i];
-    if (!p || p.fallUntil > now) return false;
+    if (!p || p.deadUntil || p.fallUntil > now) return false;
+    this.topple(p, vx, vz, { car: true });
     const sp = Math.hypot(vx, vz);
     const k = Math.min(1, 10 / Math.max(1, sp)) * 0.75; // odrzut max ok. 7,5 m/s
     p.kvx = vx * k; p.kvz = vz * k;
-    p.fallUntil = now + 4 + this.rand() * 2;
+    p.fallUntil = now + 4 + this.rand() * 2; p.riseUntil = p.fallUntil + PED_RISE;
     p.fleeUntil = now + 14;
     return true;
+  }
+  topple(p, dx, dz, { shot = false, car = false } = {}) { p.fallDir = Math.atan2(dx, dz); p.fallShot = shot; p.fallCar = car; }
+
+  // v70: strzał albo cios (dx, dz – kierunek). kill – kula: już nie wstaje; inaczej leży sec sekund, wstaje i ucieka.
+  // Zwraca 'kill', 'down' albo null, gdy nic się nie zmieniło (leżącego nie powala się drugi raz, kula go dobija).
+  strikePed(i, dx, dz, now, { kill = false, sec = 9 } = {}) {
+    const p = this.peds[i]; if (!p || p.deadUntil) return null;
+    const lying = p.fallUntil > now; if (lying && !kill) return null;
+    if (!lying) { const l = Math.hypot(dx, dz) || 1, k = kill ? 0.9 : 1.4; this.topple(p, dx, dz, { shot: kill }); p.kvx = dx / l * k; p.kvz = dz / l * k; }
+    if (kill) p.deadUntil = p.fallUntil = now + PED_BODY; else { p.fallUntil = now + sec; p.riseUntil = p.fallUntil + PED_RISE; p.fleeUntil = p.riseUntil + 9; }
+    return kill ? 'kill' : 'down';
   }
 
   // ------------------------------------------------------------ ruch uliczny
@@ -209,8 +244,10 @@ export class NpcSim {
     // --- przechodnie
     for (const p of this.peds) {
       let speed = 0;
-      const down = p.fallUntil > now;
-      if (down) speed = 0;
+      // ciało nie znika graczom sprzed nosa (najwyżej 25 s dłużej)
+      if (p.deadUntil && now > p.deadUntil && (now > p.deadUntil + 25 || viewers.every((v) => Math.hypot(v.x - p.x, v.z - p.z) > 45))) this.replacePed(p, viewers);
+      const down = p.fallUntil > now || !!p.deadUntil, rise = !down && p.riseUntil > now;
+      if (down || rise) speed = 0;
       else if (p.fleeUntil > now) speed = 4.6;
       else if (p.pauseUntil > now) speed = 0;
       else {
@@ -226,11 +263,11 @@ export class NpcSim {
         const f = Math.exp(-dt * 3); p.kvx *= f; p.kvz *= f;
         if (Math.abs(p.kvx) + Math.abs(p.kvz) < 0.05) { p.kvx = 0; p.kvz = 0; }
       }
-      if (!down && (p.ox || p.oz)) { const f = Math.exp(-dt * 1.5); p.ox *= f; p.oz *= f; if (Math.abs(p.ox) + Math.abs(p.oz) < 0.02) { p.ox = 0; p.oz = 0; } }
-      p.x = x + p.ox; p.z = z + p.oz;
-      if (!down) { const tyaw = Math.atan2(dx * p.dir, dz * p.dir); p.yaw += wrapAngle(tyaw - p.yaw) * Math.min(1, dt * 8); }
+      if (!down && !rise && (p.ox || p.oz)) { const f = Math.exp(-dt * 1.5); p.ox *= f; p.oz *= f; if (Math.abs(p.ox) + Math.abs(p.oz) < 0.02) { p.ox = 0; p.oz = 0; } }
+      const px = p.x, pz = p.z; p.x = x + p.ox; p.z = z + p.oz; p.vx = (p.x - px) / dt || 0; p.vz = (p.z - pz) / dt || 0; if (Math.hypot(p.vx, p.vz) > 15) p.vx = p.vz = 0;
+      if (!down && !rise) { const tyaw = Math.atan2(dx * p.dir, dz * p.dir); p.yaw += wrapAngle(tyaw - p.yaw) * Math.min(1, dt * 8); }
       p.sp = speed;
-      p.st = down ? PED.DOWN : speed > 3 ? PED.RUN : speed > 0 ? PED.WALK : p.waveUntil > now ? PED.WAVE : PED.STAND;
+      p.st = down ? PED.DOWN : rise ? PED.STAND : speed > 3 ? PED.RUN : speed > 0 ? PED.WALK : p.waveUntil > now ? PED.WAVE : PED.STAND;
     }
     // --- auta
     const cars = obstacles.filter((o) => o.car).map((o) => ({ ...o, v: Math.abs(o.v), yaw: o.v < 0 ? o.yaw + Math.PI : o.yaw, still: Math.abs(o.v) < 2.5 })), people = obstacles.filter((o) => !o.car);
@@ -310,12 +347,12 @@ export class NpcSim {
   }
 
   // Zwięzły stan NPC w pobliżu gracza (liczby całkowite):
-  //  p: [i, x*10, y*10, z*10, yaw*100, stan], c: [i, x*10, z*10, yaw*100, prędkość*10, flagi (1 awaryjne, 2 dym)]
+  //  p: [i, x*10, y*10, z*10, yaw*100, stan (packPed)], c: [i, x*10, z*10, yaw*100, prędkość*10, flagi (1 awaryjne, 2 dym)]
   snapshot(px, pz, withFar = true, max = Infinity) { // max – mniejszy promień (kamery monitoringu)
     const p = [], c = [];
     for (const q of this.peds) {
       if (Math.abs(q.x - px) > Math.min(max, NPC_PED_RANGE) || Math.abs(q.z - pz) > Math.min(max, NPC_PED_RANGE)) continue;
-      p.push(q.i, Math.round(q.x * 10), Math.round(q.rect.y * 10), Math.round(q.z * 10), Math.round(wrapAngle(q.yaw) * 100), q.st);
+      p.push(q.i, Math.round(q.x * 10), Math.round(q.rect.y * 10), Math.round(q.z * 10), Math.round(wrapAngle(q.yaw) * 100), packPed(q));
     }
     const now = this._now ?? 0;
     for (const q of this.cars) {

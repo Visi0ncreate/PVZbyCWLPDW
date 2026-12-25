@@ -41,7 +41,7 @@ import { BAIL_MIN, bailDamage, bailFade } from '/shared/bail.js';
 import { buildParaglider, buildHangGlider, GLIDER_PIVOT } from './gliders.js';
 import { Npcs } from './npc.js';
 import { Effects } from './fx.js';
-import { civMass, PED } from '/shared/npcsim.js';
+import { civMass, PED, rayPed } from '/shared/npcsim.js';
 import { Hud } from './hud.js';
 import { Shop } from './shop.js';
 import { Inventory } from './inventory.js';
@@ -426,6 +426,9 @@ export class GameClient {
         p.track = new Track(); p.animAcc = 0;
         this.scene.add(p.obj); this.players.set(sp.id, p);
       }
+      if (sp.st !== 'downed') p.downAt = null; else if (p.downAt == null) { p.downAt = p.st === 'alive' ? this.gameSec() : -9; p.thud = p.st === 'alive'; } // v70: od kiedy pada
+      if (sp.st === 'alive' && sp.hp < p.hp - 0.5) p.hurtAt = this.gameSec();
+      if (sp.fd != null) { p.fd = sp.fd; p.fs = sp.fs; } else if (sp.st !== 'downed') p.fd = null;
       Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch, wo: sp.wo, stn: sp.stn, cr: sp.cr, ro: sp.ro, gl: sp.gl, fl: sp.fl, bl: sp.bl });
       p.track.push(ts, sp.x, sp.y, sp.z, sp.yaw);
     }
@@ -1023,6 +1026,10 @@ export class GameClient {
       // v67: celujemy w samo ciało, a nie w brzeg hitboxa – pocisk z lufy trafia tam, gdzie celownik
       if (t > start && t < best) { best = aimed = t; deep = Math.max(t, ((p.x - o.x) * d.x + (p.z - o.z) * d.z) / (d.x * d.x + d.z * d.z || 1)); drop = lift; }
     }
+    for (const p of this.npcs.livePeds(this.gameSec())) { // v70: przechodnie też są celem
+      const lift = p.footLift || 0, down = p.st === PED.DOWN, t = rayPed(p.x, p.y + lift, p.z, down, p.yaw + p.fall.dir, o.x, o.y, o.z, d.x, d.y, d.z);
+      if (t > start && t < best) { best = aimed = t; deep = down ? t : Math.max(t, ((p.x - o.x) * d.x + (p.z - o.z) * d.z) / (d.x * d.x + d.z * d.z || 1)); drop = lift; }
+    }
     for (const v of this.vehicles.values()) {
       // jak na serwerze: liczy się drużyna kierowcy (skradzione auta), a bez niego – właściciela
       if (this.ownVehicle(v) || seen.has(v.id)) continue;
@@ -1134,6 +1141,14 @@ export class GameClient {
     if (isMe) { const R = this.me.dodge; return R ? { u: R.t / ROLL_SEC, turn: wrapAngle(R.dir - this.me.yaw) } : null; }
     if (p.ro == null) { p.rollAt = null; return null; }
     p.rollAt ??= now; return { u: Math.min(1, (now - p.rollAt) / ROLL_SEC), turn: wrapAngle(p.ro - p.yaw) };
+  }
+
+  // v70: powalony pada w stronę ciosu; broń zostaje w dłoni, dopóki nie uderzy o ziemię
+  fallOf(p, now) {
+    if (p.st !== 'downed') return null;
+    const t = now - (p.downAt ?? -9), F = p.fall ||= { seed: [...p.id].reduce((a, c) => a + c.charCodeAt(0), 0) }; F.t = t; F.dir = p.fd == null ? Math.PI : wrapAngle(p.fd - p.yaw); F.shot = !!p.fs;
+    if (p.thud && t > 0.66) { p.thud = false; const d = Math.hypot(p.x - this.me.x, p.z - this.me.z); if (!p.v && d < 40) { sfx.playThud(0.7 * (1 - d / 40)); this.effects.dust(p.x, p.y, p.z, { n: 3, size: 0.8, col: 0xb8b0a0 }); } }
+    return F;
   }
 
   step(dt, now, real = dt) { // real – prawdziwy czas klatki (kamera, HUD, wysyłka), dt i now – czas świata gry
@@ -1342,7 +1357,8 @@ export class GameClient {
       const L = !veh && !gl && p.st === 'alive' && p.onLadder && now - (p.armsT ?? -9) > 0.9 ? p.onLadder : null;
       const climb = bp?.edge ? { edge: bp.edge } : L ? { h: p.y - L.y0, top: L.y1 - L.y0, d: L.d, r0: L.r0, rs: L.rs, rail: L.rail } : null;
       const w = WEAPON_BY_ID[wid];
-      setCharacterWeapon(p.obj, gl || inside || climb || p.alight || p.tumble || bp || (!veh && isSwimming(this.map, p) && !(p.melee > 0 && wid === 'crowbar')) || this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id) ? null : w ? w.model : ITEM_BY_ID[wid]?.model || null); // v29: z wózkiem – ręce na dyszlu
+      const fall = this.fallOf(p, now), hurt = p.hurtAt ? Math.max(0, 1 - (now - p.hurtAt) / 0.35) : 0;
+      setCharacterWeapon(p.obj, fall?.t > 0.66 || gl || inside || climb || p.alight || p.tumble || bp || (!veh && isSwimming(this.map, p) && !(p.melee > 0 && wid === 'crowbar')) || this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id) ? null : w ? w.model : ITEM_BY_ID[wid]?.model || null); // v29: z wózkiem – ręce na dyszlu
       p.recoil = Math.max(0, (p.recoil || 0) - dt * 8);
       p.melee = Math.max(0, (p.melee || 0) - dt * 3);
       const reloadLeft = isMe ? this.reloadingUntil - now : (p.rl ? 1 : -1);
@@ -1363,7 +1379,7 @@ export class GameClient {
       const crouch = !veh && (isMe ? !!this.me.crouch : !!p.cr);
       p.animAcc += dt;
       if (!inDark && isMe || (p.obj.visible && !inDark && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
-        animateCharacter(p.obj, p.animAcc, { climb, speed: bp?.swim || bp?.run || (veh || bp ? 0 : spd), recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: p.st === 'downed', seated: (!!veh && !lean || !!bp) && (!bp || !!bp.sit), noAim: stn || inside || !!bp || !!p.tumble, tumble: p.tumble ? (now - p.tumble.t0) / p.tumble.dur : 0, tumbleDur: p.tumble?.dur,
+        animateCharacter(p.obj, p.animAcc, { climb, speed: bp?.swim || bp?.run || (veh || bp ? 0 : spd), recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: !!fall, fall, hurt, seated: (!!veh && !lean || !!bp) && (!bp || !!bp.sit), noAim: stn || inside || !!bp || !!p.tumble, tumble: p.tumble ? (now - p.tumble.t0) / p.tumble.dur : 0, tumbleDur: p.tumble?.dur,
           car: p.alight && !p.alight.ride && bp?.sit ? 'ride' : inside && (!bp || bp.sit) ? (seatI ? 'ride' : 'drive') : null, steer: isMe && !seatI && inside ? (this.local?.st ?? inp.steer ?? 0) : 0, recline: 0.12, low: inside ? seatLow(vdef, seatI) : p.alight && !p.alight.ride ? seatLow(p.alight.v.def, p.alight.seat) : 0,
           driver: !!veh && veh.drv === p.id, crouch: crouch || !!bp?.crouch, roll: !veh && !bp && p.st === 'alive' ? this.rollOf(p, isMe, now) : null, air: air && !swim || !!bp?.air, turn: veh ? 0 : turn, fly: p.tumble ? 'tumble' : gl ? (hang ? 'hang' : 'para') : swim && p.st === 'alive' || bp?.swim ? 'swim' : null, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0, aim: isMe && this.aiming || lean, carry: !veh && (this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id)) });
         p.animAcc = 0;
@@ -1550,7 +1566,7 @@ export class GameClient {
       if (p.st === PED.DOWN || p.localDown > now || dist(L.x, L.z, p.x, p.z) > r + 0.5 || overIt(p.y)) continue;
       if ((this.npcHitT.get('p' + p.i) || 0) > now - 1) continue;
       this.npcHitT.set('p' + p.i, now);
-      this.npcs.knockLocal(p, now);
+      this.npcs.knockLocal(p, now, Math.sin(L.yaw) * L.speed, Math.cos(L.yaw) * L.speed);
       sfx.playThud(1); this.effects.dust(p.x, p.y, p.z, { n: 3, size: 1, col: 0xb8b0a0 });
       this.net.send({ t: 'npcHit', k: 'p', i: p.i });
     }

@@ -138,7 +138,8 @@ export const CONFIG = {
     copHurt: 0.5,           // zranienie policjanta (za 100 HP, proporcjonalnie)
     copKill: 1.5,           // powalenie policjanta
     rivalKill: 0.75,        // powalenie złodzieja z innej ekipy
-    pedHit: 0.3,            // potrącenie przechodnia
+    pedHit: 0.3,            // potrącenie przechodnia, powalenie go łomem (v70)
+    pedKill: 0.6,           // v70: zastrzelenie przechodnia
     breakout: 1,            // odbicie kolegi z aresztu (dostaje też uwolniony)
   },
   // Co policja (gracze) widzi na mapie na danym poziomie: co `every` s koło o promieniu `r` m, w którym jest złodziej.

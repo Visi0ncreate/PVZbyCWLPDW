@@ -8,6 +8,7 @@ import { raySphere, rayAabb, rayCapsuleY, dist } from '../../shared/geom.js';
 import { collidersInBox, terrainBlocks } from '../../shared/map.js';
 import { swimPose, bodyAt, riderAt, leanAt, zoneOf, crouchHead } from '../../shared/hitzones.js';
 import { TEAMS } from '../../shared/config.js';
+import { rayPed, PED } from '../../shared/npcsim.js';
 import { ITEM_BY_ID } from '../../shared/items.js';
 import { hasItem, useOne } from './inventory.js';
 import * as heat from './heat.js'; // v69
@@ -137,8 +138,11 @@ export function shoot(g, p, m) {
       const l = Math.hypot(ddx, ddy, ddz); ddx /= l; ddy /= l; ddz /= l;
     }
     const hit = (w.melee && !veh && meleeHit(g, p, dx, dz, w.range + 0.6)) || raycast(g, p, ox, oy, oz, ddx, ddy, ddz, w.range + (w.melee ? 0.6 : 0), !w.melee && !w.stun, seen);
-    const t = hit ? hit.t : w.range;
+    const near = p.npc || veh && w.melee || w.melee && hit?.player ? null : w.melee ? meleePed(g, p, dx, dz, w.range + 0.6) : shotPed(g, ox, oy, oz, ddx, ddy, ddz, hit ? hit.t : w.range, seen); // v70: przechodzień bliżej niż to, w co trafiłby strzał
+    const ped = near && !(hit && hit.t < near.t) ? near : null;
+    const t = ped ? ped.t : hit ? hit.t : w.range;
     tracers.push([r1(ox + ddx * t), r1(oy + ddy * t), r1(oz + ddz * t)]);
+    if (ped) { strikePed(g, p, ped.i, w, dx, dz); continue; }
     if (!hit) continue;
     const thick = hit.pane != null && !paneOpen(hit.car, hit.pane); // v50: cała szyba – pęka i osłabia ten pocisk
     if (thick) breakPane(g, hit.car, hit.pane);
@@ -183,6 +187,34 @@ function meleeHit(g, p, dx, dz, reach) {
     if (h?.player === q) return h;
   }
   return null;
+}
+
+// v70: przechodnie – kula powala na dobre, łom i pałka przewracają na kilka sekund, taser na krócej
+function shotPed(g, ox, oy, oz, dx, dy, dz, range, seen) {
+  let best = null; const lag = seen == null ? 0 : g.now - seen; // na ekranie strzelającego przechodzień jest tam, gdzie był chwilę temu
+  for (const q of g.npcs?.peds || []) {
+    if (Math.abs(q.x - ox) > range + 2 || Math.abs(q.z - oz) > range + 2 || q.deadUntil) continue;
+    const down = q.st === PED.DOWN, k = down ? 0 : lag, t = rayPed(q.x - (q.vx || 0) * k, q.rect.y, q.z - (q.vz || 0) * k, down, q.fallDir, ox, oy, oz, dx, dy, dz);
+    if (t >= 0 && t < range && (!best || t < best.t)) best = { t, i: q.i };
+  }
+  return best && !terrainBlocks(g.map, ox, oy, oz, ox + dx * best.t, oy + dy * best.t, oz + dz * best.t) ? best : null;
+}
+function meleePed(g, p, dx, dz, reach) { // jak meleeHit: najbliższy stojący przed graczem, ściana zasłania
+  const l = Math.hypot(dx, dz), y0 = p.y + (p.crouch ? 0.95 : 1.4); let best = null; if (l < 1e-6) return null;
+  for (const q of g.npcs?.peds || []) {
+    const vx = q.x - p.x, vz = q.z - p.z, d = Math.hypot(vx, vz);
+    if (d > reach || q.st === PED.DOWN || Math.abs(q.rect.y - p.y) > 1.6 || best && d >= best.t || d > 0.3 && (vx * dx + vz * dz) / (d * l) < Math.cos(MELEE_ARC)) continue;
+    const n = Math.hypot(vx, q.rect.y + 0.9 - y0, vz) || 1, h = raycast(g, p, p.x, y0, p.z, vx / n, (q.rect.y + 0.9 - y0) / n, vz / n, n);
+    if (!h) best = { t: d, i: q.i };
+  }
+  return best;
+}
+function strikePed(g, p, i, w, dx, dz) {
+  const q = g.npcs.peds[i], lying = q.fallUntil > g.now, r = g.npcs.strikePed(i, dx, dz, g.now, { kill: !w.melee && !w.stun, sec: w.stun ? g.cfg.taserStunSec : 9 });
+  if (!r) return;
+  const H = g.cfg.heat; heat.add(g, p, r === 'kill' ? H.pedKill - (lying ? H.pedHit : 0) : H.pedHit);
+  if (w.melee) g.npcs.panic(q.x, q.z, 25, g.now);
+  g.send(p.id, { t: 'hit', ped: i });
 }
 
 // v50: szyby w autach. v.gb – maska zbitych szyb (numery: PANE w shared/vehicles.js).
@@ -277,6 +309,7 @@ export function applyDamage(g, q, amount, byId, info = {}) {
   if (q.team === TEAMS.THIEVES && by) q.flaggedUntil = Math.max(q.flaggedUntil, g.now + 5);
   if (q.hp > 0) return;
   q.hp = 0; q.armor = 0; q.state = 'downed'; q.downedAt = g.now; q.reloadUntil = 0;
+  q.fallDir = by && dist(by.x, by.z, q.x, q.z) > 0.05 ? Math.atan2(q.x - by.x, q.z - by.z) : q.yaw + Math.PI; q.fallShot = !!info.weapon && !info.weapon.melee; // v70: pada w stronę, w którą pchnął go cios
   if (by) by.downs++;
   if (by && !g.same(by, q)) heat.add(g, by, q.team === TEAMS.POLICE ? g.cfg.heat.copKill : g.cfg.heat.rivalKill);
   q.timesDowned = (q.timesDowned || 0) + 1; // v25: ranking

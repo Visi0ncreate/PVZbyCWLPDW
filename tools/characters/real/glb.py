@@ -30,6 +30,12 @@ class Writer:
         if minmax: q = a.reshape(len(a), -1); d['min'], d['max'] = [float(x) for x in q.min(0)], [float(x) for x in q.max(0)]
         self.j['accessors'].append(d); return len(self.j['accessors']) - 1
 
+    def sparse(self, n, idx, a):
+        """VEC3 pełen zer, w którym niezerowe są tylko wiersze idx (morph dłoni)"""
+        q = np.zeros((n, 3), np.float32); q[idx] = a; d = {'componentType': 5126, 'count': n, 'type': 'VEC3', 'min': q.min(0).tolist(), 'max': q.max(0).tolist()}
+        d['sparse'] = {'count': len(idx), 'indices': {'bufferView': self.view(idx.astype(np.uint16).tobytes()), 'componentType': 5123}, 'values': {'bufferView': self.view(np.ascontiguousarray(a, np.float32).tobytes())}}
+        self.j['accessors'].append(d); return len(self.j['accessors']) - 1
+
     def save(self, path):
         while len(self.bin) % 4: self.bin.append(0)
         self.j['buffers'] = [{'byteLength': len(self.bin)}]

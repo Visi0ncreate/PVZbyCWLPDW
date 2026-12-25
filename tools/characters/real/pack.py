@@ -3,6 +3,7 @@
 import sys, json, io
 import numpy as np
 from PIL import Image
+from scipy.spatial.transform import Rotation as Rot
 import glb
 
 src, dst = sys.argv[1:3]; old = sys.argv[3] if len(sys.argv) > 3 else None
@@ -24,12 +25,14 @@ if alpha: J['materials'][0].update(alphaMode='MASK', alphaCutoff=0.35)
 
 
 def mesh(level, skinned, bones):
-    P, Nn, U, C, K, Wt, I = [], [], [], [], [], [], []; base = 0
+    P, Nn, U, C, K, Wt, I = [], [], [], [], [], [], []; base = 0; held = {k: [] for k in m.get('held', [])}
     for p, l in zip(m['parts'], lod):
         o = p['off']; n = p['nv']
         def f(k):
             global_o = f.o; a = np.frombuffer(B, '<f4', n * k, global_o).reshape(n, k); f.o += n * k * 4; return a
         f.o = o; v, nr, uv, ao, wt = f(3), f(3), f(2), f(1), f(nb); idx = np.array(l['lod'][level], int); used, inv = np.unique(idx, return_inverse=True)
+        for k, off in p.get('held', {}).items():
+            f.o = off; hv, hn = f(3), f(3); held[k].append((base + np.arange(len(used)), hv[used] - v[used], hn[used] - np.round(nr[used] * 127) / 127))
         P.append(v[used]); Nn.append(nr[used]); U.append(uv[used]); C.append(ao[used]); K.append(np.full(len(used), p['skin'])); I.append(inv.reshape(-1) + base); base += len(used)
         q = np.argsort(-wt[used], 1)[:, :4]; ww = np.take_along_axis(wt[used], q, 1); ww = ww / ww.sum(1, keepdims=True); K8 = np.array(bones)[q]; K8[ww < 0.004] = 0; ww[ww < 0.004] = 0; iw = np.round(ww / ww.sum(1, keepdims=True) * 255).astype(int); iw[:, 0] += 255 - iw.sum(1); Wt.append((K8, iw))
     P, Nn, U, C, K, I = (np.concatenate(x) for x in (P, Nn, U, C, K, I)); A = {}
@@ -38,7 +41,10 @@ def mesh(level, skinned, bones):
     # kolor: R=G=B zaciemnienie (AO), A niewykorzystane; _SKIN: 1 = skóra (odcień zależny od gracza)
     A['COLOR_0'] = w.acc(np.round(np.repeat(C, 3, 1) * 255).astype(np.uint8), 'VEC3', 34962, norm=True); A['_SKIN'] = w.acc(K.astype(np.uint8)[:, None], 'SCALAR', 34962)
     if skinned: A['JOINTS_0'] = w.acc(np.concatenate([x[0] for x in Wt]).astype(np.uint8), 'VEC4', 34962); A['WEIGHTS_0'] = w.acc(np.concatenate([x[1] for x in Wt]).astype(np.uint8), 'VEC4', 34962, norm=True)
-    J.setdefault('meshes', []).append({'name': f'LOD{level}', 'primitives': [{'attributes': A, 'indices': w.acc(I.astype(np.uint16 if base < 65535 else np.uint32), 'SCALAR', 34963), 'material': 0}]}); print(f'LOD{level}', base, 'w.', len(I) // 3, 'tr.')
+    tg = []
+    for k, h in held.items(): i, dv, dn = (np.concatenate(x) for x in zip(*h)); on = np.abs(dv).max(1) > 1e-5; tg.append({'POSITION': w.sparse(base, i[on], dv[on]), 'NORMAL': w.sparse(base, i[on], dn[on])})
+    ex = {'extras': {'targetNames': list(held)}} if tg else {}; tg = {'targets': tg} if tg else {}
+    J.setdefault('meshes', []).append({'name': f'LOD{level}', **ex, 'primitives': [{**tg, 'attributes': A, 'indices': w.acc(I.astype(np.uint16 if base < 65535 else np.uint32), 'SCALAR', 34963), 'material': 0}]}); print(f'LOD{level}', base, 'w.', len(I) // 3, 'tr.')
     return len(J['meshes']) - 1
 
 
@@ -61,6 +67,8 @@ if old:
     order = ['Hips', 'Spine', 'Chest', 'Neck', 'Head'] + [f'{b}_{s}' for s in 'LR' for b in ('UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot')]
     for k in order: i = name[k]; nodes[i]['translation'] = (tgt[k] - (tgt[nodes[par[i]]['name']] if par[i] != root else 0)).tolist()
     if 'grip' in m: nodes[name['Weapon_R']]['translation'] = m['grip']
+    for k, (t, R) in m.get('frames', {}).items():  # v70: oś chwytu dłoni
+        i = name['Hand_L' if k == 'Grip_L' else 'Hand_R']; nodes.append({'name': k, 'translation': t, 'rotation': Rot.from_matrix(np.array(R)).as_quat().tolist()}); nodes[i].setdefault('children', []).append(len(nodes) - 1)
     J['nodes'] = nodes; J['scenes'] = [{'nodes': [root]}]; J['scene'] = 0
     # animacje: rotacje bez zmian; w klipach z bronią ręce trafiają dokładnie tam, gdzie wcześniej (IK 2 kości)
     CTN = {5126: np.float32}; NC = {'SCALAR': 1, 'VEC3': 3, 'VEC4': 4}
