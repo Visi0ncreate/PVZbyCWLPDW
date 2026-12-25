@@ -1,8 +1,8 @@
-// v47: tryby gry – „Zamiana stron” (dwie połowy) i tryb klasyczny.
+// v47: tryby gry – „Zamiana stron” (dwie połowy). v69: tryb klasyczny usunięty.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LobbyManager } from '../server/lobby.js';
-import { CONFIG } from '../shared/config.js';
+import { MODES } from '../shared/config.js';
 
 function setup({ mode = 'halves', minutes = 10, breakSec = 0.02, n = 2 } = {}) {
   const mgr = new LobbyManager({ autoTick: false, configOverrides: { halfBreakSec: breakSec, npcPedestrians: 0, npcCars: 0, forfeitGraceSec: 30, endSlowSec: 0 } });
@@ -20,25 +20,15 @@ function setup({ mode = 'halves', minutes = 10, breakSec = 0.02, n = 2 } = {}) {
 }
 const until = async (f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 10)); assert.ok(f(), 'nie doczekano się'); };
 
-test('lobby: domyślnie tryb klasyczny, nieznanego nie da się wybrać, zmienia tylko host', () => {
+test('lobby: domyślnie zamiana stron, klasycznego ani nieznanego nie da się wybrać, zmienia tylko host', () => {
+  assert.deepEqual(MODES.map((m) => m.id), ['halves', 'crews']);
   const { mgr, lobby, conns } = setup({ mode: undefined });
-  mgr.handle(conns[0], { t: 'settings', settings: { mode: 'classic' } });
-  assert.equal(lobby.settings.mode, 'classic');
-  for (const mode of ['empty', 'cokolwiek', null]) mgr.handle(conns[0], { t: 'settings', settings: { mode } });
-  assert.equal(lobby.settings.mode, 'classic');
+  mgr.handle(conns[0], { t: 'settings', settings: { mode: 'crews' } });
+  for (const mode of ['classic', 'empty', 'cokolwiek', null]) mgr.handle(conns[0], { t: 'settings', settings: { mode } });
+  assert.equal(lobby.settings.mode, 'crews');
   mgr.handle(conns[1], { t: 'settings', settings: { mode: 'halves' } });
-  assert.equal(lobby.settings.mode, 'classic');
-  const fresh = new LobbyManager({ autoTick: false }).create({ send() {} }, 'X');
-  assert.equal(fresh.settings.mode, 'classic');
-});
-
-test('tryb klasyczny: jedna runda z progiem, bez połów', () => {
-  const c = setup({ mode: 'classic' }); c.start();
-  assert.equal(c.lobby.game.cfg.roundDurationSec, 600);
-  assert.equal(c.lobby.game.publicSetup().half, null);
-  c.timeUp(CONFIG.lootThreshold);
-  assert.equal(c.lobby.state, 'summary');
-  assert.equal(c.conns[1].last('end').result.winner, 'thieves');
+  assert.equal(lobby.settings.mode, 'crews');
+  for (const code of [null, 'TEST1', 'TEST2']) assert.equal(new LobbyManager({ autoTick: false }).create({ send() {} }, 'X', code).settings.mode, 'halves');
 });
 
 test('zamiana stron: połowa czasu, zamiana ról, druga połowa od zera, wygrywa większy sejf', async () => {

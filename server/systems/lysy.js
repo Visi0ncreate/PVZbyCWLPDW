@@ -13,6 +13,7 @@ import { TEAMS, fmtWait } from '../../shared/config.js';
 import { LIMITED_TRACTOR, LIMITED_TRACTOR_POLICE } from '../../shared/vehicles.js';
 import { dist } from '../../shared/geom.js';
 import { heightAt, townAt } from '../../shared/map.js';
+import * as heat from './heat.js'; // v69
 
 export const NPC_R = 3.2;
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
@@ -148,7 +149,7 @@ function complete(g, h) {
     return;
   }
   M.posted[b.i] = true;
-  if (p) { p.posters = (p.posters || 0) + 1; M.crew.add(p.id); }
+  if (p) { p.posters = (p.posters || 0) + 1; M.crew.add(p.id); heat.add(g, p, g.cfg.heat.poster); }
   g.fx({ k: 'poster', b: b.i, on: 1 });
   const n = left(g);
   if (n === 0) {

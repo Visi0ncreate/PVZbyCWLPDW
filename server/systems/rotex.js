@@ -21,6 +21,7 @@ import { dist } from '../../shared/geom.js';
 import { heightAt, townAt, collidersInBox, resolveCircle } from '../../shared/map.js';
 import { PALLETS, SPOT_R, NPC_R, REAR_R, rearPoint, guardPose, guardSees, inCellar, palletSpots } from '../../shared/rotex.js';
 import { payStopper, noteStop } from './mission.js';
+import * as heat from './heat.js'; // v69
 
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
 const RX = (g) => g.map.rotex;
@@ -145,7 +146,7 @@ export function load(g, p) {
     if (M.loaded >= PALLETS) {
       g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Wszystkie ${PALLETS} palet w dostawczaku! Jedź przez Święcany do Simona kicked w Gamracie (trasa na mapie [M]) i rozpakujcie tam palety. Szanuj auto – każda rysa to mniej kasy.`, ttl: 16 });
       if (!M.alerted) {
-        M.alerted = true;
+        M.alerted = true; heat.addAll(g, M.crew, g.cfg.heat.missionAlert);
         g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'rotex', text: 'ZGŁOSZENIE: spod Rotexu odjeżdża podejrzany dostawczak pełen palet z piwnicy! Auto widać na mapie [M].', x: v.x, z: v.z, ttl: 40 });
         g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Ktoś zauważył dostawczak – policja już wie!' });
       }
@@ -188,6 +189,7 @@ function raiseAlarm(g, p) {
   g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'rotex', text: `ALARM W ROTEXIE! Ochroniarz przyłapał złodzieja (${p.name}) w ${inCellar(R, p.x, p.z, p.y) ? 'piwnicy' : 'sklepie'} – wynoszą towar z piwnicy do dostawczaka.`, x: R.b.x, z: R.b.z, ttl: 40 });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `Ochroniarz zauważył ${p.name} i włączył alarm! Policja już jedzie – premia za cichą robotę przepadła.`, ttl: 10 });
   p.flaggedUntil = Math.max(p.flaggedUntil || 0, g.now + 25);
+  heat.addAll(g, [...M.crew, p.id], g.cfg.heat.missionAlert);
 }
 
 // cops: policjanci, którzy przejęli kółko (v37) – dzielą się rotexCaptureReward zamiast zwykłej nagrody
@@ -312,6 +314,7 @@ function succeed(g, v) {
   g.stats.missions = (g.stats.missions || 0) + 1;
   for (const id of M.crew) { const q = g.players.get(id); if (q && g.mine(q)) q.missions = (q.missions || 0) + 1; }
   const dmg = Math.round((1 - hpK) * 100);
+  heat.addAll(g, M.crew, g.cfg.heat.missionDone);
   g.fx({ k: 'rxDone', x: v.x, z: v.z });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Simon kicked: „Wszystko jest, dobra robota”. ${fmt(reward)} trafia do sejfu${M.alarm ? '' : ' (z premią za cichą robotę +50%)'}${dmg > 0 ? ` – auto uszkodzone w ${dmg}%, więc mniej kasy` : ' – auto bez rysy'}.`, ttl: 16 });
   g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'rotex', text: 'Dostawczak z Rotexu dojechał do Gamratu – towar zniknął.' });

@@ -188,7 +188,6 @@
       <div id="modes" class="modes" role="radiogroup" aria-label="Tryb gry"></div>
       <div id="settings" class="settings">
         <label class="opt"><span class="cap"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Czas rundy</span><span class="stepper"><button type="button" data-step="-1" data-for="setMin" aria-label="Krócej"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button><input id="setMin" type="number" min="1" max="120" value="30" title="Od 1 do 120 minut"><em>min</em><button type="button" data-step="1" data-for="setMin" aria-label="Dłużej"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></span></label>
-        <label class="opt" id="lootLabel"><span class="cap"><svg class="ic" aria-hidden="true"><use href="#i-bag"/></svg>Próg łupu</span><span class="stepper"><button type="button" data-step="-1" data-for="setLoot" aria-label="Mniej"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button><input id="setLoot" type="number" min="1000" step="any" value="100000"><em>$</em><button type="button" data-step="1" data-for="setLoot" aria-label="Więcej"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button></span></label>
         <div id="halfInfo" class="opt-note hidden"></div>
         <div id="crewPick" class="opt hidden"><span class="cap"><svg class="ic" aria-hidden="true"><use href="#i-mask"/></svg>Liczba ekip</span><span class="seg" role="radiogroup" aria-label="Liczba ekip"><button type="button" data-crews="2" role="radio" title="1 vs 1">2 ekipy</button><button type="button" data-crews="3" role="radio" title="1 vs 1 vs 1">3 ekipy</button></span></div>
         <label class="chk"><input id="setTransfer" type="checkbox"><span class="switch"></span>Przelewy w drużynie</label>
@@ -248,6 +247,8 @@
           <canvas id="speedo" width="300" height="300"></canvas>
           <div class="veh-info"><div id="vehName"></div><div id="vehAlt"></div><div class="vhp"><div id="vhpFill"></div></div></div>
         </div>
+        <!-- v69: obława – tylko złodzieje -->
+        <div id="heatBox" class="hidden" role="img"><span class="ht-t">Obława</span><div class="ht-bar"><i></i><i></i><i></i><i></i><i></i></div><span class="ht-n" id="heatLv">0</span></div>
         <div class="hpBox" id="hpBox">
           <div class="vit vit-hp"><svg class="vit-ic" viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 21C7 17 2.500 13.200 2.500 8.500 2.500 5.500 4.700 3.500 7.300 3.500c2 0 3.700 1.100 4.700 2.900 1-1.800 2.700-2.900 4.700-2.900 2.600 0 4.800 2 4.800 5 0 4.700-4.500 8.500-9.500 12.500z"/><path class="l" d="M4.500 10.800h3.700l1.900-2.300 2.700 4.600 1.900-2.300h4.800"/></svg><div class="vit-bar"><i id="hpGhost"></i><i id="hpFill"></i><b></b></div><span class="vit-n" id="hpText"></span></div>
           <div class="vit vit-ar" id="arBar"><svg class="vit-ic" viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 2.300 20.500 5v6.500c0 5-3.500 8.300-8.500 10.200-5-1.900-8.500-5.200-8.500-10.200V5z"/><path class="s" d="M12 5.800 17.300 7.500v4.200c0 3.200-2 5.300-5.300 6.800z"/><path class="l" d="M12 5.800 17.300 7.500v4.200c0 3.200-2 5.300-5.300 6.800-3.300-1.500-5.300-3.600-5.300-6.800V7.500z"/></svg><div class="vit-bar"><i id="arFill"></i><b></b></div><span class="vit-n" id="arText"></span></div>

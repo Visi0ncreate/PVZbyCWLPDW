@@ -10,6 +10,7 @@
 import { TEAMS } from '../../shared/config.js';
 import { dist, rayAabb, sameFloor } from '../../shared/geom.js';
 import * as JW from '../../shared/jeweler.js';
+import * as heat from './heat.js'; // v69
 
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
 const J = (g) => g.map.jeweler;
@@ -96,6 +97,7 @@ export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
   if (M.hits[best.i] < need) { g.notifyPlayer(p, { kind: 'info', text: `Gablota (${best.name}): ${M.hits[best.i]}/${need}` }); return true; }
   g.stats.jeweler = (g.stats.jeweler || 0) + 1;
   p.flaggedUntil = Math.max(p.flaggedUntil || 0, g.now + 20);
+  heat.add(g, p, g.cfg.heat.jewelerCase + (M.live ? 0 : g.cfg.heat.jewelerAlarm));
   g.notifyPlayer(p, { kind: 'info', text: `Szyba rozbita – ${best.name}! Naciśnij [E], żeby zebrać łup.` });
   if (!M.live) { // v66: nowy alarm także wtedy, gdy poprzedni napad już się skończył, a gabloty jeszcze nie są uzupełnione
     if (!M.alerted) { M.alerted = true; M.firstAt = g.now; M.no++; p.heistsDone++; g.stats.heists++; }

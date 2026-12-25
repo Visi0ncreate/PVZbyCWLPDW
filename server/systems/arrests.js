@@ -9,6 +9,7 @@ import { TEAMS } from '../../shared/config.js';
 import { VEHICLE_BY_ID } from '../../shared/vehicles.js';
 import { heightAt } from '../../shared/map.js';
 import { hasItem } from './inventory.js';
+import * as heat from './heat.js'; // v69
 import { noteThiefStopped as lysyStopped } from './lysy.js';
 
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
@@ -70,6 +71,7 @@ export function tryCuff(g, cop) {
 
 export function arrest(g, thief, cop) {
   if (thief.state === 'jailed') return;
+  heat.clear(thief);
   lysyStopped(g, thief, cop); // v27: skuty złodziej z misji Łysego → policjant dostanie traktor
   const hv = g._heists.activeHeistValue(g, thief);
   g._heists.cancelFor(g, thief, 'arrested');
@@ -97,6 +99,7 @@ export function arrest(g, thief, cop) {
 // policjant, który go powalił/dobił, dostaje 30%. Złodziej odradza się w najbliższej kryjówce.
 export function eliminate(g, thief, killer, why) {
   if (thief.team !== TEAMS.THIEVES || thief.state === 'jailed') return;
+  heat.clear(thief);
   const cop = killer && !g.same(killer, thief) ? killer : (thief.downedBy ? g.players.get(thief.downedBy) : null);
   const hv = g._heists.activeHeistValue(g, thief);
   g._heists.cancelFor(g, thief, 'downed');
@@ -177,7 +180,8 @@ function updateBreakout(g, now) {
   if (now - b.startedAt < g.cfg.breakoutSec) return;
   g.breakout = null;
   const freed = [...g.players.values()].filter((q) => q.team === TEAMS.THIEVES && q.state === 'jailed');
-  for (const q of freed) release(g, q, 'door');
+  for (const q of freed) { release(g, q, 'door'); heat.add(g, q, g.cfg.heat.breakout); }
+  heat.add(g, p, g.cfg.heat.breakout);
   g.stats.breakouts++;
   p.breakouts = (p.breakouts || 0) + 1;
   g.notifyAll({ kind: 'bail', end: 'breakout', text: `${p.name} odbił z aresztu: ${freed.map((q) => q.name).join(', ')}! Uciekajcie!` });
@@ -197,7 +201,7 @@ export function update(g, now) {
     for (const q of g.players.values()) {
       if (q.team !== TEAMS.THIEVES || q.state === 'jailed' || !q.connected) continue;
       if (dist(q.x, q.z, v.x, v.z) <= g.cfg.spotlightRadius + va * 0.15) {
-        if (q.spottedUntil < now) g.notifyTeam(TEAMS.POLICE, { kind: 'spot', text: `Reflektor: widać ${q.name}!`, x: q.x, z: q.z, pid: q.id, ttl: 6 });
+        if (q.spottedUntil < now) g.notifyTeam(TEAMS.POLICE, { kind: 'spot', text: `Reflektor: widać ${q.name}!`, ...(heat.level(q) ? { x: q.x, z: q.z } : null), pid: q.id, ttl: 6 });
         q.spottedUntil = now + 4;
       }
     }

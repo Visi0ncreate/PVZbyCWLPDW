@@ -211,7 +211,7 @@ export class Shop {
     this.preview?.stop();
     const bank = g.snap.loot;
     $('shopList').innerHTML = `<div class="safe-box">
-      <div class="safe-big">${money(bank)}</div><div class="muted">${g.crew != null ? 'w sejfie ekipy · wygrywa ekipa, która zarobi najwięcej' : 'w sejfie drużyny (wspólny dla 3 kryjówek)'}${g.crew != null ? '' : g.setup.half ? (g.setup.half.n === 2 ? ` · do pobicia: ${money(g.setup.half.target)}` : ' · liczą się zarobione pieniądze na koniec połowy') : ` · cel: ${money(g.setup.lootThreshold)}`}</div>
+      <div class="safe-big">${money(bank)}</div><div class="muted">${g.crew != null ? 'w sejfie ekipy · wygrywa ekipa, która zarobi najwięcej' : 'w sejfie drużyny (wspólny dla 3 kryjówek)'}${g.crew != null ? '' : g.setup.half?.n === 2 ? ` · do pobicia: ${money(g.setup.half.target)}` : ' · liczą się zarobione pieniądze na koniec połowy'}</div>
       <div class="muted">Zarobione razem: <b>${money(g.snap.ern)}</b>${g.snap.ern > bank ? ` = sejf + zakupy za ${money(g.snap.ern - bank)}` : ''}</div>
       <div class="safe-cash">Przy sobie: <b>${money(me.money)}</b> <span class="warn">– przepada przy zatrzymaniu lub eliminacji</span></div>
       <div class="row"><button class="btn green" id="depAll" ${me.money > 0 ? '' : 'disabled'}>Wpłać wszystko</button>

@@ -352,6 +352,20 @@ kbd { font-family: var(--disp); font-size: 15px; border-radius: 4px; }
 @keyframes heartbeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.22); } 30% { transform: scale(1); } 45% { transform: scale(1.12); } }
 @keyframes hpFlash { 50% { filter: brightness(1.5); } }
 .vit-st.tired { --c: #ee7a12; --c2: #ffab57; --c3: #9a4304; } .vit-st.tired .vit-ic, .vit-st.no .vit-bar { animation: blink .35s infinite; }
+/* obława (v69) – nad paskiem zdrowia, 5 odcinków w tym samym stylu */
+#heatBox { position: relative; isolation: isolate; width: 372px; padding: 8px 16px 8px 18px; display: grid; grid-template-columns: auto 1fr 26px; align-items: center; column-gap: 12px; --h: #f5b301; }
+#heatBox.hidden { display: none; }
+#heatBox::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: skewX(-4deg); border-radius: 10px; border: 2px solid rgba(148,163,184,.38); background: linear-gradient(180deg, rgba(20,24,38,.9), rgba(8,10,18,.92)); box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.ht-t { font-family: var(--disp); font-size: 17px; font-weight: 700; font-style: italic; letter-spacing: 1px; text-transform: uppercase; color: #dfe4ee; }
+.ht-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; height: 16px; transform: skewX(-12deg); }
+.ht-bar i { --f: 0; position: relative; overflow: hidden; border-radius: 3px; background: linear-gradient(180deg, #17181d, #26282f); box-shadow: 0 0 0 1.5px rgba(120,130,150,.38), inset 0 2px 5px rgba(0,0,0,.7); }
+.ht-bar i::after { content: ''; position: absolute; inset: 0; transform: scaleX(var(--f)); transform-origin: 0 50%; transition: transform .12s linear; background: linear-gradient(180deg, rgba(255,255,255,.45), transparent 40%), var(--h); }
+.ht-n { font-family: var(--disp); font-size: 26px; font-weight: 700; font-style: italic; line-height: 1; text-align: center; color: var(--h); }
+#heatBox[data-lv="0"] .ht-t, #heatBox[data-lv="0"] .ht-n { color: #94a3b8; }
+#heatBox[data-lv="3"] { --h: #f97316; } #heatBox[data-lv="4"] { --h: #f43f1f; } #heatBox[data-lv="5"] { --h: #ff2d46; }
+#heatBox[data-lv="5"]::before { animation: heatTop .6s infinite alternate; }
+@keyframes heatTop { from { border-color: #ef4444; } to { border-color: #3b82f6; } }
+@media (prefers-reduced-motion: reduce) { #heatBox::before { animation: none !important; } }
 #vehBox { padding: 8px 16px 8px 8px; }
 #vehName { font-size: 18px; letter-spacing: 1px; text-transform: uppercase; }
 .vhp { border-radius: 0; transform: skewX(-18deg); height: 7px; }

@@ -10,6 +10,7 @@ import { swimPose, bodyAt, riderAt, leanAt, zoneOf, crouchHead } from '../../sha
 import { TEAMS } from '../../shared/config.js';
 import { ITEM_BY_ID } from '../../shared/items.js';
 import { hasItem, useOne } from './inventory.js';
+import * as heat from './heat.js'; // v69
 
 // v20b: hitbox postaci = pionowa kapsuła (większa niż dawna kula 0,85 m) – łatwiej trafić.
 // Stojący: oś 0,5–1,25 m nad stopami, promień hitBoxR (od stóp do ~2,2 m). Kucający: niższy i mniejszy cel.
@@ -261,6 +262,7 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range, gun = false, seen =
 export function applyDamage(g, q, amount, byId, info = {}) {
   if (q.state === 'jailed' || amount <= 0) return;
   const by = byId ? g.players.get(byId) : null;
+  if (by && q.state === 'alive' && q.team === TEAMS.POLICE) heat.add(g, by, g.cfg.heat.copHurt * Math.min(amount, q.hp) / 100); // v69
   if (q.npc) g._npcPolice.onHit(g, q, by); // v48
   // Policjant dobija POWALONEGO złodzieja bronią ostrą -> eliminacja (30% gotówki).
   // Taser i pałka nie zabijają – żeby dostać 60%, trzeba złodzieja skuć kajdankami.
@@ -276,6 +278,7 @@ export function applyDamage(g, q, amount, byId, info = {}) {
   if (q.hp > 0) return;
   q.hp = 0; q.armor = 0; q.state = 'downed'; q.downedAt = g.now; q.reloadUntil = 0;
   if (by) by.downs++;
+  if (by && !g.same(by, q)) heat.add(g, by, q.team === TEAMS.POLICE ? g.cfg.heat.copKill : g.cfg.heat.rivalKill);
   q.timesDowned = (q.timesDowned || 0) + 1; // v25: ranking
   q.downedBy = by && !g.same(by, q) ? by.id : null;
   if (by) g._mission?.noteThiefDowned(g, q, by); // v24: powalony złodziej robił misję → nagroda za udaremnienie
@@ -283,7 +286,7 @@ export function applyDamage(g, q, amount, byId, info = {}) {
   if (q.vehicleId) g._vehicles.exit(g, q, true);
   const who = by ? by.name : 'wypadek';
   if (q.team === TEAMS.THIEVES) {
-    g.notifyTeam(TEAMS.POLICE, { kind: 'downed', text: `${q.name} powalony (${who}). Skuj go lub traf ponownie!`, x: q.x, z: q.z, pid: q.id });
+    g.notifyTeam(TEAMS.POLICE, { kind: 'downed', text: `${q.name} powalony (${who}). Skuj go lub traf ponownie!`, ...(by || heat.level(q) ? { x: q.x, z: q.z } : null), pid: q.id });
     g.notifyPlayer(q, { kind: 'downed', text: `Jesteś powalony! ${g.cfg.crews ? 'Wróg może cię dobić i zabrać część gotówki.' : 'Policja może cię skuć.'} Za ${g.cfg.thiefDownedSec} s wrócisz do bazy.` });
   } else {
     g.notifyPlayer(q, { kind: 'downed', text: `Jesteś powalony. Powrót do siedziby za ${g.cfg.policeDownedSec} s.` });

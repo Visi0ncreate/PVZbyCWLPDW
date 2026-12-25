@@ -32,6 +32,7 @@ import * as kombajn from './systems/kombajn.js';
 import * as roadside from './systems/roadside.js';
 import * as crews from './systems/crews.js'; // v48
 import * as npcPolice from './systems/npcPolice.js';
+import * as heat from './systems/heat.js'; // v69
 import { PALLET_SPEED } from '../shared/rotex.js';
 import { HAUL_SPEED, inHome } from '../shared/kombajn.js';
 import { slowK } from '../shared/slowmo.js';
@@ -141,6 +142,7 @@ export class Game {
       tuning: {}, tuneSpent: 0, activeVehicle: null, vehicleReadyAt: 0,
       lastMoveAt: this.now, tpSeq: 0,
       chaseUntil: 0, spottedUntil: 0, flaggedUntil: 0,
+      heat: 0, heatIn: 0, heatAt: -99, ping: null, // v69: obława
       lastRam: new Map(),
     };
     for (const it of STARTER_ITEMS[team] || []) { inventory.addItem(p, it); if (WEAPON_BY_ID[it]) p.issued.add(it); }
@@ -331,6 +333,7 @@ export class Game {
     this.updateWeather();
     this.stepNpcs(slow, now);
     this.updateChase(now);
+    heat.update(this, now, dt);
     this.updateBaseIntruders(now);
     this.checkEnd();
   }
@@ -586,6 +589,7 @@ export class Game {
   }
 
   snapshotFor(p, common) {
+    const cop = p.team === TEAMS.POLICE && !this.cfg.crews;
     const w = {}, rival = crews.snapshot(this, p) || {}; // v48: misje, które robi teraz inna ekipa
     for (const [id, a] of Object.entries(p.weapons)) w[id] = [a.mag, WEAPON_BY_ID[id].infiniteReserve ? -1 : a.reserve];
     const team = [...this.players.values()].filter((q) => this.same(q, p));
@@ -606,6 +610,7 @@ export class Game {
         jl: p.state === 'jailed' ? (p.jailUntil ? Math.max(0, Math.ceil(p.jailUntil - this.now)) : -1) : 0,
         eb: this.enemyBaseAccess(p), ms: rival.mission >= 0 ? { st: 0, cd: 0 } : mission.snapshot(this, p), vm: rival.volcano >= 0 ? { cd: 0 } : volcano.snapshot(this, p), rx: rival.rotex >= 0 ? { cd: 0 } : rotex.snapshot(this, p), kb: rival.kombajn >= 0 ? {} : kombajn.snapshot(this, p), mb: this.cfg.crews ? rival : undefined, lt: lysy.copCanClaim(this, p) ? 1 : undefined,
         disc: p.team === TEAMS.THIEVES && this.discounts[p.crew ?? 0] ? this.discounts[p.crew ?? 0] : undefined,
+        ht: p.team === TEAMS.THIEVES ? r2(p.heat) : undefined, wl: cop ? heat.wantedList(this) : undefined, // v69: obława – mój pasek / dla policji lista poszukiwanych
         seq: p.tpSeq, salaryIn: p.team === TEAMS.POLICE ? Math.max(0, Math.ceil(this.nextSalaryAt - this.now)) : undefined,
         bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q), left: q.jailUntil ? Math.max(0, Math.ceil(q.jailUntil - this.now)) : -1 })) : undefined,
       },
@@ -665,7 +670,7 @@ export const VEHICLE_SEND_RANGE = 700;
 // v50: miejsca zostają na swoich numerach (pusty fotel = null), bez pustych na końcu
 const trimSeats = (o) => { let n = o.length; while (n && !o[n - 1]) n--; return o.slice(0, n); };
 const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'];
-const DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb'];
+const DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb', 'wl'];
 function omitSame(obj, k, last) {
   const j = JSON.stringify(obj[k]) ?? 'u';
   if (last[k] === j) { delete obj[k]; return; }

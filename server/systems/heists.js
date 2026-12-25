@@ -2,9 +2,11 @@
 import { dist } from '../../shared/geom.js';
 import { TEAMS } from '../../shared/config.js';
 import { hasItem } from './inventory.js';
+import * as heat from './heat.js'; // v69
 
 export function heistDuration(g, p) { return g.cfg.heistDurationSec * (hasItem(p, 'lockpick') ? g.cfg.lockpickFactor : 1); }
 function placeName(g, t) { return t.townId != null && g.map.towns[t.townId] ? g.map.towns[t.townId].name : (t.area || t.name); }
+const heatOf = (g, t) => (t.type === 'shop' ? g.cfg.heat.shop : g.cfg.heat.big);
 function lootRange(g, t) { return t.type === 'pawn' ? g.cfg.lootPawn : t.type === 'fuel' ? g.cfg.lootFuel : t.type === 'store' ? g.cfg.lootStore : g.cfg.lootShop; }
 
 export function targetNear(g, p) {
@@ -74,12 +76,14 @@ export function update(g, now) {
       g.notifyTeam(TEAMS.POLICE, { kind: 'heistAlert', src: 'h' + t.id, text: `ALARM! Napad: ${t.name}${t.name.includes(placeName(g, t)) ? '' : ` (${placeName(g, t)})`}.`, tg: t.id, x: t.x, z: t.z, ttl: 40 });
       g.notifyPlayer(p, { kind: 'warn', text: 'Cichy alarm! Policja wie o napadzie.' });
       p.flaggedUntil = Math.max(p.flaggedUntil, now + 25);
+      heat.add(g, p, heatOf(g, t)[0]);
     }
     if (el >= h.dur) {
       g.heists.delete(h.targetId);
       const loot = h.loot;
       p.money += loot; p.stolen += loot; p.heistsDone++;
       g.stats.totalLoot += loot; g.stats.heists++;
+      heat.add(g, p, heatOf(g, t)[1]);
       g.targetReadyAt.set(t.id, now + g.cfg.heistCooldownSec);
       g.notifyPlayer(p, { kind: 'loot', text: `Udany napad! +$${loot.toLocaleString('pl-PL')}. Zanieś gotówkę do sejfu w kryjówce – dopiero tam jest bezpieczna!`, tg: t.id });
       g.withSide(p.crew, () => g.notifyTeam(TEAMS.THIEVES, { kind: 'teamLoot', text: `${p.name} obrobił: ${t.name} (+$${loot.toLocaleString('pl-PL')}).` }));

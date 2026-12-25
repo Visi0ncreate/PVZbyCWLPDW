@@ -104,7 +104,7 @@ input:focus, select:focus { border-color: #7fb0ff; box-shadow: 0 0 0 3px rgba(47
 /* ---------- lobby ---------- */
 .lobby-panel { width: min(1240px, 100%); max-height: calc(100vh - 28px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #33487f transparent; display: flex; flex-direction: column; gap: clamp(10px, 1.9vh, 20px); padding: clamp(20px, 3vh, 34px) 36px 10px; }
 .lobby-panel .win-head { margin: 0; } .lobby-info { color: var(--muted); font-size: 15px; text-align: right; } .lobby-info b { color: var(--text); } .lobby-info .count { color: var(--text); white-space: nowrap; margin-left: 8px; } .test-mode { color: var(--gold) !important; }
-.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.modes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 .mode-card { position: relative; isolation: isolate; display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-content: start; text-align: left; padding: 14px 18px 14px 16px; border: 0; background: none; color: var(--text); cursor: pointer; --c: rgba(130, 156, 220, .3); transition: filter .18s, transform .18s; }
 .mode-card::before, .mode-card::after { content: ''; position: absolute; inset: 0; z-index: -2; background: var(--c); clip-path: var(--chip); transition: background .18s; } .mode-card::after { inset: 1.5px; z-index: -1; background: #0c1329; }
 .mode-card > .ic { grid-row: 1 / 4; font-size: 31px; color: #7f93c2; margin-top: 3px; transition: color .18s; }

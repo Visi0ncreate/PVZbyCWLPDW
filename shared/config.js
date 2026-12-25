@@ -7,7 +7,7 @@ export const CONFIG = {
   // --- Runda ---
   roundDurationSec: 30 * 60,
   maxRoundMinutes: 120,     // v57: najdłuższa gra, jaką host może ustawić w lobby (domyślnie roundDurationSec)
-  lootThreshold: 100000,   // łup drużyny złodziei potrzebny do wygranej po czasie
+  lootThreshold: 100000,   // od tej kwoty liczą się nagrody za misje i kaucja (v69: progu wygranej w lobby już nie ma)
   endSlowSec: 5,           // v66: przez tyle ostatnich sekund gra powoli zwalnia, a auta hamują (0 = bez zwalniania)
   halfBreakSec: 12,        // v47: przerwa między połowami w trybie „Zamiana stron”
   tickRate: 20,
@@ -123,6 +123,35 @@ export const CONFIG = {
 
   // --- Pościg / helikopter ---
   chaseRadius: 70,
+
+  // --- Obława (v69) --- każdy złodziej ma swój pasek 0–5; poziom = zaczęty odcinek paska (0 = czysty, 4,2 = poziom 5)
+  heatFillPerSec: 0.4,      // przestępstwo nie wskakuje na pasek od razu – tyle poziomu na sekundę dolewa się do paska
+  heatDecaySec: 40,         // poza pościgiem jeden poziom schodzi w tyle sekund (z 5 do 0: 200 s)
+  heatCalmSec: 8,           // tyle sekund po ostatnim przestępstwie pasek jeszcze stoi
+  heat: {                   // ile poziomów dodaje…
+    shop: [0.6, 0.4],       // mały napad: [alarm, udana ucieczka z łupem]
+    big: [0.9, 0.6],        // lombard i stacja paliw
+    jewelerAlarm: 1, jewelerCase: 0.2, // jubiler: pierwsza gablota i każda rozbita
+    missionAlert: 1,        // policja dostaje zgłoszenie o misji (dla tych, którzy ją robią)
+    missionDone: 1,         // misja udana
+    poster: 0.4,            // jeden powieszony plakat
+    copHurt: 0.5,           // zranienie policjanta (za 100 HP, proporcjonalnie)
+    copKill: 1.5,           // powalenie policjanta
+    rivalKill: 0.75,        // powalenie złodzieja z innej ekipy
+    pedHit: 0.3,            // potrącenie przechodnia
+    breakout: 1,            // odbicie kolegi z aresztu (dostaje też uwolniony)
+  },
+  // Co policja (gracze) widzi na mapie na danym poziomie: co `every` s koło o promieniu `r` m, w którym jest złodziej.
+  // Poziom 0: nic. Poziom 5: złodziej widoczny cały czas.
+  heatMap: [null, { every: 45, r: 180 }, { every: 30, r: 120 }, { every: 18, r: 70 }, { every: 8, r: 30 }, { live: true }],
+  // Policja NPC: units – ile patroli ściga jednego złodzieja, giveUp – po ilu s bez kontaktu odpuszcza, sight / far – mnożnik wzroku
+  // i zasięgu pościgu, spread – rozrzut strzałów, pause – przerwy między strzałami, search – co ile s centrala śle patrol tam, gdzie jest
+  heatPolice: [null,
+    { units: 1, giveUp: 8, sight: 0.7, far: 0.6, spread: 1.5, pause: 1.7 },
+    { units: 2, giveUp: 12, sight: 0.85, far: 0.8, spread: 1.2, pause: 1.3 },
+    { units: 3, giveUp: 15, sight: 1, far: 1, spread: 1, pause: 1 },
+    { units: 4, giveUp: 20, sight: 1.15, far: 1.3, spread: 0.9, pause: 0.85, search: 25 },
+    { units: 6, giveUp: 30, sight: 1.3, far: 1.6, spread: 0.8, pause: 0.7, search: 8 }],
   spotlightRadius: 28,
   spotlightMinAltitude: 8,
 
@@ -167,9 +196,8 @@ export const CONFIG = {
 export const MODES = [
   { id: 'halves', no: 1, name: 'Zamiana stron', ready: true, desc: 'Dwie połowy, w przerwie drużyny zamieniają się rolami. Wygrywa ta, która jako złodzieje zarobiła więcej (sejf + zakupy).' },
   { id: 'crews', no: 2, name: 'Złodzieje kontra złodzieje', ready: true, desc: 'Dwie albo trzy ekipy złodziei, każda z własną bazą i sejfem. Policją steruje komputer. Wygrywa ekipa, która zbierze najwięcej.' },
-  { id: 'classic', no: 3, name: 'Klasyczny', ready: true, desc: 'Jedna runda. Złodzieje mają zarobić próg łupu (sejf + zakupy), zanim skończy się czas.' },
 ];
-export const DEFAULT_MODE = 'classic';
+export const DEFAULT_MODE = 'halves'; // v69: tryb klasyczny (jedna runda z progiem łupu) usunięty
 
 // v48: ekipy z trybu „Złodzieje kontra złodzieje”. base – numer kryjówki w map.thiefBases, model – postać (client/js/assets.js).
 // W grze na 2 ekipy działają dwie pierwsze (baza po lewej i po prawej u góry), trzecia baza jest zamknięta.

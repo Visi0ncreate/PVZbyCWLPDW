@@ -8,6 +8,7 @@ import { civMass } from '../../shared/npcsim.js';
 import { slideStep } from '../../shared/collide.js';
 import { BAIL_MIN, bailDamage, bailTime, bailVelocity, doorSpot, fromCar, toCar } from '../../shared/bail.js';
 import * as coast from './coast.js';
+import * as heat from './heat.js'; // v69
 import { heightAt, terrainAt, deckAt, resolveCircle, isSea, WATER_LEVEL, DEEP_WATER } from '../../shared/map.js';
 
 const alt = (g, v) => (VEHICLE_BY_ID[v.def]?.kind === 'boat' || v.flooded ? 0 : v.y - heightAt(g.map, v.x, v.z));
@@ -365,7 +366,7 @@ export function destroy(g, v, by) {
   if (def.kind === 'plane') { // v19: samolot – załoga ginie (odrodzenie w losowej kryjówce), misja przepada
     for (const q of occ) g._mission?.planeDeath(g, q);
     g._mission?.planeDestroyed(g, v);
-  } else for (const q of occ) if (q && q.state === 'alive') { if (q.npc) g._npcPolice.kill(g, q); else { q.hp = 1; q.armor = 0; } }
+  } else for (const q of occ) if (q && q.state === 'alive') { if (q.npc) { g._npcPolice.kill(g, q); heat.add(g, by && typeof by === 'object' ? by : g.players.get(by), g.cfg.heat.copKill); } else { q.hp = 1; q.armor = 0; } }
   explosion(g, x, z, by, new Set(occ.filter(Boolean).map((q) => q.id)), y);
 }
 
@@ -434,7 +435,7 @@ export function npcHit(g, p, m) {
   if (m.k === 'p') {
     const q = g.npcs.peds[i];
     if (!q || sp < 2.5 || dist(v.x, v.z, q.x, q.z) > vehicleRadius(def) + 4) return;
-    g.npcs.hitPed(i, vx, vz, now);
+    if (g.npcs.hitPed(i, vx, vz, now)) heat.add(g, p, g.cfg.heat.pedHit);
   } else if (m.k === 'c') {
     const c = g.npcs.cars[i];
     if (!c || dist(v.x, v.z, c.x, c.z) > vehicleRadius(def) + 7) return;

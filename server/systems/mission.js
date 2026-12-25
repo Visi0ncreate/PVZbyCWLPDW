@@ -14,6 +14,7 @@ import { TEAMS, fmtWait } from '../../shared/config.js';
 import { MISSION_VAN, MISSION_BOAT, MISSION_PLANE, VEHICLE_BY_ID, meleeHitsHull } from '../../shared/vehicles.js';
 import { dist } from '../../shared/geom.js';
 import { heightAt, deckAt, WATER_LEVEL } from '../../shared/map.js';
+import * as heat from './heat.js'; // v69
 import { noteThiefStopped as lysyStopped } from './lysy.js';
 
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
@@ -120,7 +121,7 @@ function finish(g, ok, why, crew = []) {
     const thieves = crew.filter((q) => q && g.mine(q));
     const payees = thieves.length ? thieves : [g.players.get(M.by)].filter(Boolean);
     const each = payees.length ? Math.floor(reward / payees.length) : 0;
-    for (const q of payees) { q.money += each; q.stolen += each; q.missions = (q.missions || 0) + 1; g.notifyPlayer(q, { kind: 'loot', text: `Ślusarz płaci: +${fmt(each)} gotówki dla ciebie.` }); }
+    for (const q of payees) { q.money += each; q.stolen += each; q.missions = (q.missions || 0) + 1; heat.add(g, q, g.cfg.heat.missionDone); g.notifyPlayer(q, { kind: 'loot', text: `Ślusarz płaci: +${fmt(each)} gotówki dla ciebie.` }); }
     g.stats.missions = (g.stats.missions || 0) + 1;
     g.stats.totalLoot += each * payees.length;
     g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Samolot wylądował na dachu ${why}! ${fmt(reward)} gotówki dla załogi (${payees.map((q) => q.name).join(', ')}) i paralotnie.`, ttl: 14 });
@@ -171,6 +172,7 @@ export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
       g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} rozbił kłódkę – łódź jest wolna! Płyń na pas startowy na morzu (na północ od wyspy).`, ttl: 10 });
     } else {
       M.stage = 'plane'; M.planeAlerted = true; M.emptySince = g.now;
+      heat.add(g, p, g.cfg.heat.missionAlert);
       g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} otworzył samolot! Leć nad Wieżę Zachodnią w Jaśle (zielony słup) – nad dachem samolot sam zaparkuje. Uważaj – każde uderzenie w budynek to wybuch!`, ttl: 16 });
       g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'mission', text: 'ZGŁOSZENIE: złodzieje kradną samolot z pasa startowego na morzu! Samolot widać na mapie [M].', x: v.x, z: v.z, ttl: 40 });
     }
@@ -239,6 +241,7 @@ export function update(g, now) {
     if (!M.alerted && M.s >= def.length * g.cfg.missionAlertShare) {
       M.alerted = true;
       const drv = v.driver && g.players.get(v.driver);
+      heat.addAll(g, v.occupants, g.cfg.heat.missionAlert);
       g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'mission', text: 'ZGŁOSZENIE: podejrzany bus przewozi tajny towar z portu do latarni morskiej! Trasa na mapie [M].', x: v.x, z: v.z, ttl: 40 });
       g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Ktoś doniósł policji o transporcie – policja zna trasę!' });
       if (drv) drv.flaggedUntil = Math.max(drv.flaggedUntil || 0, now + 8);

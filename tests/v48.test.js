@@ -123,7 +123,7 @@ test('policja NPC: jedzie na alarm napadu, strzela i powala złodzieja', () => {
   const p = place('a0', t.x + (t.face?.[0] || 0) * 3, t.z + (t.face?.[1] || 0) * 3);
   g.notifyTeam('police', { kind: 'heistAlert', x: t.x, z: t.z, tg: t.id, ttl: 40, text: '' });
   assert.equal(g.npcPolice.units.filter((u) => u.inc).length, 1);
-  for (let s = 0; s < 150 && p.state === 'alive'; s++) { p.flaggedUntil = g.now + 5; advance(1); }
+  for (let s = 0; s < 150 && p.state === 'alive'; s++) { p.heat = 3; advance(1); }
   assert.equal(P('a0').state, 'downed'); assert.ok(evs('a0', 'downed').length);
 });
 
@@ -139,7 +139,7 @@ test('policja NPC: można ją zastrzelić i zniszczyć radiowóz, potem wyjeżd�
 
 test('policja NPC: we własnej bazie złodziej jest bezpieczny, patrol nie wjeżdża w wodę ani w budynki', () => {
   const { game: g, P, advance } = game([1, 1], quiet), u = g.npcPolice.units[0], v = g.vehicles.get(u.vid);
-  P('a0').flaggedUntil = g.now + 999; advance(40, 0.1);
+  P('a0').heat = 5; P('a0').flaggedUntil = g.now + 999; advance(40, 0.1);
   assert.equal(P('a0').hp, 100); assert.ok(g.npcPolice.units.every((q) => q.target !== 'a0'));
   for (const q of g.npcPolice.units) { const c = g.vehicles.get(q.vid); assert.ok(c.y > -1, 'radiowóz nad wodą'); }
   assert.ok(Number.isFinite(v.x));

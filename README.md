@@ -38,7 +38,7 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 
 1. Host wpisuje pseudonim → **Utwórz lobby** → dostaje 5-znakowy kod (przycisk „Kopiuj kod” kopiuje link `/?code=XXXXX`).
 2. Pozostali wpisują kod → **Dołącz**.
-3. Host przypisuje każdego do 🚓 POLICJI lub 💰 ZŁODZIEI (może zmieniać przed startem), ustawia próg łupu, czas rundy i przelewy. Mapa jest zawsze ta sama. **Start** jest aktywny, gdy w każdej drużynie jest ≥1 gracz i nikt nie jest nieprzypisany.
+3. Host przypisuje każdego do 🚓 POLICJI lub 💰 ZŁODZIEI (może zmieniać przed startem), ustawia tryb gry, czas rundy i przelewy. Mapa jest zawsze ta sama. **Start** jest aktywny, gdy w każdej drużynie jest ≥1 gracz i nikt nie jest nieprzypisany.
 4. Po rundzie: ekran podsumowania, host klika **Powrót do lobby** (drużyny zostają).
 
 | Klawisz | Akcja |
@@ -525,7 +525,17 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 
 - **Tryb 1 – Zamiana stron**: czas rundy z lobby dzieli się na dwie równe połowy. Po pierwszej jest 12 s przerwy (`halfBreakSec`) i drużyny zamieniają się rolami. Druga połowa startuje od zera: mapa, misje, pieniądze i ekwipunek. Wygrywa drużyna, która na koniec swojej połowy jako złodzieje miała więcej w sejfie (wypłaty i kaucje z sejfu obniżają wynik), a przy równych kwotach jest remis. Gdy policja zamknie wszystkich, połowa kończy się wcześniej. Progu łupu nie ma; nagrody za misje i kaucja liczą się od domyślnych $100 000. Wynik meczu: `server/match.js`.
 - **Tryb 2 – Złodzieje kontra złodzieje**: patrz v48 niżej.
-- **Tryb 3 – Klasyczny** (domyślny): dotychczasowa rozgrywka z progiem łupu.
+- Tryb 3 (Klasyczny, z progiem łupu) usunięty w v69. Domyślny jest tryb 1, także w lobby testowych TEST1 i TEST2.
+
+### Nowości v69 – obława
+
+Każdy złodziej ma własny pasek obławy 0–5 (nad paskiem zdrowia). Pasek ładuje się i maleje płynnie. Poziom to zaczęty odcinek paska. Wszystkie liczby: `heat…` w `shared/config.js`, logika: `server/systems/heat.js`.
+
+- **Co podnosi:** mały napad 1 (alarm 0,6 + ucieczka z łupem 0,4), lombard i stacja 1,5, jubiler 1 za alarm i 0,2 za gablotę, misja 1 przy zgłoszeniu i 1 za sukces, plakat Łysego 0,4, powalenie policjanta 1,5 (plus do 0,5 za rany), rywala z innej ekipy 0,75, potrącenie przechodnia 0,3, odbicie z aresztu 1.
+- **Kiedy maleje:** poza pościgiem, 8 s po ostatnim przestępstwie, jeden poziom na 40 s. W trakcie zgłoszonego napadu i w zgłoszonym pojeździe z misji stoi. Areszt i eliminacja zerują pasek.
+- **Tryb 1:** na poziomie 0 policja nie widzi złodzieja na mapie wcale (także z bliska i w reflektorze). Na poziomach 1–4 dostaje koło, w którym jest złodziej: co 45 / 30 / 18 / 8 s, promień 180 / 120 / 70 / 30 m. Na poziomie 5 widzi go cały czas. Zgłoszenia o napadach, misjach i fotoradary działają jak dotąd.
+- **Tryb 2:** policja NPC nie rusza złodzieja z poziomem 0. Wyżej ściga go najwyżej 1 / 2 / 3 / 4 / 6 patroli, które coraz później odpuszczają (8–30 s bez kontaktu) i celniej strzelają. Na poziomach 4 i 5 centrala sama wysyła patrole tam, gdzie jest złodziej.
+- Testy: `tests/v69-oblawa.test.js`.
 
 ### Nowości v57 – dłuższa gra, autobusy, traktor
 
@@ -588,7 +598,7 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 
 ### Nowości v50 – zakupy liczą się do zarobionych pieniędzy
 
-- We wszystkich trybach wynik złodziei to **zarobione = sejf + zakupy** w salonie i sklepie z bronią (pojazdy, broń, przedmioty, magazynki). Od niego zależy próg w trybie klasycznym, wynik połowy i wygrana ekipy.
+- We wszystkich trybach wynik złodziei to **zarobione = sejf + zakupy** w salonie i sklepie z bronią (pojazdy, broń, przedmioty, magazynki). Od niego zależy wynik połowy i wygrana ekipy.
 - Kupujący traci gotówkę i nie może jej wydać ponownie. Do wyniku wchodzi kwota naprawdę zapłacona, po zniżce. Zakupy policji, tuning, przelewy i kaucje się nie liczą.
 - Kod: `pay` w `server/systems/economy.js`, `teamEarned` w `server/game.js`. Testy: `tests/v50-zakupy.test.js`.
 
@@ -596,7 +606,7 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 
 - **Tło menu to scena z gry:** nocny pościg na ulicy w Skołyszynie z modelami policjantów, złodzieja, radiowozów i śmigłowca. Syreny błyskają, pada deszcz, scena lekko rusza się za myszą. Osobna scena jest za oknem lobby.
 - **Pasek boczny** z pseudonimem i pozycjami: Utwórz lobby, Dołącz do gry, Ustawienia, Sterowanie. W lobby pokazuje kod.
-- **Lobby:** te same trzy tryby i zasady, nowe karty trybów, strzałki przy czasie i progu łupu, portrety drużyn i ekip z modeli gry.
+- **Lobby:** te same tryby i zasady, nowe karty trybów, strzałki przy czasie i progu łupu, portrety drużyn i ekip z modeli gry.
 - **Ustawienia, menu gry, sklepy, ekwipunek, przerwa i podsumowanie** mają tę samą neonową ramkę. Jakość grafiki jest teraz tylko w Ustawienia → Obraz.
 - Style: `client/menu.css`. Obrazy powstają ze sceny `client/dev/menu-tlo.html` poleceniem `node tools/menu/render.cjs`.
 

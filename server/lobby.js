@@ -68,7 +68,7 @@ export class LobbyManager {
     let code; do code = makeCode(); while (this.lobbies.has(code) || TEST_CODES[code]);
     const lobby = {
       code, hostId: null, test: testCode ? TEST_CODES[testCode].level : 0, testMoney: testCode ? TEST_CODES[testCode].startMoney : 0, testCar: !!TEST_CODES[testCode]?.topCar, state: 'lobby', players: new Map(), game: null, loop: null, lastResult: null,
-      match: null, settings: { mode: DEFAULT_MODE, crews: 2, lootThreshold: CONFIG.lootThreshold, roundMinutes: CONFIG.roundDurationSec / 60, allowMoneyTransfer: CONFIG.allowMoneyTransfer },
+      match: null, settings: { mode: DEFAULT_MODE, crews: 2, roundMinutes: CONFIG.roundDurationSec / 60, allowMoneyTransfer: CONFIG.allowMoneyTransfer },
     };
     this.lobbies.set(code, lobby);
     const p = this.addPlayer(lobby, conn, name);
@@ -185,7 +185,6 @@ export class LobbyManager {
     const st = lobby.settings;
     if (MODES.some((m) => m.id === s.mode && m.ready)) st.mode = s.mode; // v47
     if (s.crews === 2 || s.crews === 3) { st.crews = s.crews; for (const p of lobby.players.values()) if (p.crew >= s.crews) p.crew = null; } // v48
-    if (s.lootThreshold != null) st.lootThreshold = Math.min(1e7, Math.max(1000, Math.round(+s.lootThreshold) || CONFIG.lootThreshold));
     if (s.roundMinutes != null) st.roundMinutes = Math.min(CONFIG.maxRoundMinutes, Math.max(1, Math.round(+s.roundMinutes) || CONFIG.roundDurationSec / 60));
     if (s.allowMoneyTransfer != null) st.allowMoneyTransfer = !!s.allowMoneyTransfer;
     this.broadcastLobby(lobby);
@@ -221,15 +220,12 @@ export class LobbyManager {
     // gracze rozłączeni w lobby nie wchodzą do gry
     for (const p of [...lobby.players.values()]) if (!p.connected) this.removePlayer(lobby, p.id);
     const s = lobby.settings;
-    if (s.mode === 'halves') {
-      // v47: strony meczu – A zaczyna jako złodzieje, B jako policja
-      lobby.match = { sides: new Map([...lobby.players.values()].map((p) => [p.id, p.team === TEAMS.THIEVES ? 'A' : 'B'])), halves: [], results: [] };
-      return this.startHalf(lobby);
-    }
     lobby.match = null;
     // v48: bez progu wygranej – od stałej kwoty liczą się tylko nagrody za misje
     if (s.mode === 'crews') return this.launch(lobby, { lootThreshold: CONFIG.lootThreshold, roundDurationSec: s.roundMinutes * 60, crews: s.crews });
-    this.launch(lobby, { lootThreshold: s.lootThreshold, roundDurationSec: s.roundMinutes * 60 });
+    // v47: strony meczu – A zaczyna jako złodzieje, B jako policja
+    lobby.match = { sides: new Map([...lobby.players.values()].map((p) => [p.id, p.team === TEAMS.THIEVES ? 'A' : 'B'])), halves: [], results: [] };
+    this.startHalf(lobby);
   }
 
   // v47: jedna połowa trybu „Zamiana stron”. Każda to osobna gra – mapa, misje, kasa i ekwipunek startują od zera.
