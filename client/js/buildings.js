@@ -134,7 +134,7 @@ export function buildBuildings(root, map) {
         for (const e of [-1.37, 1.37]) { cboxAlong(deco, P(a + e, 0.6), ux, 0.05, 1.16, y + 0.98, 0.07, rail); }
         if (R(26) < 0.5) for (let k = -6; k <= 6; k++) cboxAlong(deco, P(a + k * 0.228, 1.16), ux, 0.035, 0.035, y + 0.1, 0.9, rail);
         else { cboxAlong(gloss, P(a, 1.16), ux, 2.7, 0.03, y + 0.2, 0.76, GLASSC); }
-        if (hb(b.id, 90 + i * 7 + f) < 0.35) { cboxAlong(deco, P(a, 1.27), ux, 1.6, 0.22, y + 0.72, 0.2, new THREE.Color(0x6b4a34)); for (let k = -3; k <= 3; k++) cboxAlong(deco, P(a + k * 0.22, 1.27), ux, 0.17, 0.2, y + 0.92, 0.16, new THREE.Color([0xb8324a, 0x3f7a36, 0xd9a036, 0x4c8a3f][(k + 7 + i) % 4])); } // skrzynki z kwiatami
+        if (hb(b.id, 90 + i * 7 + f) < 0.35) { cboxAlong(deco, P(a, 1.27), ux, 1.6, 0.22, y + 0.72, 0.2, new THREE.Color(0x6b4a34)); const at = (q, o, h, r, col) => { const p = P(a + q, o); tuft(deco, p[0], y + h, p[2], r, col, q * 9 + i + f); }, pc = FLOWER[(b.id + i + f) % FLOWER.length]; for (let k = -2; k <= 2; k++) at(k * 0.31, 1.27 + (k & 1 ? 0.03 : -0.03), 0.99, 0.19, LEAFY[(k + 2) % 2]); for (let k = -3; k <= 3; k++) at(k * 0.22 + 0.04, 1.33 + (k & 1 ? 0.05 : -0.05), 1.09 + (k & 1 ? 0.05 : -0.03), 0.075, pc); } // skrzynki z kwiatami
       }
     }
   }
@@ -242,6 +242,13 @@ function gableRoof(b, { col, rc, x0, x1, z0, z1, yt, R, roof, deco, gloss, wall 
   else if (R(34) > 0.78) for (let i = 0; i < Math.min(5, Math.floor((g1 - g0 - 1.6) / 1.08)); i++) for (const t of [0.3, 0.56]) onSlope(-s, g0 + 1.4 + i * 1.08, t, t + 0.24, 1.0, PANEL, gloss, PROP_GREY);
 }
 // Dach kopertowy (cztery połacie)
+// v75: kępka zieleni albo kwiat w skrzynce balkonowej – nieregularny ośmiościan zamiast kostki
+const LEAFY = [new THREE.Color(0x3f7033), new THREE.Color(0x558541)], FLOWER = [0xc8324e, 0xe0a030, 0xe8e2ee, 0x9a55c4].map((c) => new THREE.Color(c));
+function tuft(geo, x, y, z, r, col, sd) {
+  const h = (k) => { const v = Math.sin(sd * 12.9 + k * 78.2) * 43758.5; return v - Math.floor(v); }, ring = [0, 1, 2, 3].map((k) => { const a = k * 1.571 + h(9), q = r * (0.8 + 0.45 * h(k)); return [x + Math.cos(a) * q, y + (h(k + 4) - 0.5) * r * 0.5, z + Math.sin(a) * q]; });
+  const T = [x, y + r * (0.8 + 0.4 * h(8)), z], B = [x, y - r * 0.7, z], up = (p, q) => { const n = [(p[0] + q[0]) / 2 - x, r * 0.9, (p[2] + q[2]) / 2 - z], l = Math.hypot(...n); return n.map((v) => v / l); };
+  for (let k = 0; k < 4; k++) { const p = ring[k], q = ring[(k + 1) % 4], n = up(p, q); geo.tri(q, p, T, n, Z4, col); geo.tri(p, q, B, n, Z4, col); }
+}
 function hipRoof(geo, deco, b, x0, x1, z0, z1, yt, rc) {
   const o = 0.55, ax0 = x0 - o, ax1 = x1 + o, az0 = z0 - o, az1 = z1 + o, rh = Math.min(b.w, b.d) * 0.4, ry = yt + rh, inset = Math.min(b.w, b.d) / 2 + o, sy = yt - 0.02;
   const wx = b.w >= b.d, r0 = wx ? [Math.min(b.x, ax0 + inset), ry, b.z] : [b.x, ry, Math.min(b.z, az0 + inset)], r1 = wx ? [Math.max(b.x, ax1 - inset), ry, b.z] : [b.x, ry, Math.max(b.z, az1 - inset)];

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { noiseTexture } from './textures.js';
 import { RAIN } from './rain.js';
+import { SKY_TIME } from './sky.js';
 
 export const lam = (opts) => new THREE.MeshLambertMaterial({ vertexColors: true, ...opts });
 export const std = (opts) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, ...opts });
@@ -55,23 +56,31 @@ export function facadeMaterial(maps, { rooms = true, cols = 1 } = {}) {
 
 // wet (v36): w deszczu nawierzchnia ciemnieje i odbija szare niebo, najmocniej w kałużach.
 // Domieszka szumu w układzie świata – duże płaskie powierzchnie (asfalt, chodniki, trawniki) przestają się powtarzać.
-export function worldNoise(mat, { amp = 0.35, scale = 34, wet = false } = {}) {
+export function worldNoise(mat, { amp = 0.35, scale = 34, wet = false, ragged = 0 } = {}) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uNoise = { value: noiseTexture() };
-    if (wet) sh.uniforms.uRain = RAIN;
+    if (wet) { sh.uniforms.uRain = RAIN; sh.uniforms.uSkyT = SKY_TIME; }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vNp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvNp = (modelMatrix * vec4(position, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vNp; uniform sampler2D uNoise;' + (wet ? ' uniform float uRain;' : ''))
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vNp; uniform sampler2D uNoise;' + (wet ? ' uniform float uRain, uSkyT;' : ''))
       .replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb *= 1.0 + ${amp.toFixed(3)} * (texture2D(uNoise, vNp / ${scale.toFixed(1)}).r + texture2D(uNoise, vNp / ${(scale * 4.3).toFixed(1)}).b - 1.0);${wet ? '\n      diffuseColor.rgb *= 1.0 - 0.42 * uRain;' : ''}`);
+    // v75: ragged – zewnętrzny brzeg (uv.x = 0) znika nierówno w trawie, przy asfalcie (uv.x = ragged) zostaje cały
+    if (ragged) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `
+      { float rk = vMapUv.x / ${ragged.toFixed(2)} * 1.5 - 0.05; if (rk < texture2D(uNoise, vNp / 5.0).r * 0.75 + texture2D(uNoise, vNp / 1.1).b * 0.5) discard; }
+      #include <color_fragment>`);
     if (wet) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
       if (uRain > 0.0) {
-        float wf = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
-        float pud = smoothstep(0.52, 0.66, texture2D(uNoise, vNp / 11.0).r);
-        outgoingLight = mix(outgoingLight, vec3(0.34, 0.39, 0.43), uRain * (wf * (0.45 + 0.4 * pud) + 0.10 * pud));
+        // v75: kałuża jest ciemna z góry i lśni z ukosa; odbija niebo jaśniejsze przy horyzoncie, a krople marszczą taflę
+        vec3 wv = normalize((vec4(vViewPosition, 0.0) * viewMatrix).xyz);
+        float pud = smoothstep(0.50, 0.70, texture2D(uNoise, vNp / 13.0).r + (texture2D(uNoise, vNp / 2.6).b - 0.5) * 0.16);
+        float rip = texture2D(uNoise, vNp / 1.9 + uSkyT * vec2(0.31, 0.23)).g + texture2D(uNoise, vNp / 1.3 - uSkyT * vec2(0.27, 0.33)).g - 1.0;
+        float up = clamp(wv.y + rip * 0.10 * pud, 0.0, 1.0), wf = 0.03 + 0.97 * pow(1.0 - up, 4.0);
+        vec3 refl = mix(vec3(0.36, 0.42, 0.47), vec3(0.15, 0.185, 0.215), smoothstep(0.0, 0.55, up));
+        outgoingLight = mix(outgoingLight * (1.0 - 0.38 * pud * uRain), refl, uRain * wf * (0.34 + 0.58 * pud));
       }
       #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => `wn${amp}:${scale}:${wet}`;
+  mat.customProgramCacheKey = () => `wn${amp}:${scale}:${wet}:${ragged}`;
   return mat;
 }
 

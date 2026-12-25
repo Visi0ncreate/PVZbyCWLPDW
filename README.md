@@ -484,6 +484,17 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v75 – ładniejsza grafika
+
+- **Powietrze** (`client/js/atmosphere.js`): słońce stoi trochę niżej i świeci cieplej. Mgła ma jeden wzór dla wszystkich materiałów i dla nieba na horyzoncie, więc góry i miasta w oddali wtapiają się w niebo. W stronę słońca jest złota.
+- **Niebo:** kłębiaste chmury z jasną krawędzią od słońca i cienkie pierzaste wyżej (`sky.js`).
+- **Smugi słońca** (tylko Wysoka), lekkie wyostrzenie i spokojniejsze kolory (Średnia i Wysoka) – `postfx.js`.
+- **Drzewa:** liście na gałązkach zamiast gładkich kul, kora dębu, brzozy i sosny, konary i rozszerzone pnie. Liście pod słońce prześwitują.
+- **Łąka:** trawa i teren mają ten sam rysunek kolorów, między kępkami rosną polne kwiaty (`buildGrass` w `nature.js`; na Niskiej nie ma trawy ani kwiatów).
+- **Drogi:** pobocze z kamykami i nierównym brzegiem, kałuże w deszczu ciemne z góry i lśniące z ukosa (`worldNoise` w `materials.js`).
+- **Drobiazgi:** kwiaty w skrzynkach na balkonach zamiast kostek, światło latarni morskiej gaśnie z odległością.
+- Koszt na Wysokiej: o 5–12% więcej trójkątów, prawie tyle samo wywołań rysowania. FPS na prawdziwej karcie graficznej nie był mierzony. Testy: `tests/v75-grafika.test.js`.
+
 ### Nowości v74 – laptop złodziei i ekipy
 - **Laptop `[X]`** (tylko złodzieje, każdy ma swój; `client/js/laptop.js`, `client/laptop.css`): Misje, Napady, Portfel, Wygląd i panel ekipy. Tryb dzień / noc / jak na zegarze, trzy tapety i pięć kolorów zapisują się w przeglądarce.
 - **Ekipa:** misję bierze się tylko u zleceniodawcy (NPC). Od razu pojawia się w laptopie, a kto ją wziął, zostaje szefem i może zaprosić kolegów także w trakcie (do 5 osób, zaproszenie ważne 60 s). Napad szef wybiera w laptopie. Reszta drużyny nie zacznie tego zlecenia ani nie wsiądzie do jego pojazdów. W trybie 2 zlecenie blokuje się tylko dla własnej ekipy, konkurencja ściga się jak dawniej.
