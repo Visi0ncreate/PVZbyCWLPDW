@@ -1,6 +1,6 @@
 // Pojazdy: garaż, wyjmowanie, wsiadanie/wysiadanie, uszkodzenia, taranowanie.
 import { GARAGE_R } from '../../shared/bases.js';
-import { VEHICLE_BY_ID, vehicleRadius, vehicleSize, freeVehicleFor, isAir } from '../../shared/vehicles.js';
+import { VEHICLE_BY_ID, vehicleRadius, vehicleSize, freeVehicleFor, isAir, underCar } from '../../shared/vehicles.js';
 import { maxPlausibleSpeed, CAR_AIR_MAX, CAR_GRAVITY, CAR_WATER_Y, BOAT_HOP } from '../../shared/physics.js';
 import { tunedDef, normTune, tunePrice, tunable, PAINTS, ENGINE_LEVELS, ARMOR_LEVELS } from '../../shared/tuning.js';
 import { dist, sameFloor } from '../../shared/geom.js';
@@ -195,7 +195,7 @@ export function despawn(g, vid) {
 }
 
 // v34: do auta na ulicy nie wsiada się z piętra wieżowca ani z piwnicy
-const reachable = (p, v) => Math.abs((p.y ?? v.y) - v.y) < 4.5;
+const reachable = (p, v) => Math.abs((p.y ?? v.y) - v.y) < 4.5 && !(p.y != null && underCar(p, v)); // v68: z piwnicy nie wsiada się do auta na parkingu
 
 export function enter(g, p, vid) {
   if (p.state !== 'alive' || p.vehicleId) return;

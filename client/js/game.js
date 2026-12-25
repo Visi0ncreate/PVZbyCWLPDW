@@ -13,7 +13,7 @@ import { waveHeight, hullOnWave } from '/shared/waves.js';
 import { SEA_TIME } from './water.js';
 import { stepFoot, stepVehicle, knock, PLANE_CRASH, HARD_LANDING, GLIDERS, isSwimming } from '/shared/physics.js';
 import { roadLift } from '/shared/surface.js';
-import { VEHICLE_BY_ID, vehicleRadius, vehicleSize, isAir, MISSION_BOAT, MISSION_PLANE, canWindowShoot, windowSeat, windowPos, windowAimOk, showsSeats, seatPos, seatHit, PANE } from '/shared/vehicles.js';
+import { VEHICLE_BY_ID, vehicleRadius, vehicleSize, isAir, MISSION_BOAT, MISSION_PLANE, canWindowShoot, windowSeat, windowPos, windowAimOk, showsSeats, seatPos, seatHit, PANE, underCar } from '/shared/vehicles.js';
 import { tunedDef, unpackTune, tuneKey } from '/shared/tuning.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
@@ -30,6 +30,7 @@ import { SKY_TIME, HORIZON, makeEnvironment } from './sky.js';
 import { Rain, RAIN, RAIN_HORIZON } from './rain.js';
 import { rainAt } from '/shared/weather.js';
 import { GARAGE_R } from '/shared/bases.js';
+import { cellarRay, inCellar } from '/shared/rotex.js';
 import { attachAt, holdsLadder } from '/shared/ladders.js';
 import { setMaterialDetail } from './materials.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS, setGlass, setDoor, vehicleDetail, personDetail } from './models.js';
@@ -762,7 +763,7 @@ export class GameClient {
       // v12: auta własnej drużyny oraz auta innych graczy (także drugiej drużyny); bez busa misji
       if (v.def.team !== this.team && !v.def.free && (!v.own || v.def.mission)) continue;
       const d = dist(this.me.x, this.me.z, v.x, v.z);
-      if (d < vehicleRadius(v.def) + 3.5 && d < bd && Math.abs(this.me.y - v.y) < 4.5 && (v.def.kind === 'boat' || this.alt(v) < 3)) { bd = d; best = v; }
+      if (d < vehicleRadius(v.def) + 3.5 && d < bd && Math.abs(this.me.y - v.y) < 4.5 && !underCar(this.me, v) && (v.def.kind === 'boat' || this.alt(v) < 3)) { bd = d; best = v; }
     }
     return best;
   }
@@ -1710,7 +1711,7 @@ export class GameClient {
   }
   pushOutOfVehicles() {
     for (const v of this.vehicles.values()) {
-      if (this.alt(v) > 2 || Math.abs(this.me.y - v.y) > 4.5) continue;
+      if (this.alt(v) > 2 || this.me.y - v.y > 4.5 || underCar(this.me, v)) continue; // v68: auto na parkingu nad piwnicą albo na moście nie rozpycha tych, co są pod spodem
       if (v.def.kind === 'car' || v.def.kind === 'moto') { // v66: prawdziwy obrys, a nie koło
         const { hw, hl } = vehicleSize(v.def), s = Math.sin(v.yaw), c = Math.cos(v.yaw), dx = this.me.x - v.x, dz = this.me.z - v.z, u = dx * c - dz * s, w = dx * s + dz * c, eu = hw + 0.4 - Math.abs(u), ew = hl + 0.4 - Math.abs(w);
         if (eu > 0 && ew > 0) { const nu = eu < ew ? Math.sign(u || 1) * (hw + 0.4) : u, nw = eu < ew ? w : Math.sign(w || 1) * (hl + 0.4); this.me.x = v.x + nu * c + nw * s; this.me.z = v.z - nu * s + nw * c; }
@@ -1801,7 +1802,11 @@ export class GameClient {
       if (w) { const wp = windowPos(w.v, w.v.def, w.seat, 1.0); target.lerp(_s3.set(wp.x, wp.y + 0.6, wp.z).addScaledVector(right, 0.4), this.winCam); distC += (3.8 - distC) * this.winCam; }
     }
     // kamera nie wchodzi w ściany: skracamy ramię do pierwszej przeszkody (ściany budynków)
-    if (!v || !isAir(v.def)) distC = this.cameraArm(target, f, distC);
+    const cellar = !v && this.map.rotex && inCellar(this.map.rotex, this.me.x, this.me.z, this.me.y) ? this.map.rotex : null;
+    if (cellar) { // v68: w piwnicy Rotexu kamera zostaje między ścianami – najpierw ramię w bok (za plecami), potem do tyłu
+      const x = this.me.x, z = this.me.z, k = cellarRay(cellar, x, target.y, z, right.x, 0, right.z, shoulder);
+      target.x = x + right.x * k; target.z = z + right.z * k; distC = cellarRay(cellar, target.x, target.y, target.z, -f.x, -f.y, -f.z, distC);
+    } else if (!v || !isAir(v.def)) distC = this.cameraArm(target, f, distC);
     const pos = _p.copy(target).addScaledVector(f, -distC);
     const gy = groundAt(this.map, pos.x, pos.z, this.me.y) + 0.5; // v20: w wieżowcu jubilera – podłoga piętra
     if (pos.y < gy) pos.y = gy;

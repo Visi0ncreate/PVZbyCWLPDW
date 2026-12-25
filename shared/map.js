@@ -662,7 +662,7 @@ function buildMap() {
 
   // ---------- 9b2. v24: darmowe garaże miejskie – po jednym w każdym mieście, dla obu drużyn ----------
   // [E] przy bramie: darmowe auto swojej drużyny (najtańsze z garażu), bez czekania. Stoi na ulicy przed bramą.
-  map.cityGarages = [];
+  map.cityGarages = []; const GARAGE_H = 7.2;
   for (const t of map.towns) {
     const used = (b) => map.targets.some((o) => dist(o.x, o.z, b.x, b.z) < 24) || Object.values(map.cityShops).some((c) => dist(c.x, c.z, b.x, b.z) < 30);
     const front = (b) => (b.facing[0] ? b.d : b.w);
@@ -675,12 +675,24 @@ function buildMap() {
     pick = pick || all.sort((a, b) => dist(a.x, a.z, t.x, t.z) - dist(b.x, b.z, t.x, t.z))[0];
     if (!pick) throw new Error(`${t.name}: brak budynku na garaż miejski`);
     const [fx, fz] = pick.facing;
-    pick.kind = 'cityGarage'; pick.style = 'industrial'; pick.roof = 'flat'; pick.h = Math.min(Math.max(pick.h, 5), 6); pick.color = 0x9aa3ad;
-    const coll = map.colliders.find((c) => c.id === pick.id); if (coll) coll.h = pick.h;
-    const zone = spot(pick, 2.6), car = spot(pick, 6.5);
+    pick.kind = 'cityGarage'; pick.style = 'industrial'; pick.roof = 'flat'; pick.h = GARAGE_H; pick.color = 0x9aa3ad;
+    const zone = spot(pick, 2.6), car = spot(pick, 6.5); // brama, krąg i auto zostają na swoim miejscu, choć budynek rośnie
+    growGarage(pick, fx, fz);
     map.cityGarages.push({ id: map.cityGarages.length, town: t.name, townId: t.id, buildingId: pick.id, x: pick.x, z: pick.z, y: t.plateau, face: [fx, fz],
-      zone, car: { ...car, yaw: Math.atan2(fz, -fx) }, door: { w: Math.min(front(pick) - 2, 5.6), h: 3.8 } });
+      zone, car: { ...car, yaw: Math.atan2(fz, -fx) }, door: { w: Math.min(front(pick) - 2, 5.8), h: 4.2 } });
     specials.push({ townId: t.id, x: pick.x, z: pick.z });
+  }
+
+  // v68: garaż jest większy od domu, z którego powstał. Front zostaje przy chodniku; budynek rośnie w bok i do tyłu, tylko w wolne miejsce kwartału.
+  function growGarage(b, fx, fz) {
+    const walk = map.sidewalks.find((s) => b.x > s.x0 && b.x < s.x1 && b.z > s.z0 && b.z < s.z1), coll = map.colliders.find((c) => c.id === b.id);
+    const r = { minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2 }, GAP = 1.2, EDGE = 2.4, STEP = 0.25;
+    const free = (q) => q.minX >= walk.x0 + EDGE && q.maxX <= walk.x1 - EDGE && q.minZ >= walk.z0 + EDGE && q.maxZ <= walk.z1 - EDGE
+      && !map.colliders.some((c) => c !== coll && c.maxX > q.minX - GAP && c.minX < q.maxX + GAP && c.maxZ > q.minZ - GAP && c.minZ < q.maxZ + GAP);
+    const grow = (keys, max) => { let left = max; for (const [k, s] of keys) while (left > 0) { const q = { ...r, [k]: r[k] + s * STEP }; if (!free(q)) break; r[k] = q[k]; left -= STEP; } };
+    if (walk) { grow([fx ? (fx > 0 ? ['minX', -1] : ['maxX', 1]) : (fz > 0 ? ['minZ', -1] : ['maxZ', 1])], 2); grow(fx ? [['minZ', -1], ['maxZ', 1]] : [['minX', -1], ['maxX', 1]], 3.5); }
+    Object.assign(b, { x: (r.minX + r.maxX) / 2, z: (r.minZ + r.maxZ) / 2, w: r.maxX - r.minX, d: r.maxZ - r.minZ });
+    Object.assign(coll, r, { h: b.h }); occupied.push({ x: b.x, z: b.z, hw: b.w / 2, hd: b.d / 2 });
   }
 
   // ---------- 9c. v15: misja „Artur do wulkanu” – garaż z wywrotką (Święcany), szopa (Bieździadka) ----------
