@@ -194,7 +194,7 @@ test('porażka: policjant zabezpiecza odstawioną paletę → nagroda za udaremn
   assert.equal(P('c0').money - cash, game.cfg.missionStopReward);
   assert.equal(game.rotex.pallets[0].at, 'cellar', 'palety wracają do piwnicy');
   // po przerwie nowe zlecenie; zniszczony dostawczak = porażka
-  advance(game.cfg.rotexCooldownSec + 1);
+  advance(game.cfg.missionFailSec + 1);
   put(game, 't0', R.fneg.x + 1, R.y, R.fneg.z); game.handle('t0', { t: 'rotex', a: 'accept' });
   assert.equal(game.rotex.state, 'active');
   game._vehicles.damageVehicle(game, game.vehicles.get(game.rotex.vanId), 10000, 'c1');

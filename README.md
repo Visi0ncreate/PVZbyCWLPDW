@@ -260,7 +260,7 @@ tests/                    testy node:test
 ### Nowości v15 – droga w Tatry, wulkan i misja „Artur do wulkanu”
 - **Droga w Tatry** odchodzi od północnej obwodnicy i serpentynami wjeżdża na szczyt (ok. 1 km). Nachylenie najwyżej ok. 14,5%, bez mostów i schodków: teren wzdłuż drogi jest wyrównywany do jej profilu (`mountainCorridor` w `shared/map.js`, trasa `MOUNTAIN_ROAD` w `shared/island.js`).
 - **Wulkan** na szczycie: krater z lawą (pulsuje i świeci), krąg skał na krawędzi, słup dymu widoczny z daleka, popiół i bazalt na zboczach. Na końcu drogi jest płaski parking przy kraterze.
-- **Misja „Artur do wulkanu”** (`server/systems/volcano.js`, raz na rundę, tylko złodzieje):
+- **Misja „Artur do wulkanu”** (`server/systems/volcano.js`, tylko złodzieje):
   1. W Święcanach przed garażem stoi **Właściciel wywrotki**. Rozmowa [E] i „Przyjmij zlecenie” otwiera wywrotkę w garażu (wcześniej jest zamknięta).
   2. Fioletowa linia GPS prowadzi do szopy w Bieździadce. Stoi tam **Artur** (model od Patryka, 2× większy od gracza). [E] bierze go do ekwipunku (nie da się go wyrzucić). W tej chwili **policja dostaje zgłoszenie** i widzi trasę do wulkanu.
   3. [E] przy tylnej klapie wywrotki kładzie Artura na pace. Potem jazda drogą w Tatry na parking przy kraterze.
@@ -589,18 +589,15 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Ekipy** (`CREWS` w `shared/config.js`): host wybiera 2 albo 3. *Kaptury* mają bazę po lewej (Baza #2), *Skóry* po prawej u góry (Baza #1), *Dresy* po prawej na dole (Baza #3, tylko przy 3 ekipach; przy 2 jest zamknięta). Każda ekipa ma własny model postaci, kolor na mapie i osobny sejf. Do cudzej bazy ani do komendy nie da się wejść.
 - **Wygrana**: po czasie wygrywa ekipa z największą kwotą w sejfie, równe sejfy to remis. Gdy zostanie jedna ekipa, wygrywa walkowerem.
 - **Rywale**: można do nich strzelać. Dobicie powalonego daje 30% gotówki, którą miał przy sobie. Powalony wraca do swojej bazy po 10 s (`crewDownedSec`); aresztu i kaucji nie ma.
-- **Misje i napady** są wspólne. Zlecenie należy do ekipy, która je wzięła, reszta czeka albo przeszkadza. Artur, Łysy i Rotex to zlecenia raz na rundę **dla każdej ekipy** (`server/systems/crews.js`).
+- **Misje i napady** są wspólne. Zlecenie należy do ekipy, która je wzięła, reszta czeka albo przeszkadza. Artura, Łysego i Rotex ekipa, która je zrobiła, może powtórzyć po 15 min, a pozostałe ekipy już po 30 s (`server/systems/crews.js`).
 - **Policja NPC** (`server/systems/npcPolice.js`): 4 radiowozy przy 2 ekipach i 6 przy 3, po dwóch policjantów. Dostaje te same zgłoszenia co gracze-policjanci: alarmy napadów, misje i fotoradary. Jedzie ulicami na sygnale, ściga, wysiada i strzela. Policjantów i radiowozy można zniszczyć; nowy patrol wyjeżdża z komendy po 45 s (`npcPoliceRespawnSec`). Trop gubi po 15 s bez kontaktu albo gdy złodziej wjedzie do swojej bazy.
 - Modele: `client/models/thief_skory.glb` i `thief_dresy.glb` z `tools/characters/real/crews.py`. Testy: `tests/v48.test.js`.
 
-### Czat głosowy
-- **Dwa kanały, klawisz trzeba przytrzymać:** `V` = drużyna (albo ekipa), słychać z każdej odległości; `X` = wszyscy w pobliżu, także przeciwnicy. Do 5 m pełna głośność, potem coraz ciszej, od 50 m cisza (`shared/voice.js`). W lobby, w przerwie i na wynikach „w pobliżu” słyszą wszyscy.
-- **Ustawienia → Głos:** włącznik, mówienie po wciśnięciu klawisza albo stale włączone (z wyborem kanału), wybór mikrofonu z podglądem poziomu, głośność rozmów.
-- Kto mówi, widać nad panelem broni (w lobby w lewym dolnym rogu).
-- **Jak to działa:** dźwięk idzie bezpośrednio między przeglądarkami (WebRTC, `client/js/voice.js`), serwer tylko pomaga się połączyć (`server/voice.js`). O odbiorcach decyduje nadawca, więc przeciwnik nie dostaje rozmów drużyny. Gracze połączeni bezpośrednio mogą technicznie poznać swoje adresy IP.
-- Mikrofon wymaga strony z `https://` albo `localhost`.
-- **Gdy ktoś nie może się połączyć** (np. internet mobilny), potrzebny jest serwer pośredniczący TURN. Wystarczy ustawić na serwerze zmienne `TURN_URL` (kilka adresów po przecinku), `TURN_USER` i `TURN_PASS`. Te dane trafiają do przeglądarek graczy.
-- Testy: `tests/voice.test.js`.
+### Nowości v67 – odnawianie misji
+
+- **Każda misja wraca 15 min po sukcesie i 7 min po porażce** (`missionCooldownSec`, `missionFailSec` w `shared/config.js`): Ślusarz, Artur, Łysy, Rotex i Kombajn. Artur, Łysy i Rotex nie są już „raz na rundę”.
+- Po przerwie wszystko wraca na miejsce: Artur do szopy, nowa wywrotka i dostawczak, puste billboardy. Zniżka za Artura się nie sumuje.
+- Okna misji i podpowiedzi pokazują czas w minutach i sekundach. Testy: `tests/v67-misje-czas.test.js`.
 
 ### Nowości v66 – przechodnie
 
@@ -678,6 +675,15 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Lasery u jubilera** działają na policjanta tak samo jak na złodzieja: −10 HP i powrót na początek korytarza.
 - **Zgłoszenia policji znikają**, gdy akcja się skończy: wpis na liście, znacznik na mapie i czerwony słup (`src` w alarmie, `end` w wiadomości końcowej), także po próbie odbicia z aresztu. Panel „Napad na jubilera” wisiał do 10 minut, aż do uzupełnienia gablot; teraz gaśnie, gdy w wieży nie ma już złodziei. Następna rozbita gablota to nowy alarm.
 - Testy: `tests/v66-koniec-jubiler.test.js`.
+
+### Czat głosowy
+- **Dwa kanały, klawisz trzeba przytrzymać:** `V` = drużyna (albo ekipa), słychać z każdej odległości; `X` = wszyscy w pobliżu, także przeciwnicy. Do 5 m pełna głośność, potem coraz ciszej, od 50 m cisza (`shared/voice.js`). W lobby, w przerwie i na wynikach „w pobliżu” słyszą wszyscy.
+- **Ustawienia → Głos:** włącznik, mówienie po wciśnięciu klawisza albo stale włączone (z wyborem kanału), wybór mikrofonu z podglądem poziomu, głośność rozmów.
+- Kto mówi, widać nad panelem broni (w lobby w lewym dolnym rogu).
+- **Jak to działa:** dźwięk idzie bezpośrednio między przeglądarkami (WebRTC, `client/js/voice.js`), serwer tylko pomaga się połączyć (`server/voice.js`). O odbiorcach decyduje nadawca, więc przeciwnik nie dostaje rozmów drużyny. Gracze połączeni bezpośrednio mogą technicznie poznać swoje adresy IP.
+- Mikrofon wymaga strony z `https://` albo `localhost`.
+- **Gdy ktoś nie może się połączyć** (np. internet mobilny), potrzebny jest serwer pośredniczący TURN. Wystarczy ustawić na serwerze zmienne `TURN_URL` (kilka adresów po przecinku), `TURN_USER` i `TURN_PASS`. Te dane trafiają do przeglądarek graczy.
+- Testy: `tests/voice.test.js`.
 
 ### Nowości v62 – stopy na ziemi, a nie w ziemi
 

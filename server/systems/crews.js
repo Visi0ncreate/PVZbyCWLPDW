@@ -1,18 +1,17 @@
 // v48: tryb „Złodzieje kontra złodzieje” – 2 albo 3 ekipy złodziei, każda z własną bazą i własnym sejfem.
 // Wszyscy gracze są w drużynie „thieves”, a o tym, kto jest swój, decyduje p.crew (0, 1, 2; w innych trybach null).
 // Misje są wspólne: ten sam zestaw dla wszystkich ekip. Zlecenie należy do ekipy, która je wzięła (M.side) – reszta
-// czeka, aż skończy (albo jej w tym przeszkadza bronią). Misje „raz na rundę” każda ekipa może zrobić raz.
-import { CREWS } from '../../shared/config.js';
-import { initVolcano } from './volcano.js';
-import { initLysy } from './lysy.js';
-import { initRotex } from './rotex.js';
+// czeka, aż skończy (albo jej w tym przeszkadza bronią). v67: Artura, Łysego i Rotex ekipa,
+// która je zrobiła, może wziąć znowu po missionCooldownSec, a pozostałe ekipy już po crewMissionReopenSec.
+import { CREWS, fmtWait } from '../../shared/config.js';
+import { expire } from './lysy.js';
 
 export const MISSION_KEYS = ['mission', 'volcano', 'lysy', 'rotex', 'kombajn'];
-const REINIT = { volcano: initVolcano, lysy: initLysy, rotex: initRotex };
 const busy = (M) => !!M && (M.state === 'active' || M.state === 'return');
 export const crewName = (i) => CREWS[i]?.name || 'inna ekipa';
 
-export function init(g) { g.crewDone = Object.fromEntries(MISSION_KEYS.map((k) => [k, new Set()])); }
+export function init(g) { g.crewDone = Object.fromEntries(MISSION_KEYS.map((k) => [k, new Map()])); } // ekipa → od kiedy znów może wziąć zlecenie
+const lockLeft = (g, key, crew) => Math.max(0, Math.ceil((g.crewDone[key].get(crew) || 0) - g.now));
 
 // Czy zlecenie robi teraz inna ekipa niż gracza?
 export function rivalDoing(g, p, key) { const M = g[key]; return !!g.cfg.crews && busy(M) && M.side != null && M.side !== p.crew; }
@@ -21,7 +20,7 @@ export function rivalDoing(g, p, key) { const M = g[key]; return !!g.cfg.crews &
 export function act(g, p, key, fn, accept = false) {
   if (!g.cfg.crews) return fn();
   if (rivalDoing(g, p, key)) return void g.notifyPlayer(p, { kind: 'error', text: `To zlecenie robi teraz ekipa ${crewName(g[key].side)}. Poczekaj, aż skończą, albo im przeszkodź.` });
-  if (accept && !busy(g[key]) && g.crewDone[key].has(p.crew)) return void g.notifyPlayer(p, { kind: 'error', text: 'Twoja ekipa zrobiła już to zlecenie w tej rundzie.' });
+  if (accept && !busy(g[key]) && lockLeft(g, key, p.crew)) return void g.notifyPlayer(p, { kind: 'error', text: `Twoja ekipa niedawno zrobiła to zlecenie. Następne za ${fmtWait(lockLeft(g, key, p.crew))}.` });
   const r = fn();
   own(g, key, p.crew);
   return r;
@@ -31,8 +30,7 @@ function own(g, key, crew) {
   if (!busy(M)) { if (M.state === 'done' && M.side != null) finished(g, key, M.side); M.side = null; } else if (M.side == null) { M.side = crew; M.sideAt = g.now; }
 }
 function finished(g, key, crew) {
-  if (g.crewDone[key].has(crew)) return;
-  g.crewDone[key].add(crew); g[key].reopenAt = g.now + g.cfg.crewMissionReopenSec;
+  g.crewDone[key].set(crew, g.now + g.cfg.missionCooldownSec); g[key].readyAt = g.now + g.cfg.crewMissionReopenSec;
 }
 
 // Tick jednej misji w kontekście ekipy, która ją robi (wiadomości i nagroda idą do niej).
@@ -45,21 +43,17 @@ export function step(g, key, fn) {
     const M = g[key];
     // plakaty Łysego nie mają limitu czasu – porzucone zlecenie nie może blokować reszty ekip
     if (key === 'lysy' && busy(M) && g.now - M.sideAt > g.cfg.crewLysyMaxSec) {
-      g.notifyTeam('thieves', { kind: 'heistFail', text: 'Łysy stracił cierpliwość – zlecenie „Na kopaninach” przepadło i może je wziąć każda ekipa.' });
-      initLysy(g);
-    }
-    if (M.state === 'done' && g.now >= (M.reopenAt || 0) && g.crewDone[key].size < g.cfg.crews && REINIT[key]) {
-      if (key === 'volcano' && M.truckId != null) g._vehicles.despawn(g, M.truckId);
-      REINIT[key](g);
+      g.notifyTeam('thieves', { kind: 'heistFail', text: 'Łysy stracił cierpliwość – zlecenie „Na kopaninach” przepadło i wróci za ' + fmtWait(g.cfg.missionFailSec) + '.' });
+      expire(g);
     }
   });
 }
 
-// Dla klienta: które misje robi teraz inna ekipa, a które moja już ma za sobą.
+// Dla klienta: które misje robi teraz inna ekipa, a na które moja musi jeszcze poczekać (−sekundy).
 export function snapshot(g, p) {
   if (!g.cfg.crews) return undefined;
   const o = {};
-  for (const k of MISSION_KEYS) { if (rivalDoing(g, p, k)) o[k] = g[k].side; else if (!busy(g[k]) && g.crewDone[k].has(p.crew)) o[k] = -1; }
+  for (const k of MISSION_KEYS) { if (rivalDoing(g, p, k)) o[k] = g[k].side; else if (!busy(g[k]) && lockLeft(g, k, p.crew)) o[k] = -lockLeft(g, k, p.crew); }
   return o;
 }
 
