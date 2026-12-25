@@ -1,6 +1,7 @@
 // v14: okno Ustawień (menu główne i w grze): dźwięk, sterowanie, obraz, lista klawiszy.
 import { settings, setSetting, resetSettings, onSettings } from './settings.js';
 import { applyVolumes, initAudio } from './audio.js';
+import { voice } from './voice.js';
 import { getQuality, getQualityMode, setQualityMode, QUALITY_PL, gfxFlags, setGfxFlag, PRESETS } from './perf.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,6 +20,9 @@ const SLIDERS = {
   controls: [
     ['sens', 'Czułość myszy', 0.3, 2.5, 0.05, (v) => '×' + Number(v).toFixed(2)],
   ],
+  voice: [
+    ['voiceVol', 'Głośność rozmów', 0, 100, 1, (v) => (v == 0 ? 'wył.' : v + '%')],
+  ],
   video: [
     ['fov', 'Pole widzenia', 60, 90, 1, (v) => v + '°'],
   ],
@@ -29,6 +33,43 @@ function slider([key, label, min, max, step, fmt]) {
   return `<div class="set-row"><span class="set-label">${label}</span>
     <input type="range" class="set-range" data-key="${key}" min="${min}" max="${max}" step="${step}" value="${v}" style="--p:${((v - min) / (max - min)) * 100}%">
     <output class="set-val" data-for="${key}">${fmt(v)}</output></div>`;
+}
+
+// Zakładka „Głos”: włącznik, sposób mówienia, mikrofon z podglądem poziomu, głośność innych
+const escAttr = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const seg = (label, key, opts, cur) => `<div class="set-row"><span class="set-label">${label}</span><div class="set-seg">${opts.map(([v, t]) =>
+  `<button class="${cur === v ? 'active' : ''}" data-voice="${key}" data-val="${v}">${t}</button>`).join('')}</div></div>`;
+function voiceHtml(s) {
+  const on = `<label class="set-row set-check"><span class="set-label">Czat głosowy</span><input type="checkbox" id="voiceOn" ${s.voiceOn ? 'checked' : ''}><span class="switch"></span></label>`;
+  if (!s.voiceOn) return on + '<p class="muted set-note">Wyłączony: nikogo nie słyszysz, nikt nie słyszy ciebie, a mikrofon jest nieużywany.</p>';
+  const mics = voice.mics, ready = voice.micState === 'on';
+  const list = [['', 'Domyślny mikrofon'], ...mics.map((d, i) => [d.deviceId, d.label || `Mikrofon ${i + 1}`])];
+  if (s.voiceMic && !mics.some((d) => d.deviceId === s.voiceMic)) list.push([s.voiceMic, 'Wybrany wcześniej (odłączony)']);
+  return on +
+    seg('Mówienie', 'voiceMode', [['ptt', 'Po wciśnięciu klawisza'], ['open', 'Stale włączone']], s.voiceMode) +
+    (s.voiceMode === 'open' ? seg('Kto cię słyszy', 'voiceCh', [['team', 'Drużyna'], ['near', 'W pobliżu']], s.voiceCh) : '') +
+    `<div class="set-row"><span class="set-label">Mikrofon</span><div class="set-btns">${ready
+      ? `<select id="voiceMic" class="set-select" aria-label="Mikrofon">${list.map(([v, t]) => `<option value="${escAttr(v)}" ${v === s.voiceMic ? 'selected' : ''}>${escAttr(t)}</option>`).join('')}</select>`
+      : '<button class="btn small" id="voiceAllow">Zezwól na mikrofon</button>'}</div></div>` +
+    (ready ? '<div class="set-row"><span class="set-label">Powiedz coś</span><div class="set-meter"><i id="voiceMeter"></i></div></div>' : '') +
+    SLIDERS.voice.map(slider).join('') +
+    `<p class="muted set-note">${s.voiceMode === 'open' ? 'Mikrofon nadaje cały czas na wybranym kanale. Klawisz przełącza kanał, dopóki go trzymasz: ' : 'Przytrzymaj i mów: '}<kbd>V</kbd> drużyna, z każdej odległości · <kbd>X</kbd> wszyscy w pobliżu, także przeciwnicy.</p>` +
+    '<p class="muted set-note" id="voiceStatus"></p>';
+}
+const inBody = (id) => $('setBody').querySelector('#' + id);
+function voiceStatus() { const el = inBody('voiceStatus'); if (el) el.textContent = voice.statusText(); }
+let meterTimer = null;
+function bindVoice() {
+  const mic = inBody('voiceMic'), allow = inBody('voiceAllow');
+  inBody('voiceOn').onchange = (e) => { setSetting('voiceOn', e.target.checked); render(); };
+  for (const b of $('setBody').querySelectorAll('[data-voice]')) b.onclick = () => { setSetting(b.dataset.voice, b.dataset.val); render(); };
+  if (mic) mic.onchange = () => setSetting('voiceMic', mic.value);
+  if (allow) allow.onclick = () => voice.testMic(true);
+  voiceStatus();
+}
+function meter() {
+  const el = tab === 'voice' && settingsOpen() ? inBody('voiceMeter') : null;
+  if (el) el.style.width = Math.round(Math.min(1, voice.level * 5) * 100) + '%';
 }
 
 function render() {
@@ -43,6 +84,8 @@ function render() {
   } else if (tab === 'controls') {
     html = SLIDERS.controls.map(slider).join('') +
       `<label class="set-row set-check"><span class="set-label">Odwróć oś Y myszy</span><input type="checkbox" data-key="invertY" ${s.invertY ? 'checked' : ''}><span class="switch"></span></label>`;
+  } else if (tab === 'voice') {
+    html = voiceHtml(s);
   } else if (tab === 'video') {
     const q = getQualityMode(), F = gfxFlags(), P = PRESETS[getQuality()];
     const chk = (key, label, on) => `<label class="set-row set-check"><span class="set-label">${label}</span><input type="checkbox" data-gfx="${key}" ${on ? 'checked' : ''}><span class="switch"></span></label>`;
@@ -69,6 +112,7 @@ function render() {
     };
   }
   for (const c of $('setBody').querySelectorAll('input[type=checkbox][data-key]')) c.onchange = () => setSetting(c.dataset.key, c.checked);
+  if (tab === 'voice') bindVoice();
   for (const b of $('setBody').querySelectorAll('[data-q]')) b.onclick = () => { setQualityMode(b.dataset.q); onQuality?.(b.dataset.q); render(); };
   for (const c of $('setBody').querySelectorAll('[data-gfx]')) c.onchange = () => { setGfxFlag(c.dataset.gfx, c.checked); onQuality?.(c.dataset.gfx === 'fps' ? 'fps' : getQualityMode()); };
   for (const b of $('setBody').querySelectorAll('[data-quick]')) b.onclick = () => {
@@ -82,10 +126,11 @@ export function openSettings(which) {
   initAudio();
   if (which) tab = which;
   document.exitPointerLock?.();
+  clearInterval(meterTimer); meterTimer = setInterval(meter, 60);
   $('settingsModal').classList.remove('hidden'); document.body.classList.add('settings-open');
   render();
 }
-export function closeSettings() { $('settingsModal').classList.add('hidden'); document.body.classList.remove('settings-open'); }
+export function closeSettings() { clearInterval(meterTimer); voice.testMic(false); $('settingsModal').classList.add('hidden'); document.body.classList.remove('settings-open'); }
 export const settingsOpen = () => !$('settingsModal').classList.contains('hidden');
 
 export function initSettingsUI() {
@@ -94,6 +139,7 @@ export function initSettingsUI() {
   $('setReset').onclick = () => { resetSettings(); render(); };
   $('settingsModal').addEventListener('mousedown', (e) => { if (e.target.id === 'settingsModal') closeSettings(); });
   document.addEventListener('keydown', (e) => { if (e.code === 'Escape' && settingsOpen()) { e.stopPropagation(); closeSettings(); document.dispatchEvent(new Event('settings-esc')); } }, true);
+  voice.onChange = (full) => { if (tab !== 'voice' || !settingsOpen()) return; if (full) render(); else voiceStatus(); };
   applyVolumes(settings());
   onSettings((s) => applyVolumes(s));
 }

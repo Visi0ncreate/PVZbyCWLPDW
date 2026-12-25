@@ -593,6 +593,15 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Policja NPC** (`server/systems/npcPolice.js`): 4 radiowozy przy 2 ekipach i 6 przy 3, po dwóch policjantów. Dostaje te same zgłoszenia co gracze-policjanci: alarmy napadów, misje i fotoradary. Jedzie ulicami na sygnale, ściga, wysiada i strzela. Policjantów i radiowozy można zniszczyć; nowy patrol wyjeżdża z komendy po 45 s (`npcPoliceRespawnSec`). Trop gubi po 15 s bez kontaktu albo gdy złodziej wjedzie do swojej bazy.
 - Modele: `client/models/thief_skory.glb` i `thief_dresy.glb` z `tools/characters/real/crews.py`. Testy: `tests/v48.test.js`.
 
+### Czat głosowy
+- **Dwa kanały, klawisz trzeba przytrzymać:** `V` = drużyna (albo ekipa), słychać z każdej odległości; `X` = wszyscy w pobliżu, także przeciwnicy. Do 5 m pełna głośność, potem coraz ciszej, od 50 m cisza (`shared/voice.js`). W lobby, w przerwie i na wynikach „w pobliżu” słyszą wszyscy.
+- **Ustawienia → Głos:** włącznik, mówienie po wciśnięciu klawisza albo stale włączone (z wyborem kanału), wybór mikrofonu z podglądem poziomu, głośność rozmów.
+- Kto mówi, widać nad panelem broni (w lobby w lewym dolnym rogu).
+- **Jak to działa:** dźwięk idzie bezpośrednio między przeglądarkami (WebRTC, `client/js/voice.js`), serwer tylko pomaga się połączyć (`server/voice.js`). O odbiorcach decyduje nadawca, więc przeciwnik nie dostaje rozmów drużyny. Gracze połączeni bezpośrednio mogą technicznie poznać swoje adresy IP.
+- Mikrofon wymaga strony z `https://` albo `localhost`.
+- **Gdy ktoś nie może się połączyć** (np. internet mobilny), potrzebny jest serwer pośredniczący TURN. Wystarczy ustawić na serwerze zmienne `TURN_URL` (kilka adresów po przecinku), `TURN_USER` i `TURN_PASS`. Te dane trafiają do przeglądarek graczy.
+- Testy: `tests/voice.test.js`.
+
 ### Nowości v66 – przechodnie
 
 - **Realistyczniejsi przechodnie i postacie z misji**: prawdziwe sylwetki, twarze, włosy, ubrania i buty zamiast prostych brył. Są 4 sylwetki, różne stroje, fryzury, wiek, wzrost i dodatki,
