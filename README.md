@@ -508,10 +508,17 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - Kod: `client/js/keys.js` (lista czynności, zapis w `pvz_settings.binds`). Gra pyta o czynność (`is('jump')`, `isHeld(keys, 'fwd')`), nie o klawisz. W tekstach `[E]`, `[M]`… podmieniają się same, a `‹brake›` / `‹up*›` wstawia klawisz (wszystkie klawisze) czynności.
 - Na stałe: Esc, ruch myszy, strzałki na dużej mapie, cyfry i strzałki przy kamerach miejskich. Napisy wymalowane na obiektach w świecie zmieniają się od następnej gry. Testy: `tests/v71-klawisze.test.js`.
 
+### Nowości v72 – mapa, drzwi bazy, spokojny obraz
+
+- **Niebieska mapa:** w drugiej i następnych rundach bez odświeżenia strony mapa pod M nie dostawała rozmiaru okna, więc rysowała samo morze. Teraz `BigMap.size` pilnuje kadru, a nie tylko płótna.
+- **Wyjście z bazy:** pierwsze wyjście potrafiło przyciąć grę na chwilę, a drugie [E] wciśnięte w tym czasie cofało do środka. Klient wysyła teraz stronę (`out`), serwer nie cofa, a świat przed drzwiami wczytuje się na ekranie ładowania (`warmUp`).
+- **Miganie:** ramię kamery (`client/js/cameraArm.js`) wraca płynnie i nie skacze za słupkami, środek mapy cieni przesuwa się o całe piksele, zmiana rozdzielczości nie daje czarnej klatki, a zepsuty albo bardzo jasny piksel nie rozlewa się przez poświatę. Panele HUD nie rozmywają tła.
+- Testy: `tests/v72-kamera-mapa.test.js`, `tests/v53-animacje.test.js`.
+
 ### Nowości v70 – broń w dłoni i powalanie
 
 - **Broń w dłoni:** łom, pałka, kajdanki i wszystkie bronie leżą w zaciśniętej pięści, a nie przechodzą przez otwartą dłoń. Zaciśnięte dłonie i miejsca chwytu (`Grip_R`, `Grip_Gun`, `Grip_L`) są w plikach postaci (`tools/characters/real/grip.py`), a punkty na broni w `WEAPON_GRIPS` i `TOOL_GRIPS` (`client/js/weapons.js`).
-- **Lekka broń** (Glock, rewolwer, taser): jedna ręka wyciągnięta prosto do przodu. Cięższa jak dotąd, oburącz przy ciele. Przeładowanie liczy `gait.js`, więc ręka naprawdę sięga do magazynka.
+- **Lekka broń** (Glock, rewolwer, taser): od v72 obie ręce wyciągnięte do przodu, lewa dłoń obejmuje prawą (`cup` w `WEAPON_GRIPS`). Cięższa oburącz przy ciele. Przeładowanie liczy `gait.js`, więc ręka naprawdę sięga do magazynka.
 - **Powalanie:** upadek liczy `solveFall` w `gait.js`. Ciało pada w stronę, w którą pchnął je cios, inaczej po kuli, a inaczej po łomie. Trafiony gracz na chwilę się kuli.
 - **Przechodnie:** łom i pałka przewracają na 9 s, taser na krótko; potem przechodzień wstaje i ucieka. Kula powala na dobre: ciało leży ok. 20 s, a nowy przechodzień pojawia się z dala od graczy. Ściana zasłania.
 - **Obława:** powalenie przechodnia 0,3 (jak potrącenie), zastrzelenie 0,6 (`pedHit`, `pedKill` w `shared/config.js`). Policjantom nic nie grozi.

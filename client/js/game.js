@@ -38,6 +38,7 @@ import { setMaterialDetail } from './materials.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, buildWeapon, animateVehicle, blobShadow, HUMAN_SIT_PELVIS, setGlass, setDoor, vehicleDetail, personDetail } from './models.js';
 import { seatCharacter, startBoarding, boardingPose, startAlighting, alightingPose, mountPose, OUT, resetScale, seatLow } from './boarding.js';
 import { DoorRun } from './doorRun.js';
+import { armLimits, shoulderRoom, snapToTexels, stepCut } from './cameraArm.js';
 import { BAIL_MIN, bailDamage, bailFade } from '/shared/bail.js';
 import { buildParaglider, buildHangGlider, GLIDER_PIVOT } from './gliders.js';
 import { Npcs } from './npc.js';
@@ -483,7 +484,7 @@ export class GameClient {
   }
 
   onTeleport(m) {
-    this.seq = m.seq;
+    this.seq = m.seq; this.armCut = null; if (this.door) this.door.moved = true;
     Object.assign(this.me, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0, glide: false, fall: false, fallTop: null, vx: 0, vz: 0, jh: 0, vy: 0, gv: null, ladder: null, perch: null }, attachAt(this.map, m.x, m.y, m.z));
     if (this.local) Object.assign(this.local, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: 0, vx: 0, vz: 0, vy: 0, yawRate: 0, side: 0, af: 0, as: 0, air: false, vg: 0, splash: false, hy: null, hv: 0, waveY: null, hop: false });
   }
@@ -892,8 +893,8 @@ export class GameClient {
     const dr = baseDoorNear(this.map, this.me.x, this.me.z, this.me.y);
     if (dr) {
       const B = dr.b, own = this.isOwnBase(B), nm = B.team === 'police' ? 'komendy' : 'kryjówki';
-      if (dr.inside) return { text: `[E] Wyjdź z ${nm}`, action: () => this.useDoor() };
-      if (own || (me.eb || [])[this.foreignBases().indexOf(B)]) return { text: `[E] Wejdź do ${nm}`, action: () => this.useDoor() };
+      if (dr.inside) return { text: `[E] Wyjdź z ${nm}`, action: () => this.useDoor(true) };
+      if (own || (me.eb || [])[this.foreignBases().indexOf(B)]) return { text: `[E] Wejdź do ${nm}`, action: () => this.useDoor(false) };
       if (this.ownBase) return { text: '{klodka-zamknieta} To nie jest baza twojej ekipy' };
       return { text: '{klodka-zamknieta} Drzwi zamknięte – wejście tylko w pościgu' + (this.team === 'thieves' ? ' albo po kolegę z aresztu' : '') };
     }
@@ -922,10 +923,19 @@ export class GameClient {
   }
 
   // Przejście przez drzwi bazy: krótkie ściemnienie, serwer stawia gracza po drugiej stronie.
-  useDoor() {
-    const now = performance.now(); if (now - (this.doorSent || 0) < 600) return;
-    this.doorSent = now; this.net.send({ t: 'door' });
-    const el = $('doorFade'); if (el) { el.classList.add('on'); clearTimeout(this.doorT); this.doorT = setTimeout(() => el.classList.remove('on'), 260); }
+  // out – w którą stronę: serwer nie cofnie gracza, który już przeszedł.
+  useDoor(out) { this.passDoor(() => this.net.send({ t: 'door', out: out ? 1 : 0 })); }
+  passDoor(send) {
+    if (this.door) return;
+    this.door = { age: 0, seen: 0, moved: false }; send(); $('doorFade')?.classList.add('on');
+  }
+  // Czas liczą narysowane klatki, nie zegar. Pierwsze wyjście z bazy potrafi przyciąć grę na sekundę (karta wczytuje świat) i drugie [E],
+  // wciśnięte w tym czasie, od razu cofało gracza do środka. Teraz ekran jest ciemny, aż widać drugą stronę, i dopiero wtedy [E] działa znowu.
+  stepDoor(dt) {
+    const D = this.door; if (!D) return;
+    D.age += dt; if (D.moved) D.seen += dt;
+    if (D.seen >= 0.1 || D.age > 1.5) $('doorFade')?.classList.remove('on');
+    if (D.seen >= 0.5 || (!D.moved && D.age > 1.5)) this.door = null;
   }
 
   interact() {
@@ -1078,16 +1088,17 @@ export class GameClient {
     this.lag += frame * (1 - k); this.frameSec = frame / 1000; // bez limitu 0,05 s – przy małej liczbie klatek auto też ma zdążyć wyhamować
     const now = (nowMs - this.lag) / 1000;
     VIEW.k = Math.tan(70 * Math.PI / 360) / Math.tan(this.camera.fov * Math.PI / 360); // luneta
+    this.stepDoor(real);
     if (this.snap) this.step(dt, now, real);
     for (const m of this.world.animated) if (m.userData.sh) m.userData.sh.uniforms.time.value = now;
     SWAY_TIME.value = now; SKY_TIME.value = now; if (this.roundT0 != null) setTrafficTime(now - this.roundT0);
     const t1 = performance.now();
     this.renderer.info.reset();
+    this.autoQuality(nowMs / 1000); // przed rysowaniem: zmiana rozdzielczości czyści płótno, więc po rysowaniu dawała czarną klatkę
     this.cctv.renderWall(now); // v45: monitory w pokoju monitoringu
     this.fx.render();
     const t2 = performance.now();
     this.perf.frame(t1 - nowMs, t2 - t1);
-    this.autoQuality(nowMs / 1000);
   }
 
   // v52: gdy poziom jakości jest już dobrany, a nadal brakuje FPS, tryb automatyczny zmniejsza samą rozdzielczość obrazu 3D
@@ -1445,9 +1456,8 @@ export class GameClient {
       const cp = this.camera.position, d = this.world.sunDir;
       this.camera.getWorldDirection(this._fwd || (this._fwd = new THREE.Vector3()));
       const ahead = this.sun.shadow.camera.right * 0.5; // środek obszaru cieni przed kamerą
-      const fx = Math.round(cp.x + this._fwd.x * ahead), fz = Math.round(cp.z + this._fwd.z * ahead), fy = Math.round(cp.y - 10);
-      this.sun.target.position.set(fx, fy, fz);
-      this.sun.position.set(fx + d.x * 500, fy + d.y * 500, fz + d.z * 500);
+      const T = snapToTexels(this.sun.target.position.set(cp.x + this._fwd.x * ahead, cp.y - 10, cp.z + this._fwd.z * ahead), d, this.sun.shadow.camera.right * 2 / this.sun.shadow.mapSize.x);
+      this.sun.position.set(T.x + d.x * 500, T.y + d.y * 500, T.z + d.z * 500);
     }
     for (const o of this.world.spinners) {
       if (o.userData.spin) o.rotation.y += o.userData.spin * dt; if (o.userData.spinZ) o.rotation.z += o.userData.spinZ * dt;
@@ -1813,7 +1823,9 @@ export class GameClient {
       this.camY = Math.max(this.me.y - 0.9, Math.min(this.me.y + 0.9, y0 + (this.me.y - y0) * (1 - Math.exp(-9 * dt))));
     } else this.camY = null;
     const swell = !v && isSwimming(this.map, this.me) ? this.seaY(this.me.x, this.me.z) : v && !this.driving && v.def.kind === 'boat' ? v.lift || 0 : 0; // v50: kamera na fali
-    const target = _t.set(this.me.x, (this.camY ?? this.me.y) + h + swell, this.me.z).addScaledVector(right, shoulder);
+    const target = _t.set(this.me.x, (this.camY ?? this.me.y) + h + swell, this.me.z);
+    if (!v && shoulder > 0.01) shoulder = shoulderRoom(this.cameraBoxes(target, { x: target.x + right.x * shoulder, z: target.z + right.z * shoulder }), [target.x, target.y, target.z], [right.x, 0, right.z], shoulder);
+    target.addScaledVector(right, shoulder);
     { const s = !v && this.players.get(this.myId)?.stepOff; if (s) { target.x += s.dx; target.y += s.dy; target.z += s.dz; } } // v55
     { // v50: przy wsiadaniu kamera płynnie przechodzi z postaci na pojazd
       const F = this.camFrom, k = F ? (this.gameSec() - F.t0) / F.len : 1;
@@ -1833,7 +1845,7 @@ export class GameClient {
     if (cellar) { // v68: w piwnicy Rotexu kamera zostaje między ścianami – najpierw ramię w bok (za plecami), potem do tyłu
       const x = this.me.x, z = this.me.z, k = cellarRay(cellar, x, target.y, z, right.x, 0, right.z, shoulder);
       target.x = x + right.x * k; target.z = z + right.z * k; distC = cellarRay(cellar, target.x, target.y, target.z, -f.x, -f.y, -f.z, distC);
-    } else if (!v || !isAir(v.def)) distC = this.cameraArm(target, f, distC);
+    } else if (!v || !isAir(v.def)) distC = this.cameraArm(target, f, distC, dt);
     const pos = _p.copy(target).addScaledVector(f, -distC);
     const gy = groundAt(this.map, pos.x, pos.z, this.me.y) + 0.5; // v20: w wieżowcu jubilera – podłoga piętra
     if (pos.y < gy) pos.y = gy;
@@ -1843,24 +1855,25 @@ export class GameClient {
     this.camera.lookAt(pos.add(f));
   }
 
-  cameraArm(t, f, len) {
-    const ex = t.x - f.x * len, ez = t.z - f.z * len, ey = t.y - f.y * len;
-    let best = len;
-    const room = this.roomAt(this.me.x, this.me.y, this.me.z);
-    for (const c of [...collidersInBox(this.map, Math.min(t.x, ex) - 0.5, Math.min(t.z, ez) - 0.5, Math.max(t.x, ex) + 0.5, Math.max(t.z, ez) + 0.5), ...(room && room.floorY != null ? room.camBoxes : [])]) {
-      if (c.tree || c.furn || c.fence) continue;
-      // przecięcie odcinka (t -> t - f*len) z prostopadłościanem kolizji (lekko powiększonym)
-      const m = 0.25, mn = [c.minX - m, c.y0, c.minZ - m], mx = [c.maxX + m, c.y0 + c.h, c.maxZ + m];
-      const o = [t.x, t.y, t.z], d = [-f.x, -f.y, -f.z];
-      let t0 = 0, t1 = len, ok = true;
-      for (let k = 0; k < 3 && ok; k++) {
-        if (Math.abs(d[k]) < 1e-6) { if (o[k] < mn[k] || o[k] > mx[k]) ok = false; continue; }
-        let a = (mn[k] - o[k]) / d[k], b = (mx[k] - o[k]) / d[k]; if (a > b) [a, b] = [b, a];
-        t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) ok = false;
-      }
-      if (ok && t0 > 0.05 && t0 < best) best = t0;
-    }
-    return Math.max(0.8, best - 0.15);
+  // Na ekranie ładowania: jedno spojrzenie dookoła sprzed drzwi własnej bazy. Karta wczytuje wtedy tekstury i siatki świata,
+  // które inaczej wczytałaby dopiero przy pierwszym wyjściu (gra stawała wtedy na chwilę).
+  warmUp() {
+    const s = this.snap, b = this.ownBase || (this.team === 'thieves' ? this.map.thiefBases[s?.me.home ?? 0] : this.map.bases.police), D = b?.door; if (!D) return;
+    const c = this.camera, p0 = c.position.clone(), q0 = c.quaternion.clone(), fov = c.fov, k = this.fx.scale;
+    this.fx.setScale(0.3); c.position.set(D.out.x, D.y + 1.8, D.out.z); c.fov = 95; c.updateProjectionMatrix();
+    this.world.sky.position.copy(c.position); this.world.culler.dirty = true; this.world.culler.update(c.position);
+    for (let i = 0; i < 4; i++) { const a = D.out.yaw + i * Math.PI / 2; c.lookAt(c.position.x + Math.sin(a), c.position.y, c.position.z + Math.cos(a)); this.fx.render(); }
+    c.position.copy(p0); c.quaternion.copy(q0); c.fov = fov; c.updateProjectionMatrix(); this.fx.setScale(k); this.world.culler.dirty = true;
+  }
+
+  // Pudełka kolizji (i niskie stropy wnętrza) na drodze kamery między punktami a i b.
+  cameraBoxes(a, b) {
+    const room = this.roomAt(this.me.x, this.me.y, this.me.z), m = 1;
+    return [...collidersInBox(this.map, Math.min(a.x, b.x) - m, Math.min(a.z, b.z) - m, Math.max(a.x, b.x) + m, Math.max(a.z, b.z) + m), ...(room && room.floorY != null ? room.camBoxes : [])];
+  }
+  cameraArm(t, f, len, dt) {
+    const L = armLimits(this.cameraBoxes(t, { x: t.x - f.x * len, z: t.z - f.z * len }), [t.x, t.y, t.z], [-f.x, -f.y, -f.z], len);
+    this.armCut = stepCut(this.armCut, len, L, dt); return len - this.armCut;
   }
 
   // v35: budynek z wnętrzem, w którym jest punkt (nie na dachu i nie w piwnicy) albo null
@@ -1874,7 +1887,7 @@ export class GameClient {
 
   dispose() {
     setQualityHook(null);
-    this.alive = false; this.cctv.dispose();
+    this.alive = false; this.cctv.dispose(); $('doorFade')?.classList.remove('on');
     this.npcs?.dispose(); this.effects?.dispose(); this.rain?.dispose();
     sfx.setSiren(0); sfx.setEngine(0, false); sfx.setSkid(0); sfx.setAmbient(0); sfx.setRain(0);
     const canvas = this.renderer.domElement;

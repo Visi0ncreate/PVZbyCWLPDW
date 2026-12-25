@@ -61,7 +61,8 @@ export class BigMap {
   size() {
     const w = this.cv.clientWidth, h = this.cv.clientHeight; if (!w || !h) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2, 2600 / w), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
-    if (this.cv.width === cw && this.cv.height === ch) return;
+    // płótno zostaje na stronie między rundami, więc sam jego rozmiar nie wystarczy: nowa runda ma nowy kadr (view), jeszcze bez rozmiaru
+    if (this.cv.width === cw && this.cv.height === ch && this.dpr === dpr && this.view.w === w && this.view.h === h) return;
     this.cv.width = cw; this.cv.height = ch; this.dpr = dpr; this.view.resize(w, h); this.goal = null; this.dirty = true;
   }
 

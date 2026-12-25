@@ -92,9 +92,9 @@ const MODELS = {
   lockpick(k) { k.prof('wood', [[-0.06, -0.022], [-0.06, 0.022], [0.0, 0.014], [0.0, -0.014]], 0.026, { b: 0.006 }).tube('bright', 0.0035, 0, 0.18, 0.004).tube('bright', 0.0035, 0, 0.165, -0.004, 0.012).prof('bright', [[0.165, 0.002], [0.185, 0.002], [0.188, 0.018], [0.18, 0.02]], 0.004, { b: 0.0005 }).prof('bright', [[0.16, -0.006], [0.17, -0.006], [0.17, -0.022], [0.163, -0.022]], 0.004, { b: 0.0005, x: 0.012 }); },
 };
 // v70: gdzie trzyma się broń (układ broni: przód lufy = +Z, góra = +Y). at – środek dłoni na rękojeści, tilt – pochylenie rękojeści,
-// left – środek lewej dłoni pod łożem, mag – dokąd sięga lewa ręka przy przeładowaniu.
+// left – środek lewej dłoni pod łożem, a przy pistoletach na palcach prawej (cup: [obrót palców do środka, pochylenie w dół]), mag – dokąd sięga lewa ręka przy przeładowaniu.
 export const WEAPON_GRIPS = {
-  pistol: { at: [0, -0.035, -0.04], tilt: 0.3, mag: [0, -0.1, -0.05] }, revolver: { at: [0, -0.035, -0.05], tilt: 0.35, mag: [0, 0.02, 0.02] }, taser: { at: [0, -0.035, -0.027], tilt: 0.25, mag: [0, 0.03, 0.14] },
+  pistol: { at: [0, -0.035, -0.04], tilt: 0.3, left: [0.009, -0.054, 0.004], cup: [0.85, 0.25], mag: [0, -0.1, -0.05] }, revolver: { at: [0, -0.035, -0.05], tilt: 0.35, left: [0.009, -0.054, -0.006], cup: [0.85, 0.25], mag: [0, 0.02, 0.02] }, taser: { at: [0, -0.035, -0.027], tilt: 0.25, left: [0.009, -0.054, 0.017], cup: [0.85, 0.25], mag: [0, 0.03, 0.14] },
   smg: { at: [0, -0.045, -0.03], tilt: 0.25, left: [0, -0.005, 0.05], mag: [0, -0.13, 0.12] }, rifle: { at: [0, -0.045, -0.035], tilt: 0.35, left: [0, 0.03, 0.2], mag: [0, -0.12, 0.13] },
   shotgun: { at: [0, 0.0, -0.13], tilt: 0.85, left: [0, 0.008, 0.195], mag: [0, -0.01, 0.06] }, sawnoff: { at: [0, -0.035, -0.095], tilt: 0.6, left: [0, 0.018, 0.12], mag: [0, 0.04, -0.02] },
   sniper: { at: [0, -0.025, -0.11], tilt: 0.7, left: [0, 0.01, 0.19], mag: [0, -0.06, 0.06] },

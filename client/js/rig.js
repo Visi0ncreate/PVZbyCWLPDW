@@ -46,7 +46,7 @@ export function buildRigCharacter(team, opts = {}) {
   return root;
 }
 
-export const SMALL = new Set(['pistol', 'revolver', 'taser']); // lekka broń: jedna ręka wyciągnięta do przodu
+export const SMALL = new Set(['pistol', 'revolver', 'taser']); // lekka broń: obie ręce wyciągnięte do przodu, lewa obejmuje prawą na chwycie
 // Przykłada chwyt przedmiotu do osi zaciśniętej dłoni. at – punkt na przedmiocie w środku dłoni; tilt – pochylenie rękojeści do tyłu
 // (broń palna) albo turn – obrót przedmiotu [x, y, z] (narzędzia, trzonek wzdłuż Z).
 const _w = new THREE.Matrix4(), _g = new THREE.Matrix4();
@@ -62,7 +62,10 @@ function gunGrip(u, g) {
   const S = u.skel, out = { mag: new THREE.Vector3(...g.mag), at: g.left || [0, 0, 0.2] }, L = u.model.getObjectByName('Grip_L');
   const set = (s, i, m) => { m.multiply(_g.makeRotationFromQuaternion(S.rq[i].clone().invert())); const q = new THREE.Quaternion(), p = new THREE.Vector3(); m.decompose(p, q, new THREE.Vector3()); out[s] = { p, q }; };
   set('R', 10, _w.compose(u.mount.position, u.mount.quaternion, u.mount.scale).invert().clone());
-  if (L) { // lewa dłoń od spodu: Z = kierunek lufy, kostki w prawo i w górę
+  if (L && g.cup) { // pistolet: lewa dłoń z lewej strony chwytu, palce zachodzą na palce prawej (obrót wokół rękojeści do środka)
+    const m = gripPose({ at: g.left, tilt: g.tilt - g.cup[1] }, new THREE.Matrix4()).multiply(_g.makeRotationZ(-g.cup[0]));
+    set('L', 7, m.multiply(_g.compose(L.position, L.quaternion, L.scale).invert()).clone());
+  } else if (L) { // lewa dłoń od spodu: Z = kierunek lufy, kostki w prawo i w górę
     const [x, y, z] = g.left || [0, 0.0, 0.2], f = 0.55, c = Math.cos(f), s = Math.sin(f);
     set('L', 7, new THREE.Matrix4().set(s, -c, 0, x, c, s, 0, y, 0, 0, 1, z, 0, 0, 0, 1).multiply(_g.compose(L.position, L.quaternion, L.scale).invert()));
   }
@@ -76,7 +79,7 @@ export function setRigWeapon(ch, model, buildFn) {
   u.melee = !model || ['baton', 'crowbar', 'cuffs', 'medkit', 'lockpick', 'key', 'paraglider', 'hangglider'].includes(model) || model.startsWith('jw_');
   u.mount = u.melee ? u.handMount : u.gunMount;
   u.weapon = model ? buildFn(model) : null;
-  const small = SMALL.has(model), fist = !model ? null : u.melee ? 'melee' : small ? 'pistol' : 'long'; // palce: osobna siatka na każdy chwyt
+  const fist = !model ? null : u.melee ? 'melee' : 'long'; // palce: osobna siatka na każdy chwyt (long – obie dłonie zaciśnięte)
   for (const b of u.bodies) b.o.geometry = b.held[fist] || b.open;
   if (model) placeInHand(u, u.melee ? TOOL_GRIPS[model] || TOOL_GRIPS.other : WEAPON_GRIPS[model], u.melee);
   if (u.weapon) { u.mount.add(u.weapon); u.weapon.traverse((o) => { if (o.isMesh) o.castShadow = true; }); }

@@ -203,7 +203,7 @@ export class Game {
       case 'jw': return msg.a === 'take' ? jeweler.collect(this, p) : jeweler.use(this, p); // v20: schody / winda, v42: zbieranie z rozbitej gabloty
       case 'pawn': return jeweler.sell(this, p); // v42: sprzedaż biżuterii w lombardzie
       case 'cctv': return cctv.watch(this, p, msg.i); // v45: monitoring miejski w komendzie
-      case 'door': return doors.use(this, p); // v35: drzwi baz pod [E]
+      case 'door': return doors.use(this, p, msg.out); // v35: drzwi baz pod [E]
       case 'tip': return volcano.tip(this, p);
       case 'lysy': return msg.a === 'accept' ? job('lysy', () => lysy.accept(this, p), true) : msg.a === 'hang' ? job('lysy', () => lysy.hang(this, p)) : undefined;
       case 'volcano': return msg.a === 'accept' ? job('volcano', () => volcano.accept(this, p), true) : msg.a === 'take' ? job('volcano', () => volcano.take(this, p)) : msg.a === 'load' ? job('volcano', () => volcano.load(this, p)) : undefined;

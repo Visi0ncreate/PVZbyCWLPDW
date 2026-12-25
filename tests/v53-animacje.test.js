@@ -74,14 +74,15 @@ test('przechodnie używają tego samego chodu i też się nie kręcą', () => {
   for (const speed of [0, 1.4, 4.6]) for (let i = 0; i < 200; i++) { solveGait(S, G, 1 / 30, { speed }, null, 0); m.updateMatrixWorld(true); assert.ok(chest.getWorldQuaternion(new THREE.Quaternion()).angleTo(r0) < 0.35); const f = m.getObjectByName('footL').getWorldPosition(new THREE.Vector3()); assert.ok(f.y > 0.02 && f.y < 0.9 && Math.abs(f.x) < 0.3, f.toArray().join()); }
 });
 
-test('v70: broń leży w dłoniach, lekka broń na wyciągniętej ręce, ciężka blisko ciała', () => {
+test('v70: broń leży w dłoniach, lekka broń w obu wyciągniętych rękach, ciężka blisko ciała', () => {
   const at = (o) => o.getWorldPosition(new THREE.Vector3());
   for (const t of TEAMS) for (const gun of ['pistol', 'revolver', 'taser', 'rifle', 'shotgun', 'smg', 'sniper']) {
     const c = make(t, gun); for (let i = 0; i < 60; i++) animateRig(c, 1 / 30, { ...base }); c.updateMatrixWorld(true);
     const W = c.userData.weapon, d = at(bone(c, 'Hand_R')).sub(at(bone(c, 'UpperArm_R'))), small = ['pistol', 'revolver', 'taser'].includes(gun);
     assert.ok(at(W).distanceTo(at(bone(c, 'Grip_Gun'))) < 0.2, `${t} ${gun}: broń przy prawej dłoni`);
-    assert.ok(small ? d.z > 0.45 : d.z < 0.45, `${t} ${gun}: dłoń ${d.z} m przed barkiem`);
-    if (!small) { const L = W.localToWorld(new THREE.Vector3(...WEAPON_GRIPS[gun].left)); assert.ok(L.distanceTo(at(bone(c, 'Grip_L'))) < 0.05, `${t} ${gun}: lewa dłoń ${L.distanceTo(at(bone(c, 'Grip_L')))}`); }
+    assert.ok(small ? d.z > 0.38 : d.z < 0.45, `${t} ${gun}: dłoń ${d.z} m przed barkiem`);
+    if (small) assert.ok(at(bone(c, 'Hand_L')).distanceTo(at(bone(c, 'Hand_R'))) < 0.2, `${t} ${gun}: dłonie ${at(bone(c, 'Hand_L')).distanceTo(at(bone(c, 'Hand_R')))} m od siebie`);
+    { const L = W.localToWorld(new THREE.Vector3(...WEAPON_GRIPS[gun].left)); assert.ok(L.distanceTo(at(bone(c, 'Grip_L'))) < 0.05, `${t} ${gun}: lewa dłoń ${L.distanceTo(at(bone(c, 'Grip_L')))}`); }
   }
 });
 
