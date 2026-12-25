@@ -168,6 +168,7 @@ export class Game {
       case 'crash': return vehicles.crash(this, p, msg.impact);
       case 'ram': return vehicles.ram(this, p, msg);
       case 'sign': return roadside.hit(this, p, msg);
+      case 'push': return vehicles.push(this, p, msg);
       case 'npcHit': return vehicles.npcHit(this, p, msg);
       case 'select': return inventory.select(this, p, msg.slot);
       case 'invMove': return inventory.move(this, p, msg.from, msg.to);

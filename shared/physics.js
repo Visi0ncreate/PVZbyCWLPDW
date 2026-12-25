@@ -5,7 +5,9 @@
 import { clamp, wrapAngle } from './geom.js';
 import { hullOnWave } from './waves.js';
 import { resolveCircle, isOnRoad, heightAt, slopeAt, groundAt, DEEP_WATER, WATER_LEVEL, deckAt, terrainAt } from './map.js';
-import { KMH, vehicleRadius } from './vehicles.js';
+import { KMH, vehicleRadius, vehicleSize } from './vehicles.js';
+import { bodyOf, hitWorld } from './collide.js';
+import { smashThings } from './smash.js';
 import { clampPerch, platY } from './lysy.js';
 import { ladderAt, ladderBelow, ladderYaw, CLIMB_SPEED } from './ladders.js';
 import { PALLET_SPEED } from './rotex.js';
@@ -226,6 +228,9 @@ function jumpHeight(ground, x, y, z, vx, vz, vy) {
   return best;
 }
 
+// v66: zderzenie zmieniło prędkość o dv m/s – im mocniej, tym dłużej opony ślizgają się bez panowania (ok. 0,2–0,65 s).
+export function knock(s, dv) { if (dv > 2.5) s.kick = Math.max(s.kick || 0, clamp(dv / 12, 0.25, 0.9)); }
+
 const FLAT = { dx: 0, dz: 0 };
 function groundStep(s, def, input, dt, map) {
   const moto = def.kind === 'moto';
@@ -271,6 +276,8 @@ function groundStep(s, def, input, dt, map) {
   // przyczepność boczna: wysoka normalnie, niska na ręcznym i poza drogą -> poślizg
   let grip = (moto ? 12 : 10) * (0.6 + def.handling * 0.6) * (0.65 + 0.35 * s.rd) * (1 - WET.grip * wet);
   grip *= 1 - (moto ? 0.6 : 0.88) * s.slip;
+  // v66: zaraz po mocnym zderzeniu opony nie trzymają – auto ślizga się i obraca, zamiast od razu wracać na tor
+  const kick = s.kick = Math.max(0, (s.kick || 0) - dt * 1.4); grip *= 1 - 0.85 * kick;
   vR *= Math.exp(-grip * c * dt);
   vR -= G * slopeR * 0.3 * c * dt;
   // skręt
@@ -281,31 +288,31 @@ function groundStep(s, def, input, dt, map) {
   if (absV > 1) rate = Math.min(rate, (SIDE_ACC + 12 * def.handling + (moto ? 4 : 0)) / absV);
   if (s.wh > 0) rate *= 1 - 0.55 * Math.min(1, s.wh / 0.5); // przednie koło w górze słabo skręca
   const targetRate = -s.st * rate * Math.sign(vF || 1) * (1 + (moto ? 0.35 : 0.8) * s.slip);
-  s.yawRate = (s.yawRate || 0) + (targetRate - (s.yawRate || 0)) * Math.min(1, dt * ((moto ? 9 : 7) + 4 * s.slip)) * c;
+  s.yawRate = (s.yawRate || 0) + (targetRate - (s.yawRate || 0)) * Math.min(1, dt * ((moto ? 9 : 7) + 4 * s.slip) * (1 - 0.88 * kick)) * c;
   if (c < 1) s.yawRate *= Math.exp(-0.35 * (1 - c) * dt); // w locie auto dalej się obraca, tylko powoli wytraca obrót
   s.yaw += s.yawRate * dt;
   const nfx = Math.sin(s.yaw), nfz = Math.cos(s.yaw), nrx = -nfz, nrz = nfx;
   // przy pełnej przyczepności prędkość obraca się prawie razem z autem (reszta = lekki uślizg w zakręcie);
   // w poślizgu pęd zostaje w starym kierunku, a w powietrzu nie zmienia się wcale
-  const keep = (1 - Math.max(moto ? 0.08 : 0.2, (moto ? 0.5 : 0.85) * s.slip, (moto ? WET.slideMoto : WET.slideCar) * wet)) * c;
+  const keep = (1 - Math.max(moto ? 0.08 : 0.2, (moto ? 0.5 : 0.85) * s.slip, 0.85 * kick, (moto ? WET.slideMoto : WET.slideCar) * wet)) * c;
   const ox = fx * vF + rx * vR, oz = fz * vF + rz * vR;
   vx = ox + (nfx * vF + nrx * vR - ox) * keep; vz = oz + (nfz * vF + nrz * vR - oz) * keep;
   if (s.splash) { const k = Math.exp(-2.6 * dt); vx *= k; vz *= k; } // woda szybko hamuje
   // ruch + kolizje (w locie auto przelatuje nad niskimi przeszkodami)
-  const res = resolveCircle(map, s.x + vx * dt, s.z + vz * dt, vehicleRadius(def) * 0.85, s.y + 0.5);
-  let impact = 0;
-  if (res.hit) {
-    const vn = vx * res.nx + vz * res.nz; // składowa w stronę ściany (ujemna)
-    impact = Math.max(0, -vn);
-    if (vn < 0) { vx -= vn * 1.2 * res.nx; vz -= vn * 1.2 * res.nz; }
-    // otarcie o ścianę tylko trochę zwalnia i prostuje auto wzdłuż niej; mocne uderzenie zabiera dużo pędu
-    const f = (1 - clamp(impact * 0.03, 0, 0.4)) * Math.exp(-0.8 * dt);
-    vx *= f; vz *= f;
-    if (vF > 4 && Math.hypot(vx, vz) > 3) {
-      const off = wrapAngle(Math.atan2(vx, vz) - s.yaw);
+  // v66: prawdziwy obrys auta; uderzenie w róg obraca, a słabsze rzeczy (płot, latarnia, kosz) się rozbijają
+  const res = bodyOf({ x: s.x + vx * dt, z: s.z + vz * dt, yaw: s.yaw, vx, vz, w: s.yawRate }, def, vehicleSize(def)), y0 = s.y + 0.5;
+  let impact = map.onSmash ? smashThings(map, res, y0, map.onSmash) : 0;
+  const wall = hitWorld(map, res, y0);
+  if (wall) {
+    impact = Math.max(impact, wall.imp);
+    // otarcie o ścianę tylko trochę zwalnia i prostuje auto wzdłuż niej
+    if (wall.imp < 6 && vF > 4 && Math.hypot(res.vx, res.vz) > 3) {
+      const off = wrapAngle(Math.atan2(res.vx, res.vz) - s.yaw);
       if (Math.abs(off) < 0.9) s.yaw += off * Math.min(1, 10 * dt);
     }
   }
+  knock(s, Math.hypot(res.vx - vx, res.vz - vz));
+  vx = res.vx; vz = res.vz; s.yawRate = res.w;
   // v46: woda nie zatrzymuje auta na brzegu – wjeżdża się do niej (silnik gaśnie, patrz drown w vehicles.js)
   const deep = heightAt(map, res.x, res.z, hint) < DEEP_WATER, hNew = ground(res.x, res.z);
   s.x = res.x; s.z = res.z;

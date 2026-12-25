@@ -11,17 +11,19 @@ import { setMusicMood } from './music.js';
 import { generateMap, resolveCircle, inBase, heightAt, groundAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt, baseDoorNear } from '/shared/map.js';
 import { waveHeight, hullOnWave } from '/shared/waves.js';
 import { SEA_TIME } from './water.js';
-import { stepFoot, stepVehicle, PLANE_CRASH, HARD_LANDING, GLIDERS, isSwimming } from '/shared/physics.js';
+import { stepFoot, stepVehicle, knock, PLANE_CRASH, HARD_LANDING, GLIDERS, isSwimming } from '/shared/physics.js';
 import { roadLift } from '/shared/surface.js';
 import { VEHICLE_BY_ID, vehicleRadius, vehicleSize, isAir, MISSION_BOAT, MISSION_PLANE, canWindowShoot, windowSeat, windowPos, windowAimOk, showsSeats, seatPos, seatHit, PANE } from '/shared/vehicles.js';
 import { tunedDef, unpackTune, tuneKey } from '/shared/tuning.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
-import { rayAabb, raySphere, rayCapsuleY, dist, wrapAngle, sameFloor, boxHit } from '/shared/geom.js';
+import { rayAabb, raySphere, rayCapsuleY, dist, wrapAngle, sameFloor } from '/shared/geom.js';
 import { CONFIG, CREWS } from '/shared/config.js';
 import { setTrafficTime } from './roadside.js';
 import { Breakables } from './breakables.js';
 import { roadsideTouching } from '/shared/roadside.js';
+import { smashOf } from '/shared/smash.js';
+import { bodyOf, hitBodies, slideStep } from '/shared/collide.js';
 import { buildWorld, textSprite, SWAY_TIME } from './world.js';
 import { SKY_TIME, HORIZON, makeEnvironment } from './sky.js';
 import { Rain, RAIN, RAIN_HORIZON } from './rain.js';
@@ -34,7 +36,7 @@ import { seatCharacter, startBoarding, boardingPose, resetScale, seatLow } from 
 import { buildParaglider, buildHangGlider, GLIDER_PIVOT } from './gliders.js';
 import { Npcs } from './npc.js';
 import { Effects } from './fx.js';
-import { CIV_CAR_MASS, PED } from '/shared/npcsim.js';
+import { civMass, PED } from '/shared/npcsim.js';
 import { Hud } from './hud.js';
 import { Shop } from './shop.js';
 import { Inventory } from './inventory.js';
@@ -147,6 +149,9 @@ export class GameClient {
     scene.add(w.root); this.world = w;
     this.npcs = new Npcs(scene, this.map);
     this.breakables = new Breakables(scene, w.root, this.map); this.breakables.onFall = (q) => this.signFx(q); this._signs = [];
+    const fence0 = smashOf(this.map).fence0; this.jets = []; // v66: hydranty, z których tryska woda
+    this.map.panelDown = (k) => this.breakables.isDown(fence0 + k);
+    this.map.onSmash = (q, dir, v) => this.smashed(q, dir, v); // woła fizyka mojego auta (shared/smash.js)
     this.map.signDown = (n) => this.breakables.isDown(n); // v50: przez leżący znak się przechodzi
     this.effects = new Effects(scene, this.map);
     this.rain = new Rain(scene); this.rainNow = { k: 0, left: 0 }; RAIN.value = 0;
@@ -1170,6 +1175,7 @@ export class GameClient {
       if (mine) { Object.assign(v, { x: this.local.x, y: this.local.y, z: this.local.z, yaw: this.local.yaw, ln: this.local.lean || 0, pt: this.local.pitch || 0, rl: this.local.roll || 0, s: this.local.speed, wl: this.local.wh || 0 }); }
       else if (rt != null && v.track.sample(rt, _s)) { v.x = _s.x; v.y = _s.y; v.z = _s.z; v.yaw = _s.yaw; }
       else { v.x += (v.tx - v.x) * a; v.y += (v.ty - v.y) * a; v.z += (v.tz - v.z) * a; v.yaw += wrapAngle(v.tyaw - v.yaw) * a; }
+      if (!mine && (v.pred || v.fade)) this.slidePushed(v, dt, now);
       if (!mine) v.wl = (v.wl || 0) + ((v.twl || 0) - (v.wl || 0)) * a;
       // v46: asfalt jest narysowany kilkanaście cm nad terenem z fizyki – auto stoi na nim, a nie w nim
       const near = Math.hypot(v.x - cam.x, v.z - cam.z) < 90, air = this.alt(v) > 0.3;
@@ -1412,8 +1418,26 @@ export class GameClient {
       L.yawRate = (L.yawRate || 0) + (nx * Math.cos(L.yaw) - nz * Math.sin(L.yaw)) * Math.min(3, j * 0.12);
       return { imp: -vrel, nx, nz, self: -vrel * 2 * om / (m + om) };
     };
+    const ground = (k) => k === 'car' || k === 'moto';
+    // v66: auto w auto – obrysy, masa i miejsce uderzenia (shared/collide.js): cios w róg obraca oba, zaparkowane się zsuwa
+    const crash = (o, imp0 = 0) => {
+      const me = bodyOf({ x: L.x, z: L.z, yaw: L.yaw, vx: L.vx, vz: L.vz, w: L.yawRate }, def, size), h = hitBodies(me, o); if (!h) return null;
+      L.x = me.x; L.z = me.z; L.vx = me.vx; L.vz = me.vz; L.yawRate = me.w; L.speed = L.vx * Math.sin(L.yaw) + L.vz * Math.cos(L.yaw);
+      knock(L, h.dv); h.self = h.dv * 1.54; return h.imp > imp0 ? h : null;
+    };
     for (const v of this.vehicles.values()) {
       if (v.id === L.vid || this.alt(v) > 3 || overIt(v.y)) continue;
+      if (ground(def.kind) && ground(v.def.kind)) {
+        const loose = !v.drv && !v.fl && !v.def.id.startsWith('m_'), P = v.pred, o = bodyOf(P || { x: v.x, z: v.z, yaw: v.yaw, vx: Math.sin(v.yaw) * (v.s || 0), vz: Math.cos(v.yaw) * (v.s || 0) }, v.def);
+        if (!v.drv && !loose) { o.m = 1e6; o.I = 1e6; } // pojazdy misji nie dają się zepchnąć
+        const h = crash(o); if (!h) continue;
+        v.touchAt = now;
+        if (h.imp > 4 && (this.ramTimes.get('v' + v.id) || 0) < now - 1) { this.ramTimes.set('v' + v.id, now); this.net.send({ t: 'ram', kind: 'v', id: v.id, impact: h.imp }); }
+        if (loose) { v.pred = { x: o.x, z: o.z, yaw: o.yaw, vx: o.vx, vz: o.vz, w: o.w, t0: P?.t0 ?? now }; v.pushDirty = true; }
+        else if (v.drv && h.imp > 1 && (v.bumpAt || 0) < now - 0.2) { v.bumpAt = now; this.net.send({ t: 'push', id: v.id, dvx: +h.other.vx.toFixed(2), dvz: +h.other.vz.toFixed(2), w: +h.other.w.toFixed(2) }); }
+        this.onCrash(h.self, now, h.px, h.pz);
+        continue;
+      }
       const res = bump(v.x, v.z, Math.sin(v.yaw) * (v.s || 0), Math.cos(v.yaw) * (v.s || 0), r + vehicleRadius(v.def) * 0.8, v.def.mass);
       if (!res || res.imp <= 0) continue;
       if (res.imp > 4 && (this.ramTimes.get('v' + v.id) || 0) < now - 1) { this.ramTimes.set('v' + v.id, now); this.net.send({ t: 'ram', kind: 'v', id: v.id, impact: res.imp }); }
@@ -1421,15 +1445,15 @@ export class GameClient {
     }
     if (!isAir(def) && def.kind !== 'boat') for (const c of this.npcs.liveCars(now)) {
       if (overIt(c.y)) continue;
-      const T = c.def.type, h = boxHit({ x: L.x, z: L.z, yaw: L.yaw, ...size }, { x: c.x, z: c.z, yaw: c.yaw, hw: T.wid / 2, hl: T.len / 2 }); // v42: obrys nadwozia zamiast koła
-      const res = h && bounce(h.nx, h.nz, h.depth, Math.sin(c.yaw) * c.speed, Math.cos(c.yaw) * c.speed, CIV_CAR_MASS);
-      if (!res || res.imp < 1) continue;
-      if ((this.npcHitT.get('c' + c.i) || 0) < now - 0.4) {
-        this.npcHitT.set('c' + c.i, now);
-        this.net.send({ t: 'npcHit', k: 'c', i: c.i, imp: +res.imp.toFixed(2), dx: +(-res.nx).toFixed(3), dz: +(-res.nz).toFixed(3) });
-        c.tx -= res.nx * Math.min(2, res.imp * 0.08); c.tz -= res.nz * Math.min(2, res.imp * 0.08); // natychmiastowe odepchnięcie (serwer potwierdzi)
+      const T = c.def.type, m2 = civMass(T);
+      const res = crash(bodyOf({ x: c.x, z: c.z, yaw: c.yaw, vx: Math.sin(c.yaw) * c.speed + (c.kx || 0), vz: Math.cos(c.yaw) * c.speed + (c.kz || 0) }, null, { hw: T.wid / 2, hl: T.len / 2 }, m2), 0.6);
+      if (!res) continue;
+      if ((this.npcHitT.get('c' + c.i) || 0) < now - 0.25) {
+        this.npcHitT.set('c' + c.i, now); const dv = Math.hypot(res.other.vx, res.other.vz) || 1e-6;
+        this.net.send({ t: 'npcHit', k: 'c', i: c.i, imp: +res.imp.toFixed(2), dx: +(res.other.vx / dv).toFixed(3), dz: +(res.other.vz / dv).toFixed(3), dv: +dv.toFixed(2), w: +res.other.w.toFixed(2) });
+        this.npcs.shoveLocal(c, res.other, now); // od razu, zanim serwer odpowie
       }
-      this.onCrash(res.self, now, L.x - res.nx * r, L.z - res.nz * r);
+      this.onCrash(res.self, now, res.px, res.pz);
     }
     if (!isAir(def) && def.kind !== 'boat') this.knockSigns(L, size, now);
     // przechodnie: przewracają się, auto jedzie dalej
@@ -1449,7 +1473,35 @@ export class GameClient {
     }
   }
 
+  // v66: moje auto coś rozbiło (płot, latarnię, kosz…): widać od razu, serwer rozgłasza innym
+  smashed(q, dir, v) {
+    const now = performance.now() / 1000; if (this.breakables.isDown(q.i)) return;
+    this.breakables.knock(q.i, dir, now, Math.round(v)); this.net.send({ t: 'sign', i: q.i, dir: +dir.toFixed(2), v: Math.round(v) });
+    this.signFx(q, v); this.shake = Math.max(this.shake, Math.min(0.4, v * q.w * 0.06 + v / 120));
+  }
+  // v66: ktoś uderzył w moje auto – jego gra policzyła zderzenie, moja przyjmuje pchnięcie (chyba że sama je przed chwilą policzyła)
+  onBump(m) {
+    const L = this.local, o = this.vehicles.get(m.by), now = performance.now() / 1000; if (!this.driving || L.vid !== m.vid || (o?.touchAt || 0) > now - 0.35) return;
+    if (L.vx == null) { L.vx = Math.sin(L.yaw) * (L.speed || 0); L.vz = Math.cos(L.yaw) * (L.speed || 0); }
+    if (o) o.touchAt = now; const dv = Math.hypot(m.dvx, m.dvz);
+    L.vx += m.dvx; L.vz += m.dvz; L.yawRate = Math.max(-5, Math.min(5, (L.yawRate || 0) + m.w)); L.speed = L.vx * Math.sin(L.yaw) + L.vz * Math.cos(L.yaw);
+    knock(L, dv); this.onCrash(dv * 1.54, now, o ? (L.x + o.x) / 2 : L.x, o ? (L.z + o.z) / 2 : L.z);
+  }
+  // v66: auto, które zepchnąłem, rusza od razu (ten sam wzór co na serwerze), a potem płynnie przechodzi na pozycję z serwera
+  slidePushed(v, dt, now) {
+    const P = v.pred, x = v.x, z = v.z, yaw = v.yaw; // tu: pozycja z serwera
+    if (P) {
+      const on = !v.drv && slideStep(this.map, P, v.def, dt);
+      if (v.pushDirty && now - (v.pushAt || 0) > 0.09) { v.pushAt = now; v.pushDirty = false; this.net.send({ t: 'push', id: v.id, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), vx: +P.vx.toFixed(2), vz: +P.vz.toFixed(2), w: +P.w.toFixed(2) }); }
+      if (on || now - Math.max(P.t0, v.touchAt || 0) < 0.4 && !v.drv) { v.x = P.x; v.z = P.z; v.yaw = P.yaw; return; }
+      v.pred = null; v.fade = { x: P.x - x, z: P.z - z, yaw: wrapAngle(P.yaw - yaw), k: 1 };
+      if (Math.hypot(v.fade.x, v.fade.z) > 12) v.fade = null;
+    }
+    const f = v.fade; if (!f) return;
+    f.k = Math.max(0, f.k - dt * 2.5); v.x += f.x * f.k; v.z += f.z * f.k; v.yaw += f.yaw * f.k; if (!f.k) v.fade = null;
+  }
   signFx(q, v = 12) {
+    if (q.water) this.jets.push({ x: q.x, y: q.y, z: q.z, until: performance.now() / 1000 + 14 });
     const vol = Math.max(0, 1 - dist(q.x, q.z, this.me.x, this.me.z) / 90); if (!vol) return;
     sfx.playCrash(Math.min(0.5, 0.12 + v / 60), vol); this.effects.sparks(q.x, q.y + 0.4, q.z, 8, 4);
   }
@@ -1521,6 +1573,8 @@ export class GameClient {
       }
     }
     for (const c of this.npcs.cars.values()) if (c.obj.visible && (c.flags & 2) && R() < dt * 8) E.smoke(c.x + Math.sin(c.yaw) * 1.4, c.y + 1.1, c.z + Math.cos(c.yaw) * 1.4, { dark: 0.4, size: 1.3, life: 2, a: 0.4 });
+    for (const j of this.jets) if (dist(j.x, j.z, this.me.x, this.me.z) < 120) for (let n = Math.min(4, Math.ceil(dt * 90)); n > 0; n--) E.jet(j.x, j.y, j.z);
+    if (this.jets.length && this.jets[0].until < now) this.jets.shift();
     // mój pojazd: poślizg = dym spod tylnych kół + czarne ślady
     const L = this.local, def = L && VEHICLE_BY_ID[L.defId];
     let skidding = false;
@@ -1555,6 +1609,11 @@ export class GameClient {
   pushOutOfVehicles() {
     for (const v of this.vehicles.values()) {
       if (this.alt(v) > 2 || Math.abs(this.me.y - v.y) > 4.5) continue;
+      if (v.def.kind === 'car' || v.def.kind === 'moto') { // v66: prawdziwy obrys, a nie koło
+        const { hw, hl } = vehicleSize(v.def), s = Math.sin(v.yaw), c = Math.cos(v.yaw), dx = this.me.x - v.x, dz = this.me.z - v.z, u = dx * c - dz * s, w = dx * s + dz * c, eu = hw + 0.4 - Math.abs(u), ew = hl + 0.4 - Math.abs(w);
+        if (eu > 0 && ew > 0) { const nu = eu < ew ? Math.sign(u || 1) * (hw + 0.4) : u, nw = eu < ew ? w : Math.sign(w || 1) * (hl + 0.4); this.me.x = v.x + nu * c + nw * s; this.me.z = v.z - nu * s + nw * c; }
+        continue;
+      }
       const rr = vehicleRadius(v.def) * 0.75 + 0.4;
       const d = dist(this.me.x, this.me.z, v.x, v.z);
       if (d < rr && d > 1e-3) { this.me.x = v.x + ((this.me.x - v.x) / d) * rr; this.me.z = v.z + ((this.me.z - v.z) / d) * rr; }

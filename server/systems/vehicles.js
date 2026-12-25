@@ -1,9 +1,11 @@
 // Pojazdy: garaż, wyjmowanie, wsiadanie/wysiadanie, uszkodzenia, taranowanie.
 import { GARAGE_R } from '../../shared/bases.js';
-import { VEHICLE_BY_ID, vehicleRadius, freeVehicleFor, isAir } from '../../shared/vehicles.js';
+import { VEHICLE_BY_ID, vehicleRadius, vehicleSize, freeVehicleFor, isAir } from '../../shared/vehicles.js';
 import { maxPlausibleSpeed, CAR_AIR_MAX, CAR_GRAVITY, CAR_WATER_Y } from '../../shared/physics.js';
 import { tunedDef, normTune, tunePrice, tunable, PAINTS, ENGINE_LEVELS, ARMOR_LEVELS } from '../../shared/tuning.js';
 import { dist, sameFloor } from '../../shared/geom.js';
+import { civMass } from '../../shared/npcsim.js';
+import { slideStep } from '../../shared/collide.js';
 import { heightAt, deckAt, resolveCircle, isSea, WATER_LEVEL, DEEP_WATER } from '../../shared/map.js';
 
 const alt = (g, v) => (VEHICLE_BY_ID[v.def]?.kind === 'boat' || v.flooded ? 0 : v.y - heightAt(g.map, v.x, v.z));
@@ -241,6 +243,11 @@ export function exit(g, p, force = false) {
   const def = VEHICLE_BY_ID[v.def];
   const off = vehicleRadius(def) + 1.2;
   let x = v.x - Math.cos(v.yaw) * off, z = v.z + Math.sin(v.yaw) * off;
+  // v66: auto staje teraz tuż przy ścianie – jeśli z lewej jest mur albo płot, wysiada się z prawej, a w ostateczności z tyłu
+  if (def.kind === 'car' || def.kind === 'moto') {
+    const s = Math.sin(v.yaw), c = Math.cos(v.yaw), free = ([dx, dz]) => { for (let d = 0.6; d <= off; d += 0.3) if (resolveCircle(g.map, v.x + dx * d, v.z + dz * d, 0.3, v.y + 0.5).hit) return false; return true; };
+    const way = [[-c, s], [c, -s], [-s, -c], [s, c]].find(free); if (way) { x = v.x + way[0] * off; z = v.z + way[1] * off; }
+  }
   // v19: z łodzi – na najbliższy suchy ląd / pomost / pas startowy
   if (def.kind === 'boat') {
     // v30: na stanowisku cumowania przy pasie – łódź cumuje, a gracz wychodzi od razu na pas startowy
@@ -411,9 +418,45 @@ export function npcHit(g, p, m) {
     const imp = Math.min(Math.abs(+m.imp || 0), sp + 4, plausibleSpeed(def));
     let dx = +m.dx, dz = +m.dz; // kierunek odepchnięcia auta NPC (od mojego pojazdu)
     if (!Number.isFinite(dx) || !Number.isFinite(dz) || Math.hypot(dx, dz) < 1e-3) { dx = vx; dz = vz; }
-    const r = g.npcs.hitCar(i, dx, dz, imp, now);
+    // v66: pchnięcie i obrót z fizyki kierowcy, ale najwyżej tyle, ile daje pęd jego auta
+    const top = 1.4 * imp * def.mass / (def.mass + civMass(c.type)) + 0.5, shove = Number.isFinite(m.dv) ? { dv: Math.max(0, Math.min(top, m.dv)), w: clampN(m.w, 3) } : null;
+    const r = g.npcs.hitCar(i, dx, dz, imp, now, shove);
     if (r && r.wrecked) { g.fx({ k: 'boom', x: r.x, y: heightAt(g.map, r.x, r.z), z: r.z, yaw: c.yaw, vd: 'civ' }); explosion(g, r.x, r.z, null, undefined, heightAt(g.map, r.x, r.z)); }
   }
+}
+
+const clampN = (v, a) => (Number.isFinite(v) ? Math.max(-a, Math.min(a, v)) : 0);
+// v66: moje auto pcha inny pojazd. Z kierowcą: jego klient dostaje pchnięcie (on liczy swoją jazdę); bez kierowcy: auto
+// zsuwa się z miejsca na serwerze (slideStep). Pojazdy misji stoją – nikt nie zepchnie ich z miejsca odbioru.
+export const pushable = (v) => !v.mission && ['car', 'moto'].includes(VEHICLE_BY_ID[v.def].kind);
+export function push(g, p, m) {
+  const v = p.vehicleId && g.vehicles.get(p.vehicleId), o = g.vehicles.get(m.id);
+  if (!v || v.driver !== p.id || !o || o === v || !['car', 'moto'].includes(VEHICLE_BY_ID[v.def].kind) || !['car', 'moto'].includes(VEHICLE_BY_ID[o.def].kind)) return;
+  const def = defOf(v), od = VEHICLE_BY_ID[o.def], near = vehicleRadius(def) + vehicleRadius(od) + 3;
+  if (dist(v.x, v.z, o.x, o.z) > near || Math.abs(v.y - o.y) > 2.5 || (p.lastPush?.[o.id] || 0) > g.now - 0.07) return;
+  (p.lastPush ||= {})[o.id] = g.now;
+  const top = Math.min(30, 1.4 * (Math.abs(v.speed) + Math.abs(o.speed || 0) + 6) * def.mass / (def.mass + od.mass)); // więcej pędu moje auto nie odda
+  const cap = (x, z) => { x = Number.isFinite(x) ? x : 0; z = Number.isFinite(z) ? z : 0; const l = Math.hypot(x, z), k = l > top ? top / l : 1; return [x * k, z * k]; };
+  const w = clampN(m.w, 4);
+  if (o.driver) {
+    const q = g.players.get(o.driver), [dvx, dvz] = cap(m.dvx, m.dvz); if (!q) return;
+    if (q.npc) g._npcPolice.bump(g, o, dvx, dvz);
+    else g.send(q.id, { t: 'bump', vid: o.id, by: v.id, dvx: +dvx.toFixed(2), dvz: +dvz.toFixed(2), w: +w.toFixed(2) });
+    return;
+  }
+  if (!pushable(o) || o.flooded) return;
+  const [vx, vz] = cap(m.vx, m.vz);
+  if ([m.x, m.z, m.yaw].every(Number.isFinite) && dist(m.x, m.z, o.x, o.z) < 1.5 + top * 0.2 && dist(m.x, m.z, v.x, v.z) < near) {
+    const s = vehicleSize(od), r = resolveCircle(g.map, m.x, m.z, s.hw * 0.8, o.y + 0.5); // klient nie wepchnie auta w ścianę
+    o.x = r.x; o.z = r.z; o.yaw = m.yaw;
+  }
+  o.slide = { vx, vz, w };
+}
+function slide(g, v, dt) {
+  const q = { x: v.x, z: v.z, yaw: v.yaw, ...v.slide }, y0 = heightAt(g.map, v.x, v.z), ground = v.y - y0 < 0.3, on = slideStep(g.map, q, VEHICLE_BY_ID[v.def], dt);
+  v.x = q.x; v.z = q.z; v.yaw = q.yaw; v.slide = on ? { vx: q.vx, vz: q.vz, w: q.w } : null;
+  if (ground) v.y = heightAt(g.map, v.x, v.z);
+  syncOccupants(g, v);
 }
 
 // Taranowanie pojazdu lub pieszego. Serwer sprawdza odległość i prędkość.
@@ -446,8 +489,9 @@ export function ram(g, p, m) {
 export function update(g, now, dt = 0.05) {
   // pojazdy bez kierowcy hamują; ruch pozostałych liczy klient kierowcy
   for (const v of [...g.vehicles.values()]) {
-    if (v.driver) continue;
+    if (v.driver) { v.slide = null; continue; }
     v.speed = 0;
+    if (v.slide) slide(g, v, dt);
     const kind = VEHICLE_BY_ID[v.def].kind;
     if (SINK[kind]) sink(g, v, kind, dt);
     else if (kind !== 'boat') settle(g, v, dt);

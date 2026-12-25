@@ -7,6 +7,7 @@ import * as K from '/shared/kombajn.js';
 import { driveTrailer, pushTrailer, placeTrailer, clampBend, bendOf, trailerBox, TRAILER_CIRCLES, REV_STEER, REV_MAX } from '/shared/trailer.js';
 import { roadLift } from '/shared/surface.js';
 import { vehicleSize, isAir } from '/shared/vehicles.js';
+import { smashThings } from '/shared/smash.js';
 import { CAR_GRAVITY, CAR_WATER_Y } from '/shared/physics.js';
 import { textSprite } from './world.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, blobShadow, box } from './models.js';
@@ -172,6 +173,7 @@ export class KombajnClient {
     this.jacked = t.jack;
     // ściany i ogrodzenia (na moście i w powietrzu przyczepka jest na wysokości auta)
     let imp = 0;
+    smashThings(g.map, { ...trailerBox(t), vx: L.vx, vz: L.vz, w: 0, m: 1.5, I: 9 }, L.y + 0.5, g.map.onSmash); // v66: przyczepka też łamie płoty i kosze
     for (const [a, o, r] of TRAILER_CIRCLES) {
       const x = t.x + Math.sin(t.yaw) * o + Math.cos(t.yaw) * a, z = t.z + Math.cos(t.yaw) * o - Math.sin(t.yaw) * a, q = resolveCircle(g.map, x, z, r, L.y + 0.5), d = Math.hypot(q.x - x, q.z - z);
       if (q.hit && d > 1e-3) imp = Math.max(imp, pushTrailer(t, L, (q.x - x) / d, (q.z - z) / d, d, K.TOW - o));

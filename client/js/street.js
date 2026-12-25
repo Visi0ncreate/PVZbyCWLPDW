@@ -1,6 +1,6 @@
 // v31: wyposażenie ulic – oznakowanie poziome (osie jezdni, pasy dla pieszych), latarnie, ławki, kosze, hydranty,
 // słupki, stojaki, paczkomaty, pojemniki i słupki prowadzące przy szosach (światła, znaki, przystanki i reklamy: roadside.js). Wyłącznie wygląd – miejsca i hitboxy
-// dla pieszych: shared/street.js. Auta przewracają tylko znaki i sygnalizatory (breakables.js).
+// dla pieszych: shared/street.js. Co auto rozbija: shared/smash.js, wygląd rozbitych: breakables.js.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Geo, WHITE, Z4 } from './geo.js';
@@ -98,7 +98,7 @@ const LEAFY = {
 };
 
 export function buildStreets(root, map) {
-  const { put: placed, ads } = streetPropsOf(map), put = Object.fromEntries(Object.entries(placed).map(([k, a]) => [k, a.slice()])), ids = {}; const add = (k, x, y, z, yaw = 0, id = null) => { (put[k] ||= []).push(x, y, z, yaw); if (id != null) (ids[k] ||= []).push(id); };
+  const { put: placed, ads, ids: smashIds } = streetPropsOf(map), put = Object.fromEntries(Object.entries(placed).map(([k, a]) => [k, a.slice()])), ids = Object.fromEntries(Object.entries(smashIds).map(([k, a]) => [k, a.slice()])); const add = (k, x, y, z, yaw = 0, id = null) => { (put[k] ||= []).push(x, y, z, yaw); if (id != null) (ids[k] ||= []).push(id); };
   const marks = new Geo(), blocks = map.sidewalks, W = C(0xe6e4dc);
   const at = new Map(blocks.map((s) => [`${Math.round(s.x0)}:${Math.round(s.z0)}`, s])), nb = (s, dx, dz) => at.get(`${Math.round(s.x0 + dx * 52)}:${Math.round(s.z0 + dz * 52)}`);
   const { nearHwy } = streetClearance(map);

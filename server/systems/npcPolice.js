@@ -187,6 +187,13 @@ function planRoute(g, u, x, z) {
 }
 function turnAround(u, rev) { u.uturn = rev; }
 
+// v66: gracz uderzył w patrol – radiowóz traci prędkość i na chwilę spycha go w bok (dalej jedzie po swoim pasie)
+export function bump(g, v, dvx, dvz) {
+  const u = g.npcPolice?.units.find((q) => q.vid === v.id); if (!u) return;
+  u.speed = clamp(u.speed + dvx * Math.sin(v.yaw) + dvz * Math.cos(v.yaw), 0, 60);
+  if (!u.turn) u.lat = clamp(u.lat + clamp(-dvx * Math.cos(v.yaw) + dvz * Math.sin(v.yaw), -8, 8) * 0.12, -3.5, 1.2);
+}
+
 // ---------------------------------------------------------------- jazda
 function place(g, u, v) {
   let x, z, yaw;

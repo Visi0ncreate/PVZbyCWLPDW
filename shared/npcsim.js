@@ -6,7 +6,8 @@
 //    hamują przed ludźmi, a stojące auta omijają (v64, shared/overtake.js), autobusy zatrzymują się na przystankach. Po zderzeniu stają
 //    (światła awaryjne), a mocno rozbite wybuchają i po chwili pojawiają się gdzie indziej. Autobusy się nie psują (v57).
 //    Graf dróg, światła i tory jazdy: shared/traffic.js.
-import { wrapAngle } from './geom.js';
+import { wrapAngle, boxHit } from './geom.js';
+import { resolveCircle, heightAt } from './map.js';
 import { plan, slide } from './overtake.js';
 import { trafficOf, laneOf, laneExits, turnOf, turnPose, roundBlocks, civType, signalState } from './traffic.js';
 
@@ -14,6 +15,7 @@ export const NPC_PED_RANGE = 190;   // przechodnie wysyłani graczowi w tym prom
 export const NPC_CAR_RANGE = 500;   // auta NPC w tym promieniu
 export const NPC_NEAR = 250;        // dalsze auta NPC idą co drugi snapshot (mniej danych, różnicy nie widać)
 export const CIV_CAR_MASS = 1.1;
+export const civMass = (type) => type.bus ? 5 : CIV_CAR_MASS * Math.max(0.8, type.len * type.wid / 7.6); // v66: większe auta trudniej przepchnąć
 export const PED = { STAND: 0, WALK: 1, RUN: 2, DOWN: 3, WAVE: 4 };
 
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -138,18 +140,35 @@ export class NpcSim {
 
   // Zderzenie z pojazdem gracza: auto NPC zostaje odepchnięte i staje (awaryjne).
   // Zwraca { wrecked } – true, gdy auto właśnie wybuchło.
-  hitCar(i, vx, vz, impact, now) {
+  // shove (v66) = { dv, w }: o ile m/s i rad/s zmieniło się auto według fizyki zderzenia; bez tego – z siły uderzenia.
+  hitCar(i, vx, vz, impact, now, shove = null) {
     const c = this.cars[i];
     if (!c || c.wreckUntil > now) return null;
-    const sp = Math.hypot(vx, vz) || 1, push = Math.min(impact, 25) * 0.6;
+    if (shove && c.speed > 0) { c.kvx += Math.sin(c.yaw) * c.speed; c.kvz += Math.cos(c.yaw) * c.speed; } // rozpędzone auto dalej się toczy
+    const sp = Math.hypot(vx, vz) || 1, push = shove ? shove.dv : Math.min(impact, 25) * 0.6;
     c.kvx += (vx / sp) * push; c.kvz += (vz / sp) * push;
-    c.spin += (this.rand() - 0.5) * Math.min(impact, 25) * 0.12;
+    c.spin = Math.max(-4, Math.min(4, c.spin + (shove ? shove.w : (this.rand() - 0.5) * Math.min(impact, 25) * 0.12)));
     c.speed = 0; c.waitUntil = now + (impact < 8 ? 0.6 : 2); // v64: po stłuczce nie stoi, tylko zaraz omija
     if (c.type.bus) return { wrecked: false }; // v57: autobus się nie psuje – staje na chwilę i jedzie dalej
     c.hitUntil = now + 8;
     c.hp -= Math.max(0, impact - 3) * 4.5;
     if (c.hp <= 0) { c.wreckUntil = now + 25; c.hp = 0; return { wrecked: true, x: c.x, z: c.z }; }
     return { wrecked: false };
+  }
+
+  // v66: pchnięte auto nie przelatuje przez ściany, a auto NPC stojące na drodze dostaje część pędu.
+  shoved(c, dt) {
+    const x = c.x + c.kvx * dt, z = c.z + c.kvz * dt, r = resolveCircle(this.map, x, z, 1, heightAt(this.map, c.x, c.z) + 0.5);
+    if (r.hit) { const vn = c.kvx * r.nx + c.kvz * r.nz; if (vn < 0) { c.kvx -= 1.2 * vn * r.nx; c.kvz -= 1.2 * vn * r.nz; } c.ox += r.x - x; c.oz += r.z - z; }
+    if (Math.hypot(c.kvx, c.kvz) < 1.5) return;
+    const me = { x: c.x, z: c.z, yaw: c.yaw, hw: c.type.wid / 2, hl: c.half };
+    for (const o of this.cars) {
+      if (o === c || o.wreckUntil > this._now || Math.abs(o.x - c.x) > 10 || Math.abs(o.z - c.z) > 10) continue;
+      const h = boxHit(me, { x: o.x, z: o.z, yaw: o.yaw, hw: o.type.wid / 2, hl: o.half }); if (!h) continue;
+      const m = civMass(c.type), om = civMass(o.type), vn = (c.kvx - o.kvx) * h.nx + (c.kvz - o.kvz) * h.nz; if (vn >= -0.5) continue;
+      const j = -1.2 * vn / (1 / m + 1 / om); c.kvx += j * h.nx / m; c.kvz += j * h.nz / m;
+      this.hitCar(o.i, -h.nx, -h.nz, -vn, this._now, { dv: j / om, w: (h.nx * Math.cos(o.yaw) - h.nz * Math.sin(o.yaw)) * -vn * 0.05 });
+    }
   }
 
   // obstacles: [{x, z, r}] – piesi gracze (auta NPC przed nimi hamują); pojazdy graczy mają też car: true, yaw, v, hl, hw
@@ -241,6 +260,7 @@ export class NpcSim {
       const pose = c.turn ? turnPose(c.turn, c.s) : { x: c.lane.x0 + c.lane.dx * c.s, z: c.lane.z0 + c.lane.dz * c.s, yaw: c.lane.yaw };
       // odepchnięcie po zderzeniu: przesunięcie i obrót, które powoli wracają do pasa w czasie jazdy
       if (c.kvx || c.kvz || c.spin) {
+        if (c.kvx || c.kvz) this.shoved(c, dt);
         c.ox += c.kvx * dt; c.oz += c.kvz * dt; c.dyaw += c.spin * dt;
         const f = Math.exp(-dt * 2.5); c.kvx *= f; c.kvz *= f; c.spin *= f;
         if (Math.abs(c.kvx) + Math.abs(c.kvz) + Math.abs(c.spin) < 0.03) { c.kvx = c.kvz = c.spin = 0; }
