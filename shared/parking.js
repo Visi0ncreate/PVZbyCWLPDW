@@ -2,7 +2,7 @@
 // Tu jest układ (miejsca, zaparkowane auta, kolizje) – wspólny dla serwera i klienta. Wygląd: client/js/parking.js.
 //
 // Układ lokalny: +x na wschód, +z na południe (do szosy), środek kwartału = (0, 0). Plac to ±17,3 m, dookoła jest chodnik.
-export const PARKING_AT = { town: 'Jasło', x: 26, z: 182 };
+export const PARKING_AT = { town: 'Jastrzębie Miasto', x: 26, z: 182 };
 export const LOT = 17.3, WALK_EDGE = 20.5, BAY = 2.7;
 // Rzędy miejsc: x0 – lewy brzeg, n – ile miejsc, z – środek, dep – długość, back – strona, po której kończy się miejsce.
 export const ROWS = [

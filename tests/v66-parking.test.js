@@ -20,7 +20,7 @@ test('przed bramą garażu z wywrotką nie stoi żaden znak', () => {
   for (const q of roadsideOf(map).items) assert.ok(!(Math.abs(q.x - G.x) < 5 && q.z < G.doorZ + 1 && q.z > G.doorZ - 9), `${q.kind} ${q.signs}`);
 });
 
-test('parking w Jaśle: wjazd, wyjazd i przejazdy są wolne, auta stoją na miejscach i mają kolizje', () => {
+test('parking w Jastrzębim Mieście: wjazd, wyjazd i przejazdy są wolne, auta stoją na miejscach i mają kolizje', () => {
   const P = map.parking, free = (x, z) => assert.ok(!resolveCircle(map, P.x + x, P.z + z, 1.2, P.y).hit, `zajęte ${x}, ${z}`);
   for (const D of DRIVES) {
     for (let k = 9; k <= 26; k++) free(D.x, D.side * k);

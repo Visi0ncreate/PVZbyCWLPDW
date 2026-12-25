@@ -51,7 +51,7 @@ function draw(x, kind) {
   x.clearRect(0, 0, ATLAS.w, ATLAS.h);
   const at = (k, f) => { const [a, b, w, h] = RECT[k]; x.save(); x.translate(a, b); x.beginPath(); x.rect(0, 0, w, h); x.clip(); f(w, h); x.restore(); };
   at('right', (w) => SIDE_ART[kind](x, w, 1)); at('left', (w) => SIDE_ART[kind](x, w, -1));
-  at('display', (w, h) => { x.fillStyle = '#0a0b0d'; x.fillRect(0, 0, w, h); text(x, kind === 'mks' ? '3  JASŁO  RYNEK' : 'PGZK  JASIEL', w / 2, h / 2 + 5, font(118), '#ffb52e', 'center'); });
+  at('display', (w, h) => { x.fillStyle = '#0a0b0d'; x.fillRect(0, 0, w, h); text(x, kind === 'mks' ? '3  JASTRZĘBIE MIASTO' : 'PGZK  JASIEL', w / 2, h / 2 + 5, font(kind === 'mks' ? 96 : 118), '#ffb52e', 'center'); });
   at('rear', (w, h) => { if (kind === 'mks') text(x, 'MKS Jasło', w / 2, h / 2 + 4, font(140), '#17181a', 'center'); else { const q = pgzkLogo(document.createElement('canvas').getContext('2d'), 0, 0, 110); pgzkLogo(x, (w - q) / 2, h / 2, 110); } });
   at('front', (w, h) => {
     if (kind === 'mks') { walker(x, 60, h / 2, 34); wheelchair(x, 175, h / 2, 34); return text(x, 'MKS Jasło', w / 2 + 120, h / 2 + 4, font(104), '#17181a', 'center'); }

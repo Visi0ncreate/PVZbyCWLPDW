@@ -197,7 +197,7 @@ export const BOX_SLOTS = [[1, 0.62, -1.1, 0], [1, 0.08, -1.1, 0], [1, 0.08, -0.5
 // ---------------------------------------------------------------- rynek w Szerzynach
 // Kombajn i pick-up na placu z billboardem (map.lysy.boards), zwanym rynkiem.
 export function buildMarket(map) {
-  const b = map.lysy?.boards?.find((q) => q.town === 'Szerzyny'); if (!b) return null;
+  const b = map.lysy?.boards?.find((q) => q.town === 'Ciche Wzgórza'); if (!b) return null;
   const y = b.y, cx = (b.plaza.x0 + b.plaza.x1) / 2, cz = (b.plaza.z0 + b.plaza.z1) / 2;
   const stalls = [[-14.2, 3.5, Math.PI / 2, 0xdc2626], [-14.2, -3.2, Math.PI / 2, 0x16a34a], [14.2, 3.5, -Math.PI / 2, 0x2563eb]].map(([u, v, yaw, color]) => ({ x: cx + u, z: cz + v, y, yaw, color, w: 2.6, d: 1.5 }));
   for (const s of stalls) map.colliders.push({ minX: s.x - s.d / 2, maxX: s.x + s.d / 2, minZ: s.z - s.w / 2, maxZ: s.z + s.w / 2, y0: y, h: 2.4, id: -44, furn: true });

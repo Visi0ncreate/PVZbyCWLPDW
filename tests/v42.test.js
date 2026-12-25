@@ -69,7 +69,7 @@ test('v42: biżuteria przepada przy śmierci, a policja zabezpiecza ją z ziemi'
   assert.equal(game.groundItems.size, 0); assert.ok(!P('c0').inv.some((e) => e?.id === 'pearls'));
 });
 
-test('v42: T. Fnęg stoi 2 m dalej od windy towarowej i nie przechwytuje jej [E]', () => {
+test('v42: Właściciel sklepu stoi 2 m dalej od windy towarowej i nie przechwytuje jej [E]', () => {
   const { game } = setup(), R = game.map.rotex, d = Math.hypot(R.fneg.x - R.liftTop.x, R.fneg.z - R.liftTop.z);
   assert.ok(d > NPC_R + 1.5, `${d}`); assert.ok(d < NPC_R + SPOT_R + 1);
   assert.ok(!resolveCircle(game.map, R.fneg.x, R.fneg.z, 0.45, R.y + 0.5).hit);

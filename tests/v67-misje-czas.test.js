@@ -66,7 +66,7 @@ test('Łysy: po 15 min tablice są puste, a policjant drugi raz traktora nie dos
   ask(); assert.equal(g.lysy.state, 'active');
 });
 
-test('Ślusarz: 7 min po porażce, 15 po sukcesie', () => {
+test('Rybak: 7 min po porażce, 15 po sukcesie', () => {
   const c = makeGame({ config: { roundDurationSec: 7200 } }), g = c.game, M = g.mission;
   const n = g.map.mission.npc, ask = () => { at(c, 't0', n); g.handle('t0', { t: 'mission', a: 'start' }); g.handle('t0', { t: 'mission', a: 'accept' }); };
   ask(); assert.equal(M.state, 'active');

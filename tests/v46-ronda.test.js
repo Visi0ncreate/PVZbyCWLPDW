@@ -7,8 +7,8 @@ import { NpcSim } from '../shared/npcsim.js';
 
 const map = gameMap(), T = trafficOf(map), rounds = T.nodes.filter((n) => n.round);
 
-test('v46: Święcany nie mają pustego placu – każdy kwartał jest wolny od szosy i zabudowany', () => {
-  const t = map.towns.find((q) => q.name === 'Święcany');
+test('v46: Zielone Pola nie mają pustego placu – każdy kwartał jest wolny od szosy i zabudowany', () => {
+  const t = map.towns.find((q) => q.name === 'Zielone Pola');
   let blocks = 0; for (const d of t.districts) blocks += Math.round(d.hw * 2 / 52) * Math.round(d.hd * 2 / 52);
   assert.equal(map.sidewalks.filter((s) => s.town === t.id).length, blocks);
   assert.ok(map.buildings.some((b) => b.townId === t.id && b.x < t.minX + 52 && b.z > 364 && b.z < 416));

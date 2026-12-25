@@ -57,7 +57,7 @@ export class KombajnClient {
     const o = buildCharacter('civ', { seed: 4404, look: { Skin: 0xe3b48f, Hair: 0x0b0a0a, Shirt: 0xf5f5f4, Pants: 0x101113, Shoes: 0xe5e7eb, Accent: 0xd6d3d1 }, spec: { sex: 'm', outfit: 'hoodie', hair: 'short', beard: '', glasses: 0, pack: 0 } });
     setCharacterWeapon(o, null); o.add(blobShadow(0.9, 0.9)); o.scale.set(0.86, 1.1, 0.86);
     o.position.set(n.x, n.y, n.z); o.rotation.y = n.yaw;
-    const t1 = textSprite('Kombajn', { size: 34, color: '#bbf7d0', scale: 0.3 }); t1.position.y = 2.55; o.add(t1);
+    const t1 = textSprite('Włamywacz', { size: 34, color: '#bbf7d0', scale: 0.3 }); t1.position.y = 2.55; o.add(t1);
     if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.08; o.add(t2); }
     g.scene.add(o); g.baseNpcs.push({ obj: o, b: { team: 'civ', npc: n } }); this.npc = o;
   }
@@ -315,7 +315,7 @@ export class KombajnClient {
       return { text: t.k === 's' ? `[E] Przeszukaj ${SEARCH[t.i].name}` : `[E] Zabierz: ${it.name} (${fmtM(it.v)})${it.big ? ' · w ręce' : ` · kieszeń ${mine.length}/${K.POCKET_MAX}`}`, action: () => this.send('take', { k: t.k, i: t.i }) };
     }
     if (inside) return { text: kc.aw ? 'Domownik cię widzi! Wyjdź drzwiami, gdy się odblokują' : `Żółte kropki to rzeczy i schowki · kucaj [C] i podchodź blisko` };
-    if (at(this.M.npc, K.NPC_R)) return { text: '[E] Kombajn – zlecenie „Skok na domek”', action: () => this.open() };
+    if (at(this.M.npc, K.NPC_R)) return { text: '[E] Włamywacz – zlecenie „Skok na domek”', action: () => this.open() };
     return null;
   }
   sellContext(v, mine) {
@@ -328,7 +328,7 @@ export class KombajnClient {
   }
   copContext(H, inside, at, m, kc) {
     const g = this.g, me = g.me;
-    if (at(this.M.npc, K.NPC_R)) return { text: 'Kombajn: „Ja? Ja tu tylko na autobus czekam, panie władzo”.' };
+    if (at(this.M.npc, K.NPC_R)) return { text: 'Włamywacz: „Ja? Ja tu tylko na autobus czekam, panie władzo”.' };
     if (!this.active) return null;
     for (const p of g.players.values()) if (p.team === 'thieves' && !p.v && p.st !== 'jailed' && dist(p.x, p.z, me.x, me.z) <= g.setup.cuffRange && (p.st === 'downed' || p.stn || p.hp <= g.setup.cuffHpThreshold)) return null; // kajdanki mają pierwszeństwo
     if (H && at(inside ? H.inside : H.outside)) return { text: inside ? '[E] Wyjdź z domu' : '[E] Wejdź do okradanego domu', action: () => this.useDoor() };
@@ -349,8 +349,8 @@ export class KombajnClient {
     $('missionModal').querySelector('h2').textContent = 'Skok na domek';
     let status, can = false;
     if (this.active) status = 'Robota już trwa. Domek jest zaznaczony na mapie [M].';
-    else if (m.cd > 0) status = `Kombajn: „Teraz za gorąco”. Nowe zlecenie za ${fmtWait(m.cd)}.`;
-    else { status = 'Kombajn czeka na odpowiedź. Bierzesz?'; can = true; }
+    else if (m.cd > 0) status = `Włamywacz: „Teraz za gorąco”. Nowe zlecenie za ${fmtWait(m.cd)}.`;
+    else { status = 'Włamywacz czeka na odpowiedź. Bierzesz?'; can = true; }
     $('missionBody').innerHTML = `<p class="mission-quote">„Siema. Mam namiar na domek, właściciel śpi jak zabity. Bierzesz mojego pick-upa z przyczepką, wchodzisz na palcach i wynosisz wszystko, co ma jakąś wartość. Potem do lombardu. Tylko go nie obudź, bo cię tam zamknie i zadzwoni po psy.”</p>
       <ul class="mission-list"><li><b>Losowy domek</b> gdzieś na mapie: zielony znacznik i mapa [M]. <b>[E]</b> przy drzwiach – wejście</li>
       <li>W środku tylko <b>na kucaka [C]</b>. Hałasują: chodzenie i bieg, skok, zahaczenie niesioną rzeczą o ścianę lub mebel, cios, strzał. Pasek hałasu pełny = domownik się budzi</li>

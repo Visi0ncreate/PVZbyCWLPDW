@@ -30,9 +30,9 @@ test('fotoradary: brak ikony na mapie i napisu nad urządzeniem', () => {
   assert.ok(!readdirSync(new URL('../client/img/map/', import.meta.url)).includes('fotoradar.png'));
 });
 
-test('monitoring: jedna kamera w każdym mieście, w Jaśle na jubilera; maszt nie stoi na jezdni ani w budynku', () => {
+test('monitoring: jedna kamera w każdym mieście, w Jastrzębim Mieście na jubilera; maszt nie stoi na jezdni ani w budynku', () => {
   assert.deepEqual(cams.map((c) => c.town).sort(), map.towns.map((t) => t.name).sort());
-  assert.ok(cams.find((c) => c.town === 'Jasło').jeweler);
+  assert.ok(cams.find((c) => c.town === 'Jastrzębie Miasto').jeweler);
   for (const c of cams) {
     const m = c.mast; assert.ok(c.views.length >= 2);
     assert.ok(!map.buildings.some((b) => Math.abs(m.x - b.x) < b.w / 2 && Math.abs(m.z - b.z) < b.d / 2), `${c.town}: budynek`);

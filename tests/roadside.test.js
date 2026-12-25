@@ -12,8 +12,8 @@ import { makeGame } from './helpers.js';
 
 const map = generateMap(), { items } = roadsideOf(map);
 
-test('Szerzyny od strony Tatr: wjazd trafia prosto w ulicę, a auto jedzie bez podskoku i bez zderzeń', () => {
-  const [a, b] = SZERZYNY_TATRY.map((p) => px(...p)), t = map.towns.find((q) => q.name === 'Szerzyny');
+test('Ciche Wzgórza od strony Gorących Szczytów: wjazd trafia prosto w ulicę, a auto jedzie bez podskoku i bez zderzeń', () => {
+  const [a, b] = SZERZYNY_TATRY.map((p) => px(...p)), t = map.towns.find((q) => q.name === 'Ciche Wzgórza');
   assert.ok(map.roads.some((r) => r.kind === 'street' && r.town === t.id && Math.abs(r.az - b[1]) < 0.5 && Math.abs(r.bz - b[1]) < 0.5 && Math.min(r.ax, r.bx) === t.minX), 'na wprost ulicy');
   assert.ok(map.roadLines.some((l) => l.pts.length > 5 && l.pts.some((p) => p[0] === a[0] && p[1] === a[1])), 'skrzyżowanie z obwodnicą');
   for (const v of [12, 25, 38]) {
@@ -23,8 +23,8 @@ test('Szerzyny od strony Tatr: wjazd trafia prosto w ulicę, a auto jedzie bez p
   }
 });
 
-test('Szerzyny: na północno-zachodnim rogu nie ma już pustego placu', () => {
-  const t = map.towns.find((q) => q.name === 'Szerzyny');
+test('Ciche Wzgórza: na północno-zachodnim rogu nie ma już pustego placu', () => {
+  const t = map.towns.find((q) => q.name === 'Ciche Wzgórza');
   assert.ok(map.sidewalks.some((s) => s.town === t.id && s.x0 < t.minX + 10 && s.z0 < t.minZ + 10), 'kwartał w rogu miasta');
 });
 

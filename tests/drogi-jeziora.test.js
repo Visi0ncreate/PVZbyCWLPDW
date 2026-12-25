@@ -35,14 +35,14 @@ test('oba jeziora mają głęboką wodę, suchy brzeg i nie są morzem', () => {
   const [rx, rz] = map.rivers[1].pts.at(-1); assert.ok(lakeDist(map.lakes[0], rx, rz) < 0); // rzeka zaczyna się w jeziorze
 });
 
-test('między Szerzynami a jeziorem jest zwykły stok, bez skarpy', () => {
+test('między Cichymi Wzgórzami a jeziorem jest zwykły stok, bez skarpy', () => {
   for (let x = -350; x < -110; x += 4) for (let z = -400; z < -235; z += 4) {
     const g = Math.hypot(terrainAt(map, x + 4, z) - terrainAt(map, x, z), terrainAt(map, x, z + 4) - terrainAt(map, x, z)) / 4;
     assert.ok(g < 0.55, `nachylenie ${g.toFixed(2)} w ${x}, ${z}`);
   }
 });
 
-test('za Rotexem są góry niższe od Tatr, bez pionowych ścian', () => {
+test('za Cichym Sklepem są góry niższe od Gorących Szczytów, bez pionowych ścian', () => {
   let top = 0;
   for (let x = -560; x < 110; x += 4) for (let z = 410; z < 760; z += 4) {
     const h = terrainAt(map, x, z); top = Math.max(top, h);

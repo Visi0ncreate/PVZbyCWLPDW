@@ -91,10 +91,10 @@ function spawn(g, def, pos, y, extra = {}) {
 
 export function start(g, p) {
   const M = g.mission, def = g.map.mission;
-  if (!g.mine(p)) return g.notifyPlayer(p, { kind: 'error', text: 'Ślusarz nie ma zleceń dla policji.' });
+  if (!g.mine(p)) return g.notifyPlayer(p, { kind: 'error', text: 'Rybak nie ma zleceń dla policji.' });
   if (p.state !== 'alive' || p.vehicleId) return;
-  if (!npcNear(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do Ślusarza w porcie.' });
-  if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: 'Robota dla Ślusarza już trwa.' });
+  if (!npcNear(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do Rybaka w porcie.' });
+  if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: 'Robota dla Rybaka już trwa.' });
   if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Następne zlecenie za ${fmtWait(M.readyAt - g.now)}.` });
   // bus w hangarze (jeśli coś tam stoi, i tak go stawiamy – hangar jest pusty poza misją)
   if (g.missionStop) delete g.missionStop.mission; // v34: stary „strzał” policjanta nie liczy się do nowej roboty
@@ -103,7 +103,7 @@ export function start(g, p) {
   Object.assign(M, { state: 'active', stage: 'van', no: M.no + 1, by: p.id, vanId: v.id, boatId: null, planeId: null, startedAt: g.now, s: 0,
     alerted: false, planeAlerted: false, emptySince: g.now, parkedAt: 0 });
   g.notifyPlayer(p, { kind: 'mission', text: `Zlecenie przyjęte: ${def.name}. Bus czeka w starym hangarze obok. Jedź wyznaczoną trasą do latarni morskiej (na mapie [M]).`, ttl: 14 });
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} przyjął robotę dla Ślusarza: bus z portu do latarni, potem łódź i samolot.` });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} przyjął robotę dla Rybaka: bus z portu do latarni, potem łódź i samolot.` });
   return v;
 }
 
@@ -120,16 +120,16 @@ function finish(g, ok, why, crew = []) {
     const thieves = crew.filter((q) => q && g.mine(q));
     const payees = thieves.length ? thieves : [g.players.get(M.by)].filter(Boolean);
     const each = payees.length ? Math.floor(reward / payees.length) : 0;
-    for (const q of payees) { q.money += each; q.stolen += each; q.missions = (q.missions || 0) + 1; g.notifyPlayer(q, { kind: 'loot', text: `Ślusarz płaci: +${fmt(each)} gotówki dla ciebie.` }); }
+    for (const q of payees) { q.money += each; q.stolen += each; q.missions = (q.missions || 0) + 1; g.notifyPlayer(q, { kind: 'loot', text: `Rybak płaci: +${fmt(each)} gotówki dla ciebie.` }); }
     g.stats.missions = (g.stats.missions || 0) + 1;
     g.stats.totalLoot += each * payees.length;
     g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Samolot wylądował na dachu ${why}! ${fmt(reward)} gotówki dla załogi (${payees.map((q) => q.name).join(', ')}) i paralotnie.`, ttl: 14 });
     g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'mission', text: `Skradziony samolot wylądował na dachu ${why} – złodzieje wygrali tę robotę.` });
   } else {
     g.stats.missionsFailed = (g.stats.missionsFailed || 0) + 1;
-    g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `Robota dla Ślusarza nieudana: ${why}.` });
+    g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `Robota dla Rybaka nieudana: ${why}.` });
     if (M.alerted || M.planeAlerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'mission', text: `Akcja złodziei udaremniona: ${why}.` });
-    payStopper(g, 'mission', 'Robota dla Ślusarza');
+    payStopper(g, 'mission', 'Robota dla Rybaka');
   }
   return true;
 }
@@ -171,7 +171,7 @@ export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
       g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} rozbił kłódkę – łódź jest wolna! Płyń na pas startowy na morzu (na północ od wyspy).`, ttl: 10 });
     } else {
       M.stage = 'plane'; M.planeAlerted = true; M.emptySince = g.now;
-      g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} otworzył samolot! Leć nad Wieżę Zachodnią w Jaśle (zielony słup) – nad dachem samolot sam zaparkuje. Uważaj – każde uderzenie w budynek to wybuch!`, ttl: 16 });
+      g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} otworzył samolot! Leć nad Wieżę Zachodnią w Jastrzębim Mieście (zielony słup) – nad dachem samolot sam zaparkuje. Uważaj – każde uderzenie w budynek to wybuch!`, ttl: 16 });
       g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'mission', text: 'ZGŁOSZENIE: złodzieje kradną samolot z pasa startowego na morzu! Samolot widać na mapie [M].', x: v.x, z: v.z, ttl: 40 });
     }
     return true;
@@ -191,7 +191,7 @@ function landed(g, v, tower) {
       g.notifyPlayer(q, { kind: 'info', text: 'Brak miejsca w ekwipunku – paralotnia leży na dachu obok samolotu.' });
     }
   }
-  finish(g, true, `${tower.name.replace('Wieża', 'Wieży')} w Jaśle`, occ); // samolot znika, załoga wysiada na dach (vehicles.exit trzyma ją na dachu)
+  finish(g, true, `${tower.name.replace('Wieża', 'Wieży')} w Jastrzębim Mieście`, occ); // samolot znika, załoga wysiada na dach (vehicles.exit trzyma ją na dachu)
 }
 
 // v20: zejścia klatką schodową z dachu już nie ma – z wieżowca ucieka się tylko na lotni / paralotni

@@ -90,7 +90,7 @@ test('mapa: specjalne miejsca w miastach są od siebie odsunięte', () => {
   for (const c of Object.values(map.cityShops)) pts.push({ n: c.name, town: c.town, x: c.x, z: c.z });
   for (const c of map.cityGarages) pts.push({ n: 'garaż', town: c.town, x: c.x, z: c.z });
   for (const b of LY.boards) pts.push({ n: 'billboard', town: b.town, x: b.x, z: b.z });
-  for (const w of map.towers) pts.push({ n: w.name, town: 'Jasło', x: w.x, z: w.z, tower: true });
+  for (const w of map.towers) pts.push({ n: w.name, town: 'Jastrzębie Miasto', x: w.x, z: w.z, tower: true });
   for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
     const a = pts[i], b = pts[j];
     if (a.town !== b.town || (a.tower && b.tower)) continue;

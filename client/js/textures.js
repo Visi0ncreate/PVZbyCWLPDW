@@ -260,7 +260,7 @@ export function signAtlas() {
 }
 export function fuelPriceTexture() { // pylon stacji: logo i ceny paliw
   return memo('fuelPrices', () => {
-    const [c, x] = canvas(256, 512); x.fillStyle = '#c8161d'; x.fillRect(0, 0, 256, 150); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 78px Rajdhani, system-ui, sans-serif'; x.fillText('ORLEN', 128, 82);
+    const [c, x] = canvas(256, 512); x.fillStyle = '#c8161d'; x.fillRect(0, 0, 256, 150); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 62px Rajdhani, system-ui, sans-serif'; x.fillText('STACJA', 128, 50); x.fillText('PALIW', 128, 108);
     x.fillStyle = '#f2f2ef'; x.fillRect(0, 150, 256, 362);
     [['95', '6,29', '#2f8f3a'], ['98', '6,99', '#1f5fa8'], ['ON', '6,45', '#1b1b1b'], ['LPG', '2,89', '#d08a12']].forEach(([n, v, k], i) => { const y = 164 + i * 86; x.fillStyle = k; x.fillRect(12, y, 84, 70); x.fillStyle = '#fff'; x.font = '700 44px Rajdhani, system-ui, sans-serif'; x.fillText(n, 54, y + 38); x.fillStyle = '#15181b'; x.fillRect(104, y, 140, 70); x.fillStyle = '#ffcf4a'; x.font = '700 56px Rajdhani, system-ui, sans-serif'; x.fillText(v, 174, y + 38); });
     return toTex(c, { repeat: false });

@@ -10,9 +10,9 @@ const QUALITY = process.argv[2] || 'high';
 const OUT = process.argv[3];
 const SPOTS = [ // nazwa, funkcja wyznaczająca pozycję gracza i kierunek kamery z mapy
   ['Komenda (start policji)', 'm => ({ x: m.bases.police.x, z: m.bases.police.z, yaw: m.bases.police.facing, pitch: 0.15 })'],
-  ['Jasło – centrum', 'm => { const t = m.towns.find(t => t.name.startsWith("Jasło")) || m.towns[0]; return { x: t.x, z: t.z, yaw: 0.7, pitch: 0.12 }; }'],
-  ['Gamrat – centrum', 'm => { const t = m.towns.find(t => t.name.startsWith("Gamrat")) || m.towns[1]; return { x: t.x, z: t.z, yaw: 2.2, pitch: 0.12 }; }'],
-  ['Bieździadka (farma)', 'm => ({ x: m.farms[0].x - 30, z: m.farms[0].z + 30, yaw: 2.4, pitch: 0.1 })'],
+  ['Jastrzębie Miasto – centrum', 'm => { const t = m.towns.find(t => t.name.startsWith("Jastrzębie")) || m.towns[0]; return { x: t.x, z: t.z, yaw: 0.7, pitch: 0.12 }; }'],
+  ['Strefa Przemysłowa – centrum', 'm => { const t = m.towns.find(t => t.name.startsWith("Strefa")) || m.towns[1]; return { x: t.x, z: t.z, yaw: 2.2, pitch: 0.12 }; }'],
+  ['Leśna Osada (farma)', 'm => ({ x: m.farms[0].x - 30, z: m.farms[0].z + 30, yaw: 2.4, pitch: 0.1 })'],
   ['Widok na wulkan', 'm => ({ x: m.volcano.x + 260, z: m.volcano.z + 260, yaw: -2.36, pitch: -0.05 })'],
 ];
 

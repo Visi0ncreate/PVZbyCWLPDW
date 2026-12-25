@@ -66,5 +66,5 @@ test('przystanki: na chodniku lub poboczu, nie w budynku i w odstępach', () => 
 
 test('gra: snapshot z autami NPC w mieście mieści się w budżecie danych', () => {
   const { game, advance, msgs, place } = makeGame({ thieves: 1, police: 1 }), t = game.map.towns[1]; place('c0', t.x, t.z); advance(20); game.broadcastSnapshots();
-  const n = msgs('c0', 's').at(-1).n; assert.ok(n.c.length / 6 >= 3, 'auta w Jaśle'); assert.ok(JSON.stringify(n.c).length < 1500);
+  const n = msgs('c0', 's').at(-1).n; assert.ok(n.c.length / 6 >= 3, 'auta w Jastrzębim Mieście'); assert.ok(JSON.stringify(n.c).length < 1500);
 });

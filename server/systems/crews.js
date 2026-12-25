@@ -43,7 +43,7 @@ export function step(g, key, fn) {
     const M = g[key];
     // plakaty Łysego nie mają limitu czasu – porzucone zlecenie nie może blokować reszty ekip
     if (key === 'lysy' && busy(M) && g.now - M.sideAt > g.cfg.crewLysyMaxSec) {
-      g.notifyTeam('thieves', { kind: 'heistFail', text: 'Łysy stracił cierpliwość – zlecenie „Na kopaninach” przepadło i wróci za ' + fmtWait(g.cfg.missionFailSec) + '.' });
+      g.notifyTeam('thieves', { kind: 'heistFail', text: 'Łysy stracił cierpliwość – zlecenie „W Cichej Kniei” przepadło i wróci za ' + fmtWait(g.cfg.missionFailSec) + '.' });
       expire(g);
     }
   });
