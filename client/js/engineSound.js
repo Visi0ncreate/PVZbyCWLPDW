@@ -1,19 +1,21 @@
 // Dźwięk silnika: który silnik ma pojazd i jakie ma obroty przy danej prędkości (bez WebAudio, więc da się to testować).
-import { BANK } from './soundBank.js';
+import { ENGINES } from './engineBank.js';
 
-// idle / load – nagrania wolnych obrotów i silnika pod obciążeniem, pitch – cięższy pojazd brzmi niżej.
 const STRONG = {
-  muscle: 'v8', armored: 'v8', suv: 'v8', taran: 'v8', pickup: 'v8', wywrotka: 'v8', // mocne i ciężkie: gardłowe V8
-  coupe: 'sport', super: 'sport', wicher: 'sport', // najszybsze: wysoki, sportowy silnik z turbo
+  muscle: 'v8', armored: 'v8', suv: 'v8', taran: 'v8', pickup: 'v8', wywrotka: 'v8', // mocne i ciężkie: bulgoczące V8
+  coupe: 'sport', super: 'sport', wicher: 'sport', // najszybsze: sześć cylindrów, wyższe obroty
+  ursus: 'twin', moto_chopper: 'twin', moto_tour: 'twin', // dwa cylindry: „pyr-pyr”
+  moto_small: 'single', moto_dirt: 'single', // jeden cylinder
 };
-const PITCH = { wywrotka: 0.72, van: 0.88, ursus: 0.62, armored: 0.9, moto_chopper: 0.72, moto_tour: 0.85, moto_small: 1.15, moto_dirt: 1.1 };
-const SINGLE = { moto: ['moto', 0.7, 2.1], boat: ['boat', 0.65, 1.35], heli: ['heli', 0.92, 1.12], plane: ['plane', 0.75, 1.3] }; // jedno nagranie: tempo od–do
+const PITCH = { wywrotka: 0.75, van: 0.88, armored: 0.9, ursus: 0.8 }; // cięższy pojazd brzmi niżej
+const SINGLE = { boat: [0.65, 1.35], heli: [0.92, 1.12], plane: [0.75, 1.3] }; // jedno nagranie: tempo od–do
 
+/** layers – pętle od najniższych obrotów; rpm to obroty, przy których pętla brzmi w swoim tempie. */
 export function engineProfile(def) {
-  const kind = def?.kind || 'car', pitch = PITCH[def?.body] || 1, one = SINGLE[kind];
-  if (one) return { kind, name: one[0], idle: one[0], load: null, from: one[1] * pitch, to: one[2] * pitch };
-  const name = STRONG[def?.body] || 'eng';
-  return { kind, name, idle: `${name}_idle`, load: `${name}_load`, pitch, hzIdle: BANK[`${name}_idle`].hz, hzLoad: BANK[`${name}_load`].hz };
+  const kind = def?.kind || 'car', one = SINGLE[kind], pitch = PITCH[def?.body] || 1;
+  if (one) return { kind, name: kind, layers: [{ file: kind, rpm: 1 }], from: one[0], to: one[1], pitch };
+  const name = STRONG[def?.body] || (kind === 'moto' ? 'moto' : 'eng'), layers = ENGINES[name];
+  return { kind, name, layers, from: layers[0].rpm, to: layers.at(-1).rpm, pitch };
 }
 
 // Górne granice biegów jako część prędkości maksymalnej.
@@ -27,12 +29,10 @@ export function nextGear(gear, k) {
 /** Obroty 0 (wolne) – 1 (czerwone pole). k = prędkość / prędkość maksymalna. */
 export const revsAt = (gear, k) => Math.min(1, Math.max(0, k / GEARS[gear]));
 
-/** Tempo i udział obu nagrań przy obrotach r i gazie 0–1. */
+/** Tempo i głośność każdej pętli przy obrotach r i gazie 0–1; słychać najwyżej dwie sąsiednie. */
 export function engineMix(p, r, throttle) {
-  const gain = 0.6 + 0.4 * throttle;
-  if (!p.load) return { idleRate: p.from + (p.to - p.from) * r, idleGain: gain * (0.75 + 0.25 * r), loadRate: 1, loadGain: 0 };
-  const hz = p.hzIdle + (p.hzLoad * 1.4 - p.hzIdle) * r; // wysokość dźwięku rośnie równo z obrotami
-  const a = p.hzIdle * 1.25, b = p.hzLoad * 0.85, t = Math.min(1, Math.max(0, (hz - a) / (b - a))), w = t * t * (3 - 2 * t);
-  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v)) * p.pitch;
-  return { idleRate: clamp(hz / p.hzIdle, 0.8, 1.9), loadRate: clamp(hz / p.hzLoad, 0.55, 1.45), idleGain: gain * Math.cos(w * Math.PI / 2), loadGain: gain * Math.sin(w * Math.PI / 2) * (0.85 + 0.35 * r) };
+  const rpm = p.from + (p.to - p.from) * r, gain = (0.6 + 0.4 * throttle) * (0.8 + 0.3 * r) * (p.layers.length > 1 ? 1 : 0.7), L = p.layers;
+  let i = 0; while (i < L.length - 2 && rpm > L[i + 1].rpm) i++;
+  const t = L.length > 1 ? Math.min(1, Math.max(0, Math.log(rpm / L[i].rpm) / Math.log(L[i + 1].rpm / L[i].rpm))) : 0;
+  return L.map((l, n) => ({ rate: Math.min(2.5, Math.max(0.4, rpm / l.rpm * p.pitch)), gain: gain * (n === i ? Math.cos(t * Math.PI / 2) : n === i + 1 ? Math.sin(t * Math.PI / 2) : 0) }));
 }

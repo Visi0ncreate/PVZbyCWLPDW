@@ -1,14 +1,7 @@
 // Plik tworzy tools/sounds/build.py: nie zmieniaj ręcznie.
-// loop – długość pętli w sekundach, hz – wysokość nagranego silnika, files – warianty losowane przy odtwarzaniu.
+// loop – długość pętli w sekundach, files – warianty losowane przy odtwarzaniu.
 export const LOOP_START = 0.15;
 export const BANK = {
-  eng_idle: {"loop": 2.5407, "hz": 37},
-  eng_load: {"loop": 2.82558, "hz": 114},
-  v8_idle: {"loop": 2.85209, "hz": 57},
-  v8_load: {"loop": 2.61395, "hz": 125},
-  sport_idle: {"loop": 2.64571, "hz": 42},
-  sport_load: {"loop": 1.38522, "hz": 138},
-  moto: {"loop": 2.54311, "hz": 62},
   heli: {"loop": 4.83925},
   boat: {"loop": 3.34728},
   plane: {"loop": 3.85905},

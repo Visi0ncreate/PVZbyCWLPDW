@@ -1,5 +1,6 @@
 // Dźwięki gry: nagrania z client/sfx (spis w soundBank.js, tworzy go tools/sounds/build.py), a krótkie sygnały interfejsu liczy WebAudio.
 import { BANK, LOOP_START } from './soundBank.js';
+import { ENGINES } from './engineBank.js';
 import { engineProfile, nextGear, revsAt, engineMix } from './engineSound.js';
 
 let ctx = null, master = null;
@@ -37,7 +38,8 @@ export const musicOut = () => musicBus;
 
 // ---- Nagrania: wczytywane raz, po pierwszym kliknięciu. Dopóki plik się nie wczyta, dany dźwięk po prostu milczy.
 const bufs = {};
-export const bankFiles = () => Object.entries(BANK).flatMap(([k, b]) => b.files || [k]);
+const LOOPS = { ...Object.fromEntries(Object.entries(BANK).filter(([, b]) => b.loop).map(([k, b]) => [k, b.loop])), ...Object.fromEntries(Object.values(ENGINES).flat().map((l) => [l.file, l.loop])) };
+export const bankFiles = () => [...Object.entries(BANK).flatMap(([k, b]) => b.files || [k]), ...Object.values(ENGINES).flat().map((l) => l.file)];
 function loadBank() {
   for (const f of bankFiles()) fetch(`sfx/${f}.mp3`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
     .then((ab) => ctx.decodeAudioData(ab)).then((b) => { bufs[f] = b; }).catch((e) => console.warn('dźwięk', f, e));
@@ -58,14 +60,14 @@ function play(name, gain, { rate = 1, vary = 0.04, far = null, bus = sfxBus, at 
 /** Pętla bez szwu: plik ma z obu stron zapas tej samej pętli, więc opóźnienie kodera MP3 nie przeszkadza. */
 function loopSource(name) {
   if (!bufs[name]) return null;
-  const src = ctx.createBufferSource(); src.buffer = bufs[name]; src.loop = true; src.loopStart = LOOP_START; src.loopEnd = LOOP_START + BANK[name].loop;
+  const src = ctx.createBufferSource(); src.buffer = bufs[name]; src.loop = true; src.loopStart = LOOP_START; src.loopEnd = LOOP_START + LOOPS[name];
   return src;
 }
 /** Stale grająca pętla z własną głośnością i filtrem; null, dopóki nagranie się nie wczyta. */
 function startLoop(name, bus = sfxBus) {
   const src = loopSource(name); if (!src) return null;
   const lp = ctx.createBiquadFilter(), g = ctx.createGain(); lp.type = 'lowpass'; lp.frequency.value = 16000; g.gain.value = 0;
-  src.connect(lp).connect(g).connect(bus); src.start(0, LOOP_START + Math.random() * BANK[name].loop);
+  src.connect(lp).connect(g).connect(bus); src.start(0, LOOP_START + Math.random() * LOOPS[name]);
   return { src, lp, g, stop() { src.stop(); src.onended = () => g.disconnect(); } };
 }
 
@@ -112,7 +114,7 @@ export function setSiren(vol, fast = false) {
   if (vol <= 0.01) { const s = sirens; sirens = null; setTimeout(() => { s.wail.stop(); s.yelp.stop(); }, 900); }
 }
 
-// Silnik: dwa nagrania (wolne obroty i obciążenie), których tempo i udział zależą od obrotów, biegu i gazu.
+// Silnik: kilka pętli z różnych obrotów, których tempo i udział zależą od obrotów, biegu i gazu.
 class Engine {
   constructor(level) { this.level = level; this.gear = 0; this.thr = 0; this.r = 0; }
   drop(tail = 0.6) { const L = this.loops; this.loops = null; this.id = null; this.gear = 0; this.r = 0; if (!L) return; for (const l of L) l.g.gain.setTargetAtTime(0, ctx.currentTime, tail / 5); setTimeout(() => L.forEach((l) => l.stop()), tail * 1000 + 200); }
@@ -120,7 +122,7 @@ class Engine {
     if (!def || vol <= 0.01) { this.drop(); return; }
     if (this.id !== def.id) { this.drop(0.25); this.p = engineProfile(def); }
     if (!this.loops) {
-      const names = [this.p.idle, this.p.load].filter(Boolean); if (names.some((n) => !bufs[n])) return;
+      const names = this.p.layers.map((l) => l.file); if (names.some((n) => !bufs[n])) return;
       this.loops = names.map((n) => startLoop(n)); this.id = def.id; this.t = ctx.currentTime;
     }
     const t = ctx.currentTime, dt = Math.min(0.1, t - this.t), k = Math.abs(speed) * 3.6 / (def.maxSpeed || 120); this.t = t;
@@ -128,17 +130,16 @@ class Engine {
     if (gear > this.gear) this.shift = t; this.gear = gear; // zmiana biegu w górę: na chwilę odpuszczony gaz
     this.thr += ((t - (this.shift ?? -9) < 0.14 ? 0 : throttle) - this.thr) * Math.min(1, dt * 9);
     this.r += ((gears ? revsAt(gear, k) : Math.min(1, k)) - this.r) * Math.min(1, dt * 12);
-    const m = engineMix(this.p, this.r, this.thr), set = (a, v) => a.setTargetAtTime(v, t, 0.04), [idle, load] = this.loops;
-    set(idle.src.playbackRate, m.idleRate); set(idle.g.gain, m.idleGain * this.level * vol);
-    if (load) { set(load.src.playbackRate, m.loadRate); set(load.g.gain, m.loadGain * this.level * vol); }
-    const cut = (1100 + 5000 * this.thr + 6000 * this.r) * (0.25 + 0.75 * vol * vol); for (const l of this.loops) set(l.lp.frequency, cut);
+    const m = engineMix(this.p, this.r, this.thr), set = (a, v) => a.setTargetAtTime(v, t, 0.04);
+    this.loops.forEach((l, i) => { set(l.src.playbackRate, m[i].rate); set(l.g.gain, m[i].gain * this.level * vol); });
+    const cut = (this.p.kind === 'car' || this.p.kind === 'moto' ? 900 + 3200 * this.thr + 2500 * this.r : 1100 + 5000 * this.thr + 6000 * this.r) * (0.25 + 0.75 * vol * vol); for (const l of this.loops) set(l.lp.frequency, cut);
   }
 }
 let mine = null, other = null;
 /** Silnik mojego pojazdu. def = null, gdy nie prowadzę; speed w m/s, throttle 0..1. */
-export function setEngine(def, speed = 0, throttle = 0) { if (ctx) (mine ||= new Engine(0.42)).set(def, speed, throttle, 1); }
+export function setEngine(def, speed = 0, throttle = 0) { if (ctx) (mine ||= new Engine(0.6)).set(def, speed, throttle, 1); }
 /** Silnik najbliższego pojazdu innego gracza; vol 0..1 z odległości. */
-export function setOtherEngine(def, speed = 0, vol = 0) { if (ctx) (other ||= new Engine(0.4)).set(def, speed, 0.8, vol); }
+export function setOtherEngine(def, speed = 0, vol = 0) { if (ctx) (other ||= new Engine(0.56)).set(def, speed, 0.8, vol); }
 
 // Pisk opon (poślizg, hamulec ręczny), głośność 0..1.
 let skid = null;

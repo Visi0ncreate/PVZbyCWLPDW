@@ -36,7 +36,9 @@ def seam(x, F=0.08, lo=0.7):
 
 bank = {}
 OUT.mkdir(exist_ok=True)
-for old in OUT.glob('*.mp3'): old.unlink()
+ENGINES = {f.name for k in ('eng', 'v8', 'sport', 'moto', 'twin', 'single') for f in OUT.glob(f'{k}_*.mp3')}  # silniki robi engines.py
+for old in OUT.glob('*.mp3'):
+    if old.name not in ENGINES: old.unlink()
 for name, c in CLIPS.items():
     files = []
     for n, gid in enumerate(c['ids']):
@@ -49,7 +51,7 @@ for name, c in CLIPS.items():
             y = np.tanh(y / rms(y) * 0.16 * 1.3) / 1.3
             y *= 0.16 / rms(y); y *= min(1, 0.97 / abs(y).max())
             p = int(PAD * SR); t = np.tile(y, 3); save(name, t[len(y) - p:2 * len(y) + p])
-            bank[name] = {'loop': round(len(y) / SR, 5), **({'hz': c['hz']} if 'hz' in c else {})}
+            bank[name] = {'loop': round(len(y) / SR, 5)}
             print(f'{name:14s} pętla {len(y)/SR:.2f}s zgodność szwu {q:.2f}'); continue
         if 'steps' in c:  # nagranie chodu: tnie na pojedyncze kroki
             e = np.convolve(filt(x, 'highpass', 150) ** 2, np.ones(441) / 441, 'same'); order, peaks = np.argsort(e)[::-1], []
@@ -66,7 +68,7 @@ for name, c in CLIPS.items():
         for f, x in zip(names, files): save(f, x)
         bank[name] = {'files': names} if len(names) > 1 else {}
         print(f'{name:14s} {len(files)} szt. ' + ' '.join(f'{len(x)/SR:.2f}s/{20*np.log10(rms(x)):.0f}dB' for x in files))
-js = '// Plik tworzy tools/sounds/build.py: nie zmieniaj ręcznie.\n// loop – długość pętli w sekundach, hz – wysokość nagranego silnika, files – warianty losowane przy odtwarzaniu.\n'
+js = '// Plik tworzy tools/sounds/build.py: nie zmieniaj ręcznie.\n// loop – długość pętli w sekundach, files – warianty losowane przy odtwarzaniu.\n'
 js += f'export const LOOP_START = {PAD};\nexport const BANK = {{\n' + ''.join(f"  {k}: {json.dumps(v)},\n" for k, v in bank.items()) + '};\n'
 (ROOT / 'client/js/soundBank.js').write_text(js)
 print('razem', sum(f.stat().st_size for f in OUT.glob('*.mp3')) // 1024, 'KB')

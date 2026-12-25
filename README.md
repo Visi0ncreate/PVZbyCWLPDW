@@ -484,10 +484,10 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 
 ### Nowości v73 – realistyczne dźwięki
 
-- **Silniki:** zwykłe auta, V8 (mocne i ciężkie: muscle, SUV-y, pickup, opancerzone) i sportowy z turbo (najszybsze), osobno motocykl, łódź, helikopter i samolot. Silnik ma biegi, reaguje na gaz i przechodzi płynnie między dwoma nagraniami (`client/js/engineSound.js`). Słychać też najbliższe auto innego gracza.
+- **Silniki aut i motocykli** liczy model fizyczny (`tools/sounds/engines.py`): wybuchy w cylindrach, rury wydechowe i tłumik, więc silnik mruczy i nie szumi. Jest sześć: zwykły, V8 (mocne i ciężkie auta), sportowy (najszybsze), motocykl sportowy, dwucylindrowy (chopper, turystyczny, traktor) i jednocylindrowy (małe i terenowe motocykle). Każdy ma pętle z pięciu zakresów obrotów, biegi i reakcję na gaz (`client/js/engineSound.js`). Łódź, helikopter i samolot to nagrania. Słychać też najbliższe auto innego gracza.
 - **Syrena** zawodzi powoli, a w pościgu i przy szybkiej jeździe na sygnale przechodzi w szybką modulację. **Strzały** różnią się zależnie od broni, z daleka zostaje głuchy huk. **Kroki** brzmią inaczej na asfalcie i na trawie. Do tego wybuchy z bliska i z daleka, zderzenia, szyby, drzwi, klakson, pisk opon, plusk, przeładowanie, deszcz i wiatr.
 - Pliki: `client/sfx/`, spis `client/js/soundBank.js` (tworzy go `tools/sounds/build.py`), opisy użyte do generowania: `tools/sounds/prompts.json`.
-- **Licencja:** dźwięki powstały na darmowym planie ElevenLabs, więc są tylko do użytku niekomercyjnego i wymagają podpisu „elevenlabs.io” (jest w Ustawienia → Dźwięk). Przed sprzedażą gry trzeba je wygenerować ponownie na płatnym planie.
+- **Licencja:** dźwięki poza silnikami aut i motocykli powstały na darmowym planie ElevenLabs, więc są tylko do użytku niekomercyjnego i wymagają podpisu „elevenlabs.io” (jest w Ustawienia → Dźwięk). Przed sprzedażą gry trzeba je wygenerować ponownie na płatnym planie.
 - Testy: `tests/v73-dzwieki.test.js`.
 
 ### Nowości v72 – twarde auta NPC i kradzież radiowozów
@@ -900,7 +900,7 @@ Każdy złodziej ma własny pasek obławy 0–5 (fioletowy, pod minimapą). Pase
 | Modele 3D | Postać ludzka ze szkieletem (≈1 500 trójkątów), 8 nadwozi aut, 6 motocykli i helikopter z .glb. 26 pojazdów gry korzysta z tych nadwozi (kolor lakieru, pasy i koguty zależą od drużyny). Bronie są nadal z brył. | Jeśli pliki .glb się nie wczytają, gra użyje starych modeli z brył (gra dalej działa). |
 | Animacje | Szkieletowe z Blendera: bezczynność, chód, bieg, celowanie, przeładowanie, cios, siedzenie (motocykl), machanie (NPC). Nogi i ręce są animowane osobno, więc postać celuje w biegu. | Powalenie to obrócenie modelu (bez osobnej animacji upadku). |
 | NPC | Od v6 przechodniów i ruch uliczny liczy serwer – wszyscy widzą to samo. Serwer wysyła tylko NPC w promieniu ok. 200 m (piesi) i 500 m (auta) od gracza. | Kierowca zgłasza potrącenie / zderzenie, serwer sprawdza odległość i prędkość. Potrącenie przechodnia nie daje kar ani punktów. |
-| Dźwięk | Od v73 nagrania z ElevenLabs w `client/sfx` (silniki, syreny, strzały, kroki, wybuchy). Sygnały interfejsu dalej liczy WebAudio. | Ok. 1,4 MB, pobierane po pierwszym kliknięciu. |
+| Dźwięk | Od v73 pliki w `client/sfx`: silniki z własnego modelu, reszta z ElevenLabs (syreny, strzały, kroki, wybuchy). Sygnały interfejsu dalej liczy WebAudio. | Ok. 1,8 MB, pobierane po pierwszym kliknięciu. |
 | „Outlaw Chopper – dużo miejsca na łup” | Odwzorowane jako 2 miejsca i bardzo wysoka wytrzymałość jak na motor. | Gra nie ma limitu pojemności łupu, więc „pojemność” przełożyłem na przeżywalność. |
 | Kaucja bez łupu | Minimalna kaucja $1 000 (`bailMin`). | Inaczej złodziej, który nic nie ukradł, wychodziłby za $0 od razu. Ustaw `bailMin: 0`, aby wyłączyć. |
 | Uzbrojenie helikoptera | Sky Sentinel nie ma broni. Pasażerowie (nie piloci) mogą strzelać z własnej broni z każdego pojazdu. | Kierowca/pilot nie strzela. |
