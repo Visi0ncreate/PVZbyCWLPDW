@@ -6,6 +6,7 @@ import { WALL_T, DOOR_H } from '/shared/map.js';
 import * as TX from './textures.js';
 import { Geo, WHITE, TILE, Z4, gbox, cbox, slab, hb } from './geo.js';
 import { lam, std, facadeMaterial } from './materials.js';
+import { Reliefs, ReliefField, DOOR_COLORS } from './relief.js';
 import { cityGarageShell } from './cityGarage.js';
 
 const ROOF_COLORS = { // stonowane kolory dachówek, papy i blachy
@@ -29,7 +30,7 @@ function isBlok(b) {
 const matCache = new Map();
 function facade(style, variant) {
   const k = style + variant;
-  if (!matCache.has(k)) matCache.set(k, facadeMaterial(TX.facadeMaps(style, variant), { rooms: style !== 'wall' }));
+  if (!matCache.has(k)) matCache.set(k, facadeMaterial(TX.facadeMaps(style, variant), { glass: style !== 'wall' }));
   return matCache.get(k);
 }
 // Naturalniejsze kolory ścian: jaskrawe barwy z danych mapy są przygaszane i rozjaśniane.
@@ -58,14 +59,23 @@ function blokPaint(b, col, G, W, balconies, variant) {
   };
 }
 
+// Ściana z oknami: ta sama siatka co zwykle, a przy okazji lista okien do wypukłych ram (relief.js)
+function reliefGeo(relief, key, owner = null) {
+  const g = new Geo(), wall = g.wall; g.wall = (x0, z0, x1, z1, yb, yt, col, o = {}) => { wall.call(g, x0, z0, x1, z1, yb, yt, col, o); relief.wall(key, x0, z0, x1, z1, yb, yt, { ...o, tile: o.tile || TILE }, owner); };
+  return g;
+}
+// rysunek drzwi z daleka jest dębowy; odcień zbliża go do koloru skrzydła z bliska
+const DOOR_TINT = DOOR_COLORS.map((c) => { const q = new THREE.Color(c), o = new THREE.Color(DOOR_COLORS[0]); return new THREE.Color(Math.min(3, q.r / o.r), Math.min(4, q.g / o.g), Math.min(8, q.b / o.b)); });
+
 export function buildBuildings(root, map) {
   const walls = new Map(); // "styl:wariant" albo "g:rodzaj parteru" -> Geo
   const tiles = new Geo(), sheet = new Geo(), flatG = new Geo(), doors = new Geo(), gables = new Map(), plinth = new Geo(), deco = new Geo(), gloss = new Geo(), signs = new Geo(), awn = new Geo();
-  const G = (key) => { if (!walls.has(key)) walls.set(key, new Geo()); return walls.get(key); };
+  const relief = new Reliefs(); // v76: wypukłe okna i drzwi – każda ściana z oknami zgłasza swoje kafle
+  const G = (key) => { if (!walls.has(key)) walls.set(key, reliefGeo(relief, key)); return walls.get(key); };
   const col = new THREE.Color(), rc = new THREE.Color(), enterables = [];
   const districtOf = (b) => { const t = map.towns[b.townId]; const d = t?.districts.find((q) => Math.abs(b.x - q.cx) <= q.hw && Math.abs(b.z - q.cz) <= q.hd); return d?.type; };
   for (const b of map.buildings) {
-    if (b.enter) { enterables.push(buildEnterable(root, map, b)); continue; }
+    if (b.enter) { enterables.push(buildEnterable(root, map, b, relief)); continue; }
     if (b.kind === 'cityGarage') { cityGarageShell(b, map.cityGarages.find((c) => c.buildingId === b.id), { G, deco, gloss, flatG }); continue; } // v68
     const blok = isBlok(b), style = blok ? 'blok' : facadeStyle(b), R = (k) => hb(b.id, k), tc = new THREE.Color(TRIMS[Math.floor(R(2) * TRIMS.length)]);
     wallColor(b, style, col);
@@ -101,10 +111,11 @@ export function buildBuildings(root, map) {
         if (paint) paint(ax, az, bx, bz, yb, yt, isFront, tile, n, floors); else W.wall(ax, az, bx, bz, yb, yt, col, { vBase: b.y0, tile });
         // drzwi na granicy dwóch kafli (między oknami)
         if (isFront && b.kind !== 'wall' && b.kind !== 'hall' && len > 3) {
-          const a = tile.w * Math.max(n > 1 ? 1 : 0.5, Math.round(n / 2)), ux = (bx - ax) / len, uz = (bz - az) / len, P = (q, o, y) => [ax + ux * q + fx * o, y, az + uz * q + fz * o], hw = 0.6, y = b.y0 + 0.16;
-          doors.quad(P(a - hw, 0.07, y), P(a + hw, 0.07, y), P(a + hw, 0.07, y + 2.3), P(a - hw, 0.07, y + 2.3), [fx, 0, fz], [[0, 0], [1, 0], [1, 1], [0, 1]], WHITE);
-          for (const q of [-hw - 0.08, hw + 0.08]) cboxAlong(deco, P(a + q, 0.06, 0), ux, 0.16, 0.2, y, 2.38, SOFFIT);
-          cboxAlong(deco, P(a, 0.06, 0), ux, 1.52, 0.2, y + 2.3, 0.16, SOFFIT); cboxAlong(deco, P(a, 0.5, 0), ux, 1.9, 1.0, b.y0, 0.16, PLINTH);
+          const a = tile.w * Math.max(n > 1 ? 1 : 0.5, Math.round(n / 2)), ux = (bx - ax) / len, uz = (bz - az) / len, P = (q, o, y) => [ax + ux * q + fx * o, y, az + uz * q + fz * o], hw = 0.6, y = b.y0 + 0.16, dk = Math.floor(R(44) * DOOR_COLORS.length);
+          doors.quad(P(a - hw, 0.07, y), P(a + hw, 0.07, y), P(a + hw, 0.07, y + 2.3), P(a - hw, 0.07, y + 2.3), [fx, 0, fz], [[0, 0], [1, 0], [1, 1], [0, 1]], DOOR_TINT[dk]);
+          const dp = P(a - hw, 0.12, y); relief.put('door:' + dk, dp[0], dp[1], dp[2], ux, uz, hw * 2, 2.3);
+          for (const q of [-hw - 0.08, hw + 0.08]) cboxAlong(deco, P(a + q, 0.06, 0), ux, 0.16, 0.36, y, 2.38, SOFFIT);
+          cboxAlong(deco, P(a, 0.06, 0), ux, 1.52, 0.38, y + 2.3, 0.16, SOFFIT); cboxAlong(deco, P(a, 0.5, 0), ux, 1.9, 1.0, b.y0, 0.16, PLINTH);
           if (house) { const yh = y + 2.95; slab(deco, deco, [P(a - 1.05, 1.15, yh - 0.3), P(a + 1.05, 1.15, yh - 0.3), P(a + 1.05, 0.02, yh), P(a - 1.05, 0.02, yh)], Z4, tc, SOFFIT, 0.09); }
         }
       }
@@ -142,7 +153,7 @@ export function buildBuildings(root, map) {
   const overlay = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
   for (const [key, geo] of walls) {
     const [s, v] = key.split(':');
-    solid(geo, s === 'g' ? facadeMaterial(TX.groundMaps(v), { rooms: false }) : facade(s, +v));
+    solid(geo, s === 'g' ? facadeMaterial(TX.groundMaps(v), { glass: true, cols: 2 }) : facade(s, +v));
   }
   const rt = TX.roofTileMaps();
   solid(tiles, std({ map: rt.map, normalMap: rt.normal, roughness: 0.8 }));
@@ -152,6 +163,7 @@ export function buildBuildings(root, map) {
   solid(plinth, lam()); solid(deco, lam());
   solid(gloss, std({ roughness: 0.12, metalness: 0.75 }), false);
   solid(awn, lam({ side: THREE.DoubleSide }));
+  const rm = lam(); for (const [key, list] of relief.sets) (root.userData.reliefs ||= []).push(new ReliefField(root, list, key, rm));
   if (!signs.empty) root.add(new THREE.Mesh(signs.build(), lam({ map: TX.signAtlas(), ...overlay })));
   if (!doors.empty) root.add(new THREE.Mesh(doors.build(), lam({ map: TX.doorTexture(), ...overlay })));
   return enterables;
@@ -282,11 +294,12 @@ export function shopPanes(b, w) {
   for (const g of [...w.gaps, { c: w.a1 + 1, w: 2 }]) { const e = g.c - g.w / 2; if (e - a > 1.6) out.push({ a0: a + 0.55, a1: e - 0.35, y0: 0.75, y1: 2.75 }); a = g.c + g.w / 2; }
   return out.filter((p) => p.a1 - p.a0 > 0.6);
 }
-function buildEnterable(root, map, b) {
+function buildEnterable(root, map, b, relief) {
   const T = WALL_T, E = b.enter, y0 = b.y0, yc = y0 + E.ceil, yt = y0 + b.h;
   const style = facadeStyle(b);
   const ext = wallColor(b, style, new THREE.Color()), inn = new THREE.Color(E.inner), cap = new THREE.Color(0xd6d3cd);
-  const shell = new Geo(), wallG = new Geo(), plainG = new Geo(), up = new Geo(), upWall = new Geo(), bars = new Geo(), glass = new Geo();
+  const group = new THREE.Group(), upper = new THREE.Group(), winKey = `${style}:${b.kind === 'tower' ? 1 : 0}`;
+  const shell = new Geo(), wallG = reliefGeo(relief, winKey, group), plainG = new Geo(), up = new Geo(), upWall = reliefGeo(relief, winKey, upper), bars = new Geo(), glass = new Geo();
   const floors = Math.max(1, Math.round(b.h / TILE.h));
   const salon = !!b.salon; // v50: salon samochodowy – gładkie ściany, ciemne ramy; pas z napisem, dach i daszek rysuje salon.js
   const frameC = new THREE.Color(salon ? 0x20242b : b.kind === 'hq' ? 0x1f3557 : b.kind === 'hideout' ? 0x33231a : TRIMS[Math.floor(hb(b.id, 2) * TRIMS.length)]);
@@ -423,7 +436,6 @@ function buildEnterable(root, map, b) {
   }
   }
   }
-  const group = new THREE.Group(), upper = new THREE.Group();
   const mk = (geo, m, parent, cast = true) => { if (geo.empty) return; const mesh = new THREE.Mesh(geo.build(), m); mesh.castShadow = cast; mesh.receiveShadow = true; parent.add(mesh); return mesh; };
   mk(shell, lam({ side: THREE.DoubleSide }), group);
   mk(wallG, facade(style, b.kind === 'hq' ? 0 : b.kind === 'tower' ? 1 : 0), group); mk(plainG, facade(based ? 'gable-' + style : 'wall', 0), group);
