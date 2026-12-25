@@ -1,0 +1,274 @@
+{
+ "model": "eleven_text_to_sound_v3 (ElevenLabs Sound Effects v3)",
+ "licencja": "Nagrania z darmowego planu ElevenLabs: tylko użycie niekomercyjne, z podpisem elevenlabs.io. Przed sprzedażą gry trzeba je wygenerować ponownie na płatnym planie.",
+ "clips": {
+  "heli": {
+   "ids": [
+    "nP4yajoBZRiA55bPKcWZ"
+   ],
+   "loop": 1,
+   "opis": "Helicopter in flight, close, steady rotor blade chop with turbine whine, constant speed"
+  },
+  "boat": {
+   "ids": [
+    "rN7FPinuomuPNniwGKSv"
+   ],
+   "loop": 1,
+   "opis": "Outboard speedboat engine running at constant RPM with water rushing along the hull, steady"
+  },
+  "plane": {
+   "ids": [
+    "hUEzTK1TGypq2R1rDCdV"
+   ],
+   "loop": 1,
+   "bright": 0.8,
+   "opis": "Small single-engine propeller airplane cruising, steady droning piston engine, constant RPM, no pitch change"
+  },
+  "siren_wail": {
+   "ids": [
+    "ddoyHgdbZDK7veLZmCFu"
+   ],
+   "loop": 1,
+   "cut": [
+    [
+     4.75,
+     7.99
+    ],
+    [
+     0.01,
+     2.0
+    ]
+   ],
+   "lo": 0.85,
+   "hp": 300,
+   "xf": 0.12,
+   "opis": "Police car siren, slow wail rising and falling, electronic siren through a roof speaker, outdoors, no traffic, no voices",
+   "air": 2
+  },
+  "siren_yelp": {
+   "ids": [
+    "9XD7te9XJFthZtcvVA66"
+   ],
+   "loop": 1,
+   "cut": [
+    [
+     2.45,
+     5.9
+    ]
+   ],
+   "lo": 0.7,
+   "hp": 300,
+   "xf": 0.12,
+   "opis": "Police car siren, slow wail rising and falling, electronic siren through a roof speaker, outdoors, no traffic, no voices",
+   "air": 2
+  },
+  "skid": {
+   "ids": [
+    "Iw9gCZsd8yTqG7ct0EaI"
+   ],
+   "loop": 1,
+   "cut": [
+    [
+     2.25,
+     2.99
+    ],
+    [
+     0.01,
+     1.15
+    ]
+   ],
+   "lo": 0.7,
+   "hp": 200,
+   "opis": "Uninterrupted tire squeal, long continuous burnout screech on dry asphalt, constant loudness, no engine"
+  },
+  "rain": {
+   "ids": [
+    "r85MzJprqrxlKsVHhREr"
+   ],
+   "loop": 1,
+   "xf": 0.5,
+   "level": false,
+   "hp": 60,
+   "opis": "Steady rain falling on street and leaves, constant, no thunder, no wind"
+  },
+  "wind": {
+   "ids": [
+    "FIQMOA6yd9yzv00pvrbi"
+   ],
+   "loop": 1,
+   "xf": 0.5,
+   "level": false,
+   "opis": "Gentle outdoor wind over open fields, soft steady breeze, no birds, no voices"
+  },
+  "glock": {
+   "ids": [
+    "J923eFHWXguswJeN53yv",
+    "ZkAESaeWVPvXSHi5Kv39",
+    "is5mvvqd2kTuSdrnNIVl",
+    "wA3sJBzSL4C33dM0ziz5"
+   ],
+   "opis": "Single pistol gunshot, 9mm, outdoors, sharp loud crack with short natural echo tail",
+   "air": 1,
+   "drive": 1.4
+  },
+  "revolver": {
+   "ids": [
+    "tWrWWtWUz5vyVPaZgHs5"
+   ],
+   "opis": "Single .357 magnum revolver gunshot, outdoors, heavy booming crack with echo tail",
+   "air": 5,
+   "drive": 1.4
+  },
+  "shotgun": {
+   "ids": [
+    "qyVH0gcth4EKAX1vTilL",
+    "FS2YuixBidoGnzk7tdYE"
+   ],
+   "opis": "Single 12-gauge shotgun blast, outdoors, powerful deep boom with echo tail, no pump action",
+   "air": 3,
+   "drive": 1.5
+  },
+  "rifle": {
+   "ids": [
+    "nEzv2GNzUZtsoMbs5oQl"
+   ],
+   "len": 0.9,
+   "opis": "One single assault rifle shot, 5.56, outdoors, sharp punchy crack with short tail, semi-automatic, only one shot",
+   "air": 5,
+   "drive": 1.5
+  },
+  "sniper": {
+   "ids": [
+    "tnMFGQHSENd9BKtN2OUS"
+   ],
+   "hp": 35,
+   "len": 2.6,
+   "opis": "Single high-caliber sniper rifle shot, outdoors, massive crack with long rolling echo",
+   "air": 7,
+   "drive": 1.6
+  },
+  "smg": {
+   "ids": [
+    "csYBGv8Ixe4tYwOaEExy"
+   ],
+   "hp": 60,
+   "len": 0.45,
+   "opis": "One single submachine gun shot, 9mm, outdoors, tight dry snappy crack with bolt click, only one shot",
+   "air": 5,
+   "drive": 1.5
+  },
+  "taser": {
+   "ids": [
+    "CFwO5eE29mDn5K3HZHNj"
+   ],
+   "opis": "Police taser firing, pop then rapid electric crackling"
+  },
+  "step_hard": {
+   "ids": [
+    "ZAs7N4Wk6XSC1Yg7h6X3",
+    "vs7wzF4DxNZ55cqAnJKp"
+   ],
+   "steps": 5,
+   "hp": 60,
+   "opis": "Footsteps of one person walking on asphalt in sneakers, close-mic, evenly spaced distinct steps, dry, no background"
+  },
+  "step_soft": {
+   "ids": [
+    "FINQ9Kt4Zkkd8fd6iTzI",
+    "mkZGlnHisVyfsqL3WDCv"
+   ],
+   "steps": 4,
+   "hp": 60,
+   "opis": "Footsteps of one person walking on grass and dirt, close-mic, evenly spaced distinct soft rustling steps, no background"
+  },
+  "boom": {
+   "ids": [
+    "qjOCgak3yNLjwH3NRlfH"
+   ],
+   "fade": 0.6,
+   "len": 3.2,
+   "opis": "Car explosion close by, violent blast with deep bass boom, then fire whoosh and metal debris falling",
+   "air": 3,
+   "drive": 1.3
+  },
+  "boom_far": {
+   "ids": [
+    "w9zTLvIqX3oiAR6nImiQ"
+   ],
+   "fade": 0.8,
+   "hp": 24,
+   "opis": "Distant large explosion, muffled low rumbling boom rolling across a valley",
+   "drive": 1.5
+  },
+  "crash": {
+   "ids": [
+    "UwQT1ppq2wA0l3aZg7kp",
+    "JHQNawzMNjIoprFkBsHJ"
+   ],
+   "opis": "Car crash impact, heavy metal crunch with short debris rattle, no tires, no horn",
+   "air": 2,
+   "drive": 1.2
+  },
+  "glass": {
+   "ids": [
+    "qCNQDJI8XYt5meRQwp9j"
+   ],
+   "opis": "Glass window shattering, sharp bright smash then shards falling on concrete"
+  },
+  "clang": {
+   "ids": [
+    "QiV93cXMxLKOE0nyGdPk",
+    "TejgO3GAIQJEd83nD02x"
+   ],
+   "opis": "Crowbar striking a metal padlock, hard clang with short ring"
+  },
+  "door": {
+   "ids": [
+    "NMTJcSzlugouh8PUxgvR"
+   ],
+   "hp": 40,
+   "opis": "Car door closing, solid thunk with latch click, close-mic",
+   "air": 6
+  },
+  "horn": {
+   "ids": [
+    "J1cKYPYSVmckr0x333Xn"
+   ],
+   "hp": 150,
+   "len": 0.62,
+   "opis": "Car horn, one short honk, dual-tone, outdoors",
+   "air": 3
+  },
+  "splash": {
+   "ids": [
+    "hxJd8Ys1HiEtgghp0fgA"
+   ],
+   "opis": "Large splash, heavy object falling into deep water"
+  },
+  "thud": {
+   "ids": [
+    "C2CDlzANxtHSTKtmFp2c"
+   ],
+   "len": 0.6,
+   "opis": "Human body falling onto pavement, dull heavy thud with cloth rustle, no voice",
+   "air": 2,
+   "drive": 1.3
+  },
+  "punch": {
+   "ids": [
+    "kcrpcoVt7XQtFmxeHe8z"
+   ],
+   "len": 0.35,
+   "opis": "Punch hitting a body through clothing, short dull impact, no voice",
+   "drive": 1.3
+  },
+  "reload": {
+   "ids": [
+    "6WCWG3jBbRXn3f6mg6DV"
+   ],
+   "on": 0.015,
+   "opis": "Gun reload, magazine out, magazine in, slide rack, close-mic metallic clicks",
+   "drive": 3
+  }
+ }
+}

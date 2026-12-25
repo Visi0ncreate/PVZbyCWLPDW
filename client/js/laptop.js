@@ -189,7 +189,7 @@ export class Laptop {
     if (!this.on || !this.me) return;
     this.acc += dt; if (this.acc < 0.2) return; this.acc = 0;
     if (this.open) { if (this.pref.theme === 'auto' && this.el.dataset.theme !== (this.night ? 'noc' : 'dzien')) this.skin(); this.render(); }
-    for (const q of this.sq.iv || []) if (!this.seen.has(q.id + '|' + q.u)) { this.seen.add(q.id + '|' + q.u); sfx.playReload(); }
+    for (const q of this.sq.iv || []) if (!this.seen.has(q.id + '|' + q.u)) { this.seen.add(q.id + '|' + q.u); sfx.playLock(true); }
     const hud = this.g.hud, out = this.me.so, iv = this.sq.iv?.[0], S = this.squad, ring = S?.c;
     hud.cls('squadChip', 'hidden', this.open || (out == null && !iv && !ring)); hud.cls('squadChip', 'out', out != null);
     if (out != null) hud.html('squadChip', `<b>${out}</b><span>Wróć do koła szefa!</span><small>Inaczej wypadasz z ekipy</small>`);
