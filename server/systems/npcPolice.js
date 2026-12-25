@@ -23,7 +23,7 @@ const angle = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export function init(g) {
-  const NP = g.npcPolice = { units: [], nextId: 1 };
+  const NP = g.npcPolice = { units: [], nextId: 1, taken: [] };
   const n = g.cfg.npcPoliceUnits[g.cfg.crews] ?? 4;
   for (let i = 0; i < n; i++) {
     const u = { no: i + 1, cops: [], vid: null, mode: 'patrol', respawnAt: 0, lane: null, s: 0, speed: 0, lat: 0, route: [], target: null, inc: null };
@@ -81,6 +81,25 @@ function nearestPlayer(g, x, z) { let d = Infinity; for (const p of g.players.va
 function dropCop(g, c) { if (c.vehicleId) g._vehicles.exit(g, c, true); g.players.delete(c.id); }
 
 export function kill(g, c) { if (c.state === 'alive') { c.state = 'downed'; c.hp = 0; c.downedAt = g.now; } }
+
+// v72: złodziej wsiada do pustego radiowozu. Auto przestaje należeć do patrolu, a policjanci zostają pieszo
+// (gdy zgubią cel, zjeżdżają ze służby i z komendy wyjeżdża nowy patrol – patrz stepUnit).
+export function stolen(g, v) {
+  const NP = g.npcPolice, u = NP?.units.find((q) => q.vid === v.id); v.npc = false; if (!u) return;
+  for (const c of copsOf(g, u)) if (c.vehicleId === v.id) { dropCop(g, c); u.cops = u.cops.filter((id) => id !== c.id); } // ciała z wnętrza
+  Object.assign(u, { vid: null, free: null, turn: null, uturn: null, route: [], speed: 0 }); v.siren = false; v.speed = 0;
+  NP.taken.push({ vid: v.id, at: g.now });
+}
+// Porzucony skradziony radiowóz znika po chwili, gdy nikogo przy nim nie ma.
+function cleanTaken(g, now) {
+  const NP = g.npcPolice;
+  NP.taken = NP.taken.filter((t) => {
+    const v = g.vehicles.get(t.vid); if (!v) return false;
+    if (v.occupants.some(Boolean) || nearestPlayer(g, v.x, v.z) < 60) t.at = now;
+    if (now - t.at <= WRECK_SEC * 3) return true;
+    g._vehicles.despawn(g, v.id); return false;
+  });
+}
 
 // Trafiony policjant: patrol odpowiada ogniem i wzywa wsparcie.
 export function onHit(g, c, by) {
@@ -377,6 +396,7 @@ function dismount(g, u, v) { u.speed = 0; v.speed = 0; for (const c of alive(g, 
 export function update(g, now, dt) {
   if (!g.npcPolice || dt <= 0) return;
   for (const u of g.npcPolice.units) stepUnit(g, u, now, dt);
+  cleanTaken(g, now);
   // v69: poziom 4 i 5 – centrala sama szuka złodzieja i wysyła wolny patrol tam, gdzie on teraz jest
   for (const p of g.players.values()) {
     const H = !p.npc && fair(g, p) && manners(g, p);

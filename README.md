@@ -482,6 +482,14 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v72 – twarde auta NPC i kradzież radiowozów
+
+- **Pieszy staje przed autem NPC** (`keepOut` w `shared/collide.js`): odstęp od blachy to 0,6 m, więc noga w wykroku i ręka z bronią nie wchodzą w karoserię. Postać traci prędkość „w głąb” auta, zamiast biec w miejscu. Auto trzeba obejść.
+- **Wrak auta po wybuchu** też jest twardy dla pieszych, dopóki nie zniknie.
+- **Puste radiowozy policji NPC** (tryb z ekipami) można ukraść, gdy policjanci wysiądą albo zginą (`stolen` w `server/systems/npcPolice.js`). Patrol zostaje pieszo, a po zejściu ze służby zastępuje go nowy. Porzucone auto znika po chwili.
+- Auta graczy: policja wsiada do aut złodziei i odwrotnie, chyba że właściciel zamknął je kluczykami. Pojazdy misji są tylko dla złodziei.
+- Testy: `tests/v72-auta-kolizje.test.js`.
+
 ### Nowości v71 – własne klawisze
 - **Ustawienia → Klawisze:** każda czynność ma dwa pola. Kliknięcie pola czeka na klawisz albo przycisk myszy (lewy: kliknij to samo pole drugi raz), Esc anuluje, Delete usuwa. „Przywróć domyślne” w tej zakładce cofa tylko klawisze.
 - Ten sam klawisz może robić co innego pieszo, w aucie i w powietrzu. Gdy jest zajęty w tym samym miejscu, czynności zamieniają się klawiszami, a jeśli się nie da – pole starej czynności zostaje puste (czerwona ramka).
