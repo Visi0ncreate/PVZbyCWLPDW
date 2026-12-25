@@ -8,7 +8,7 @@ import { ServerClock, Track, INTERP_DELAY } from './interp.js';
 import { settings } from './settings.js';
 import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
 import { setMusicMood } from './music.js';
-import { generateMap, resolveCircle, inBase, heightAt, groundAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt, baseDoorNear } from '/shared/map.js';
+import { generateMap, resolveCircle, inBase, heightAt, groundAt, terrainAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt, baseDoorNear } from '/shared/map.js';
 import { waveHeight, hullOnWave } from '/shared/waves.js';
 import { SEA_TIME } from './water.js';
 import { stepFoot, stepVehicle, knock, PLANE_CRASH, HARD_LANDING, GLIDERS, isSwimming } from '/shared/physics.js';
@@ -1189,7 +1189,7 @@ export class GameClient {
     const sendT = performance.now() / 1000;
     if (sendT - this.lastSend >= 1 / SEND_HZ) {
       const L = this.driving ? this.local : this.me;
-      const m = { t: 'st', seq: this.seq, x: +L.x.toFixed(2), y: +(L.y || 0).toFixed(2), z: +L.z.toFixed(2), yaw: +L.yaw.toFixed(3), speed: +(L.speed || 0).toFixed(2), lean: +(L.lean || 0).toFixed(2), pitch: +(L.pitch || 0).toFixed(2), roll: +(L.roll || 0).toFixed(2),
+      const m = { t: 'st', seq: this.seq, x: +L.x.toFixed(2), y: +((L.y || 0) - (this.driving && myVeh?.def?.kind === 'boat' ? L.wY || 0 : 0)).toFixed(2), z: +L.z.toFixed(2), yaw: +L.yaw.toFixed(3), speed: +(L.speed || 0).toFixed(2), lean: +(L.lean || 0).toFixed(2), pitch: +(L.pitch || 0).toFixed(2), roll: +(L.roll || 0).toFixed(2),
         jh: this.driving ? 0 : +(this.me.jh || 0).toFixed(2), cr: !this.driving && this.me.crouch ? 1 : 0, gl: !this.driving && this.me.glide ? 1 : 0, fl: !this.driving && this.me.fall ? 1 : 0,
         wl: this.driving && this.local.wh > 0.02 ? +this.local.wh.toFixed(2) : undefined, tw: this.kombajn.reportYaw(), // v50: jedno koło / kąt przyczepki
         ld: this.me.ladder?.id, pc: this.me.perch?.i }; // v42: drabina, której się trzymam / billboard, na którego pomoście stoję
@@ -1414,7 +1414,8 @@ export class GameClient {
     }
     sfx.setAmbient(0.5 + Math.min(0.5, Math.max(0, this.me.y - 20) / 120) + (this.me.glide && !this.myVehicle ? (this.me.gv || 0) / 12 : 0)); // v43: szum powietrza w skrzydle
     const kind = this.driving ? VEHICLE_BY_ID[this.local.defId]?.kind : 'car';
-    sfx.setEngine(this.driving ? this.local.speed * (this.local.air && this.local.airT > 0.15 && this.keys.has('KeyW') ? 1.12 : 1) : 0, !!this.driving && !this.myVehicle?.fl, kind);
+    const revs = kind === 'boat' && this.local.spin ? 34 : 0; // v68: łódź boksuje na brzegu – śruba wyje
+    sfx.setEngine(this.driving ? revs || this.local.speed * (this.local.air && this.local.airT > 0.15 && this.keys.has('KeyW') ? 1.12 : 1) : 0, !!this.driving && !this.myVehicle?.fl, kind);
     sfx.setSkid(this.driving && kind !== 'heli' ? Math.min(1, Math.max(0, ((this.local.drift || 0) - 2.5) / 6) + (this.local.slip || 0) * Math.min(1, Math.abs(this.local.speed) / 10) * 0.6) : 0);
 
     // --- HUD ---
@@ -1560,7 +1561,7 @@ export class GameClient {
   onCrash(impact, now, x, z) {
     if (!(impact > 2.5) || now - this.lastCrash < 0.25) return;
     this.lastCrash = now;
-    const y = (this.local?.air ? this.local.y : heightAt(this.map, x, z)) + 0.8;
+    const y = (this.local?.air || this.myVehicle?.def?.kind === 'boat' ? this.local.y : heightAt(this.map, x, z)) + 0.8;
     sfx.playCrash(impact / 25, 1);
     this.effects.sparks(x, y, z, Math.min(40, 4 + impact * 1.5), 4 + impact * 0.4);
     if (impact > 8) this.effects.dust(x, y - 0.6, z, { n: 4, size: 1.6, col: 0x9ca3af });
@@ -1581,7 +1582,14 @@ export class GameClient {
       if (v.def.kind === 'heli') { const a = this.alt(v); if (a < 14 && v.drv && R() < dt * 30) { const k = R() * Math.PI * 2, rr = 4 + R() * 5; E.dust(v.x + Math.cos(k) * rr, heightAt(this.map, v.x, v.z), v.z + Math.sin(k) * rr, { size: 2, a: 0.3 * (1 - a / 14) }); } continue; }
       const sp = Math.abs(v.s || 0);
       if (v.def.kind === 'boat') { // v50: ślad na wodzie zamiast kurzu
-        if (sp > 3) for (const k of [1, -1]) if (R() < dt * (10 + sp)) E.spray(v.x - fx * 2.4 + fz * k * 0.8, v.y + (v.lift || 0) + 0.15, v.z - fz * 2.4 - fx * k * 0.8, fz * k * (1 + R() * 2) - fx * sp * 0.15, -fx * k * (1 + R() * 2) - fz * sp * 0.15);
+        const mine = this.driving && v.id === this.local.vid, hop = mine ? this.local.hop : v.y > 0.25, wy = v.y + (v.lift || 0), dry = terrainAt(this.map, v.x, v.z) > -0.35; // v68
+        if (!mine && v.wasHop && !hop && sp > 5 && !dry) for (let i = 0; i < 10; i++) { const k = i % 2 ? 1 : -1; E.spray(v.x + fx * 1.8 + fz * k, wy + 0.3, v.z + fz * 1.8 - fx * k, fz * k * (2 + R() * 4) + fx * 3, -fx * k * (2 + R() * 4) + fz * 3); }
+        v.wasHop = hop;
+        if (mine && this.local.spin && R() < dt * 45) { // boksuje: śruba wyrzuca za rufę wodę i piach
+          const bx = v.x - fx * 3.2, bz = v.z - fz * 3.2; if (terrainAt(this.map, bx, bz) < 0.1) E.spray(bx, 0.2, bz, -fx * 9 + (R() - 0.5) * 6, -fz * 9 + (R() - 0.5) * 6); E.dust(bx, Math.max(0.1, terrainAt(this.map, bx, bz) + 0.2), bz, { size: 1.3, a: 0.4, col: 0xb8a27a });
+        }
+        if (dry && !hop && sp > 3 && R() < dt * 40) E.dust(v.x, wy, v.z, { size: 1.8, a: 0.4, col: 0xb8a27a });
+        if (sp > 3 && !hop && !dry) for (const k of [1, -1]) if (R() < dt * (10 + sp)) E.spray(v.x - fx * 2.4 + fz * k * 0.8, v.y + (v.lift || 0) + 0.15, v.z - fz * 2.4 - fx * k * 0.8, fz * k * (1 + R() * 2) - fx * sp * 0.15, -fx * k * (1 + R() * 2) - fz * sp * 0.15);
       } else if (sp > 7 && R() < dt * 18 && !isOnRoad(this.map, v.x, v.z)) E.dust(v.x - fx * 2, v.y, v.z - fz * 2, { size: 1.5 + sp * 0.04, a: 0.35 });
     }
     for (const f of this.world.fires) if (dist(f.x, f.z, this.me.x, this.me.z) < 160) { // ognisko na biwaku
