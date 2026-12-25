@@ -15,7 +15,7 @@
 // Porażka: dostawczak zniszczony / porzucony, przejęty w kółku, wszyscy z ekipy aresztowani (v37) albo policja
 // zabezpieczy paletę (leżącą na ziemi). Policjant, który do
 // tego doprowadził, dostaje nagrodę za udaremnienie (jak w innych misjach, mission.payStopper).
-import { TEAMS } from '../../shared/config.js';
+import { TEAMS, fmtWait } from '../../shared/config.js';
 import { MISSION_ROTEX_VAN } from '../../shared/vehicles.js';
 import { dist } from '../../shared/geom.js';
 import { heightAt, townAt, collidersInBox, resolveCircle } from '../../shared/map.js';
@@ -66,9 +66,9 @@ export function accept(g, p) {
   if (p.state !== 'alive' || p.vehicleId) return;
   if (!nearFneg(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do T. Fnęga (rampa za Rotexem).' });
   if (!g.mine(p)) return g.notifyPlayer(p, { kind: 'error', text: 'T. Fnęg: „Dzień dobry, panie władzo. U nas wszystko w porządku, inwentaryzacja”.' });
-  if (M.state === 'done') return g.notifyPlayer(p, { kind: 'error', text: 'T. Fnęg: „Towar poszedł, Simon zadowolony. Na dziś koniec”.' });
+  if (M.state === 'done') return g.notifyPlayer(p, { kind: 'error', text: `T. Fnęg: „Towar poszedł, Simon zadowolony. Następna dostawa za ${fmtWait(M.readyAt - g.now)}”.` });
   if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: `T. Fnęg: „Ruszaj się, w aucie dopiero ${M.loaded}/${PALLETS}!”` });
-  if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `T. Fnęg: „Po ostatniej wpadce muszę odczekać. Wróć za ${Math.ceil(M.readyAt - g.now)} s”.` });
+  if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `T. Fnęg: „Po ostatniej wpadce muszę odczekać. Wróć za ${fmtWait(M.readyAt - g.now)}”.` });
   if (g.missionStop) delete g.missionStop.rotex; // v34
   let v = vanOf(g);
   if (!v) v = spawnVan(g, false);
@@ -199,11 +199,11 @@ function fail(g, why, cop = null, cops = null) {
   if (v) g._vehicles.despawn(g, v.id);
   M.vanId = null;
   resetPallets(g);
-  Object.assign(M, { state: 'idle', by: null, loaded: 0, alarm: false, alerted: false, via: false, readyAt: g.now + g.cfg.rotexCooldownSec, emptySince: 0, un: null });
+  Object.assign(M, { state: 'idle', by: null, loaded: 0, alarm: false, alerted: false, via: false, readyAt: g.now + g.cfg.missionFailSec, emptySince: 0, un: null });
   M.susp.clear();
   g.stats.rotexFailed = (g.stats.rotexFailed || 0) + 1;
   g.stats.missionsFailed = (g.stats.missionsFailed || 0) + 1;
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `Dostawa z Rotexu nieudana: ${why}. T. Fnęg da nowe zlecenie za ${g.cfg.rotexCooldownSec} s.` });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `Dostawa z Rotexu nieudana: ${why}. T. Fnęg da nowe zlecenie za ${fmtWait(g.cfg.missionFailSec)}.` });
   if (wasAlerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'rotex', text: `Dostawa z Rotexu udaremniona: ${why}.` });
   if (cops) payCapture(g, cops); else payStopper(g, 'rotex', 'Dostawa z Rotexu', cop);
   return true;
@@ -299,7 +299,7 @@ export function rewardFor(g, v) {
 function succeed(g, v) {
   const M = g.rotex;
   const { reward, hpK } = rewardFor(g, v);
-  M.state = 'done'; M.un = null;
+  M.state = 'done'; M.un = null; M.readyAt = g.now + g.cfg.missionCooldownSec;
   const drv = v.driver && g.players.get(v.driver);
   if (drv) M.crew.add(drv.id);
   for (const id of v.occupants) if (id) M.crew.add(id);
@@ -318,6 +318,7 @@ function succeed(g, v) {
 }
 
 export function update(g, now) {
+  if (g.rotex?.state === 'done' && now >= g.rotex.readyAt) { const { no } = g.rotex; initRotex(g); g.rotex.no = no; } // v67: nowa dostawa
   const M = g.rotex; if (!M) return;
   const R = RX(g);
   // dostawczak zniszczony
@@ -392,7 +393,7 @@ export function snapshotCommon(g) {
 export function snapshot(g, p) {
   const M = g.rotex; if (!M) return undefined;
   const thief = g.mine(p);
-  const o = { cd: M.state === 'idle' ? Math.max(0, Math.ceil(M.readyAt - g.now)) : 0 };
+  const o = { cd: M.state !== 'active' ? Math.max(0, Math.ceil(M.readyAt - g.now)) : 0 };
   if (M.state === 'active') {
     if (thief) { o.by = M.by; o.via = M.via ? 1 : 0; o.al = M.alerted ? 1 : 0; }
     else if (M.alerted) o.al = 1;

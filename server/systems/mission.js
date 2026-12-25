@@ -10,7 +10,7 @@
 //   5. każde uderzenie samolotu w budynek / wodę = wybuch: załoga ginie i odradza się w losowej kryjówce,
 //      misja przepada (odszkodowanie tylko jeśli planeCrashShare > 0),
 //   6. potem przerwa do następnego zlecenia (także po porażce).
-import { TEAMS } from '../../shared/config.js';
+import { TEAMS, fmtWait } from '../../shared/config.js';
 import { MISSION_VAN, MISSION_BOAT, MISSION_PLANE, VEHICLE_BY_ID, meleeHitsHull } from '../../shared/vehicles.js';
 import { dist } from '../../shared/geom.js';
 import { heightAt, deckAt, WATER_LEVEL } from '../../shared/map.js';
@@ -95,7 +95,7 @@ export function start(g, p) {
   if (p.state !== 'alive' || p.vehicleId) return;
   if (!npcNear(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do Ślusarza w porcie.' });
   if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: 'Robota dla Ślusarza już trwa.' });
-  if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Następne zlecenie za ${Math.ceil(M.readyAt - g.now)} s.` });
+  if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Następne zlecenie za ${fmtWait(M.readyAt - g.now)}.` });
   // bus w hangarze (jeśli coś tam stoi, i tak go stawiamy – hangar jest pusty poza misją)
   if (g.missionStop) delete g.missionStop.mission; // v34: stary „strzał” policjanta nie liczy się do nowej roboty
   const vp = def.van;
@@ -112,7 +112,7 @@ function finish(g, ok, why, crew = []) {
   const M = g.mission;
   if (M.state !== 'active') return false;
   const ids = [M.vanId, M.boatId, M.planeId];
-  M.state = 'idle'; M.stage = null; M.vanId = M.boatId = M.planeId = null; M.readyAt = g.now + g.cfg.missionCooldownSec;
+  M.state = 'idle'; M.stage = null; M.vanId = M.boatId = M.planeId = null; M.readyAt = g.now + (ok ? g.cfg.missionCooldownSec : g.cfg.missionFailSec);
   for (const id of ids) if (id != null && g.vehicles.has(id)) g._vehicles.despawn(g, id);
   if (ok) {
     // v24: nagroda jako gotówka załogi (po równo), a nie do sejfu – nie liczy się do celu złodziei

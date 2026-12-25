@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { heightAt, resolveCircle, isOnRoad } from '/shared/map.js';
 import { dist, wrapAngle, boxHit, clamp } from '/shared/geom.js';
+import { fmtWait } from '/shared/config.js';
 import * as K from '/shared/kombajn.js';
 import { driveTrailer, pushTrailer, placeTrailer, clampBend, bendOf, trailerBox, TRAILER_CIRCLES, REV_STEER, REV_MAX } from '/shared/trailer.js';
 import { roadLift } from '/shared/surface.js';
@@ -348,7 +349,7 @@ export class KombajnClient {
     $('missionModal').querySelector('h2').textContent = 'Skok na domek';
     let status, can = false;
     if (this.active) status = 'Robota już trwa. Domek jest zaznaczony na mapie [M].';
-    else if (m.cd > 0) status = `Kombajn: „Teraz za gorąco”. Nowe zlecenie za ${m.cd} s.`;
+    else if (m.cd > 0) status = `Kombajn: „Teraz za gorąco”. Nowe zlecenie za ${fmtWait(m.cd)}.`;
     else { status = 'Kombajn czeka na odpowiedź. Bierzesz?'; can = true; }
     $('missionBody').innerHTML = `<p class="mission-quote">„Siema. Mam namiar na domek, właściciel śpi jak zabity. Bierzesz mojego pick-upa z przyczepką, wchodzisz na palcach i wynosisz wszystko, co ma jakąś wartość. Potem do lombardu. Tylko go nie obudź, bo cię tam zamknie i zadzwoni po psy.”</p>
       <ul class="mission-list"><li><b>Losowy domek</b> gdzieś na mapie: zielony znacznik i mapa [M]. <b>[E]</b> przy drzwiach – wejście</li>

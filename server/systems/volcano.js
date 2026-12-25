@@ -8,7 +8,7 @@
 // Wywrot w innym miejscu zrzuca Artura na ziemię za wywrotką (można go podnieść). Gdy niosący zostanie
 // powalony, skuty albo się rozłączy – Artur spada na ziemię. Policjant [E] przy leżącym (albo leżącym
 // na pace stojącej wywrotki) Arturze odprowadza go do domu = misja nieudana.
-import { TEAMS } from '../../shared/config.js';
+import { TEAMS, fmtWait } from '../../shared/config.js';
 import { MISSION_TRUCK, VEHICLE_BY_ID } from '../../shared/vehicles.js';
 import { dist } from '../../shared/geom.js';
 import { heightAt } from '../../shared/map.js';
@@ -33,6 +33,14 @@ export function initVolcano(g) {
     mam: { at: 'shed', pid: null, x: shed.x, y: shed.y, z: shed.z, yaw: shed.yaw, since: g.now } };
   g.thiefDiscount = g.thiefDiscount || 0;
   spawnTruck(g);
+}
+
+// v67: po przerwie zlecenie wraca – Artur znów siedzi w szopie, a w garażu stoi nowa wywrotka
+function renew(g) {
+  const { truckId, no } = g.volcano;
+  if (truckId != null) g._vehicles.despawn(g, truckId);
+  initVolcano(g);
+  g.volcano.no = no;
 }
 
 function spawnTruck(g) {
@@ -79,9 +87,9 @@ export function accept(g, p) {
   if (p.state !== 'alive' || p.vehicleId) return;
   if (!nearOwner(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do właściciela wywrotki w Święcanach.' });
   if (!g.mine(p)) return g.notifyPlayer(p, { kind: 'error', text: 'Właściciel wywrotki: „Panie władzo, ja tu tylko żwir wożę”.' });
-  if (M.state === 'done') return g.notifyPlayer(p, { kind: 'error', text: 'Właściciel wywrotki: „Artur już nam nie przeszkodzi. Dzięki!”' });
+  if (M.state === 'done') return g.notifyPlayer(p, { kind: 'error', text: `Właściciel wywrotki: „Na razie mamy z Arturem spokój. Wróć za ${fmtWait(M.readyAt - g.now)}”.` });
   if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: 'Wywrotka jest już wydana – zlecenie trwa.' });
-  if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Właściciel szuka kluczyków. Wróć za ${Math.ceil(M.readyAt - g.now)} s.` });
+  if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Właściciel szuka kluczyków. Wróć za ${fmtWait(M.readyAt - g.now)}.` });
   if (g.missionStop) delete g.missionStop.volcano; // v34: stary „strzał” policjanta nie liczy się do nowej misji
   let v = truckOf(g);
   if (!v) v = spawnTruck(g);
@@ -160,12 +168,12 @@ function fail(g, why, cop = null) {
   const wasAlerted = M.alerted;
   if (M.mam.at === 'carried') takeItem(g, g.players.get(M.mam.pid));
   mamHome(g);
-  Object.assign(M, { state: 'idle', by: null, phase: 0, alerted: false, readyAt: g.now + g.cfg.volcanoCooldownSec });
+  Object.assign(M, { state: 'idle', by: null, phase: 0, alerted: false, readyAt: g.now + g.cfg.missionFailSec });
   const v = truckOf(g);
   if (v) g._vehicles.despawn(g, v.id);
   M.truckId = null; // nowa wywrotka stanie w garażu po przerwie
   g.stats.volcanoFailed = (g.stats.volcanoFailed || 0) + 1;
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `Misja „Artur do wulkanu” nieudana: ${why}. Właściciel wywrotki da nową za ${g.cfg.volcanoCooldownSec} s.` });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `Misja „Artur do wulkanu” nieudana: ${why}. Właściciel wywrotki da nową za ${fmtWait(g.cfg.missionFailSec)}.` });
   if (wasAlerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'volcano', text: `Porwanie Artura udaremnione: ${why}.` });
   payStopper(g, 'volcano', 'Artur do wulkanu', cop); // v24: 15k dla policjanta, który to zrobił
   return true;
@@ -174,7 +182,7 @@ function fail(g, why, cop = null) {
 function succeed(g, v, from) {
   const M = g.volcano, c = vm(g).crater;
   const reward = Math.round(g.cfg.lootThreshold * g.cfg.volcanoRewardShare); // v24: 25% celu
-  M.state = 'done'; M.phase = 0;
+  M.state = 'done'; M.phase = 0; M.readyAt = g.now + g.cfg.missionCooldownSec;
   // punkt w lawie po stronie wywrotki (łuk lotu liczy klient z efektu 'artur')
   const dx = from.x - c.x, dz = from.z - c.z, d = Math.hypot(dx, dz) || 1, k = Math.min(d, c.r * 0.35) / d;
   const to = { x: c.x + dx * k, y: c.lavaY, z: c.z + dz * k };
@@ -208,6 +216,7 @@ function slideOff(g, v) {
 }
 
 export function update(g, now, dt = 0.05) {
+  if (g.volcano?.state === 'done' && now >= g.volcano.readyAt) renew(g);
   const M = g.volcano;
   if (!M) return;
   let v = truckOf(g);
@@ -253,7 +262,7 @@ export function snapshotCommon(g) {
 export function snapshot(g, p) {
   const M = g.volcano; if (!M) return undefined;
   const thief = g.mine(p);
-  const o = { cd: M.state === 'idle' ? Math.max(0, Math.ceil(M.readyAt - g.now)) : 0 };
+  const o = { cd: M.state !== 'active' ? Math.max(0, Math.ceil(M.readyAt - g.now)) : 0 };
   if (M.state === 'active') {
     if (thief) { o.ph = M.phase; o.by = M.by; } else if (M.alerted) o.ph = 2;
   }

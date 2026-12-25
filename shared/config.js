@@ -76,7 +76,9 @@ export const CONFIG = {
   planeAutoParkMargin: 12,      // v30: samolot nad Wieżą Zachodnią (dach + tyle m wokół) sam parkuje na dachu
   planeCrashShare: 0,           // v19: odszkodowanie za rozbicie samolotu (część celu; 0 = brak – rozbicie kończy misję bez nagrody)
   missionSeaAbandonSec: 240,    // v19: łódź / samolot bez kierowcy i bez złodzieja w pobliżu (250 m) dłużej niż tyle = zlecenie przepada
-  missionCooldownSec: 200,      // przerwa przed następnym zleceniem (po sukcesie lub porażce)
+  // v67: każda misja (Ślusarz, Artur, Łysy, Rotex, Kombajn) wraca po tylu sekundach
+  missionCooldownSec: 900,      // po sukcesie: 15 min
+  missionFailSec: 420,          // po porażce: 7 min
   missionAlertShare: 0.3,       // po tej części trasy policja dostaje zgłoszenie i widzi trasę
   missionRouteTolerance: 35,    // bus musi jechać w tej odległości (m) od trasy, żeby postęp rósł
   missionMinRouteShare: 0.9,    // tyle trasy trzeba przejechać, żeby oddać bus
@@ -84,7 +86,6 @@ export const CONFIG = {
   // v15: misja „Artur do wulkanu” (Święcany → Bieździadka → wulkan w Tatrach)
   volcanoRewardShare: 0.25,     // v24: 25% celu złodziei do sejfu (było $25 000)
   volcanoDiscount: 0.2,         // −20% na wszystkie zakupy złodziei do końca rundy
-  volcanoCooldownSec: 150,      // po porażce: tyle sekund, zanim właściciel znów da wywrotkę
   volcanoAbandonSec: 240,       // wywrotka bez kierowcy (a Artur nie w drodze) dłużej niż tyle = porażka
   volcanoGroundSec: 150,        // Artur leżący na ziemi tyle sekund wraca do szopy
   tipSec: 3,                    // pełne podniesienie paki
@@ -95,7 +96,6 @@ export const CONFIG = {
   // v29: misja „Dostawa z Rotexu” (T. Fnęg → 10 palet z piwnicy → przez Święcany do Simona kicked w Gamracie)
   rotexRewardShare: 0.2,        // 20% celu złodziei do sejfu przy aucie bez rys (× % wytrzymałości dostawczaka)
   rotexSilentBonus: 0.5,        // +50%, gdy ochroniarz nikogo nie zauważył (bez alarmu)
-  rotexCooldownSec: 150,        // po porażce: tyle sekund, zanim T. Fnęg da nowe zlecenie
   rotexAbandonSec: 150,         // dostawczak bez kierowcy i bez złodzieja w pobliżu dłużej niż tyle = porażka
   // v37: po zatrzymaniu u Simona wokół dostawczaka pojawia się kółko: złodzieje rozpakowują palety (i wygrywają), policja może je przejąć
   rotexUnpackSec: 4,            // [E] przy tylnych drzwiach: tyle trwa rozpakowanie jednej palety (kilku złodziei może naraz)
@@ -105,8 +105,6 @@ export const CONFIG = {
   rotexDetectSec: 0.9,          // tyle trzeba stać w świetle latarki (z bliska krócej), żeby ochroniarz podniósł alarm
   // v44: misja „Skok na domek” (Kombajn w Szerzynach → losowy domek → lombard); wartości rzeczy i hałas: shared/kombajn.js
   kombajnLockSec: 25,           // obudzony domownik: tyle sekund drzwi domku są zablokowane
-  kombajnCooldownSec: 240,      // przerwa po udanej robocie
-  kombajnFailSec: 150,          // przerwa po porażce
   kombajnAbandonSec: 240,       // tyle sekund bez złodzieja przy domku i pick-upie = zlecenie przepada
   kombajnReturnSec: 90,         // tyle sekund po sprzedaży można jeszcze jeździć pick-upem
   // v20: napad na jubilera w Wieży Wschodniej (Jasło): 24 gabloty na 1. i 2. piętrze, lasery na 3. i 4., lotnia na dachu
@@ -155,7 +153,7 @@ export const CONFIG = {
   reconnectGraceSec: 60,
   // v48: tryb „Złodzieje kontra złodzieje”
   crewDownedSec: 10,        // powalony wraca do swojej bazy po tylu sekundach (nikt go nie skuwa)
-  crewMissionReopenSec: 30, // misja „raz na rundę” wraca dla pozostałych ekip po tylu sekundach
+  crewMissionReopenSec: 30, // Artur, Łysy i Rotex wracają dla pozostałych ekip po tylu sekundach (ekipa, która zrobiła misję, czeka missionCooldownSec)
   crewLysyMaxSec: 600,      // tyle najdłużej jedna ekipa trzyma zlecenie Łysego
   npcPoliceUnits: { 2: 4, 3: 6 }, // radiowozy NPC (po 2 policjantów) zależnie od liczby ekip
   npcPoliceRespawnSec: 45,  // nowy patrol wyjeżdża z komendy tyle sekund po stracie poprzedniego
@@ -185,4 +183,10 @@ export const TEAMS = { POLICE: 'police', THIEVES: 'thieves' };
 
 export function teamLabel(team) {
   return team === TEAMS.POLICE ? 'POLICJA' : team === TEAMS.THIEVES ? 'ZŁODZIEJE' : 'BRAK';
+}
+
+// v67: czas oczekiwania po ludzku: „45 s”, „7 min”, „14 min 33 s”
+export function fmtWait(sec) {
+  const s = Math.max(0, Math.ceil(sec)), m = Math.floor(s / 60);
+  return !m ? `${s} s` : s % 60 ? `${m} min ${s % 60} s` : `${m} min`;
 }

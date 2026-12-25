@@ -8,7 +8,7 @@
 //   5. Rzeczy ładuje się [E] na pakę i przyczepkę, a sprzedaje [E] w dowolnym lombardzie (pick-up musi stać obok).
 //      Sprzedaż kończy zlecenie; pieniądze dzielą się po równo na ekipę.
 // Porażka: pick-up zniszczony / przejęty przez policję, cała ekipa w areszcie, robota porzucona, nic nie wyniesiono.
-import { TEAMS } from '../../shared/config.js';
+import { TEAMS, fmtWait } from '../../shared/config.js';
 import { MISSION_PICKUP } from '../../shared/vehicles.js';
 import { dist } from '../../shared/geom.js';
 import { heightAt, areaAt, townAt, resolveCircle } from '../../shared/map.js';
@@ -64,7 +64,7 @@ export function accept(g, p, houseId = null) {
   if (dist(p.x, p.z, n.x, n.z) > K.NPC_R || Math.abs(p.y - n.y) > 2) return err(g, p, 'Podejdź do Kombajna (rynek w Szerzynach).');
   if (!g.mine(p)) return err(g, p, 'Kombajn: „Ja? Ja tu tylko na autobus czekam, panie władzo”.');
   if (M.state === 'active') return err(g, p, 'Kombajn: „Robota już idzie. Domek masz na mapie”.');
-  if (M.readyAt > g.now) return err(g, p, `Kombajn: „Teraz za gorąco. Wróć za ${Math.ceil(M.readyAt - g.now)} s”.`);
+  if (M.readyAt > g.now) return err(g, p, `Kombajn: „Teraz za gorąco. Wróć za ${fmtWait(M.readyAt - g.now)}”.`);
   if (g.missionStop) delete g.missionStop.kombajn;
   if (truckOf(g)) g._vehicles.despawn(g, M.vid);
   const v = spawnTruck(g); v.locked = false;
@@ -265,7 +265,7 @@ export function sell(g, p) {
   g.fx({ k: 'kbSold', x: S.t.x, z: S.t.z });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Lombard kupił ${S.list.length} rzeczy z domku za ${fmt(S.value)}${crew.length > 1 ? `, po ${fmt(share)} na głowę` : ''}. Kombajn: „I to ja rozumiem!”`, ttl: 14 });
   if (M.alerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'kombajn', text: 'Łup z okradzionego domu trafił do lombardu. Sprawcy uciekli.' });
-  finish(g, g.cfg.kombajnCooldownSec);
+  finish(g, g.cfg.missionCooldownSec);
   const v = truckOf(g);
   if (v) { M.leaveAt = g.now + g.cfg.kombajnReturnSec; g.notifyTeam(TEAMS.THIEVES, { kind: 'info', text: `Pick-up Kombajna zniknie za ${g.cfg.kombajnReturnSec} s.` }); }
   return true;
@@ -292,9 +292,9 @@ export function fail(g, why, cop = null) {
   const known = M.alerted;
   if (truckOf(g)) g._vehicles.despawn(g, M.vid);
   M.vid = null;
-  finish(g, g.cfg.kombajnFailSec);
+  finish(g, g.cfg.missionFailSec);
   g.stats.missionsFailed = (g.stats.missionsFailed || 0) + 1;
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `„${NAME}” nieudany: ${why}. Kombajn da nowe zlecenie za ${g.cfg.kombajnFailSec} s.` });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `„${NAME}” nieudany: ${why}. Kombajn da nowe zlecenie za ${fmtWait(g.cfg.missionFailSec)}.` });
   if (known) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'kombajn', text: `Włamanie do domu zakończone: ${why}.` });
   payStopper(g, 'kombajn', NAME, cop);
   return true;

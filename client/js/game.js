@@ -18,7 +18,7 @@ import { tunedDef, unpackTune, tuneKey } from '/shared/tuning.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { rayAabb, raySphere, rayCapsuleY, dist, wrapAngle, sameFloor } from '/shared/geom.js';
-import { CONFIG, CREWS } from '/shared/config.js';
+import { CONFIG, CREWS, fmtWait } from '/shared/config.js';
 import { setTrafficTime } from './roadside.js';
 import { slowK, brakeK } from '/shared/slowmo.js';
 import { Breakables } from './breakables.js';
@@ -126,7 +126,7 @@ export class GameClient {
   rival(key) { return (this.snap?.me?.mb?.[key] ?? -1) >= 0; }
   jobCtx(key, ctx) {
     const c = ctx?.action ? this.snap?.me?.mb?.[key] : null; if (c == null) return ctx;
-    return { text: c < 0 ? 'Twoja ekipa zrobiła już to zlecenie w tej rundzie' : `To zlecenie robi teraz ekipa ${CREWS[c].name} – poczekaj albo im przeszkodź` };
+    return { text: c < 0 ? `Twoja ekipa niedawno zrobiła to zlecenie – następne za ${fmtWait(-c)}` : `To zlecenie robi teraz ekipa ${CREWS[c].name} – poczekaj albo im przeszkodź` };
   }
   get driving() { const v = this.myVehicle; return !!(v && v.drv === this.myId && this.local); }
 
@@ -349,7 +349,7 @@ export class GameClient {
     const reward = S.missionReward ?? Math.round((S.lootThreshold || 100000) * (S.missionRewardShare ?? 0.35));
     let status, can = false;
     if (ms.st) status = ms.by === this.myId ? 'To zlecenie już prowadzisz.' : 'Ktoś z twojej drużyny właśnie robi tę robotę – pomóż mu!';
-    else if (ms.cd > 0) status = `Następna robota będzie gotowa za ${ms.cd} s.`;
+    else if (ms.cd > 0) status = `Następna robota będzie gotowa za ${fmtWait(ms.cd)}.`;
     else { status = 'Bierzesz?'; can = true; }
     $('missionBody').innerHTML = `<p class="mission-quote">„Otworzę każdy zamek, ale do roboty potrzebuję ludzi z jajami. Zawieź mój bus do latarni morskiej. Tam przy pomoście stoi łódka – kłódkę zbijesz łomem. Popłyniesz nią na pas startowy na morzu i ukradniesz samolot. Posadź go na dachu najwyższego wieżowca w Jaśle – Wieży Zachodniej. Tylko nie zahacz o żaden budynek, bo zostanie z ciebie mokra plama.”</p>
       <ul class="mission-list"><li>Bus z hangaru: trasa ok. ${km} km do latarni (mapa [M]); po ${Math.round((S.missionAlertShare ?? 0.3) * 100)}% trasy policja dostaje zgłoszenie · oddaj bus na znaczniku [E]</li>
@@ -465,7 +465,7 @@ export class GameClient {
     const sig = [me.money, Math.ceil(me.ar || 0), me.disc, JSON.stringify(me.tune || {}), s.loot, s.ern, me.garage.join(), Object.entries(me.w).map(([k, a]) => k + a[1]).join(), JSON.stringify(me.inv), me.vr, me.av, (me.bail || []).map((b) => b.id + b.amount + ':' + b.left).join()].join('|');
     if (sig !== this.shopSig) { this.shopSig = sig; this.shop.render(); this.shop.renderBail(); }
     if (!$('missionModal').classList.contains('hidden')) {
-      const ms = this.modalKind === 'volcano' ? { st: s.vm?.st, cd: me.vm?.cd } : this.modalKind === 'lysy' ? { st: s.ly?.st } : this.modalKind === 'kombajn' ? { st: s.kb?.st, cd: me.kb?.cd } : this.modalKind === 'rotex' ? { st: s.rx?.st, cd: me.rx?.cd } : (me.ms || {}); const ms2 = `${this.modalKind}|${ms.st}|${ms.cd}`;
+      const ms = this.modalKind === 'volcano' ? { st: s.vm?.st, cd: me.vm?.cd } : this.modalKind === 'lysy' ? { st: s.ly?.st, cd: s.ly?.cd } : this.modalKind === 'kombajn' ? { st: s.kb?.st, cd: me.kb?.cd } : this.modalKind === 'rotex' ? { st: s.rx?.st, cd: me.rx?.cd } : (me.ms || {}); const ms2 = `${this.modalKind}|${ms.st}|${ms.cd}`;
       if (ms2 !== this.msSig) { this.msSig = ms2; if (this.modalKind === 'volcano') this.volcano.render(); else if (this.modalKind === 'lysy') this.lysy.render(); else if (this.modalKind === 'kombajn') this.kombajn.render(); else if (this.modalKind === 'rotex') this.rotex.render(); else this.renderMission(); }
     }
     this.inv.render();
