@@ -1,5 +1,6 @@
 // v45: monitoring miejski w komendzie. [E] w pokoju monitoringu = pełny ekran z wybranej kamery na żywo (kamera gry staje na maszcie,
 // więc widać prawdziwych graczy, auta i przechodniów), a monitory w pokoju pokazują po kolei wszystkie kamery (obraz do tekstury).
+import { tr } from './tr.js';
 import * as THREE from 'three';
 import { cctvOf, inCctvRoom } from '/shared/cctv.js';
 import * as sfx from './audio.js';
@@ -114,7 +115,7 @@ export class CctvClient {
 
 function caption(c, alarm) {
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 288; const x = cv.getContext('2d');
-  x.fillStyle = 'rgba(0,0,0,.62)'; x.fillRect(0, 238, 512, 50); x.font = '700 32px Rajdhani, system-ui, sans-serif'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.fillText(`${c.i + 1}  ${c.town} · ${c.place}`, 14, 265, 484);
+  x.fillStyle = 'rgba(0,0,0,.62)'; x.fillRect(0, 238, 512, 50); x.font = '700 32px Rajdhani, system-ui, sans-serif'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.fillText(`${c.i + 1}  ${tr(c.town)} · ${tr(c.place)}`, 14, 265, 484);
   if (alarm) { x.strokeStyle = '#ff2d2d'; x.lineWidth = 16; x.strokeRect(8, 8, 496, 272); x.fillStyle = '#ff2d2d'; x.fillRect(16, 16, 134, 46); x.fillStyle = '#fff'; x.fillText('NAPAD', 34, 41); } else { x.fillStyle = '#ff3b30'; x.beginPath(); x.arc(28, 28, 9, 0, 7); x.fill(); }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }

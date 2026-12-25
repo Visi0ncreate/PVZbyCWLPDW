@@ -13,5 +13,6 @@
   "dependencies": {
     "three": "0.187.0",
     "ws": "8.23.2"
-  }
+  },
+  "devDependencies": { "acorn": "8.19.2" }
 }

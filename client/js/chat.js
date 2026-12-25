@@ -32,10 +32,10 @@ export class Chat {
   // wiadomość z serwera – trafia do obu miejsc (po rundzie rozmowa jest dalej w lobby)
   add(m) {
     const row = () => {
-      const el = document.createElement('div'), who = document.createElement('b');
+      const el = document.createElement('div'), who = document.createElement('b'), said = document.createElement('span'); who.translate = said.translate = false; said.textContent = m.text; // nicku i wiadomości nie tłumaczymy
       who.className = m.team === 'police' ? 'pol' : m.team === 'thieves' ? 'thf' : '';
       if (m.crew != null) who.style.color = CREWS[m.crew].color; // v48
-      who.textContent = m.from + ': '; el.append(m.only ? (m.crew != null ? '[ekipa] ' : '[drużyna] ') : '', who, m.text);
+      who.textContent = m.from + ': '; el.append(m.only ? (m.crew != null ? '[ekipa] ' : '[drużyna] ') : '', who, said);
       return el;
     };
     const a = row(); this.log.append(a);

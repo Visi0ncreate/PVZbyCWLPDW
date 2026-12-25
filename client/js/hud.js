@@ -1,4 +1,5 @@
 // HUD: pieniądze, zegar, broń, prędkość, minimapa, powiadomienia, napad, pościg, nakładki.
+import { tr, raw } from './tr.js';
 import { rich } from './uiIcons.js';
 import { CREWS } from '/shared/config.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
@@ -370,7 +371,7 @@ export class Hud {
         ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
       }
       if (full && inView(x, y)) upright(x, y, () => {
-        const t = `${this.g.names.get(w.id) || '?'} · obława ${w.lv}`, ty = live ? -18 * k : 0;
+        const t = raw(`${this.g.names.get(w.id) || '?'} · ${tr(`obława ${w.lv}`)}`), ty = live ? -18 * k : 0;
         ctx.font = `700 ${12.5 * k}px ${MAP_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3.6 * k; ctx.strokeStyle = 'rgba(12,18,28,.85)'; ctx.fillStyle = '#fecaca'; ctx.strokeText(t, 0, ty); ctx.fillText(t, 0, ty);
       });
     }
@@ -413,7 +414,7 @@ export class Hud {
     // drużyna (z licznikiem odsiadki)
     const left = new Map((mm.bail || []).map((b) => [b.id, b.left]));
     this.html('hudTeam', [...g.players.values()].filter((p) => g.same(p)).map((p) =>
-      `<div class="${p.st === 'jailed' ? 'jail' : p.st === 'downed' ? 'down' : p.stn ? 'stun' : ''}">${esc(g.names.get(p.id) || '?')}${p.id === g.myId ? ' (ty)' : ''}${p.st === 'jailed' ? ` – ARESZT ${left.get(p.id) > 0 ? left.get(p.id) + ' s' : ''}` : p.st === 'downed' ? ' – powalony' : p.stn ? ' – taser' : ''}</div>`).join(''));
+      `<div class="${p.st === 'jailed' ? 'jail' : p.st === 'downed' ? 'down' : p.stn ? 'stun' : ''}"><span translate="no">${esc(g.names.get(p.id) || '?')}</span>${p.id === g.myId ? ' (ty)' : ''}${p.st === 'jailed' ? ` – ARESZT ${left.get(p.id) > 0 ? left.get(p.id) + ' s' : ''}` : p.st === 'downed' ? ' – powalony' : p.stn ? ' – taser' : ''}</div>`).join(''));
     // HP
     const hp = Math.max(0, Math.min(1, mm.hp / 100)); this.css('hpFill', 'transform', `scaleX(${hp})`); this.css('hpGhost', 'transform', `scaleX(${hp})`); // v68: jasny ślad pokazuje, ile właśnie ubyło
     const ar = Math.ceil(mm.ar || 0); // v67: pancerz – niebieski pasek i dopisek przy zdrowiu
@@ -569,7 +570,7 @@ export class Hud {
     const g = this.g;
     const rows = g.setup.players.map((p) => {
       const live = g.players.get(p.id);
-      return `<tr><td class="${p.team === 'police' ? 'pol' : 'thf'}"${this.crews ? ` style="color:${CREWS[p.crew].color}"` : ''}>${this.crews ? CREWS[p.crew].name.toUpperCase() : p.team === 'police' ? 'POLICJA' : 'ZŁODZIEJE'}</td><td>${esc(p.name)}${p.id === g.myId ? ' (ty)' : ''}</td><td>${live ? (live.st === 'jailed' ? 'areszt' : live.st === 'downed' ? 'powalony' : 'w grze') : 'rozłączony'}</td></tr>`;
+      return `<tr><td class="${p.team === 'police' ? 'pol' : 'thf'}"${this.crews ? ` style="color:${CREWS[p.crew].color}"` : ''}>${this.crews ? CREWS[p.crew].name.toUpperCase() : p.team === 'police' ? 'POLICJA' : 'ZŁODZIEJE'}</td><td><span translate="no">${esc(p.name)}</span>${p.id === g.myId ? ' (ty)' : ''}</td><td>${live ? (live.st === 'jailed' ? 'areszt' : live.st === 'downed' ? 'powalony' : 'w grze') : 'rozłączony'}</td></tr>`;
     }).join('');
     el.innerHTML = `<h2>Gracze</h2><table><tr><th>${this.crews ? 'Ekipa' : 'Drużyna'}</th><th>Gracz</th><th>Stan</th></tr>${rows}</table>`;
   }

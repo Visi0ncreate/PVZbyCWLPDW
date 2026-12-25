@@ -219,7 +219,7 @@ export class Shop {
         <input id="safeAmt" type="number" min="1" step="500" value="1000"><button class="btn" id="depAmt">Wpłać</button><button class="btn ghost" id="wdAmt">Wypłać</button></div>
       <p class="muted">Za zakupy w sklepach płacisz gotówką przy sobie – wypłać ją z sejfu, jeśli potrzebujesz. Cena zakupów w salonie i sklepie z bronią dalej liczy się do zarobionych pieniędzy.</p></div>`;
     const list = me.bail || [];
-    $('shopInfo').innerHTML = `<h3>Koledzy w areszcie</h3>` + (list.length ? list.map((b) => `<div class="bail-row"><span>${esc(g.names.get(b.id) || b.name)} · ${b.left < 0 ? 'bez limitu czasu' : `zostało ${b.left} s`}</span>
+    $('shopInfo').innerHTML = `<h3>Koledzy w areszcie</h3>` + (list.length ? list.map((b) => `<div class="bail-row"><span><span translate="no">${esc(g.names.get(b.id) || b.name)}</span> · ${b.left < 0 ? 'bez limitu czasu' : `zostało ${b.left} s`}</span>
       <button class="btn small" data-bail="${b.id}" data-src="bank" ${bank < b.amount ? 'disabled' : ''}>Kaucja z sejfu ${money(b.amount)}</button></div>`).join('')
       : '<p class="muted">Nikt nie siedzi. Odbić kolegę możesz też siłą: stań przy drzwiach aresztu w komendzie i naciśnij [E].</p>');
     $('shopInfo').querySelectorAll('[data-bail]').forEach((b) => b.onclick = () => g.net.send({ t: 'bail', target: b.dataset.bail, source: b.dataset.src }));
@@ -241,14 +241,14 @@ export class Shop {
     const list = me.bail || [];
     const bank = g.snap.loot;
     $('bailList').innerHTML = (g.crew != null ? `<p class="muted">Gotówka przy sobie: ${money(me.money)} · sejf ekipy: ${money(bank)}.</p>` : `<p class="muted">Gotówka przy sobie: ${money(me.money)} · sejf drużyny: ${money(bank)}. ${g.setup.half && g.setup.bailOfThreshold > 0 ? 'Kaucja ma stałą kwotę.' : g.setup.bailOfThreshold > 0 ? `Kaucja = ${Math.round(g.setup.bailOfThreshold * 100)}% progu łupu (${money(g.setup.lootThreshold)}).` : `Kaucja = ${Math.round(g.setup.bailShare * 100)}% łupu ukradzionego w tej rundzie (min. ${money(g.setup.bailMin)}).`} Kaucję można wpłacić z dowolnego miejsca.</p>`) +
-      (list.length ? list.map((b) => `<div class="bail-row"><span>${esc(g.names.get(b.id) || b.name)}${b.id === g.myId ? ' (ty)' : ''} · ${b.left < 0 ? 'bez limitu' : b.left + ' s'}</span>
+      (list.length ? list.map((b) => `<div class="bail-row"><span><span translate="no">${esc(g.names.get(b.id) || b.name)}</span>${b.id === g.myId ? ' (ty)' : ''} · ${b.left < 0 ? 'bez limitu' : b.left + ' s'}</span>
         <span><button class="btn small" data-bail="${b.id}" data-src="cash" ${me.money < b.amount ? 'disabled' : ''}>Gotówką ${money(b.amount)}</button>
         <button class="btn small" data-bail="${b.id}" data-src="bank" ${bank < b.amount ? 'disabled' : ''}>Z sejfu ${money(b.amount)}</button></span></div>`).join('')
         : `<p>${g.crew != null ? 'W tym trybie nie ma aresztu ani kaucji.' : 'Nikt z drużyny nie siedzi w areszcie.'}</p>`);
     $('bailList').querySelectorAll('[data-bail]').forEach((b) => b.onclick = () => g.net.send({ t: 'bail', target: b.dataset.bail, source: b.dataset.src }));
     if (g.setup.allowMoneyTransfer) {
       const mates = g.setup.players.filter((p) => g.same(p) && p.id !== g.myId);
-      $('transferBox').innerHTML = `<h3>Przelew w drużynie</h3><div class="row"><select id="trTo">${mates.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><input id="trAmt" type="number" min="1" value="1000"><button class="btn" id="trBtn">Wyślij</button></div>`;
+      $('transferBox').innerHTML = `<h3>Przelew w drużynie</h3><div class="row"><select id="trTo">${mates.map((p) => `<option value="${p.id}" translate="no">${esc(p.name)}</option>`).join('')}</select><input id="trAmt" type="number" min="1" value="1000"><button class="btn" id="trBtn">Wyślij</button></div>`;
       $('trBtn').onclick = () => g.net.send({ t: 'transfer', to: $('trTo').value, amount: +$('trAmt').value });
     } else $('transferBox').innerHTML = '<p class="muted">Przelewy w drużynie są wyłączone w tej rundzie.</p>';
   }

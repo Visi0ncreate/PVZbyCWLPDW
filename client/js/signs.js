@@ -1,5 +1,6 @@
 // v35: napisy w świecie gry. textSprite – małe tabliczki nad postaciami i punktami [E]; placeSign – duże znaki nad
 // miastami, bazami, sklepami i napadami (pinezka z mapy + tablica ze ściętymi rogami); boardSprite – szyld nad witryną.
+import { tr } from './tr.js';
 import * as THREE from 'three';
 import { pinImage } from './mapIcons.js';
 import { parts, iconImage } from './uiIcons.js';
@@ -47,7 +48,7 @@ export function textSprite(text, { size = 48, color = '#fff', bg = 'rgba(0,0,0,0
 
 // Znak miejsca: pinezka z mapy, nazwa wielkimi literami, podpis i strzałka w dół. scale = wysokość tablicy (m).
 export function placeSign(name, { icon = null, sub = '', accent = '#f2b632', scale = 4 } = {}) {
-  const im = icon ? pinImage(icon) : null, T = name.toLocaleUpperCase('pl');
+  const im = icon ? pinImage(icon) : null, T = tr(name).toLocaleUpperCase('pl');
   return live((c, s) => {
     const f1 = F(700, 92), f2 = F(700, 36), top = im ? 150 : 8, H = sub ? 176 : 132, w = Math.ceil(Math.max(measure(f1, T, 5), measure(f2, sub, 8) + 130, 200) + 110), h = top + H + 46; c.width = w; c.height = h; const x = c.getContext('2d'), m = w / 2;
     cut(x, 6, top, w - 12, H, 30); const g = x.createLinearGradient(0, top, 0, top + H); g.addColorStop(0, 'rgba(27,34,46,.94)'); g.addColorStop(1, 'rgba(9,12,18,.94)'); x.fillStyle = g; x.fill();
@@ -63,7 +64,7 @@ export function placeSign(name, { icon = null, sub = '', accent = '#f2b632', sca
 
 // Szyld (kaseton) nad wejściem – tekst na kolorowym tle; w świecie wisi na ścianie (world.js → signBoard).
 export function boardSprite(text, { color = '#1f6b3a', scale = 1 } = {}) {
-  const T = text.toLocaleUpperCase('pl');
+  const T = tr(text).toLocaleUpperCase('pl');
   return live((c, s) => {
     const f = F(700, 92), w = Math.ceil(measure(f, T, 6)) + 120, h = 150; c.width = w; c.height = h; const x = c.getContext('2d');
     x.fillStyle = color; x.fillRect(0, 0, w, h); const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,.24)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.35)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
