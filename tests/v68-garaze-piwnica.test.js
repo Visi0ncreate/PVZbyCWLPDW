@@ -22,7 +22,7 @@ test('garaże miejskie: wyższe i większe, nie nachodzą na sąsiadów, płoty 
   }
 });
 
-test('piwnica Rotexu: auto na parkingu nad piwnicą nie blokuje postaci na dole i nie da się do niego wsiąść', () => {
+test('piwnica Cichego Sklepu: auto na parkingu nad piwnicą nie blokuje postaci na dole i nie da się do niego wsiąść', () => {
   const { game, P } = makeGame(), p = P('t0'), x = R.b.x, z = R.b.z - 9;
   assert.ok(inCellar(R, x, z, R.cy) && !resolveCircle(map, x, z, 0.45, R.cy + 0.5).hit);
   const v = { x, z, y: heightAt(map, x, z) };
@@ -35,7 +35,7 @@ test('piwnica Rotexu: auto na parkingu nad piwnicą nie blokuje postaci na dole 
   assert.match(readFileSync(new URL('../client/js/game.js', import.meta.url), 'utf8'), /pushOutOfVehicles\(\) \{[^]{0,200}underCar\(this\.me, v\)/);
 });
 
-test('piwnica Rotexu: kamera nigdy nie wychodzi za ściany ani w regały', () => {
+test('piwnica Cichego Sklepu: kamera nigdy nie wychodzi za ściany ani w regały', () => {
   const free = (x, z) => !resolveCircle(map, x, z, 0.44, R.cy + 0.5).hit;
   let n = 0;
   for (let x = C.minX + 0.46; x < C.maxX - 0.45; x += 0.83) for (let z = C.minZ + 0.46; z < C.maxZ - 0.45; z += 0.79) {

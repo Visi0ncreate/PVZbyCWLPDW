@@ -86,7 +86,7 @@ export function nearArtur(g, p) { const m = g.volcano.mam; return dist(p.x, p.z,
 export function accept(g, p) {
   const M = g.volcano;
   if (p.state !== 'alive' || p.vehicleId) return;
-  if (!nearOwner(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do właściciela wywrotki w Święcanach.' });
+  if (!nearOwner(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do właściciela wywrotki w Zielonych Polach.' });
   if (!g.mine(p)) return g.notifyPlayer(p, { kind: 'error', text: 'Właściciel wywrotki: „Panie władzo, ja tu tylko żwir wożę”.' });
   if (M.state === 'done') return g.notifyPlayer(p, { kind: 'error', text: `Właściciel wywrotki: „Na razie mamy z Arturem spokój. Wróć za ${fmtWait(M.readyAt - g.now)}”.` });
   if (M.state === 'active') return g.notifyPlayer(p, { kind: 'error', text: 'Wywrotka jest już wydana – zlecenie trwa.' });
@@ -97,8 +97,8 @@ export function accept(g, p) {
   v.locked = false;
   Object.assign(M, { state: 'active', by: p.id, phase: 1, alerted: false, emptySince: g.now, no: M.no + 1 });
   mamHome(g);
-  g.notifyPlayer(p, { kind: 'mission', text: 'Właściciel: „Wywrotka stoi w garażu za mną. Jedź do szopy w Bieździadce po Artura i wrzuć go do wulkanu. [Y] podnosi pakę”. Trasa na mapie [M].', ttl: 16 });
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} przyjął zlecenie: Artur do wulkanu (Święcany → Bieździadka → Tatry).` });
+  g.notifyPlayer(p, { kind: 'mission', text: 'Właściciel: „Wywrotka stoi w garażu za mną. Jedź do szopy w Leśnej Osadzie po Artura i wrzuć go do wulkanu. [Y] podnosi pakę”. Trasa na mapie [M].', ttl: 16 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} przyjął zlecenie: Artur do wulkanu (Zielone Pola → Leśna Osada → Gorące Szczyty).` });
   return v;
 }
 
@@ -106,7 +106,7 @@ export function accept(g, p) {
 export function take(g, p) {
   const M = g.volcano, m = M.mam;
   if (p.state !== 'alive' || p.vehicleId) return;
-  if (M.state !== 'active') return g.notifyPlayer(p, { kind: 'error', text: g.mine(p) ? 'Artur: „A ty co za jeden? Najpierw pogadaj z właścicielem wywrotki w Święcanach”.' : 'Artur: „Dzień dobry panie władzo!”' });
+  if (M.state !== 'active') return g.notifyPlayer(p, { kind: 'error', text: g.mine(p) ? 'Artur: „A ty co za jeden? Najpierw pogadaj z właścicielem wywrotki w Zielonych Polach”.' : 'Artur: „Dzień dobry panie władzo!”' });
   if (m.at === 'carried' || m.at === 'lava') return;
   if (m.at === 'bed') {
     const v = truckOf(g);
@@ -126,7 +126,7 @@ export function take(g, p) {
   if (!M.alerted) {
     M.alerted = true; M.phase = 2;
     const B = vm(g).b;
-    g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'volcano', text: 'ZGŁOSZENIE: porwanie w Bieździadce! Złodzieje wiozą Artura wywrotką w Tatry, do wulkanu. Trasa na mapie [M]. Odbij go [E]!', x: p.x, z: p.z, ttl: 40 });
+    g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'volcano', text: 'ZGŁOSZENIE: porwanie w Leśnej Osadzie! Złodzieje wiozą Artura wywrotką w Gorące Szczyty, do wulkanu. Trasa na mapie [M]. Odbij go [E]!', x: p.x, z: p.z, ttl: 40 });
     g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Sąsiad zadzwonił na policję – policja zna trasę do wulkanu!' });
     g.notifyPlayer(p, { kind: 'mission', text: `Masz Artura! Połóż go na pace wywrotki ([E] przy tylnej klapie) i jedź na parking przy wulkanie (${Math.round(B.length / 100) / 10} km).`, ttl: 12 });
     p.flaggedUntil = Math.max(p.flaggedUntil || 0, g.now + 8);
@@ -214,7 +214,7 @@ function slideOff(g, v) {
   if (dist(land.x, land.z, c.x, c.z) <= c.r || (inPark && facing >= FACE_COS)) return succeed(g, v, from);
   mamToGround(g, land.x, land.z, v.yaw);
   const drv = v.driver && g.players.get(v.driver);
-  const hint = inPark ? 'Ustaw wywrotkę TYŁEM do krateru.' : 'To nie ten wulkan – jedź na parking przy kraterze w Tatrach.';
+  const hint = inPark ? 'Ustaw wywrotkę TYŁEM do krateru.' : 'To nie ten wulkan – jedź na parking przy kraterze w Gorących Szczytach.';
   if (drv) g.notifyPlayer(drv, { kind: 'warn', text: `Artur zsunął się z paki na ziemię. ${hint} Podnieś go [E] i połóż z powrotem.`, ttl: 10 });
 }
 
@@ -246,7 +246,7 @@ export function update(g, now, dt = 0.05) {
     else { syncBed(g, v); if ((v.tip || 0) >= BED_TIP_DROP) slideOff(g, v); }
   } else if (m.at === 'ground' && now - m.since > g.cfg.volcanoGroundSec) {
     mamHome(g);
-    if (M.state === 'active') g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Artur wstał i poszedł do swojej szopy w Bieździadce.' });
+    if (M.state === 'active') g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Artur wstał i poszedł do swojej szopy w Leśnej Osadzie.' });
   }
   if (M.state !== 'active') return;
   // porzucona wywrotka (bez kierowcy, a Artur nie jest niesiony)

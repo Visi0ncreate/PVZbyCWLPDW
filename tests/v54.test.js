@@ -11,7 +11,7 @@ import { AWARDS } from '../server/game.js';
 const M = makeGame().game.map, LANCER = VEHICLE_BY_ID.t_wicher;
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
-test('droga dochodzi do placu przed Rotexem', () => {
+test('droga dochodzi do placu przed Cichym Sklepem', () => {
   const s = M.pois.store, plac = M.flats.find((f) => f.paved && f.x === s.x && f.z === s.z);
   let h = heightAt(M, s.x, 309.5);
   for (let z = 309.5; z < s.z - 5; z += 0.5) {

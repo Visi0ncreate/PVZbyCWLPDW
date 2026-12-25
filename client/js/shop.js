@@ -10,6 +10,7 @@ import { vehiclesForTeam, VEHICLE_BY_ID, LIMITED_VEHICLES, freeVehicleFor } from
 import { vehicleIcon, itemIcon, Preview } from './icons.js';
 import { tunedDef, normTune, isTuned, tunePrice, tunable, ENGINE_LEVELS, ARMOR_LEVELS, PAINTS, MAX_LEVEL } from '/shared/tuning.js';
 import { CONFIG } from '/shared/config.js';
+import { TOWN_LOC } from '/shared/island.js';
 import { money, esc } from './hud.js';
 
 const $ = (id) => document.getElementById(id);
@@ -92,7 +93,7 @@ export class Shop {
       $('shopList').innerHTML = list.length ? list.map((v) => `<div class="card ${v.id === this.sel ? 'sel' : ''} ${me.garage.includes(v.id) ? 'owned' : ''}" data-id="${v.id}">
         <img src="${vehicleIcon(v)}" alt=""><div class="nm">${esc(v.name)}</div>
         <div class="pr">${v.limited ? 'limitowany' : v.price ? money(this.pr(v.price)) : 'darmowy'}</div>${me.garage.includes(v.id) ? '<div class="own">✓ w garażu</div>' : ''}</div>`).join('')
-        : `<p class="muted">Nie masz jeszcze pojazdów tego typu. Kup je w salonie samochodowym w ${esc(g.map.cityShops?.vehicles?.town || 'mieście')}.</p>`;
+        : `<p class="muted">Nie masz jeszcze pojazdów tego typu. Kup je w salonie samochodowym w ${esc(TOWN_LOC[g.map.cityShops?.vehicles?.town] || 'mieście')}.</p>`;
       if (this.sel) this.renderVehicle(VEHICLE_BY_ID[this.sel], me); else $('shopInfo').innerHTML = '';
     }
     $('shopList').querySelectorAll('.card').forEach((c) => c.onclick = () => { this.sel = c.dataset.id; this.render(); });

@@ -529,12 +529,13 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 
 ### Nowości v69 – obława
 
-Każdy złodziej ma własny pasek obławy 0–5 (nad paskiem zdrowia). Pasek ładuje się i maleje płynnie. Poziom to zaczęty odcinek paska. Wszystkie liczby: `heat…` w `shared/config.js`, logika: `server/systems/heat.js`.
+Każdy złodziej ma własny pasek obławy 0–5 (fioletowy, pod minimapą). Pasek ładuje się i maleje płynnie. Poziom to zaczęty odcinek paska. Wszystkie liczby: `heat…` w `shared/config.js`, logika: `server/systems/heat.js`.
 
 - **Co podnosi:** mały napad 1 (alarm 0,6 + ucieczka z łupem 0,4), lombard i stacja 1,5, jubiler 1 za alarm i 0,2 za gablotę, misja 1 przy zgłoszeniu i 1 za sukces, plakat Łysego 0,4, powalenie policjanta 1,5 (plus do 0,5 za rany), rywala z innej ekipy 0,75, potrącenie przechodnia 0,3, odbicie z aresztu 1.
 - **Kiedy maleje:** poza pościgiem, 8 s po ostatnim przestępstwie, jeden poziom na 40 s. W trakcie zgłoszonego napadu i w zgłoszonym pojeździe z misji stoi. Areszt i eliminacja zerują pasek.
 - **Tryb 1:** na poziomie 0 policja nie widzi złodzieja na mapie wcale (także z bliska i w reflektorze). Na poziomach 1–4 dostaje koło, w którym jest złodziej: co 45 / 30 / 18 / 8 s, promień 180 / 120 / 70 / 30 m. Na poziomie 5 widzi go cały czas. Zgłoszenia o napadach, misjach i fotoradary działają jak dotąd.
 - **Tryb 2:** policja NPC nie rusza złodzieja z poziomem 0. Wyżej ściga go najwyżej 1 / 2 / 3 / 4 / 6 patroli, które coraz później odpuszczają (8–30 s bez kontaktu) i celniej strzelają. Na poziomach 4 i 5 centrala sama wysyła patrole tam, gdzie jest złodziej.
+- Pod minimapą nie ma już nazwy miejsca i wysokości n.p.m. (miejsca są podpisane na samej mapie).
 - Testy: `tests/v69-oblawa.test.js`.
 
 ### Nowości v57 – dłuższa gra, autobusy, traktor
@@ -656,6 +657,12 @@ Każdy złodziej ma własny pasek obławy 0–5 (nad paskiem zdrowia). Pasek ła
 - **Spojrzenie na gracza**: część przechodniów odwraca głowę, gdy przechodzisz obok (do 7 m).
 - **Bez dodatkowego obciążenia**: jedna osoba to nadal jedno rysowanie i podobna liczba trójkątów co wcześniej, z daleka działa uproszczona wersja (ok. 5 razy mniej trójkątów).
 - Model `client/models/civ.glb` buduje `tools/characters/real/civ.py` (dane MakeHuman, CC0), postać składa `client/js/people.js`. Podgląd: `/dev/postacie.html`. Testy: `tests/v66-przechodnie.test.js`.
+
+### Nowości v69 – auta stają za sobą
+
+- **Światła, skrzyżowania i przystanki**: gdy przed linią stoi już auto (gracza, rozbite albo radiowóz), auto NPC staje za nim i czeka. Wcześniej zjeżdżało na przeciwny pas i stawało obok. Gdy ma wolną drogę, nadal je omija (`leadBefore` w `shared/overtake.js`). Drugi autobus na przystanku staje za pierwszym.
+- **Radiowozy NPC** (tryb z ekipami): przy końcu pościgu hamują przed autem z przodu, także na zjeździe i na lewym pasie, a w zatorze nie przenikają przez auta po 3 s. Gdy cel jest blisko, policjanci wysiadają i biegną (`ahead`, `mind` w `server/systems/npcPolice.js`).
+- Testy: `tests/v69-stawanie.test.js`.
 
 ### Nowości v64 – auta, salon i roślinki
 

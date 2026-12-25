@@ -4,7 +4,7 @@ import { CREWS } from '/shared/config.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { VEHICLE_BY_ID, KMH } from '/shared/vehicles.js';
-import { heightAt, areaAt } from '/shared/map.js';
+import { heightAt } from '/shared/map.js';
 import { weaponIcon, itemIcon } from './icons.js';
 import { pin, waypoint, MISSION_PIN } from './mapIcons.js';
 import { mapBase, SEA_COLOR } from './mapBase.js';
@@ -37,7 +37,7 @@ export class Hud {
     if (this.crews) { const c = CREWS[game.crew]; $('teamName').textContent = `Ekipa ${c.name}`; $('teamName').style.color = $('teamBadge').style.background = c.color; } else $('teamName').style.color = $('teamBadge').style.background = '';
     // pamięć podręczna DOM: elementy i ostatnio wpisane wartości (zapis tylko przy zmianie)
     this.els = new Map(); this.vals = new Map();
-    this.mapAcc = 1; this.zoneAcc = 1;
+    this.mapAcc = 1;
     this.base = mapBase(game.map); // v51: teren, drogi i budynki mapy (kafelki)
     this.miniView = settings().miniView; // średnica minimapy w metrach
     this.bigMap = new BigMap(this);
@@ -430,13 +430,6 @@ export class Hud {
     const stun = mm.stun > 0 && mm.st === 'alive';
     this.cls('stunFx', 'hidden', !stun); this.cls('stunChip', 'hidden', !stun);
     if (stun) this.text('stunLeft', mm.stun.toFixed(1) + ' s');
-    // strefa (nazwa miejsca pod minimapą) – 4 razy na sekundę wystarczy
-    this.zoneAcc += dt;
-    if (this.zoneAcc >= 0.25) {
-      this.zoneAcc = 0;
-      const area = areaAt(g.map, me.x, me.z);
-      this.text('zoneName', `${area || 'Teren otwarty'} · ${Math.max(0, Math.round(heightAt(g.map, me.x, me.z, me.y)))} m n.p.m.`);
-    }
     // pojazd
     const v = g.myVehicle;
     this.cls('vehBox', 'hidden', !v);
@@ -509,15 +502,15 @@ export class Hud {
     if (showM && ms.sg >= 2) { // v19: łódź / samolot
       const boat = ms.bid != null ? g.vehicles.get(ms.bid) : null, plane = ms.pid != null ? g.vehicles.get(ms.pid) : null;
       const pol = g.team === 'police', need = (v, n) => (v && v.lk ? `${v.kh || 0}/${n}` : 'otwarty');
-      this.html('missionTitle', pol ? '{alarm} KRADZIEŻ SAMOLOTU' : ms.sg === 2 ? 'ŁÓDŹ I SAMOLOT ŚLUSARZA' : 'LOT NA WIEŻOWIEC');
+      this.html('missionTitle', pol ? '{alarm} KRADZIEŻ SAMOLOTU' : ms.sg === 2 ? 'ŁÓDŹ I SAMOLOT RYBAKA' : 'LOT NA WIEŻOWIEC');
       const prog = ms.sg === 3 ? 0.66 : boat && !boat.lk ? 0.4 : 0.2;
       this.css('missionFill', 'width', prog * 100 + '%'); this.css('missionMark', 'display', 'none');
-      this.html('missionText', pol ? 'Złodzieje ukradli samolot z pasa na morzu i lecą nad Jasło. Zestrzel go albo czekaj na nich przy wieżowcach!'
+      this.html('missionText', pol ? 'Złodzieje ukradli samolot z pasa na morzu i lecą nad Jastrzębie Miasto. Zestrzel go albo czekaj na nich przy wieżowcach!'
         : ms.sg === 2 ? `Łódź przy pomoście latarni – kłódka: <b>${need(boat, 3)}</b> · samolot na pasie startowym – zamek: <b>${need(plane, 10)}</b><br>Uderzaj łomem [LPM]. Płyń łodzią na pas startowy na morzu i zacumuj w zielonym kręgu [E].`
-        : 'Przeleć nad dachem <b>Wieży Zachodniej</b> – wyższego wieżowca w Jaśle (zielony słup, zielone kółko na mapie) – a samolot sam zaparkuje. Niższa wieża się nie liczy. <b style="color:#fca5a5">Nie zahacz o żaden budynek!</b>');
+        : 'Przeleć nad dachem <b>Wieży Zachodniej</b> – wyższego wieżowca w Jastrzębim Mieście (zielony słup, zielone kółko na mapie) – a samolot sam zaparkuje. Niższa wieża się nie liczy. <b style="color:#fca5a5">Nie zahacz o żaden budynek!</b>');
     } else if (showM) {
       const pct = Math.round(ms.pr * 100), alertAt = Math.round((g.setup.missionAlertShare ?? 0.3) * 100);
-      this.html('missionTitle', g.team === 'police' ? '{alarm} PRZEMYT: BUS Z TAJNYM TOWAREM' : 'ROBOTA DLA ŚLUSARZA: BUS DO LATARNI');
+      this.html('missionTitle', g.team === 'police' ? '{alarm} PRZEMYT: BUS Z TAJNYM TOWAREM' : 'ROBOTA DLA RYBAKA: BUS DO LATARNI');
       this.css('missionFill', 'width', pct + '%'); this.css('missionMark', 'left', alertAt + '%'); this.css('missionMark', 'display', '');
       const inVan = g.myVehicle && g.myVehicle.id === ms.vid;
       this.html('missionText', g.team === 'police'
@@ -534,8 +527,8 @@ export class Hud {
       this.css('missionFill', 'width', Math.round(stage * 100) + '%'); this.css('missionMark', 'display', 'none');
       const carrier = vc.pid ? g.names.get(vc.pid) : null;
       this.html('missionText', pol
-        ? `Złodzieje wiozą Artura w Tatry, do wulkanu (czerwona linia na mapie [M]). ${at === 'ground' ? '<b>Artur leży na ziemi – podejdź i [E] odprowadź go do domu!</b>' : at === 'bed' ? 'Leży na pace żółtej wywrotki – zatrzymaj ją!' : carrier ? `Niesie go ${esc(carrier)}.` : ''}`
-        : vm.ph === 1 ? 'Weź wywrotkę z garażu właściciela i jedź do szopy w Bieździadce (fioletowa linia). [E] przy Arturze – bierzesz go do ekwipunku.'
+        ? `Złodzieje wiozą Artura w Gorące Szczyty, do wulkanu (czerwona linia na mapie [M]). ${at === 'ground' ? '<b>Artur leży na ziemi – podejdź i [E] odprowadź go do domu!</b>' : at === 'bed' ? 'Leży na pace żółtej wywrotki – zatrzymaj ją!' : carrier ? `Niesie go ${esc(carrier)}.` : ''}`
+        : vm.ph === 1 ? 'Weź wywrotkę z garażu właściciela i jedź do szopy w Leśnej Osadzie (fioletowa linia). [E] przy Arturze – bierzesz go do ekwipunku.'
           : at === 'carried' ? (vc.pid === g.myId ? 'Niesiesz Artura. Podejdź do tylnej klapy wywrotki i [E] – na pakę.' : `Artura niesie ${esc(carrier || '?')} – trzeba go położyć na pace wywrotki.`)
             : at === 'bed' ? 'Artur leży na pace. Jedź na parking przy kraterze, stań TYŁEM do wulkanu i [Y] – wywrot paki. <b style="color:#fca5a5">Policja zna trasę!</b>'
               : at === 'ground' ? '<b style="color:#fca5a5">Artur leży na ziemi!</b> Podnieś go [E], zanim zrobi to policja.' : '');

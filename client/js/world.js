@@ -88,7 +88,7 @@ export function buildWorld(map, myTeam) {
   }
 
   // v35: szyld Rotexu (nie jest celem napadu, więc wcześniej nie miał napisu na budynku)
-  for (const b of map.buildings) if (b.kind === 'store') { const [fx, fz] = b.facing, sg = boardSprite('Rotex', { color: '#b5452f', scale: 1.15 }); sg.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + 5.3, b.z + fz * (b.d / 2 + 0.6)); root.add(signBoard(sg, fx, fz, 20)); }
+  for (const b of map.buildings) if (b.kind === 'store') { const [fx, fz] = b.facing, sg = boardSprite('Cichy Sklep', { color: '#b5452f', scale: 1.15 }); sg.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + 5.3, b.z + fz * (b.d / 2 + 0.6)); root.add(signBoard(sg, fx, fz, 20)); }
 
   // v13: sklepy w miastach – szyld nad wejściem, ikona na dachu, krąg przy ladzie
   for (const cs of Object.values(map.cityShops || {})) {

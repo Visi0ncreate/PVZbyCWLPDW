@@ -102,13 +102,13 @@ export function palletSpots(R, seed) {
 
 // Buduje układ misji z budynku Rotexu (b – z map.buildings). Wszystko w układzie świata.
 export function buildRotexLayout(b) {
-  if (!b.facing || b.facing[0] !== 0 || b.facing[1] !== -1) throw new Error('Rotex: front sklepu musi patrzeć na północ');
+  if (!b.facing || b.facing[0] !== 0 || b.facing[1] !== -1) throw new Error('Cichy Sklep: front sklepu musi patrzeć na północ');
   const y = b.y0, cy = b.y0 - CELLAR_DEPTH;
   const at = (u, v) => ({ x: b.x + u, z: b.z + v });
   const rect = (r, y0) => ({ minX: b.x + r.u0, maxX: b.x + r.u1, minZ: b.z + r.v0, maxZ: b.z + r.v1, y0, h: r.h, kind: r.kind, color: r.color });
   const lvlY = (l) => (l ? cy : y);
   const R = {
-    name: 'Dostawa z Rotexu',
+    name: 'Dostawa z Cichego Sklepu',
     b: { x: b.x, z: b.z, w: b.w, d: b.d, y0: y, h: b.h, id: b.id },
     y, cy, top: y,
     cellar: { minX: b.x + CELLAR.u0, maxX: b.x + CELLAR.u1, minZ: b.z + CELLAR.v0, maxZ: b.z + CELLAR.v1, y: cy, ceil: cy + CELLAR_H },

@@ -13,6 +13,7 @@ import { VEHICLE_BY_ID } from '../../shared/vehicles.js';
 import { ITEM_BY_ID, POLICE_FREE_GEAR, GUN_SHOP_STOCK } from '../../shared/items.js';
 import { dist, sameFloor } from '../../shared/geom.js';
 import { TEAMS } from '../../shared/config.js';
+import { TOWN_LOC } from '../../shared/island.js';
 import * as inv from './inventory.js';
 
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
@@ -56,7 +57,7 @@ export function buyItem(g, p, id) {
   const def = ITEM_BY_ID[id];
   if (def?.kind === 'armor') return buyArmor(g, p, def);
   if (!def || !stockFor(p.team).includes(id)) return g.notifyPlayer(p, { kind: 'error', text: 'Tego tu nie sprzedają.' });
-  if (!nearShop(g, p, 'weapon')) return g.notifyPlayer(p, { kind: 'error', text: `Broń kupisz w sklepie z bronią w ${g.map.cityShops.weapons.town}.` });
+  if (!nearShop(g, p, 'weapon')) return g.notifyPlayer(p, { kind: 'error', text: `Broń kupisz w sklepie z bronią w ${TOWN_LOC[g.map.cityShops.weapons.town]}.` });
   if (def.kind === 'weapon') {
     if (p.owned.has(id)) return g.notifyPlayer(p, { kind: 'error', text: `Masz już tę broń – odbierzesz ją ${HOME_NPC(p)}.` });
     const price = priceFor(g, p, def.price);
@@ -130,7 +131,7 @@ export function buyVehicle(g, p, id) {
   const v = VEHICLE_BY_ID[id];
   if (!v || v.mission || v.limited) return; // pojazdy z misji i limitowane nie są na sprzedaż
   if (v.team !== p.team) return g.notifyPlayer(p, { kind: 'error', text: p.team === TEAMS.POLICE ? 'Ten model jest tylko dla złodziei.' : 'Ten model jest tylko dla policji.' });
-  if (!nearShop(g, p, 'vehicle')) return g.notifyPlayer(p, { kind: 'error', text: `Pojazdy kupisz w salonie w ${g.map.cityShops.vehicles.town}.` });
+  if (!nearShop(g, p, 'vehicle')) return g.notifyPlayer(p, { kind: 'error', text: `Pojazdy kupisz w salonie w ${TOWN_LOC[g.map.cityShops.vehicles.town]}.` });
   if (p.garage.has(id)) return g.notifyPlayer(p, { kind: 'error', text: 'Ten pojazd jest już w twoim garażu.' });
   const price = priceFor(g, p, v.price);
   if (!pay(g, p, price)) return g.notifyPlayer(p, { kind: 'error', text: 'Za mało gotówki.' });

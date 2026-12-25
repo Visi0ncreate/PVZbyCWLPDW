@@ -278,7 +278,7 @@ export class GameClient {
       setCharacterWeapon(obj, null);
       obj.add(blobShadow(1, 1));
       obj.position.set(M.npc.x, heightAt(this.map, M.npc.x, M.npc.z), M.npc.z); obj.rotation.y = M.npc.yaw;
-      const tag = textSprite('Ślusarz', { size: 34, color: '#fde68a', scale: 0.26 }); tag.position.y = 2.55; obj.add(tag);
+      const tag = textSprite('Rybak', { size: 34, color: '#fde68a', scale: 0.26 }); tag.position.y = 2.55; obj.add(tag);
       if (this.team === 'thieves') { const t2 = textSprite('[E] zlecenie', { size: 26, color: '#fde68a', scale: 0.2 }); t2.position.y = 2.02; obj.add(t2); }
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b: { team: 'civ', npc: M.npc } });
@@ -347,7 +347,7 @@ export class GameClient {
   }
   closeMission() { $('missionModal').classList.add('hidden'); this.requestLock(); }
   renderMission() {
-    $('missionModal').querySelector('h2').textContent = 'Robota dla Ślusarza';
+    $('missionModal').querySelector('h2').textContent = 'Robota dla Rybaka';
     const ms = this.snap?.me?.ms || {}, S = this.setup, M = this.map.mission;
     const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
     const km = (M.length / 1000).toFixed(1);
@@ -356,11 +356,11 @@ export class GameClient {
     if (ms.st) status = ms.by === this.myId ? 'To zlecenie już prowadzisz.' : 'Ktoś z twojej drużyny właśnie robi tę robotę – pomóż mu!';
     else if (ms.cd > 0) status = `Następna robota będzie gotowa za ${fmtWait(ms.cd)}.`;
     else { status = 'Bierzesz?'; can = true; }
-    $('missionBody').innerHTML = `<p class="mission-quote">„Otworzę każdy zamek, ale do roboty potrzebuję ludzi z jajami. Zawieź mój bus do latarni morskiej. Tam przy pomoście stoi łódka – kłódkę zbijesz łomem. Popłyniesz nią na pas startowy na morzu i ukradniesz samolot. Posadź go na dachu najwyższego wieżowca w Jaśle – Wieży Zachodniej. Tylko nie zahacz o żaden budynek, bo zostanie z ciebie mokra plama.”</p>
+    $('missionBody').innerHTML = `<p class="mission-quote">„Znam tu każdą falę, ale do roboty potrzebuję ludzi z jajami. Zawieź mój bus do latarni morskiej. Tam przy pomoście stoi łódka – kłódkę zbijesz łomem. Popłyniesz nią na pas startowy na morzu i ukradniesz samolot. Posadź go na dachu najwyższego wieżowca w Jastrzębim Mieście – Wieży Zachodniej. Tylko nie zahacz o żaden budynek, bo zostanie z ciebie mokra plama.”</p>
       <ul class="mission-list"><li>Bus z hangaru: trasa ok. ${km} km do latarni (mapa [M]); po ${Math.round((S.missionAlertShare ?? 0.3) * 100)}% trasy policja dostaje zgłoszenie · oddaj bus na znaczniku [E]</li>
       <li>Łódź przy pomoście latarni: <b>3 uderzenia łomem</b> w kłódkę, potem płyń na pas startowy na morzu (na północ od wyspy) i zacumuj w kręgu – [E] stawia cię od razu na pasie</li>
       <li>Samolot: <b>10 uderzeń łomem</b> w zamek (policja dostaje zgłoszenie) · W/S gaz/hamulec, A/D skręt, Spacja ↑, Ctrl/C ↓ · start od ${MISSION_PLANE.stall} km/h</li>
-      <li>Przeleć nad dachem <b>wyższego</b> wieżowca w Jaśle, a samolot sam na nim zaparkuje – <b>Wieży Zachodniej</b> (zielony słup, na mapie). Niższa wieża się nie liczy.</li>
+      <li>Przeleć nad dachem <b>wyższego</b> wieżowca w Jastrzębim Mieście, a samolot sam na nim zaparkuje – <b>Wieży Zachodniej</b> (zielony słup, na mapie). Niższa wieża się nie liczy.</li>
       <li>Uderzenie w budynek, w wodę albo zbyt twarde przyziemienie = wybuch: giniesz i odradzasz się w losowej kryjówce, robota przepada${(S.planeCrashShare || 0) > 0 ? ` (odszkodowanie ${fmtM((S.lootThreshold || 100000) * S.planeCrashShare)})` : ''}</li>
       <li>Nagroda: <b>${fmtM(reward)}</b> gotówki dla załogi samolotu, po równo (nie do sejfu) + <b>paralotnia</b> – zejdź z krawędzi dachu i leć · przerwa między zleceniami ${S.missionCooldownSec ?? 200} s</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
@@ -823,8 +823,8 @@ export class GameClient {
     // v11/v19: Ślusarz w porcie – zlecenie
     const mn = this.map.mission?.npc;
     if (mn && d(mn) < this.setup.npcRadius + 0.5) {
-      if (this.team !== 'thieves') return { text: 'Ślusarz: „Dorabiam klucze, panie władzo. Nic więcej.”' };
-      return this.jobCtx('mission', { text: '[E] Ślusarz – zlecenie: Robota dla Ślusarza', action: () => this.openMission() });
+      if (this.team !== 'thieves') return { text: 'Rybak: „Łowię ryby, panie władzo. Nic więcej.”' };
+      return this.jobCtx('mission', { text: '[E] Rybak – zlecenie: Robota dla Rybaka', action: () => this.openMission() });
     }
     // v13: sklepy w miastach (wspólne dla obu drużyn)
     const CS = this.map.cityShops || {};
@@ -902,7 +902,7 @@ export class GameClient {
     const ld = this.map.ladders.find((L) => d(L.foot) < 1.8 && Math.abs(this.me.y - L.y0) < 1.5);
     if (ld) return { text: `Drabina ${ld.name} – idź prosto na nią` };
     // v55: łódź Ślusarza stoi zamknięta, dopóki nie zacznie się jego robota
-    if (this.idleBoat?.visible && d(this.idleBoat.position) < 6.5 && Math.abs(this.me.y) < 4) return { text: '{klodka-zamknieta} Łódź Ślusarza – otworzysz ją dopiero w jego robocie. Wolne łódki: port i rzeka' };
+    if (this.idleBoat?.visible && d(this.idleBoat.position) < 6.5 && Math.abs(this.me.y) < 4) return { text: '{klodka-zamknieta} Łódź Rybaka – otworzysz ją dopiero w jego robocie. Wolne łódki: port i rzeka' };
     // v20: dach wieżowca – bez lotni / paralotni skok to śmierć
     return this.jeweler.roofHint();
   }

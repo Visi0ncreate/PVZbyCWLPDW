@@ -102,7 +102,7 @@ export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
   if (!M.live) { // v66: nowy alarm także wtedy, gdy poprzedni napad już się skończył, a gabloty jeszcze nie są uzupełnione
     if (!M.alerted) { M.alerted = true; M.firstAt = g.now; M.no++; p.heistsDone++; g.stats.heists++; }
     M.live = true; M.quietAt = 0;
-    g.notifyTeam(TEAMS.POLICE, { kind: 'heistAlert', src: 'jeweler', text: `ALARM! Napad na jubilera w Wieży Wschodniej (Jasło)! Złodzieje rozbijają gabloty na piętrach – ucieczka możliwa z dachu.`, x: JJ.x, z: JJ.z, ttl: 45 });
+    g.notifyTeam(TEAMS.POLICE, { kind: 'heistAlert', src: 'jeweler', text: `ALARM! Napad na jubilera w Wieży Wschodniej (Jastrzębie Miasto)! Złodzieje rozbijają gabloty na piętrach – ucieczka możliwa z dachu.`, x: JJ.x, z: JJ.z, ttl: 45 });
     g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `${p.name} rozbił pierwszą gablotę u jubilera – policja dostała alarm!` });
     for (const q of g.players.values()) if (q.team === TEAMS.THIEVES && floorOf(g, q) >= 0) q.flaggedUntil = Math.max(q.flaggedUntil || 0, g.now + 30);
   }

@@ -228,7 +228,7 @@ function buildMap() {
   port.y = PORT.y; port.x = PORT.cx; port.z = PORT.cz;
   map.flats.push({ x: PORT.cx, z: PORT.cz, hw: PORT.hw, hd: PORT.hd, y: PORT.y, quay: true });
   map.areas.push({ kind: 'poi', name: 'Port rybacki', minX: PORT.cx - PORT.hw - 20, maxX: PORT.cx + PORT.hw + 10, minZ: PORT.cz - PORT.hd - 10, maxZ: PORT.cz + PORT.hd + 45 });
-  map.areas.push({ kind: 'poi', name: 'Orlen', minX: fuel.x - 40, maxX: fuel.x + 40, minZ: fuel.z - 34, maxZ: fuel.z + 34 });
+  map.areas.push({ kind: 'poi', name: 'Stacja Paliw', minX: fuel.x - 40, maxX: fuel.x + 40, minZ: fuel.z - 34, maxZ: fuel.z + 34 });
   // v15: szopa Artura w Bieździadce (punkt 2 misji) – mały płaski placyk przy drodze.
   // v16: bez nazwy – na mapie i nad szopą nie ma napisu (w tym miejscu widać tylko „Bieździadka”)
   { const [x, z] = L.px(...L.ARTUR_SHED.c); map.pois.shed = { x, z, y: Math.round(map.raw(x, z) * 10) / 10 };
@@ -242,7 +242,7 @@ function buildMap() {
     map.flats.push({ x, z, hw: P.hw, hd: P.hd, y: V.park.y, paved: true, volcano: true });
     viewpointFlat(map); // v46: parking i taras widokowy (shared/viewpoint.js)
     map.areas.push({ kind: 'poi', name: V.name, minX: V.x - V.r - 40, maxX: V.x + V.r + 40, minZ: V.z - V.r - 40, maxZ: V.z + V.r + 40 }); }
-  map.areas.push({ kind: 'poi', name: 'Rotex', minX: store.x - 36, maxX: store.x + 36, minZ: store.z - 30, maxZ: store.z + 30 });
+  map.areas.push({ kind: 'poi', name: 'Cichy Sklep', minX: store.x - 36, maxX: store.x + 36, minZ: store.z - 30, maxZ: store.z + 30 });
   map.areas.push({ kind: 'poi', name: 'Latarnia morska', minX: light.x - 60, maxX: light.x + 60, minZ: light.z - 60, maxZ: light.z + 60 });
 
   // v46: ronda – płaski plac pod jezdnią i kolizje pomnika na wyspie (ośmiokąt z prostokątów)
@@ -392,7 +392,7 @@ function buildMap() {
         const lb = lysyBoardAt.findIndex(([px, pz]) => px >= bx && px < bx + BLOCK && pz >= bz && pz < bz + BLOCK);
         if (lb >= 0 && L.LYSY_BOARDS[lb].town === t.name) { lysyBlocks[lb] = { t, bx, bz, x0, x1, z0, z1 }; continue; }
         // v19: kwartały z dwoma największymi wieżowcami Jasła (budujemy je niżej)
-        const tw = t.name === 'Jasło' ? towerAt.findIndex(([px, pz]) => px >= bx && px < bx + BLOCK && pz >= bz && pz < bz + BLOCK) : -1;
+        const tw = t.name === 'Jastrzębie Miasto' ? towerAt.findIndex(([px, pz]) => px >= bx && px < bx + BLOCK && pz >= bz && pz < bz + BLOCK) : -1;
         if (tw >= 0) { towerBlocks[tw] = { t, bx, bz, x0, x1, z0, z1 }; continue; }
         const rand = seq(bx, bz, t.id);
         if (t.name === SALON_AT.town && Math.abs(bx + BLOCK / 2 - SALON_AT.x) < 1 && Math.abs(bz + BLOCK / 2 - SALON_AT.z) < 1) { // v50: kwartał salonu samochodowego
@@ -407,7 +407,7 @@ function buildMap() {
       }
     }
   }
-  if (!parkingBlock) throw new Error('Jasło: brak kwartału na parking');
+  if (!parkingBlock) throw new Error('Jastrzębie Miasto: brak kwartału na parking');
   buildParking(map, parkingBlock, { addTree }); // v66: shared/parking.js
   // v27: specjalne miejsca w miastach (napady, sklepy, garaże, billboardy Łysego, wieżowce) trzymamy z dala od siebie,
   // żeby nie stały jedno na drugim i żeby ich pinezki na mapie się nie nakładały. Próbujemy po kolei coraz mniejszych odstępów.
@@ -419,7 +419,7 @@ function buildMap() {
   // v19: dwa najwyższe wieżowce Jasła – po jednym na kwartał, płaski dach z lądowiskiem (deck)
   map.towers = L.JASLO_TOWERS.map((def, i) => {
     const B = towerBlocks[i];
-    if (!B) throw new Error(`Jasło: brak kwartału na wieżowiec ${def.name}`);
+    if (!B) throw new Error(`Jastrzębie Miasto: brak kwartału na wieżowiec ${def.name}`);
     const t = B.t, cx = (B.x0 + B.x1) / 2, cz = (B.z0 + B.z1) / 2, S = Math.min(def.size, B.x1 - B.x0, B.z1 - B.z0);
     const b = addBuilding(t, cx, cz, S, S, def.h, def.color, 'tower', { facing: [0, 1], roof: 'flat', tower: i });
     const top = b.y0 + def.h;
@@ -559,7 +559,7 @@ function buildMap() {
     const b = addBuilding(null, fuel.x - fx * 14, fuel.z - fz * 14, 16, 10, 5, 0xf1f1f1, 'fuelShop', { y0: fuel.y, style: 'plaster', facing: [fx, fz] });
     map.props.push({ type: 'fuelCanopy', x: fuel.x + fx * 6, z: fuel.z + fz * 6, y: fuel.y, w: 22, d: 12, rot: fx ? Math.PI / 2 : 0 });
     shopInterior(b, 'shop', 'fuel');
-    const t = { id: map.targets.length, type: 'fuel', name: 'Orlen', shortName: 'ORLEN', townId: null, area: 'Orlen', x: b.x + fx * 0.8, z: b.z + fz * 0.8, y: fuel.y, buildingId: b.id, face: [fx, fz], inside: true };
+    const t = { id: map.targets.length, type: 'fuel', name: 'Stacja Paliw', shortName: 'STACJA PALIW', townId: null, area: 'Stacja Paliw', x: b.x + fx * 0.8, z: b.z + fz * 0.8, y: fuel.y, buildingId: b.id, face: [fx, fz], inside: true };
     map.targets.push(t); fuel.targetId = t.id;
   }
   // Rotex: duży sklep wielobranżowy. v29: już nie cel napadu – misja „Dostawa z Rotexu” (shared/rotex.js):
@@ -649,7 +649,7 @@ function buildMap() {
     return s;
   }
   // Sklep z bronią – Skołyszyn (na mapie: południowa część miasta, przy drodze krajowej)
-  placeCityShop('weapons', 'Skołyszyn', [560, 150], 10, ({ box, back, side, deep }) => {
+  placeCityShop('weapons', 'Słoneczna Dolina', [560, 150], 10, ({ box, back, side, deep }) => {
     const furn = [box(0, back - 2.2, Math.min(side * 2 - 3, 7), 0.9, 1.05, 0x3f3f46, 'counter')];
     for (const s of [-1, 1]) furn.push(box(s * (side - 0.3), -0.5, 0.5, Math.max(2, deep - 7), 2.4, 0x5b4636, 'gunrack'));
     furn.push(box(0, back - 0.35, Math.min(side * 2 - 2, 8), 0.4, 2.6, 0x5b4636, 'gunrack'));
@@ -657,7 +657,7 @@ function buildMap() {
     return { kind: 'gunShop', name: 'Sklep z bronią', short: 'SKLEP Z BRONIĄ', npc: [0, back - 1.2], furn, inner: 0xe7e0d4, floor: 0x7c6a58 };
   });
   // v50: salon samochodowy – Jasło, własny kwartał przy wschodnim wjeździe (shared/salon.js)
-  if (!salonBlock) throw new Error('Jasło: brak kwartału na salon samochodowy');
+  if (!salonBlock) throw new Error('Jastrzębie Miasto: brak kwartału na salon samochodowy');
   { const c = buildSalon(map, salonBlock, { addBuilding, makeEnterable }); specials.push({ townId: c.townId, x: map.salon.x, z: map.salon.z }, { townId: c.townId, x: 87.5, z: -37.9 }); } // drugi punkt = dawny salon: garaż miejski w Jaśle zostaje tam, gdzie był
 
   // ---------- 9b2. v24: darmowe garaże miejskie – po jednym w każdym mieście, dla obu drużyn ----------
@@ -699,7 +699,7 @@ function buildMap() {
   buildVolcanoMission();
   function buildVolcanoMission() {
     const B = truckBlock;
-    if (!B) throw new Error('Święcany: brak kwartału na garaż wywrotki');
+    if (!B) throw new Error('Zielone Pola: brak kwartału na garaż wywrotki');
     const t = B.t, y = t.plateau;
     // garaż: brama od północy (od ulicy), w środku wywrotka przodem do bramy
     const G = { w: 10, d: 15, h: 7 };
@@ -783,7 +783,7 @@ function buildMap() {
       }
     }
     map.lysy = {
-      name: 'Na kopaninach',
+      name: 'W Cichej Kniei',
       villa: { x: V.x, z: V.z, y, hw: V.hw, hd: V.hd, wx: WX, wz: WZ, wallT: T, wallH: WH, gateW: GATE, body: villa, garage, fountain, pool: { ...at(0, -30.5), w: 13, d: 5.5 } },
       walls, cars, gate, mud, mudLen, signs, treePosters: [],
       npc: { ...at(-6, 1), yaw: 0, y },                                   // Łysy przed willą, twarzą do bramy
@@ -977,7 +977,7 @@ function buildMap() {
       map.props.push({ type: 'powerline', pts });
     }
     // billboardy przy drogach
-    const boards = [['PVZ – Policja vs Złodzieje', 0, 0.35], ['Witamy w Jaśle!', 6, 0.5], ['Orlen – tankuj taniej', 10, 0.5], ['Bieździadka – świeże mleko', 11, 0.55], ['Święcany – wieś nad rzeką', 1, 0.75]];
+    const boards = [['PVZ – Policja vs Złodzieje', 0, 0.35], ['Witamy w Jastrzębim Mieście!', 6, 0.5], ['Stacja Paliw – tankuj taniej', 10, 0.5], ['Leśna Osada – świeże mleko', 11, 0.55], ['Zielone Pola – wieś nad rzeką', 1, 0.75]];
     for (const [text, li, t] of boards) {
       const rl = map.roadLines[li]; if (!rl) continue;
       const r = rl.segs[Math.min(rl.segs.length - 1, Math.floor(t * rl.segs.length))];
@@ -1557,7 +1557,7 @@ function buildPort(map, addBuilding, light) {
   buildLocksmith(map);
   const J = LIGHT_JETTY, R = SEA_RUNWAY;
   Object.assign(map.mission, {
-    name: 'Robota dla Ślusarza',
+    name: 'Robota dla Rybaka',
     boat: { x: J.x, z: J.head.z - J.head.d / 2 - 2.6, yaw: Math.PI / 2 },  // burtą przy poprzecznym pomoście, dziobem na wschód
     plane: { x: R.x1 - 18, z: R.z, yaw: -Math.PI / 2, y: R.y },            // wschodni koniec pasa, przodem na zachód
     runway: { ...R },

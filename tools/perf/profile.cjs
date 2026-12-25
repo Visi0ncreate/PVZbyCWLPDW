@@ -29,7 +29,7 @@ const WebSocket = require(path.join(__dirname, '../../node_modules/ws'));
   const out = await page.evaluate(async () => {
     const g = window.__pvz.game, m = g.map;
     const { heightAt } = await import('/shared/map.js');
-    const t = m.towns.find((q) => q.name.startsWith('Jasło'));
+    const t = m.towns.find((q) => q.name.startsWith('Jastrzębie'));
     const pose = location.hash === '#jaslo' ? { x: t.x, z: t.z, yaw: 0.7, pitch: 0.12 } : { x: m.bases.police.x, z: m.bases.police.z, yaw: m.bases.police.facing, pitch: 0.15 };
     g.onTeleport = () => {};
     const sf = g.step.bind(g);

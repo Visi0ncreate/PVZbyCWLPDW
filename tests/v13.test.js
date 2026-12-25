@@ -22,10 +22,10 @@ function reachable(map, a, b, R = 40) {
   return false;
 }
 
-test('mapa v13: sklep z bronią w Skołyszynie, salon pojazdów w Jaśle, da się wejść do lady', () => {
+test('mapa v13: sklep z bronią w Słonecznej Dolinie, salon pojazdów w Jastrzębim Mieście, da się wejść do lady', () => {
   const { weapons, vehicles } = M.cityShops;
-  assert.equal(weapons.town, 'Skołyszyn');
-  assert.equal(vehicles.town, 'Jasło');
+  assert.equal(weapons.town, 'Słoneczna Dolina');
+  assert.equal(vehicles.town, 'Jastrzębie Miasto');
   for (const s of [weapons, vehicles]) {
     const b = M.buildings[s.buildingId];
     assert.ok(b.enter, `${s.name}: budynek bez wnętrza`);
@@ -40,7 +40,7 @@ test('mapa v13: sklep z bronią w Skołyszynie, salon pojazdów w Jaśle, da si�
   assert.ok(!M.buildings.some((b) => b.kind === 'vehicleShop'));
 });
 
-test('broń: kupiona w Skołyszynie, odbierana w bazie; po zgubieniu i śmierci nadal do odebrania', () => {
+test('broń: kupiona w Słonecznej Dolinie, odbierana w bazie; po zgubieniu i śmierci nadal do odebrania', () => {
   const { game, place, P } = makeGame({ thieves: 1, police: 1 });
   const th = P('t0'), gs = game.map.cityShops.weapons, home = game.map.thiefBases[th.homeBase];
   th.money = 30000;

@@ -22,6 +22,7 @@ const long = (street) => T.edges.filter((e) => e.street === street && e.a.arms.l
 for (const [name, street] of [['szosa', false], ['ulica', true]]) for (const [what, q, yaw] of [['na środku pasa', 0, 0], ['w poprzek', 0.5, Math.PI / 2], ['przy krawężniku', 1.6, 0]]) {
   test(`${name}: auto NPC omija stojące auto ${what}, nie dotyka go i wraca na swój pas`, () => {
     const s = new NpcSim(map, { pedestrians: 0, cars: 1 }), c = s.cars[0], l = laneOf(T, long(street), true); put(c, l, 2, 8); s.chooseNext(c);
+    if (street) s.mayEnter = () => true; // v69: ulice mają ok. 26 m, więc na czerwonym auto stanęłoby za przeszkodą
     const at = Math.min(l.len * 0.5, 80), o = parked(l, at, q, { yaw: l.yaw + yaw }); let t = 0, slow = 99, passed = false;
     for (let k = 0; k < 20 * 25 && !passed; k++) { t += 0.05; s.step(0.05, t, [o], { time: t }); assert.ok(!overlap(box(c), o), `otarcie po ${t.toFixed(1)} s`); slow = Math.min(slow, c.speed); passed = c.lane !== l || c.s > at + 16; }
     assert.ok(passed, 'przejechało dalej'); assert.ok(slow > 1.5, `nie zatrzymuje się: ${slow}`); assert.ok(Math.abs(c.lat) < 1.2, `wraca na pas: ${c.lat}`);
@@ -48,7 +49,8 @@ test('kolejki na światłach nikt nie omija, a rozbite auto NPC tak', () => {
   s.mayEnter = () => false; put(a, l, l.stopS - 4, 0); s.chooseNext(a); put(b, l, l.stopS - 40, 8); s.chooseNext(b);
   for (let k = 0; k < 20 * 20; k++) { t += 0.05; s.step(0.05, t, [], { time: t }); assert.ok(Math.abs(b.lat) < 0.1, 'stoi w kolejce'); }
   assert.ok(b.speed < 0.1);
-  a.waitUntil = t + 60; let max = 0; for (let k = 0; k < 20 * 20; k++) { t += 0.05; s.step(0.05, t, [], { time: t }); max = Math.max(max, Math.abs(b.lat)); assert.ok(!overlap(box(a), box(b))); } assert.ok(max > 1.5, 'omija rozbite');
+  a.waitUntil = t + 99; for (let k = 0; k < 20 * 10; k++) { t += 0.05; s.step(0.05, t, [], { time: t }); assert.ok(Math.abs(b.lat) < 0.1, 'na czerwonym stoi za rozbitym'); } // v69
+  s.mayEnter = () => true; let max = 0; for (let k = 0; k < 20 * 20; k++) { t += 0.05; s.step(0.05, t, [], { time: t }); max = Math.max(max, Math.abs(b.lat)); assert.ok(!overlap(box(a), box(b))); } assert.ok(max > 1.5, 'omija rozbite');
 });
 
 test('ruch na całej wyspie z porzuconymi autami na drogach: bez zatorów i prawie bez otarć', () => {

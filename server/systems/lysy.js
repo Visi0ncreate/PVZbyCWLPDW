@@ -14,6 +14,7 @@ import { LIMITED_TRACTOR, LIMITED_TRACTOR_POLICE } from '../../shared/vehicles.j
 import { dist } from '../../shared/geom.js';
 import { heightAt, townAt } from '../../shared/map.js';
 import * as heat from './heat.js'; // v69
+import { TOWN_LOC } from '../../shared/island.js';
 
 export const NPC_R = 3.2;
 const fmt = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
@@ -33,14 +34,14 @@ function renew(g) {
 export function expire(g) { renew(g); g.lysy.readyAt = g.now + g.cfg.missionFailSec; }
 
 export const nearNpc = (g, p) => dist(p.x, p.z, L(g).npc.x, L(g).npc.z) <= NPC_R;
-const boardName = (b) => `billboard w ${b.town === 'Jasło' ? 'Jaśle' : b.town === 'Święcany' ? 'Święcanach' : b.town === 'Skołyszyn' ? 'Skołyszynie' : b.town === 'Gamrat' ? 'Gamracie' : b.town === 'Szerzyny' ? 'Szerzynach' : b.town}`;
+const boardName = (b) => `billboard w ${TOWN_LOC[b.town] || b.town}`;
 const left = (g) => g.lysy.posted.filter((x) => !x).length;
 
 // [E] u Łysego: przyjęcie zlecenia (z okna) albo odbiór nagrody
 export function accept(g, p) {
   const M = g.lysy;
   if (p.state !== 'alive' || p.vehicleId) return;
-  if (!nearNpc(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do Łysego (willa w lesie Kopaniny).' });
+  if (!nearNpc(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź do Łysego (willa w lesie Cicha Knieja).' });
   if (!g.mine(p)) return copReward(g, p);
   if (M.state === 'done') return g.notifyPlayer(p, { kind: 'error', text: `Łysy: „Plakaty wiszą, traktor wydany. Następna kampania za ${fmtWait(M.readyAt - g.now)}!”` });
   if (M.state === 'return') return finish(g, p);
@@ -48,8 +49,8 @@ export function accept(g, p) {
   if (M.readyAt > g.now) return g.notifyPlayer(p, { kind: 'error', text: `Łysy: „Drukarnia nie wyrabia. Wróć za ${fmtWait(M.readyAt - g.now)}”.` });
   Object.assign(M, { state: 'active', by: p.id, no: M.no + 1 });
   M.alerted.clear(); M.crew.clear(); M.crew.add(p.id);
-  g.notifyPlayer(p, { kind: 'mission', text: 'Łysy: „Pięć plakatów, pięć miast: Jasło, Święcany, Gamrat, Szerzyny, Skołyszyn. Na każdym placu stoi billboard – wejdź po drabinie i wieszaj [E]. A potem wracaj po furę, o jakiej ci się nie śniło!”', ttl: 18 });
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} przyjął zlecenie Łysego: „Na kopaninach” – plakaty w 5 miastach (billboardy na mapie [M]).` });
+  g.notifyPlayer(p, { kind: 'mission', text: 'Łysy: „Pięć plakatów, pięć miast: Jastrzębie Miasto, Zielone Pola, Strefa Przemysłowa, Ciche Wzgórza, Słoneczna Dolina. Na każdym placu stoi billboard – wejdź po drabinie i wieszaj [E]. A potem wracaj po furę, o jakiej ci się nie śniło!”', ttl: 18 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} przyjął zlecenie Łysego: „W Cichej Kniei” – plakaty w 5 miastach (billboardy na mapie [M]).` });
   return true;
 }
 
@@ -63,7 +64,7 @@ function finish(g, p) {
   p.missions = (p.missions || 0) + 1;
   giveTractor(g, p, LIMITED_TRACTOR);
   g.notifyPlayer(p, { kind: 'missionDone', text: `Łysy: „Obiecałem furę marzeń? No to proszę – Ursus C-330! Legenda polskich pól, podrasowana: 120 po ulicy, a po polu 160 na godzinę. Lepszej fury w tym powiecie nie ma!” ${fmt(reward)} trafia do sejfu, traktor stoi przed willą i czeka w twoim garażu.`, ttl: 18 });
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Misja „Na kopaninach” zaliczona! ${fmt(reward)} do sejfu, a ${p.name} dostał od Łysego… traktor.`, ttl: 12 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Misja „W Cichej Kniei” zaliczona! ${fmt(reward)} do sejfu, a ${p.name} dostał od Łysego… traktor.`, ttl: 12 });
   g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'lysy', text: 'Plakaty Łysego wiszą w całym powiecie – złodzieje zgarnęli nagrodę.' });
   return true;
 }
@@ -106,7 +107,7 @@ function noteStop(g, cop) {
   const M = g.lysy;
   if (!M || !cop || cop.team !== TEAMS.POLICE || M.stoppers.has(cop.id) || M.copGift.has(cop.id)) return;
   M.stoppers.add(cop.id);
-  g.notifyPlayer(cop, { kind: 'missionDone', text: 'Powstrzymałeś ludzi Łysego! Jedź do jego willi w lesie Kopaniny [E] – Łysy chętnie „pójdzie na współpracę” i da ci traktor.', ttl: 14 });
+  g.notifyPlayer(cop, { kind: 'missionDone', text: 'Powstrzymałeś ludzi Łysego! Jedź do jego willi w lesie Cicha Knieja [E] – Łysy chętnie „pójdzie na współpracę” i da ci traktor.', ttl: 14 });
 }
 export function noteThiefStopped(g, q, cop) {
   const M = g.lysy;
@@ -122,7 +123,7 @@ export function hang(g, p) {
   const b = L(g).boards[p.perch];
   if (M.hangs.has(b.i)) return g.notifyPlayer(p, { kind: 'error', text: 'Ktoś już przy tym plakacie pracuje.' });
   if (g.mine(p)) {
-    if (M.state === 'idle') return g.notifyPlayer(p, { kind: 'error', text: 'Najpierw weź plakaty od Łysego (willa w lesie Kopaniny).' });
+    if (M.state === 'idle') return g.notifyPlayer(p, { kind: 'error', text: 'Najpierw weź plakaty od Łysego (willa w lesie Cicha Knieja).' });
     if (M.state === 'done' || M.posted[b.i]) return g.notifyPlayer(p, { kind: 'info', text: 'Tu już wisi plakat Łysego.' });
     M.hangs.set(b.i, { b: b.i, pid: p.id, t0: g.now, dur: g.cfg.lysyHangSec, tear: false });
     g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'lysy', text: `CYNK: ktoś wiesza plakat wyborczy Łysego – ${boardName(b)}! Zdejmijcie go z pomostu.`, x: b.x, z: b.z, ttl: 20 });
@@ -145,7 +146,7 @@ function complete(g, h) {
     g.fx({ k: 'poster', b: b.i, on: 0 });
     if (p) g.notifyPlayer(p, { kind: 'missionDone', text: `Plakat Łysego zerwany (${b.town}). Złodzieje muszą powiesić go od nowa.` });
     if (p) noteStop(g, p); // v27: zerwany plakat = powstrzymanie złodziei → traktor od Łysego
-    g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `Policja zerwała plakat Łysego w ${b.town}! Trzeba powiesić go jeszcze raz.`, x: b.x, z: b.z });
+    g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: `Policja zerwała plakat Łysego w ${TOWN_LOC[b.town] || b.town}! Trzeba powiesić go jeszcze raz.`, x: b.x, z: b.z });
     return;
   }
   M.posted[b.i] = true;
@@ -154,7 +155,7 @@ function complete(g, h) {
   const n = left(g);
   if (n === 0) {
     M.state = 'return';
-    g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: 'Wszystkie 5 plakatów wisi! Wracajcie do Łysego do willi w Kopaninach po nagrodę i „furę marzeń”.', ttl: 14 });
+    g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: 'Wszystkie 5 plakatów wisi! Wracajcie do Łysego do willi w Cichej Kniei po nagrodę i „furę marzeń”.', ttl: 14 });
   } else g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `Plakat wisi: ${b.town} (${5 - n}/5). Zostało: ${L(g).boards.filter((q) => !M.posted[q.i]).map((q) => q.town).join(', ')}.` });
 }
 
