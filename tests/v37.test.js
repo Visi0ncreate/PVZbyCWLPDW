@@ -1,7 +1,7 @@
 // v37: „Dostawa z Rotexu” – 2× większa piwnica, 10 losowo ustawionych palet, kółko wokół dostawczaka w Gamracie.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeGame } from './helpers.js';
+import { makeGame, squadUp } from './helpers.js';
 import { generateMap, resolveCircle, terrainAt } from '../shared/map.js';
 import { palletSpots, rearPoint, guardPose, PALLETS, PALLET_LOOKS, SPOT_R } from '../shared/rotex.js';
 
@@ -91,6 +91,7 @@ test('rozpakowywanie: samo czekanie nic nie daje; 10 palet [E] = wygrana i kasa 
 
 test('rozpakowywanie: we dwóch naraz szybciej; policjant ani ktoś z dala od drzwi nie rozpakuje', () => {
   const c = parked(), { game, advance, M, P, v } = c;
+  squadUp(c, 't0', 't1'); // v74
   atRear(c, 't0'); atRear(c, 't1'); game.handle('t0', { t: 'rotex', a: 'unpack' });
   assert.equal(M.un.work.size, 2); advance(4.2); assert.equal(M.un.n, 2);
   atRear(c, 't0'); advance(2); Object.assign(P('t0'), { x: v.x + 7 }); advance(3);

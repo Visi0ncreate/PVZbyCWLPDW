@@ -88,6 +88,7 @@ export function stairs(g, p) {
   if (p.state !== 'alive' || p.vehicleId) return;
   const top = near(p, R.stairsTop), bottom = near(p, R.stairsBottom);
   if (!top && !bottom) return;
+  const why = top && g._squads.denied(g, p, 'rotex'); if (why) return g.notifyPlayer(p, { kind: 'error', text: why }); // v74
   if (!doorsOpen(g) && top) return g.notifyPlayer(p, { kind: 'error', text: 'Drzwi do piwnicy są zamknięte na klucz.' });
   if (p.pallet != null) return g.notifyPlayer(p, { kind: 'error', text: 'Z wózkiem paletowym po schodach się nie da – użyj windy towarowej.' });
   const to = top ? R.stairsBottom : R.stairsTop;
@@ -101,6 +102,7 @@ export function lift(g, p) {
   if (p.state !== 'alive' || p.vehicleId) return;
   const bottom = near(p, R.liftBottom), top = near(p, R.liftTop, SPOT_R + 0.4);
   if (!top && !bottom) return;
+  const why = !bottom && g._squads.denied(g, p, 'rotex'); if (why) return g.notifyPlayer(p, { kind: 'error', text: why }); // v74
   if (!doorsOpen(g)) return g.notifyPlayer(p, { kind: 'error', text: 'Winda towarowa jest wyłączona.' });
   const to = bottom ? R.liftTop : R.liftBottom;
   g.teleport(p, to.x, to.y, to.z, bottom ? Math.PI / 2 : -Math.PI / 2);
@@ -340,7 +342,7 @@ export function update(g, now) {
   // ochroniarz: kto stoi w świetle latarki, ten po chwili włącza alarm
   const pose = guardPose(R, now - M.t0), dt = Math.min(0.25, now - (M.lastTick ?? now)); M.lastTick = now;
   for (const p of g.players.values()) {
-    if (!g.mine(p) || !p.connected || p.state !== 'alive' || p.vehicleId || dist(p.x, p.z, R.b.x, R.b.z) > 30) { M.susp.delete(p.id); continue; }
+    if (!g.mine(p) || !g._squads.involved(g, p, 'rotex') || !p.connected || p.state !== 'alive' || p.vehicleId || dist(p.x, p.z, R.b.x, R.b.z) > 30) { M.susp.delete(p.id); continue; }
     const cols = collidersInBox(g.map, Math.min(pose.x, p.x) - 1, Math.min(pose.z, p.z) - 1, Math.max(pose.x, p.x) + 1, Math.max(pose.z, p.z) + 1);
     const d = guardSees(pose, p.x, p.y, p.z, !!p.crouch && p.pallet == null, cols);
     let s = M.susp.get(p.id) || 0;

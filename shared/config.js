@@ -43,6 +43,15 @@ export const CONFIG = {
   lootStore: [4500, 6500],      // Rotex (v29: już nie cel napadu – zostaje dla starych ustawień)
   lockpickFactor: 0.7,          // wytrych: napad trwa 70% czasu
 
+  // --- Ekipy z laptopa złodziei (v74) ---
+  squadMax: 5,
+  squadLoot: [1, 1, 1.15, 1.25, 1.4, 1.5], // łup z napadu × tyle przy 1, 2, 3, 4 i 5 osobach
+  squadRadius: 120,             // koło wokół szefa podczas zlecenia (m)
+  squadReturnSec: 15,           // tyle sekund na powrót do koła
+  squadGatherSec: 60,           // …a tyle na pierwszy dojazd, gdy zlecenie rusza albo ktoś dołącza z daleka
+  squadInviteSec: 60,           // tak długo ważne jest zaproszenie
+  squadPlanSec: 600,            // zaplanowane, ale niezaczęte zlecenie wraca po tym czasie do puli
+
   // --- Walka / zdrowie ---
   playerHp: 100,
   hitZones: { head: 2, torso: 1, limb: 0.5 }, // v67: mnożnik obrażeń broni palnej zależnie od miejsca trafienia (limb = ręce i nogi)

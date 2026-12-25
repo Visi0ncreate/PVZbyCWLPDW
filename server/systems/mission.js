@@ -119,7 +119,9 @@ function finish(g, ok, why, crew = []) {
     // v24: nagroda jako gotówka załogi (po równo), a nie do sejfu – nie liczy się do celu złodziei
     const reward = rewardFor(g);
     const thieves = crew.filter((q) => q && g.mine(q));
-    const payees = thieves.length ? thieves : [g.players.get(M.by)].filter(Boolean);
+    const S = [...g.squads.values()].find((q) => q.job === 'mission' && q.on && (M.side == null || q.side === M.side)); // v74: zaproszona ekipa dzieli się po równo, także ci, dla których zabrakło miejsca w samolocie
+    const squad = S && S.m.size > 1 ? [...S.m].map((id) => g.players.get(id)).filter((q) => q?.connected && q.state !== 'jailed') : [];
+    const payees = squad.length ? squad : thieves.length ? thieves : [g.players.get(M.by)].filter(Boolean);
     const each = payees.length ? Math.floor(reward / payees.length) : 0;
     for (const q of payees) { q.money += each; q.stolen += each; q.missions = (q.missions || 0) + 1; heat.add(g, q, g.cfg.heat.missionDone); g.notifyPlayer(q, { kind: 'loot', text: `Rybak płaci: +${fmt(each)} gotówki dla ciebie.` }); }
     g.stats.missions = (g.stats.missions || 0) + 1;
@@ -163,6 +165,7 @@ export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
     if (!v || !v.locked) continue;
     const def = VEHICLE_BY_ID[v.def];
     if (Math.abs(p.y - v.y) > 3.5 || !meleeHitsHull(v, def, p.x, p.z, dx, dz, range)) continue; // v43: obrys kadłuba zamiast kuli
+    const why = g._squads.denied(g, p, 'mission'); if (why) { g.notifyPlayer(p, { kind: 'error', text: why }); return true; } // v74
     v.lockHits = (v.lockHits || 0) + 1;
     const need = def.lockHits || 1;
     g.fx({ k: 'clang', x: v.x, y: v.y + 1, z: v.z });

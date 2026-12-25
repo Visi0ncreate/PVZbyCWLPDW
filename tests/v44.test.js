@@ -1,7 +1,7 @@
 // v44: misja „Skok na domek” (Kombajn, rynek w Szerzynach).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeGame } from './helpers.js';
+import { makeGame, squadUp } from './helpers.js';
 import { gameMap, generateMap, resolveCircle, heightAt, townAt } from '../shared/map.js';
 import * as K from '../shared/kombajn.js';
 import { NpcSim } from '../shared/npcsim.js';
@@ -147,6 +147,7 @@ test('porażki: zniszczony pick-up, zabezpieczenie przez policję, areszt całej
 
 test('powalony złodziej upuszcza rzecz, kolega może ją podnieść; łup sprzedany dzieli się po równo', () => {
   const c = start(), { g, t, door, take, stow, park } = c;
+  squadUp({ game: g, P: c.P }, 't0', 't1'); // v74
   door(); take('i', I.fridge); door(); t.state = 'downed'; t.downedAt = g.now; c.advance(0.1);
   assert.equal(g.kombajn.items[I.fridge].at, 'ground'); assert.equal(t.haul, null);
   t.state = 'alive';

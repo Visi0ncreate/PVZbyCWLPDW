@@ -230,7 +230,7 @@ export function addNoise(g, p, n) {
 }
 export function noteShot(g, p, w) { // combat.shoot
   const M = g.kombajn, H = g.map.home;
-  if (!H || M.state !== 'active' || M.awake) return;
+  if (!H || M.state !== 'active' || M.awake || (p.team === TEAMS.THIEVES && !g._squads.involved(g, p, 'kombajn'))) return;
   if (K.inHome(H, p.x, p.z)) addNoise(g, p, w.melee ? NOISE.melee : NOISE.shot);
   else if (!w.melee && dist(p.x, p.z, H.b.x, H.b.z) < NOISE.outR) addNoise(g, p, NOISE.outShot);
 }

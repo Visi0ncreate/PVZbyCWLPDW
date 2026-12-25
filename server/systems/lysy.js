@@ -172,7 +172,7 @@ export function update(g, now) {
   // cynk: złodziej wjeżdża do miasta, w którym plakat jeszcze nie wisi
   if (M.state === 'active') {
     for (const p of g.players.values()) {
-      if (!g.mine(p) || !p.connected || p.state !== 'alive') continue;
+      if (!g.mine(p) || !p.connected || p.state !== 'alive' || !g._squads.involved(g, p, 'lysy')) continue;
       const t = townAt(g.map, p.x, p.z); if (!t) continue;
       const b = boards.find((q) => q.townId === t.id);
       if (!b || M.posted[b.i] || M.alerted.has(b.i)) continue;

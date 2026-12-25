@@ -2,7 +2,7 @@
 // lądowanie na dachu wieżowca (35% celu + paralotnia), rozbicie = wybuch i odrodzenie w losowej kryjówce.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeGame } from './helpers.js';
+import { makeGame, squadUp } from './helpers.js';
 import { heightAt, deckAt, generateMap, SEA_RUNWAY } from '../shared/map.js';
 import { VEHICLE_BY_ID } from '../shared/vehicles.js';
 import { stepPlane, stepBoat, stepFoot, PLANE_CRASH } from '../shared/physics.js';
@@ -155,6 +155,7 @@ test('misja: samolot – 10 uderzeń łomem, zgłoszenie dla policji, lądowanie
   const ctx = makeGame({ thieves: 2, police: 1 });
   const { game, P, evs, advance } = ctx;
   const { plane } = startAndDeliver(ctx);
+  squadUp(ctx, 't0', 't1'); // v74
   stand(ctx, 't0', plane.x - 5.5, plane.z);
   for (let i = 0; i < 9; i++) swing(ctx, 't0', plane);
   assert.ok(plane.locked);

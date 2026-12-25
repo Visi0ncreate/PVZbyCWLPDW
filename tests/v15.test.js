@@ -1,7 +1,7 @@
 // v15: droga w Tatry, wulkan, misja „Artur do wulkanu” (wywrotka, [Y]), zniżka −20% dla złodziei.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeGame } from './helpers.js';
+import { makeGame, squadUp } from './helpers.js';
 import { generateMap, heightAt } from '../shared/map.js';
 import { VEHICLE_BY_ID, vehiclesForTeam } from '../shared/vehicles.js';
 import { rearPoint } from '../server/systems/volcano.js';
@@ -57,6 +57,7 @@ test('misja: właściciel otwiera wywrotkę, Artur → paka → wulkan = $25 000
   atOwner('t0'); game.handle('t0', { t: 'volcano', a: 'accept' });
   assert.equal(game.volcano.state, 'active');
   assert.equal(truck.locked, false);
+  squadUp({ game, P }, 't0', 't1'); // v74: bez zaproszenia kolega nie ruszy zlecenia
   // GPS: złodzieje widzą trasę do szopy, policja nic
   const snapT = game.snapshotFor(P('t0'), game.snapshotCommon()), snapC = game.snapshotFor(P('c0'), game.snapshotCommon());
   assert.equal(snapT.me.vm.ph, 1); assert.equal(snapC.me.vm.ph, undefined);

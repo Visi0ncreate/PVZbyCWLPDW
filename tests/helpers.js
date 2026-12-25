@@ -51,3 +51,7 @@ export function climbUp(ctx, pid, b) {
   const p = P(pid), c = boardWorld(b, 0, 0.9);
   for (let k = 0; k < 20; k++) { game.clock.t += 0.05; game.handle(pid, { t: 'st', seq: p.tpSeq, x: p.x + (c.x - p.x) * 0.3, y: p.y, z: p.z + (c.z - p.z) * 0.3, yaw: 0, pc: b.i }); }
 }
+// v74: zlecenie robi tylko ekipa z laptopa – szef zaprasza, reszta przyjmuje
+export function squadUp({ game, P }, boss, ...ids) {
+  for (const id of ids) { game.handle(boss, { t: 'sq', a: 'invite', to: id }); game.handle(id, { t: 'sq', a: 'accept', id: P(boss).squad }); }
+}
