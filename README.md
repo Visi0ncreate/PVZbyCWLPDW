@@ -482,6 +482,15 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v72 – angielskie napisy i nowe ikony
+
+- **Napisy na modelach i w świecie gry są zawsze po angielsku**, także przy polskim języku gry: szyldy, znaki, plakaty, bazy, kamizelki. Menu, mapa, podpowiedzi i podpisy postaci zależą od języka gracza (`trWorld` w `client/js/tr.js`).
+- **Komenda**: „Industrial Street Police Department” na bramie i nad wejściem.
+- **Nowe ikony** jubilera, policji, salonu i sklepu z bronią (obrazki Patryka).
+- **Autobusy** bez nazw przewoźników; na wyświetlaczu jest numer linii i miasto.
+- **Jubiler**: dłuższy szyld, napis zawsze mieści się w ramce, a tablica nad wejściem nie chowa się w ścianie wieży.
+- Napis na kamizelce zmienia `tools/characters/real/label.py`, bez budowania całej postaci.
+
 ### Nowości v71 – własne klawisze
 - **Ustawienia → Klawisze:** każda czynność ma dwa pola. Kliknięcie pola czeka na klawisz albo przycisk myszy (lewy: kliknij to samo pole drugi raz), Esc anuluje, Delete usuwa. „Przywróć domyślne” w tej zakładce cofa tylko klawisze.
 - Ten sam klawisz może robić co innego pieszo, w aucie i w powietrzu. Gdy jest zajęty w tym samym miejscu, czynności zamieniają się klawiszami, a jeśli się nie da – pole starej czynności zostaje puste (czerwona ramka).

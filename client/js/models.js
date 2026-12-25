@@ -296,7 +296,7 @@ export function buildVehicle(def) {
   });
   for (const o of hide) o.visible = false;
   if (police) body.traverse((o) => { if (o.isMesh && /^Livery/.test(o.name)) o.material = liveryMaterial(def.kind === 'car'); });
-  if (def.type?.bus) body.traverse((o) => { if (o.isMesh && /^Livery/.test(o.name)) o.material = busMaterial(def.body); }); // v45: napisy PGZK / MKS
+  if (def.type?.bus) body.traverse((o) => { if (o.isMesh && /^Livery/.test(o.name)) o.material = busMaterial(def.body); }); // v45: malowanie autobusów
   if (u.tipper?.Load) u.tipper.Load.visible = false; // zamiast żwiru na pace leży Artur
   if (def.spotlight) {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));

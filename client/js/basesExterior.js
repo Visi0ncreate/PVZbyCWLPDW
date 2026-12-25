@@ -54,6 +54,7 @@ const board = (text, { bg = '#17305c', fg = '#ffffff', edge = '#d9ae4a', w = 102
   x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle'; let s = h * (sub ? 0.5 : 0.66); x.font = `700 ${s}px ${FONT}`; while (x.measureText(text).width > w - 70 && s > 12) x.font = `700 ${s -= 3}px ${FONT}`;
   x.fillText(text, w / 2, h * (sub ? 0.4 : 0.54)); if (sub) { x.font = `600 ${h * 0.2}px ${FONT}`; x.fillStyle = edge || fg; x.fillText(sub, w / 2, h * 0.78); }
 });
+const HQ_NAME = 'INDUSTRIAL STREET POLICE DEPARTMENT'; // nazwa od Patryka (v72)
 const graffiti = (text, c1, c2) => canvasTexture(`graf:${text}:${c1}`, 768, 320, (x, w, h) => {
   x.translate(w / 2, h / 2); x.rotate(-0.06); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
   for (let i = 0; i < 26; i++) { x.fillStyle = i % 2 ? c1 : c2; x.globalAlpha = 0.35; x.beginPath(); x.arc(Math.sin(i * 7.1) * w * 0.42, Math.cos(i * 3.7) * h * 0.38, 5 + (i % 5) * 5, 0, 7); x.fill(); } x.globalAlpha = 1;
@@ -126,7 +127,7 @@ function policeHouse(K, P) {
   // portyk
   K.box(9.2, 0.42, 3.7, NAVY, 0, 3.72, zF + 1.8); K.box(9.4, 0.08, 3.9, 0xdfe5ec, 0, 4.14, zF + 1.8); K.box(8.8, 0.05, 3.3, 0xeef4ff, 0, 3.68, zF + 1.8, 'glow');
   for (const s of [-1, 1]) { K.box(0.62, 3.72, 0.62, WHITE, s * 3.9, 0, zF + 3.1); K.box(0.8, 0.4, 0.8, 0x5a6472, s * 3.9, 0, zF + 3.1); K.box(0.7, 0.1, 0.7, GOLD, s * 3.9, 3.5, zF + 3.1); K.cyl(0.13, 0.13, 0.5, DARK, s * 2.3, 2.2, zF + 0.22, 'm'); K.ball(0.15, 0x7cc0ff, s * 2.3, 2.75, zF + 0.22, 'glow'); }
-  K.pic(board('KOMENDA POLICJI', { w: 1400, h: 190 }), 7.4, 1.0, 0, 4.72, zF + 3.5); K.box(7.6, 1.16, 0.14, 0x101d36, 0, 4.14, zF + 3.4);
+  K.pic(board(HQ_NAME, { w: 1400, h: 190 }), 7.4, 1.0, 0, 4.72, zF + 3.5); K.box(7.6, 1.16, 0.14, 0x101d36, 0, 4.14, zF + 3.4);
   K.box(3, 0.03, 2.2, 0x2c3440, 0, 0.05, zF + 1.4); K.pic(badgeTexture(), 1.9, 1.9, 0, 6.5, zF + 0.16, { alpha: true });
   // bramy
   for (const [i, g] of P.gates.entries()) {
@@ -262,7 +263,7 @@ function fence(K, pol, S, b, hw, hd, g) {
   run(-hw, -hd, hw, -hd); run(-hw, -hd, -hw, hd); run(hw, -hd, hw, hd); run(-hw, hd, -g - 0.4, hd); run(g + 0.4, hd, hw, hd);
   // brama wjazdowa
   for (const s of [-1, 1]) { const x = s * (g + 0.7); if (pol) { K.box(1.5, 5.4, 1.5, WHITE, x, 0, hd); K.box(1.7, 0.8, 1.7, 0x5a6472, x, 0, hd); K.box(1.56, 0.3, 1.56, NAVY, x, 3.2, hd); K.box(0.12, 1.6, 0.04, 0x7cc0ff, x, 1.2, hd + 0.77, 'glow'); } else { for (const a of [-0.45, 0.45]) for (const c of [-0.45, 0.45]) K.box(0.2, 5.4, 0.2, 0x33302c, x + a, 0, hd + c); for (let i = 0; i < 5; i++) for (const q of [-0.45, 0.45]) K.bar([x - 0.45, i, hd + q], [x + 0.45, i + 1, hd + q], 0.05, 0x4a423c); K.cyl(0.3, 0.2, 0.4, 0x23201e, x, 5.4, hd); for (let i = 0; i < 4; i++) K.put(new THREE.ConeGeometry(0.13, 0.7, 5), i % 2 ? 0xffb02e : 0xff7a1e, x + Math.sin(i * 1.6) * 0.1, 6, hd + Math.cos(i * 1.6) * 0.1, 'glow'); tire(K, x + s * 0.1, 0.13, hd + 1.1); tire(K, x + s * 0.1, 0.37, hd + 1.1); } }
-  const L = g * 2 + 2.9; if (pol) { K.box(L, 1.3, 0.5, NAVY, 0, 5.4, hd); K.box(L + 0.2, 0.12, 0.7, 0xdfe5ec, 0, 6.7, hd); for (const s of [1, -1]) K.at(0, 0, hd, s > 0 ? 0 : PI, () => K.pic(board('KOMENDA GŁÓWNA POLICJI', { w: 1800, h: 150, edge: null, bg: '#1f3b6d' }), 13, 1.08, 0, 6.05, 0.27, { lit: true })); for (const [x, c] of [[-7.6, 0x2f7bff], [7.6, 0xff3b30]]) { K.box(1.1, 0.3, 0.4, c, x, 6.82, hd, 'glow'); K.box(1.2, 0.06, 0.5, DARK, x, 7.12, hd); } } else {
+  const L = g * 2 + 2.9; if (pol) { K.box(L, 1.3, 0.5, NAVY, 0, 5.4, hd); K.box(L + 0.2, 0.12, 0.7, 0xdfe5ec, 0, 6.7, hd); for (const s of [1, -1]) K.at(0, 0, hd, s > 0 ? 0 : PI, () => K.pic(board(HQ_NAME, { w: 2048, h: 150, edge: null, bg: '#1f3b6d' }), 14.8, 1.08, 0, 6.05, 0.27, { lit: true })); for (const [x, c] of [[-7.6, 0x2f7bff], [7.6, 0xff3b30]]) { K.box(1.1, 0.3, 0.4, c, x, 6.82, hd, 'glow'); K.box(1.2, 0.06, 0.5, DARK, x, 7.12, hd); } } else {
     K.box(L, 0.22, 0.22, 0x33302c, 0, 5.4, hd); K.box(L, 0.22, 0.22, 0x33302c, 0, 6.6, hd); for (let i = 0; i < 14; i++) K.bar([-L / 2 + i * L / 14, i % 2 ? 6.6 : 5.5, hd], [-L / 2 + (i + 1) * L / 14, i % 2 ? 5.5 : 6.6, hd], 0.05, 0x4a423c);
     K.box(7.6, 1.5, 0.34, 0x1b100b, 0, 5.3, hd); for (const s of [1, -1]) K.at(0, 0, hd, s > 0 ? 0 : PI, () => K.pic(board(b.name.toUpperCase(), { w: 1100, h: 210, bg: '#2a1812', edge: S.neon[1], fg: '#f6e3bd', sub: '' }), 7.3, 1.36, 0, 6.05, 0.19)); for (const x of [-6.4, 6.4]) K.pic(flagTex('skull'), 2.2, 1.4, x, 4.55, hd + 0.05, { lit: true }), K.pics.at(-1).material.side = THREE.DoubleSide;
   }
@@ -280,7 +281,7 @@ export function buildBaseExterior(root, map, b, myTeam) {
   yard(K, b, P, S); K.build(G); G.position.set(b.x, Y, b.z); G.rotation.y = b.rot; root.add(G);
   // znaki nad bazą i kręgi miejsc, w których coś się robi
   const top = P.F + P.H2, mark = (name, icon, sub, col, p, yy, scale) => { const s = placeSign(name, { icon, sub, accent: col, scale }); s.position.set(p.x, Y + yy, p.z); root.add(s); };
-  const lbl = (text, p, yy, bg, scale) => { const s = textSprite(text, { size: 40, bg, scale }); s.position.set(p.x, Y + yy, p.z); root.add(s); };
+  const lbl = (text, p, yy, bg, scale) => { const s = textSprite(text, { size: 40, bg, scale, world: true }); s.position.set(p.x, Y + yy, p.z); root.add(s); };
   mark(b.name, pol ? 'policja' : 'baza', pol ? 'KOMENDA GŁÓWNA' : 'KRYJÓWKA ZŁODZIEI', pol ? '#6cb1ff' : '#ff6b5e', b.local(4, P.back + P.D / 2), top + 6.4, 4.2);
   mark('Garaż', 'garaz', '', '#ffb020', b.local(P.garageZone[0], P.back + P.D + 1), P.F + 3.4, 1.9);
   const zones = [b.npc, b.garage.zone];

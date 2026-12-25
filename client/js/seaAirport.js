@@ -159,7 +159,7 @@ export function buildSeaAirport(p) {
   for (const dx of [-5.5, 5.5]) { C(0.2, 0.26, 0.5, DARK, K.x + dx, 0.25, zS - 0.8, 10); C(0.32, 0.32, 0.12, DARK, K.x + dx, 0.55, zS - 0.8, 10); }
 
   // --- napisy
-  const sign = (t, o, x, yy, z) => { const s = textSprite(t, { size: 40, scale: 1.4, ...o }); s.position.set(x, y + yy, z); out.add(s); };
+  const sign = (t, o, x, yy, z) => { const s = textSprite(t, { size: 40, scale: 1.4, world: true, ...o }); s.position.set(x, y + yy, z); out.add(s); };
   sign('PAS STARTOWY', { color: '#f8fafc', bg: 'rgba(30,41,59,0.85)' }, T.x, 26, T.z); sign('CUMOWANIE ŁODZI', { color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)' }, K.x, 5, zS);
   const solid = bake(g); solid.children.forEach((m) => { m.castShadow = m.receiveShadow = true; }); out.add(...solid.children.slice());
   return out;

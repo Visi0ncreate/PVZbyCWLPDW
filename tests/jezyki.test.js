@@ -7,8 +7,8 @@ import { pickLang } from '../client/js/i18n.js';
 import { gameTexts } from './jezyki.helper.js';
 
 const PL = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
-// zostają bez zmian: linie autobusowe, nazwiska policjantów, próbki liter do wczytania czcionki, komunikaty dla programisty
-const KEEP = /^(MKS Jasło|Zając|Kozioł|Aą|AąŁż|Łł|Ł|brak części .*|PVZ – Policja vs Złodzieje działa na .*)$/;
+// zostają bez zmian: nazwiska policjantów, próbki liter do wczytania czcionki, komunikaty dla programisty
+const KEEP = /^(Zając|Kozioł|Aą|AąŁż|Łł|Ł|brak części .*|PVZ – Policja vs Złodzieje działa na .*)$/;
 const store = (o) => ({ getItem: (k) => o[k] ?? null });
 const en = (f) => { setTrLang('en'); try { return f(); } finally { setTrLang('pl'); } };
 

@@ -61,6 +61,13 @@ function text(t) {
   if (r == null) { const q = b.split(PIECE); if (q.length > 1) r = q.map((s, i) => (i % 2 || !LETTER.test(s) ? s : whole(s) ?? counted(s) ?? pattern(s) ?? s)).join(''); }
   return pre + (r ?? b) + post;
 }
+// Napisy na modelach i w świecie gry są po angielsku zawsze, niezależnie od języka gracza (v72).
+let worldCache = new Map();
+export function trWorld(s) {
+  if (lang === 'en') return tr(s);
+  const keep = [lang, dict, cache]; lang = 'en'; dict = ready.en ||= compile(EN); cache = worldCache;
+  try { return tr(s); } finally { worldCache = cache; [lang, dict, cache] = keep; }
+}
 export function tr(s) {
   if (typeof s !== 'string') return s;
   if (s[0] === RAW) return s.slice(1);

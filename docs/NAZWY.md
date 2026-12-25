@@ -1,6 +1,6 @@
 # Nazwy miejsc i postaci
 
-Kod i dane używają nazw polskich. Angielskie widzi gracz, który ma w Ustawieniach język angielski (słownik: `client/js/en.js`). Stare nazwy zostały w komentarzach w kodzie i w historii zmian w README.
+Kod i dane używają nazw polskich. Angielskie są zawsze na modelach i szyldach w świecie gry, a w menu, na mapie i w podpowiedziach widzi je gracz, który ma w Ustawieniach język angielski (słownik: `client/js/en.js`). Stare nazwy zostały w komentarzach w kodzie i w historii zmian w README.
 
 | Dawniej | Po polsku | Po angielsku |
 | --- | --- | --- |

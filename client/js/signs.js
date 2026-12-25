@@ -1,14 +1,15 @@
 // v35: napisy w świecie gry. textSprite – małe tabliczki nad postaciami i punktami [E]; placeSign – duże znaki nad
 // miastami, bazami, sklepami i napadami (pinezka z mapy + tablica ze ściętymi rogami); boardSprite – szyld nad witryną.
-import { tr } from './tr.js';
+// v72: znaki, szyldy i tabliczki miejsc (world: true) są zawsze po angielsku, podpowiedzi i podpisy postaci – w języku gracza.
+import { trWorld } from './tr.js';
 import * as THREE from 'three';
 import { pinImage } from './mapIcons.js';
 import { parts, iconImage } from './uiIcons.js';
 
 const F = (w, px) => `${w} ${px}px Rajdhani, system-ui, sans-serif`;
 const cut = (x, a, b, w, h, c) => { x.beginPath(); x.moveTo(a + c, b); x.lineTo(a + w, b); x.lineTo(a + w, b + h - c); x.lineTo(a + w - c, b + h); x.lineTo(a, b + h); x.lineTo(a, b + c); x.closePath(); };
-const meter = document.createElement('canvas').getContext('2d');
-const measure = (font, t, ls = 0) => { meter.font = font; return meter.measureText(t).width + ls * t.length; };
+const meter = document.createElement('canvas').getContext('2d'), uiMeter = document.createElement('canvas').getContext('2d'); uiMeter.canvas.uiText = true;
+const measure = (font, t, ls = 0, m = meter) => { m.font = font; return m.measureText(t).width + ls * t.length; };
 function spaced(x, t, cx, y, ls) { x.letterSpacing = `${ls}px`; x.textAlign = 'center'; x.fillText(t, cx + ls / 2, y); x.letterSpacing = '0px'; }
 
 // Sprite z płótnem rysowanym od nowa, gdy doczyta się czcionka albo obrazek ikony.
@@ -26,10 +27,10 @@ function live(render, images = []) {
 }
 
 // Tabliczka: ciemny panel ze ściętymi rogami i kolorowym paskiem (kolor napisu). bg = null → sam napis z obrysem.
-export function textSprite(text, { size = 48, color = '#fff', bg = 'rgba(0,0,0,0.55)', scale = 1 } = {}) {
-  const P = parts(text), IC = 1.25, wide = (f, px) => P.reduce((a, q) => a + (q.icon ? px * IC : measure(f, q)), 0); // {nazwa} w tekście = ikona (uiIcons.js)
+export function textSprite(text, { size = 48, color = '#fff', bg = 'rgba(0,0,0,0.55)', scale = 1, world = false } = {}) {
+  const M = world ? meter : uiMeter, P = parts(text), IC = 1.25, wide = (f, px) => P.reduce((a, q) => a + (q.icon ? px * IC : measure(f, q, 0, M)), 0); // {nazwa} w tekście = ikona (uiIcons.js)
   return live((c, s) => {
-    const k = 1.35, px = Math.round(size * k), f = F(700, px), tw = wide(f, px), w = Math.ceil(tw + px * 1.15), h = Math.round(px * 1.5); c.width = w; c.height = h; const x = c.getContext('2d');
+    const k = 1.35, px = Math.round(size * k), f = F(700, px), tw = wide(f, px), w = Math.ceil(tw + px * 1.15), h = Math.round(px * 1.5); c.width = w; c.height = h; c.uiText = !world; const x = c.getContext('2d');
     if (bg) {
       cut(x, 1, 1, w - 2, h - 2, px * 0.32); const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(24,30,40,.92)'); g.addColorStop(1, 'rgba(8,11,16,.92)'); x.fillStyle = g; x.fill();
       if (bg !== 'rgba(0,0,0,0.55)') { x.save(); x.globalAlpha = 0.55; x.fillStyle = bg; x.fill(); x.restore(); }
@@ -40,7 +41,7 @@ export function textSprite(text, { size = 48, color = '#fff', bg = 'rgba(0,0,0,0
     for (const q of P) {
       if (q.icon) { const im = iconImage(q.icon); if (im.complete && im.naturalWidth) x.drawImage(im, at, (h - px * IC) / 2, px * IC, px * IC); at += px * IC; continue; }
       if (!bg) x.strokeText(q, at, y);
-      x.fillText(q, at, y); at += measure(f, q);
+      x.fillText(q, at, y); at += measure(f, q, 0, M);
     }
     s.scale.set((w / h) * 2 * scale, 2 * scale, 1);
   }, P.filter((q) => q.icon).map((q) => iconImage(q.icon)));
@@ -48,7 +49,7 @@ export function textSprite(text, { size = 48, color = '#fff', bg = 'rgba(0,0,0,0
 
 // Znak miejsca: pinezka z mapy, nazwa wielkimi literami, podpis i strzałka w dół. scale = wysokość tablicy (m).
 export function placeSign(name, { icon = null, sub = '', accent = '#f2b632', scale = 4 } = {}) {
-  const im = icon ? pinImage(icon) : null, T = tr(name).toLocaleUpperCase('pl');
+  sub = trWorld(sub); const im = icon ? pinImage(icon) : null, T = trWorld(name).toLocaleUpperCase('pl');
   return live((c, s) => {
     const f1 = F(700, 92), f2 = F(700, 36), top = im ? 150 : 8, H = sub ? 176 : 132, w = Math.ceil(Math.max(measure(f1, T, 5), measure(f2, sub, 8) + 130, 200) + 110), h = top + H + 46; c.width = w; c.height = h; const x = c.getContext('2d'), m = w / 2;
     cut(x, 6, top, w - 12, H, 30); const g = x.createLinearGradient(0, top, 0, top + H); g.addColorStop(0, 'rgba(27,34,46,.94)'); g.addColorStop(1, 'rgba(9,12,18,.94)'); x.fillStyle = g; x.fill();
@@ -64,7 +65,7 @@ export function placeSign(name, { icon = null, sub = '', accent = '#f2b632', sca
 
 // Szyld (kaseton) nad wejściem – tekst na kolorowym tle; w świecie wisi na ścianie (world.js → signBoard).
 export function boardSprite(text, { color = '#1f6b3a', scale = 1 } = {}) {
-  const T = tr(text).toLocaleUpperCase('pl');
+  const T = trWorld(text).toLocaleUpperCase('pl');
   return live((c, s) => {
     const f = F(700, 92), w = Math.ceil(measure(f, T, 6)) + 120, h = 150; c.width = w; c.height = h; const x = c.getContext('2d');
     x.fillStyle = color; x.fillRect(0, 0, w, h); const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,.24)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.35)'); x.fillStyle = g; x.fillRect(0, 0, w, h);

@@ -1,4 +1,4 @@
-// v45: autobusy PGZK Jasiel i MKS Jasło, napis z holu jubilera nie wychodzi na ulicę.
+// v45: autobusy (autokar i miejski), napis z holu jubilera nie wychodzi na ulicę.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

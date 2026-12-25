@@ -166,7 +166,7 @@ def police(A):
             for x in range(bx[0] + 34, bx[0] + bx[2] - 30, 31): d.line([x, y, x, y + 21], fill=(10, 11, 14), width=2); H[y:y + 21, x - 1:x + 2] -= 0.9
         d.rounded_rectangle([bx[0] + 14, 14, bx[0] + bx[2] - 14, bx[3] - 14], 16, outline=(44, 47, 54), width=2)
     def label(x, y, w, h, sz):
-        d.rounded_rectangle([x, y, x + w, y + h], 5, fill=(226, 230, 232)); d.rounded_rectangle([x + 3, y + 3, x + w - 3, y + h - 3], 4, outline=(150, 156, 160), width=1); W('POLICJA', (x + w / 2, y + h / 2), sz, (18, 28, 58)); H[y:y + h, x:x + w] += 1.5
+        d.rounded_rectangle([x, y, x + w, y + h], 5, fill=(226, 230, 232)); d.rounded_rectangle([x + 3, y + 3, x + w - 3, y + h - 3], 4, outline=(150, 156, 160), width=1); W('POLICE', (x + w / 2, y + h / 2), sz, (18, 28, 58)); H[y:y + h, x:x + w] += 1.5
     label(VB[0] + 40, 96, 300, 78, 62); label(VF[0] + 206, 118, 138, 38, 28)
     d.line([190, 14, 190, 416], fill=(8, 9, 11), width=3)
     for x in range(0, 768, 32): d.line([x, 440, x, 530], fill=(14, 15, 18), width=2)

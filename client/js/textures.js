@@ -2,7 +2,6 @@
 // v31: zamiast jednolitych płaskich kolorów – materiały z detalem: cegła, tynk, deski, kamień, beton, blacha,
 // dachówka, asfalt i kostka. Fasady mają komplet map: kolor, relief (normal map) i maskę
 // (R = ile koloru ściany z wierzchołków, G = chropowatość, B = szkło / metal, czyli odbicie nieba).
-import { getLang as lang } from './tr.js';
 import * as THREE from 'three';
 
 const cache = new Map();
@@ -19,7 +18,7 @@ function toTex(c, { repeat = true, srgb = true, aniso = 8 } = {}) {
   t.anisotropy = aniso;
   return t;
 }
-function memo(key, fn) { if (key === 'signs' || key === 'fuelPrices') key += ':' + lang(); //  napisy zależą od języka
+function memo(key, fn) {
   if (!cache.has(key)) { rnd = mulberry(hash(key)); cache.set(key, fn()); } return cache.get(key); }
 function hash(s) { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; }
 const grey = (v) => { const k = Math.max(0, Math.min(255, Math.round(v))); return `rgb(${k},${k},${k})`; };
