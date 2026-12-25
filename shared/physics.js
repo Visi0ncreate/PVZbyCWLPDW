@@ -481,51 +481,106 @@ export function stepHeli(s, def, input, dt, map) {
   return impact;
 }
 
-// v19: łódź motorowa – tylko po głębokiej wodzie; brzeg, pomosty i pas startowy działają jak ściana.
-const wet = (map, x, z) => heightAt(map, x, z, SWIM_Y) < DEEP_WATER + 0.2; // v55: pod wysokim mostem łódź przepływa
+// v19: łódź motorowa. v68: pełny gaz = def.maxSpeed, kadłub to pływak na sprężynie – na szybkości wybija się z grzbietu fali,
+// leci i siada z powrotem. Na płyciźnie i brzegu (dawniej niewidzialna ściana) wjeżdża dnem na ląd, hamuje i boksuje w miejscu:
+// gaz już jej nie ruszy, a [S] powoli ściąga ją do wody. Pomosty, pas na morzu i budynki dalej są ścianą.
+export const BOAT_HOP = 2.2; // m – najwyżej tyle nad falą
+const BOAT_DRAFT = 0.3, BOAT_ROOM = 2.6, BOAT_END = 2.5, BOAT_CREEP = 1.3, BOAT_KICK = 3.5, CALM = { y: 0, pitch: 0, roll: 0, slopeF: 0, slopeR: 0 };
+// Dno albo brzeg pod łodzią; deck – stoi tam pomost, pas albo most tak niski, że łódź (na wysokości y) się pod nim nie zmieści.
+function boatBed(map, x, z, y) {
+  const t = terrainAt(map, x, z), q = groundAt(map, x, z, SWIM_Y);
+  return q > t + 0.5 ? { h: t, deck: q < y + BOAT_ROOM } : { h: Math.max(t, q), deck: false };
+}
 export function stepBoat(s, def, input, dt, map) {
-  const vmax = def.maxSpeed * KMH;
+  const n = Math.max(1, Math.ceil(dt / 0.02 - 1e-6)), h = dt / n; let impact = 0, slam = 0;
+  for (let i = 1; i <= n; i++) { impact = Math.max(impact, boatStep(s, def, input, h, map, input.sea != null ? hullOnWave(map, s.x, s.z, s.yaw, input.sea - dt + i * h) : CALM)); slam = Math.max(slam, s.slam); }
+  s.slam = slam;
+  return impact;
+}
+// Najbliższa woda od łodzi stojącej na brzegu (gdy nie wiadomo, skąd wjechała, bo za ster siadł ktoś inny).
+function nearWater(map, x, z) {
+  for (let r = 3; r <= 45; r += 3) for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, q = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r }, b = boatBed(map, q.x, q.z, 0.2); if (!b.deck && b.h < -0.8) return q; }
+  return null;
+}
+function boatStep(s, def, input, dt, map, W) {
+  if (s.hy == null) { s.afloat = s.waveY = null; s.hop = s.wasHop = false; } // nowy kierowca albo teleport
+  const vmax = def.maxSpeed * KMH, thr = clamp(input.throttle || 0, -1, 1);
   const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -fz, rz = fx;
   let vx = s.vx ?? fx * (s.speed || 0), vz = s.vz ?? fz * (s.speed || 0);
   let vF = vx * fx + vz * fz, vR = vx * rx + vz * rz;
-  const thr = clamp(input.throttle || 0, -1, 1);
-  if (thr > 0) vF += def.accel * thr * Math.max(0, 1 - vF / vmax) * dt;
-  else if (thr < 0) vF = vF > 0.3 ? vF - 6 * -thr * dt : Math.max(-vmax * 0.3, vF - def.accel * 0.5 * -thr * dt);
-  else vF -= Math.sign(vF) * Math.min(Math.abs(vF), (0.8 + Math.abs(vF) * 0.07) * dt);
-  // v50: fale (input.sea = czas rundy) – pod falę łódź zwalnia, z fali przyspiesza, a boczna fala ją znosi
-  const W = input.sea != null ? hullOnWave(map, s.x, s.z, s.yaw, input.sea) : null;
-  if (W) { vF -= 9.81 * 0.6 * W.slopeF * dt; vR -= 9.81 * 0.4 * W.slopeR * dt; }
-  vR *= Math.exp(-1.6 * dt); // woda słabo trzyma bokiem – łódź lekko „ślizga się” w zakrętach
-  const steer = clamp(input.steer || 0, -1, 1);
-  const target = -steer * def.handling * 1.15 * clamp(Math.abs(vF) / 4, 0, 1) * Math.sign(vF || 1);
-  s.yawRate = (s.yawRate || 0) + (target - (s.yawRate || 0)) * Math.min(1, dt * 3);
-  s.yaw += s.yawRate * dt;
+  // --- co jest pod kadłubem: fala albo grunt
+  const y0 = s.hy ?? W.y, yd = s.hop ? 0.2 : Math.max(0.2, y0), bed = (f) => boatBed(map, s.x + fx * f, s.z + fz * f, yd).h + BOAT_DRAFT, bB = bed(BOAT_END), bC = bed(0), bS = bed(-BOAT_END);
+  const sup = Math.max(bC, (bB + bS) / 2), base = Math.max(W.y, sup), land = sup > W.y;
+  const air = s.hop = s.hy != null && s.hy > base + 0.15;
+  const k = air ? 0 : clamp((Math.max(bC, bB, bS) - W.y) / 0.25, 0, 1); // jak mocno łódź siedzi na gruncie
+  s.aground = k; if (!k && !air) s.afloat = { x: s.x, z: s.z };
+  // --- śruba, opór wody i gruntu
+  if (!air) {
+    const q = clamp(vF / vmax, -1, 1);
+    if (thr > 0) vF += def.accel * thr * (1 - k) * (vF < 0 ? 1 : 1 - q * q * 0.94) * dt;
+    else if (thr < 0) vF = vF > 0.3 ? vF - 7 * -thr * (1 - k) * dt : Math.max(-vmax * 0.25, vF - def.accel * 0.4 * -thr * (1 - k) * dt);
+    else vF -= Math.sign(vF) * Math.min(Math.abs(vF), (0.8 + Math.abs(vF) * 0.09) * dt);
+    if (vF > vmax) vF = Math.max(vmax, vF - 9 * dt);
+    // v50: pod falę łódź zwalnia, z fali przyspiesza, a boczna fala ją znosi
+    vF -= 9.81 * 0.3 * W.slopeF * (1 - k) * dt; vR -= 9.81 * 0.4 * W.slopeR * (1 - k) * dt;
+    if (k) { // tarcie o dno: z pełnej prędkości staje po kilkunastu metrach
+      const v = Math.hypot(vF, vR), m = v > 0 ? Math.max(0, v - (24 + v * 0.8) * (1 + 1.5 * Math.abs(bB - bS) / (2 * BOAT_END)) * k * dt) / v : 0; vF *= m; vR *= m;
+    }
+  }
+  s.spin = k > 0.15 && Math.abs(thr) > 0 && Math.abs(vF) < 2 ? 1 : 0; // boksuje
+  // --- skręt: kadłub obraca się, a pęd dogania go z poślizgiem; w powietrzu i na gruncie ster nie działa
+  const steer = clamp(input.steer || 0, -1, 1), sp = Math.abs(vF);
+  const target = -steer * def.handling * 1.15 * clamp(sp / 4, 0, 1) * (1 - 0.3 * clamp(sp / vmax, 0, 1)) * (vF < 0 ? -1 : 1) * (1 - k);
+  if (!air) s.yawRate = (s.yawRate || 0) + (target - (s.yawRate || 0)) * Math.min(1, dt * (k ? 10 : 3));
+  const dy = (s.yawRate || 0) * dt, cd = Math.cos(dy), sd = Math.sin(dy);
+  s.yaw += dy;
+  [vF, vR] = [vF * cd - vR * sd, vR * cd + vF * sd];
+  if (!air) { // część pędu bocznego wraca do przodu (kadłub „zacina się” w wodę), reszta idzie w fale
+    const r1 = vR * Math.exp(-2.6 * dt); vF = Math.sign(vF || 1) * Math.sqrt(vF * vF + (vR * vR - r1 * r1) * 0.6); vR = r1;
+  }
   const nfx = Math.sin(s.yaw), nfz = Math.cos(s.yaw), nrx = -nfz, nrz = nfx;
   vx = nfx * vF + nrx * vR; vz = nfz * vF + nrz * vR;
+  if (k > 0.15 && thr < 0 && vF < 0.5) { // [S]: śruba wstecz powoli ściąga łódź tam, skąd wjechała na brzeg
+    const A = s.afloat ||= nearWater(map, s.x, s.z), dx = A ? A.x - s.x : -nfx, dz = A ? A.z - s.z : -nfz, d = Math.hypot(dx, dz) || 1; vx = dx / d * BOAT_CREEP; vz = dz / d * BOAT_CREEP;
+  }
+  // --- ściany
   const R = vehicleRadius(def);
   let nx = s.x + vx * dt, nz = s.z + vz * dt, impact = 0;
-  const res = resolveCircle(map, nx, nz, R * 0.8, WATER_LEVEL + 0.6);
+  const res = resolveCircle(map, nx, nz, R * 0.8, WATER_LEVEL + y0 + 0.6);
   if (res.hit) { impact = Math.abs(vF) * 0.5; nx = res.x; nz = res.z; vx *= 0.5; vz *= 0.5; }
-  const dir = vF >= 0 ? 1 : -1;
-  if (!wet(map, nx, nz) || !wet(map, nx + nfx * R * 0.9 * dir, nz + nfz * R * 0.9 * dir)) {
-    impact = Math.max(impact, Math.hypot(vx, vz) * 0.6);
-    nx = s.x; nz = s.z; vx *= -0.2; vz *= -0.2;
-  }
+  const v = Math.hypot(vx, vz), ux = v > 1e-3 ? vx / v : nfx, uz = v > 1e-3 ? vz / v : nfz, keel = base - BOAT_DRAFT;
+  const wall = (r) => { const q = boatBed(map, nx + ux * r, nz + uz * r, yd); return q.deck || q.h > keel + 0.6 + r * 1.35; }; // pomost albo urwisko
+  if (wall(R * 0.9) || wall(0)) { impact = Math.max(impact, v * 0.6); nx = s.x; nz = s.z; vx *= -0.2; vz *= -0.2; }
   s.x = nx; s.z = nz; s.vx = vx; s.vz = vz;
   s.speed = vx * nfx + vz * nfz;
-  s.y = WATER_LEVEL; s.slam = 0;
-  if (W) { // kadłub leży na fali, a gdy fala ucieka spod niego szybciej niż grawitacja – podskakuje i uderza o wodę
-    const want = (W.y - (s.waveY ?? W.y)) / Math.max(dt, 1e-3), top = (s.hy ?? W.y) + (s.hv || 0) * dt - 4.9 * dt * dt; s.waveY = W.y;
-    if (top > W.y + 0.01) { s.hy = Math.min(top, W.y + 1.2); s.hv = (s.hv || 0) - 9.81 * dt; s.hop = true; }
-    else {
-      if (s.hop && (s.hv || 0) < want - 1.2) { s.slam = want - s.hv; s.vx *= 1 - Math.min(0.1, s.slam * 0.02); s.vz *= 1 - Math.min(0.1, s.slam * 0.02); }
-      s.hop = false; s.hy = W.y; s.hv = Math.max(-4, Math.min(4, want));
-    }
-    s.y = WATER_LEVEL + s.hy;
-    const k = Math.min(1, dt * (s.hop ? 1.5 : 7)); s.wPitch = (s.wPitch || 0) + (W.pitch - (s.wPitch || 0)) * k; s.wRoll = (s.wRoll || 0) + (W.roll - (s.wRoll || 0)) * k;
+  // --- pion: wyporność trzyma kadłub przy tafli, ale w dół ciągnie go tylko grawitacja – z grzbietu fali łódź wylatuje
+  const wv = clamp((base - (s.waveY ?? base)) / dt, land ? -2.5 : -7, land ? 2.5 : 7); s.waveY = base;
+  if (s.hy == null) { s.hy = base; s.hv = 0; }
+  let a = -9.81; s.slam = 0;
+  if (!air) {
+    if (s.wasHop && (s.hv || 0) < wv - 1.2) { s.slam = wv - s.hv; const f = 1 - Math.min(0.04, s.slam * 0.006); s.vx *= f; s.vz *= f; s.speed *= f; }
+    // w ślizgu woda niesie kadłub od spodu, więc nad grzbietem fali prawie nic nie ściąga go w dół i pęd wyrzuca go w górę
+    const plane = land ? 0 : clamp((s.speed - 9) / 14, 0, 1);
+    a = Math.max(-9.81 * (1 - 0.8 * plane), (base - s.hy) * 110 - (s.hv - wv) * 13) + plane * Math.max(0, wv) * BOAT_KICK;
   }
-  s.pitch = (s.pitch || 0) + (clamp(-s.speed / vmax, -1, 1) * 0.09 - (s.pitch || 0)) * Math.min(1, dt * 3); // dziób w górę przy gazie
-  s.roll = (s.roll || 0) + (clamp(s.yawRate * s.speed * 0.012, -0.15, 0.15) - (s.roll || 0)) * Math.min(1, dt * 3);
+  s.wasHop = air;
+  s.hv += a * dt; s.hy += s.hv * dt;
+  if (s.hy > base + BOAT_HOP) { s.hy = base + BOAT_HOP; s.hv = Math.min(s.hv, 0); }
+  if (s.hy < base - 0.4) { s.hy = base - 0.4; s.hv = Math.max(s.hv, wv); }
+  s.air = air; s.airT = air ? (s.airT || 0) + dt : 0;
+  s.y = WATER_LEVEL + s.hy;
+  // --- przechyły: na wodzie jak fala, na brzegu jak grunt, w locie dziób idzie za torem lotu (opada powoli)
+  const eB = Math.max(bB, W.y), eS = Math.max(bS, W.y);
+  const tp = air ? -Math.atan2(s.hv, Math.max(12, Math.abs(s.speed))) * 0.8 : land || k ? -Math.atan2(eB - eS, 2 * BOAT_END) : W.pitch;
+  let tr = air ? 0 : W.roll;
+  if (k) { const l = (d) => Math.max(W.y, boatBed(map, s.x + nfz * d, s.z - nfx * d, yd).h + BOAT_DRAFT); tr = clamp(Math.atan2(l(1.1) - l(-1.1), 2.2), -0.4, 0.4); }
+  const e = Math.min(1, dt * (air ? 2.2 : 7));
+  s.tp = (s.tp || 0) + (tp - (s.tp || 0)) * e; s.tr = (s.tr || 0) + (tr - (s.tr || 0)) * e;
+  s.gasP = (s.gasP || 0) + (-clamp(s.speed / vmax, -1, 1) * 0.09 * (1 - k) - (s.gasP || 0)) * Math.min(1, dt * 3); // dziób w górę przy gazie
+  s.gasR = (s.gasR || 0) + (clamp(s.yawRate * s.speed * 0.012, -0.22, 0.22) - (s.gasR || 0)) * Math.min(1, dt * 3);
+  // pitch / roll / hop idą do innych graczy – bez samej fali, bo tę każdy liczy u siebie
+  s.wPitch = W.pitch; s.wRoll = W.roll; s.wY = W.y;
+  s.pitch = s.tp + s.gasP - W.pitch; s.roll = s.tr + s.gasR - W.roll;
   s.lean = 0; s.drift = 0; s.slip = 0;
   return impact;
 }

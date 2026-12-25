@@ -1,14 +1,14 @@
 // Pojazdy: garaż, wyjmowanie, wsiadanie/wysiadanie, uszkodzenia, taranowanie.
 import { GARAGE_R } from '../../shared/bases.js';
 import { VEHICLE_BY_ID, vehicleRadius, vehicleSize, freeVehicleFor, isAir } from '../../shared/vehicles.js';
-import { maxPlausibleSpeed, CAR_AIR_MAX, CAR_GRAVITY, CAR_WATER_Y } from '../../shared/physics.js';
+import { maxPlausibleSpeed, CAR_AIR_MAX, CAR_GRAVITY, CAR_WATER_Y, BOAT_HOP } from '../../shared/physics.js';
 import { tunedDef, normTune, tunePrice, tunable, PAINTS, ENGINE_LEVELS, ARMOR_LEVELS } from '../../shared/tuning.js';
 import { dist, sameFloor } from '../../shared/geom.js';
 import { civMass } from '../../shared/npcsim.js';
 import { slideStep } from '../../shared/collide.js';
 import { BAIL_MIN, bailDamage, bailTime, bailVelocity, doorSpot, fromCar, toCar } from '../../shared/bail.js';
 import * as coast from './coast.js';
-import { heightAt, deckAt, resolveCircle, isSea, WATER_LEVEL, DEEP_WATER } from '../../shared/map.js';
+import { heightAt, terrainAt, deckAt, resolveCircle, isSea, WATER_LEVEL, DEEP_WATER } from '../../shared/map.js';
 
 const alt = (g, v) => (VEHICLE_BY_ID[v.def]?.kind === 'boat' || v.flooded ? 0 : v.y - heightAt(g.map, v.x, v.z));
 export const LOCK_RANGE = 40; // zasięg pilota w kluczykach (m)
@@ -518,9 +518,13 @@ export function update(g, now, dt = 0.05, slow = dt) { // slow – czas świata 
     if (v.slide) slide(g, v, dt);
     const kind = VEHICLE_BY_ID[v.def].kind;
     if (SINK[kind]) sink(g, v, kind, dt);
-    else if (kind !== 'boat') settle(g, v, dt);
+    else if (kind === 'boat') { const y = boatRest(g, v); v.y = v.y > y ? Math.max(y, v.y - 4 * dt) : y; } // v68: kierowca wysiadł w trakcie skoku
+    else settle(g, v, dt);
   }
 }
+// v68: wysokość łodzi liczona od fali w tym miejscu (falę dodaje każdy u siebie): 0 na wodzie, więcej w skoku i na brzegu.
+const boatRest = (g, v) => Math.max(WATER_LEVEL, terrainAt(g.map, v.x, v.z) + 0.3);
+export const boatY = (g, v, y) => Math.max(-0.5, Math.min(Number.isFinite(y) ? y : 0, boatRest(g, v) + BOAT_HOP + 0.3));
 // v38: kierowca zniknął w trakcie skoku – auto samo spada na ziemię (w wodzie – zalany silnik)
 function settle(g, v, dt) {
   let ground = heightAt(g.map, v.x, v.z); const deep = ground < DEEP_WATER; if (deep) ground = Math.max(ground, CAR_WATER_Y);
