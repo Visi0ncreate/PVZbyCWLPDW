@@ -2,6 +2,8 @@
 // Teksty w HTML pilnuje MutationObserver (działa przed odrysowaniem, więc polski tekst nie miga), a napisy rysowane na
 // płótnach (mapa, szyldy, znaki) – nakładka na fillText. translate="no" = tekst gracza: nicki, czat, kody.
 import { tr, setTrLang, getLang } from './tr.js';
+import { keyText } from './keys.js';
+import { onSettings } from './settings.js';
 
 const KEY = 'pvz_lang', ATTRS = ['title', 'placeholder', 'aria-label'], SKIP = '[translate="no"], script, style, textarea';
 export const LANGS = [['en', 'English'], ['pl', 'Polski']];
@@ -13,16 +15,18 @@ export function pickLang(store) {
   return played ? 'pl' : 'en';
 }
 
+// tekst dla gracza: najpierw język, potem jego klawisze (v71)
+const show = (s, kbd) => (s?.[0] === '\u2063' ? tr(s) : keyText(tr(s), kbd));
 const texts = new WeakMap(), attrs = new WeakMap(); // węzeł → { s: po polsku, o: pokazany }
 function doText(n) {
   const cur = n.data, rec = texts.get(n); if (rec?.o === cur || !n.parentElement || n.parentElement.closest(SKIP)) return;
-  const o = n.parentElement.dataset[getLang()] ?? tr(cur); // data-en = tłumaczenie tylko dla tego miejsca
+  const el = n.parentElement, o = el.dataset[getLang()] ?? show(cur, el.tagName === 'KBD'); // data-en = tłumaczenie tylko dla tego miejsca
   if (o === cur) { texts.delete(n); return; }
   texts.set(n, { s: cur, o }); n.data = o;
 }
 function doAttr(el, a) {
   const cur = el.getAttribute(a), rec = attrs.get(el)?.[a]; if (!cur || rec?.o === cur || el.closest(SKIP)) return;
-  const o = tr(cur); if (o === cur) return;
+  const o = show(cur); if (o === cur) return;
   attrs.set(el, { ...attrs.get(el), [a]: { s: cur, o } }); el.setAttribute(a, o);
 }
 function each(root, onText, onAttr) {
@@ -44,7 +48,6 @@ export function onLang(f) { subs.add(f); return () => subs.delete(f); }
 function apply(l) {
   watcher.disconnect(); restore(document.body);
   setTrLang(l); document.documentElement.lang = l; document.title = tr(TITLE);
-  if (l === 'pl') return;
   translate(document.body);
   watcher.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
 }
@@ -63,7 +66,7 @@ if (typeof document !== 'undefined') {
     }
   });
   const C = CanvasRenderingContext2D.prototype;
-  for (const f of ['fillText', 'strokeText', 'measureText']) { const orig = C[f]; C[f] = function (t, ...rest) { return orig.call(this, tr(t), ...rest); }; }
+  for (const f of ['fillText', 'strokeText', 'measureText']) { const orig = C[f]; C[f] = function (t, ...rest) { return orig.call(this, show(t), ...rest); }; }
   let l = 'en'; try { l = pickLang(localStorage); localStorage.setItem(KEY, l); } catch { /* tryb prywatny */ }
-  apply(l); document.documentElement.classList.remove('lang-wait');
+  apply(l); onSettings((s, k) => { if (k === 'binds') apply(getLang()); }); document.documentElement.classList.remove('lang-wait');
 }

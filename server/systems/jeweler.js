@@ -58,7 +58,7 @@ function liftUp(g, p) {
       inv.dropAt(g, 'hangglider', 1, p.x, p.y, p.z);
       g.notifyPlayer(p, { kind: 'info', text: 'Brak miejsca w ekwipunku – lotnia leży obok ciebie na dachu.' });
     }
-    g.notifyPlayer(p, { kind: 'missionDone', text: 'Przeszedłeś cały budynek! Na dachu czeka JEDNORAZOWA LOTNIA – zejdź z krawędzi dachu, a rozłoży się sama. W/S szybciej / wolniej, kierunek myszką.', ttl: 14 });
+    g.notifyPlayer(p, { kind: 'missionDone', text: 'Przeszedłeś cały budynek! Na dachu czeka JEDNORAZOWA LOTNIA – zejdź z krawędzi dachu, a rozłoży się sama. ‹fwd›/‹back› szybciej / wolniej, kierunek myszką.', ttl: 14 });
     g.notifyTeam(TEAMS.THIEVES, { kind: 'teamLoot', text: `${p.name} przeszedł lasery jubilera i ucieka z dachu na lotni!` });
   }
   return true;

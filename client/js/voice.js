@@ -1,10 +1,11 @@
 // Czat głosowy. Dźwięk idzie bezpośrednio między przeglądarkami (WebRTC, każdy z każdym); serwer gry tylko pomaga się połączyć.
 // O tym, kto dostaje głos, decyduje nadawca: przeciwnik nie dostaje rozmów drużyny, a daleki gracz kanału „W pobliżu”.
 import { settings, onSettings } from './settings.js';
+import { actionsOf, mouseKey, capturing } from './keys.js';
 import { audioCtx } from './audio.js';
 import { teamHears, nearGain, VOICE_RANGE } from '/shared/voice.js';
 
-const KEYS = { KeyV: 'team', KeyX: 'near' };
+const KEYS = { voiceTeam: 'team', voiceNear: 'near' }; // czynności z keys.js
 const CH_PL = { team: 'Drużyna', near: 'W pobliżu' };
 const TAIL_MS = 250;           // tyle nadajemy jeszcze po puszczeniu klawisza – nie ucina końcówek słów
 const TICK_MS = 100;
@@ -35,6 +36,8 @@ class Voice {
     this.on = settings().voiceOn; this.mic = settings().voiceMic;
     window.addEventListener('keydown', (e) => this.onKey(e, true), true);
     window.addEventListener('keyup', (e) => this.onKey(e, false), true);
+    window.addEventListener('mousedown', (e) => this.onKey(mouseKey(e), true), true);
+    window.addEventListener('mouseup', (e) => this.onKey(mouseKey(e), false), true);
     window.addEventListener('blur', () => { this.held = []; this.tick(); });
     // przeglądarka może wstrzymać dźwięk do pierwszego kliknięcia
     for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { for (const p of this.peers.values()) if (p.audio?.paused) p.audio.play().catch(() => {}); });
@@ -139,8 +142,8 @@ class Voice {
 
   // ---------------- mówienie
   onKey(e, down) {
-    const ch = KEYS[e.code];
-    if (!ch) return;
+    const ch = KEYS[actionsOf(e.code).find((a) => KEYS[a])];
+    if (!ch || (down && capturing())) return;
     if (!down) {
       if (!this.held.includes(ch)) return;
       this.held = this.held.filter((c) => c !== ch); this.tail = { ch, until: performance.now() + TAIL_MS };

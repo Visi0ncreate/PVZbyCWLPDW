@@ -1,5 +1,6 @@
 // Klient rundy: render Three.js, sterowanie, przewidywanie ruchu, interpolacja innych graczy,
 // strzelanie (wysyłane na serwer), efekty, HUD. Serwer ma ostatnie słowo we wszystkim.
+import { actionsOf, isHeld, mouseKey } from './keys.js';
 import { raw } from './tr.js';
 import * as THREE from 'three';
 import { PostFX } from './postfx.js';
@@ -74,6 +75,8 @@ const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; re
 
 const SUN_I = 3.3, ENV_I = 0.55, FOG_DRY = new THREE.Color(HORIZON), FOG_RAIN = new THREE.Color(RAIN_HORIZON); // v36: pogoda
 const HEMI = 1.35; // światło nieba (we wnętrzach trochę mocniejsze – słońce tam nie dochodzi)
+// klawisze, które przeglądarka bierze dla siebie (szukanie, menu, przewijanie) – przypisane do gry nie robią tam nic
+const BROWSER_KEYS = /^(F\d+|Slash|Quote|Backspace|Alt\w+|Arrow\w+|Page\w+|Home|End)$/;
 export class GameClient {
   constructor(net, setup, myId) {
     this.net = net; this.setup = setup; this.myId = myId;
@@ -360,7 +363,7 @@ export class GameClient {
     $('missionBody').innerHTML = `<p class="mission-quote">„Znam tu każdą falę, ale do roboty potrzebuję ludzi z jajami. Zawieź mój bus do latarni morskiej. Tam przy pomoście stoi łódka – kłódkę zbijesz łomem. Popłyniesz nią na pas startowy na morzu i ukradniesz samolot. Posadź go na dachu najwyższego wieżowca w Jastrzębim Mieście – Wieży Zachodniej. Tylko nie zahacz o żaden budynek, bo zostanie z ciebie mokra plama.”</p>
       <ul class="mission-list"><li>Bus z hangaru: trasa ok. ${km} km do latarni (mapa [M]); po ${Math.round((S.missionAlertShare ?? 0.3) * 100)}% trasy policja dostaje zgłoszenie · oddaj bus na znaczniku [E]</li>
       <li>Łódź przy pomoście latarni: <b>3 uderzenia łomem</b> w kłódkę, potem płyń na pas startowy na morzu (na północ od wyspy) i zacumuj w kręgu – [E] stawia cię od razu na pasie</li>
-      <li>Samolot: <b>10 uderzeń łomem</b> w zamek (policja dostaje zgłoszenie) · W/S gaz/hamulec, A/D skręt, Spacja ↑, Ctrl/C ↓ · start od ${MISSION_PLANE.stall} km/h</li>
+      <li>Samolot: <b>10 uderzeń łomem</b> w zamek (policja dostaje zgłoszenie) · ‹fwd›/‹back› gaz/hamulec, ‹left›/‹right› skręt, ‹up› ↑, ‹down*› ↓ · start od ${MISSION_PLANE.stall} km/h</li>
       <li>Przeleć nad dachem <b>wyższego</b> wieżowca w Jastrzębim Mieście, a samolot sam na nim zaparkuje – <b>Wieży Zachodniej</b> (zielony słup, na mapie). Niższa wieża się nie liczy.</li>
       <li>Uderzenie w budynek, w wodę albo zbyt twarde przyziemienie = wybuch: giniesz i odradzasz się w losowej kryjówce, robota przepada${(S.planeCrashShare || 0) > 0 ? ` (odszkodowanie ${fmtM((S.lootThreshold || 100000) * S.planeCrashShare)})` : ''}</li>
       <li>Nagroda: <b>${fmtM(reward)}</b> gotówki dla załogi samolotu, po równo (nie do sejfu) + <b>paralotnia</b> – zejdź z krawędzi dachu i leć · przerwa między zleceniami ${S.missionCooldownSec ?? 200} s</li></ul>
@@ -635,8 +638,9 @@ export class GameClient {
         this.camPitch = Math.max(-0.6, Math.min(1.2, this.camPitch + e.movementY * 0.0022 * sens * (st.invertY ? -1 : 1)));
         this.lastMouseMove = this.gameSec();
       },
-      mousedown: (e) => { if (document.pointerLockElement !== canvas) return; if (e.button === 0) this.mouseDown = true; if (e.button === 2) this.aimHeld = true; },
-      mouseup: (e) => { if (e.button === 0) this.mouseDown = false; if (e.button === 2) this.aimHeld = false; },
+      // v71: przyciski myszy działają jak klawisze; boczne także przy wolnym kursorze (np. zamknięcie mapy), bez „wstecz” w przeglądarce
+      mousedown: (e) => { if (document.pointerLockElement !== canvas && e.button < 3) return; if (e.button) e.preventDefault(); this.onKey(mouseKey(e), true); },
+      mouseup: (e) => { if (e.button > 2) e.preventDefault(); this.onKey(mouseKey(e), false); },
       contextmenu: (e) => { if (document.pointerLockElement === canvas || e.target === canvas) e.preventDefault(); },
       keydown: (e) => this.onKey(e, true),
       keyup: (e) => this.onKey(e, false),
@@ -685,47 +689,54 @@ export class GameClient {
 
   onKey(e, down) {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
-    const k = e.code;
-    // skróty przeglądarki z Ctrl (zapis strony, zakładka…) przeszkadzały przy opadaniu [Ctrl] w helikopterze
-    if (e.ctrlKey && this.myVehicle && /^Key[ASDEQ]$/.test(k)) e.preventDefault();
-    if (down && /^(Key[WASD]|Space|ShiftLeft)$/.test(k) && this.freeLook && !this.menuOpen()) this.requestLock();
+    const k = e.code, acts = actionsOf(k), is = (...ids) => ids.some((a) => acts.includes(a)); // v71: klawisze wybiera gracz (keys.js)
+    // skróty przeglądarki z Ctrl i Alt (zapis strony, zakładka…) przeszkadzały przy opadaniu [Ctrl] w helikopterze
+    if (acts.length && (((e.ctrlKey || e.altKey) && (this.myVehicle || this.modKeyOnFoot())) || (BROWSER_KEYS.test(k) && !settingsOpen()))) e.preventDefault();
+    if (down && is('fwd', 'back', 'left', 'right', 'jump', 'sprint') && this.freeLook && !this.menuOpen()) this.requestLock();
     if (down && k !== 'Escape' && this.cctv.on && this.cctv.onKey(k, e)) return; // v45: przełączanie kamer
-    if (k === 'Tab') { e.preventDefault(); if (down && !e.repeat) this.inv.toggle(); return; }
-    if (k === 'KeyP') { this.hud.scoreboard(down); }
+    if (k === 'Tab') e.preventDefault();
+    if (is('inventory')) { if (down && !e.repeat) this.inv.toggle(); return; }
+    if (is('fire')) this.mouseDown = down && document.pointerLockElement === this.renderer.domElement;
+    if (is('aim')) this.aimHeld = down && document.pointerLockElement === this.renderer.domElement;
+    if (is('score')) { this.hud.scoreboard(down); }
     if (down) this.keys.add(k); else { this.keys.delete(k); return; }
     if (e.repeat) return;
-    if (k === 'F3') { e.preventDefault(); this.perf.toggle(); return; } // licznik FPS / czasu klatki / draw calli
-    if (k === 'F8') { // przełącz jakość grafiki: niska → średnia → wysoka
+    if (is('fps')) { e.preventDefault(); this.perf.toggle(); return; } // licznik FPS / czasu klatki / draw calli
+    if (is('quality')) { // przełącz jakość grafiki: niska → średnia → wysoka
       e.preventDefault();
       const q = QUALITY[(QUALITY.indexOf(this.quality) + 1) % QUALITY.length];
       setQualityMode(q); this.applyQuality(q);
-      const el = document.createElement('div'); el.className = 'toast'; el.textContent = `Jakość grafiki: ${QUALITY_PL[q]} (F8 – zmień)`;
+      const el = document.createElement('div'); el.className = 'toast'; el.textContent = `Jakość grafiki: ${QUALITY_PL[q]} (‹quality› – zmień)`;
       $('toasts')?.appendChild(el); setTimeout(() => el.remove(), 2500);
       return;
     }
     if (k === 'Escape') { this.onEscape(); return; }
     if (this.shop.open) return;
-    const slot = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4 }[k];
-    if (slot != null) { this.selectSlot(slot); return; }
+    const slot = acts.find((a) => a.startsWith('slot'));
+    if (slot) { this.selectSlot(slot.slice(4) - 1); return; }
     if (this.inv.open) return;
     // v34: czat – Enter do wszystkich, T do drużyny
-    if ((k === 'Enter' || k === 'NumpadEnter' || k === 'KeyT') && !e.ctrlKey && $('missionModal').classList.contains('hidden') && $('bailModal').classList.contains('hidden') && !settingsOpen()) { e.preventDefault(); this.releaseKeys(); this.chat?.show(k === 'KeyT'); return; }
-    if (k === 'KeyM') this.hud.bigMap.toggle();
-    if (k === 'KeyB' && this.team === 'thieves') { document.exitPointerLock?.(); this.shop.showBail(); }
-    if (k === 'KeyR') this.reload();
+    if (is('chatAll', 'chatTeam') && !e.ctrlKey && $('missionModal').classList.contains('hidden') && $('bailModal').classList.contains('hidden') && !settingsOpen()) { e.preventDefault(); this.releaseKeys(); this.chat?.show(is('chatTeam')); return; }
+    if (is('map')) this.hud.bigMap.toggle();
+    if (is('bail') && this.team === 'thieves') { document.exitPointerLock?.(); this.shop.showBail(); }
+    if (is('reload')) this.reload();
     // pieszo: Spacja = skok (z kucania najpierw wstaje), C = kucanie (przełącznik)
-    if (k === 'Space' && !this.myVehicle) { e.preventDefault(); if (this.crouched) this.crouched = false; else this.jumpQueued = true; }
-    if (k === 'KeyC' && !this.myVehicle) this.crouched = !this.crouched;
-    if (k === 'KeyQ' && !e.repeat && !this.myVehicle) this.rollQueued = true; // v68: przewrót
-    if (k === 'KeyF') this.toggleVehicle(); // stary klawisz nadal działa
-    if (k === 'KeyH') this.net.send({ t: 'siren' });
-    if (k === 'KeyG' && this.myVehicle) this.net.send({ t: 'horn' });
-    if (k === 'KeyY') this.volcano.onKeyY(); // v15: wywrotka – podnieś / opuść pakę
-    if (k === 'KeyU') this.net.send({ t: 'lock' }); // v12: kluczyki – zamknij / otwórz auto
-    if (/^(Key[WASDCQ]|Space|Arrow\w+)$/.test(k)) this.doorRun.cancel(); // v68: własny ruch przerywa bieg do drzwi
+    if (k === 'Space' && !this.myVehicle) e.preventDefault();
+    if (is('jump') && !this.myVehicle) { if (this.crouched) this.crouched = false; else this.jumpQueued = true; }
+    if (is('crouch') && !this.myVehicle) this.crouched = !this.crouched;
+    if (is('roll') && !e.repeat && !this.myVehicle) this.rollQueued = true; // v68: przewrót
+    if (is('vehicle')) this.toggleVehicle();
+    if (is('siren') && this.myVehicle) this.net.send({ t: 'siren' });
+    if (is('horn') && this.myVehicle) this.net.send({ t: 'horn' });
+    if (is('tip')) this.volcano.onKeyY(); // v15: wywrotka – podnieś / opuść pakę
+    if (is('lock')) this.net.send({ t: 'lock' }); // v12: kluczyki – zamknij / otwórz auto
+    if (is('fwd', 'back', 'left', 'right', 'crouch', 'roll', 'jump')) this.doorRun.cancel(); // v68: własny ruch przerywa bieg do drzwi
     // E: akcja; w pojeździe – wysiadanie (w helikopterze w powietrzu E to ruch w bok)
-    if (k === 'KeyE' && !(this.driving && this.local && isAir(VEHICLE_BY_ID[this.local.defId]) && this.local.y - heightAt(this.map, this.local.x, this.local.z) > 1.5)) this.interact();
+    if (is('interact') && !(this.driving && this.local && isAir(VEHICLE_BY_ID[this.local.defId]) && this.local.y - heightAt(this.map, this.local.x, this.local.z) > 1.5)) this.interact();
   }
+
+  // czy gracz przypisał Ctrl albo Alt do czegoś poza lataniem
+  modKeyOnFoot() { return ['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight'].some((c) => actionsOf(c).some((a) => a !== 'up' && a !== 'down' && !a.startsWith('strafe'))); }
 
   // Klawisze 1–5: miejsce na pasku (pusty slot = schowanie broni).
   selectSlot(slot) {
@@ -795,19 +806,19 @@ export class GameClient {
       const car = v && v.drv === this.myId && !heli && !plane && !boat;
       if (plane && v.drv === this.myId) {
         const L = this.local || v, alt = L.y - heightAt(this.map, L.x, L.z);
-        return { text: alt > 1 ? 'W/S gaz · A/D skręt · Spacja/Shift ↑ · Ctrl/C ↓ · przeleć nad Wieżą Zachodnią (zielony słup) – samolot sam zaparkuje' : `[E] Wysiądź · W gaz, Spacja – start od ${v.def.stall} km/h · S hamulec`, action: alt > 1 ? null : () => this.net.send({ t: 'exit' }) };
+        return { text: alt > 1 ? '‹fwd›/‹back› gaz · ‹left›/‹right› skręt · ‹up*› ↑ · ‹down*› ↓ · przeleć nad Wieżą Zachodnią (zielony słup) – samolot sam zaparkuje' : `[E] Wysiądź · ‹fwd› gaz, ‹up› – start od ${v.def.stall} km/h · ‹back› hamulec`, action: alt > 1 ? null : () => this.net.send({ t: 'exit' }) };
       }
       const dock = this.map.mission?.dock, bl = this.local || v;
       if (boat && dock && dist(bl.x, bl.z, dock.x, dock.z) <= dock.r) return { text: '[E] Zacumuj i wyjdź na pas startowy', action: () => this.net.send({ t: 'exit' }) };
-      if (boat && v.drv === this.myId) return { text: '[E] Wysiądź (przy brzegu / pomoście / pasie) · W/S gaz, A/D ster', action: () => this.net.send({ t: 'exit' }) };
+      if (boat && v.drv === this.myId) return { text: '[E] Wysiądź (przy brzegu / pomoście / pasie) · ‹fwd›/‹back› gaz, ‹left›/‹right› ster', action: () => this.net.send({ t: 'exit' }) };
       const sp = Math.abs(this.local ? this.local.speed : v.s || 0), jump = (v.def.kind === 'car' || v.def.kind === 'moto') && sp >= BAIL_MIN; // v68
-      return { text: `[E] ${jump ? `Wyskocz (−${bailDamage(sp)} HP)` : 'Wysiądź'}${car ? ' · [Spacja] ręczny' : ''}${car && this.team === 'police' ? ' · [H] Syrena' : ''}${heli && v.drv === this.myId ? ' (po wylądowaniu) · Spacja/Shift ↑ · Ctrl/C ↓ · Q/E bok' : ''}${this.volcano.vehicleHint(v)}`, action: () => this.net.send({ t: 'exit' }) };
+      return { text: `[E] ${jump ? `Wyskocz (−${bailDamage(sp)} HP)` : 'Wysiądź'}${car ? ' · [‹brake›] ręczny' : ''}${car && this.team === 'police' ? ' · [H] Syrena' : ''}${heli && v.drv === this.myId ? ' (po wylądowaniu) · ‹up*› ↑ · ‹down*› ↓ · ‹strafeL›/‹strafeR› bok' : ''}${this.volcano.vehicleHint(v)}`, action: () => this.net.send({ t: 'exit' }) };
     }
     const d = (z) => dist(this.me.x, this.me.z, z.x, z.z);
     // przedmiot na ziemi ma pierwszeństwo (inaczej nie dałoby się podnieść rzeczy wyrzuconej przy NPC)
     if (this.me.glide) { // v43: lot – sterowanie, prędkość i wysokość
       const h = Math.max(0, Math.round(this.me.y - Math.max(0, heightAt(this.map, this.me.x, this.me.z))));
-      return { text: `${Math.round((this.me.gv || 0) * 3.6)} km/h · ${h} m nad ziemią · myszka albo A/D zakręt · W nurkuj · S wyrównaj` };
+      return { text: `${Math.round((this.me.gv || 0) * 3.6)} km/h · ${h} m nad ziemią · myszka albo ‹left›/‹right› zakręt · ‹fwd› nurkuj · ‹back› wyrównaj` };
     }
     if (this.rotex.carrying()) return this.rotex.context(); // v29: z wózkiem – odstaw / załaduj / winda
     const kctx = this.jobCtx('kombajn', this.kombajn.context()); if (kctx) return kctx; // v44: domek, pick-up z łupem, Kombajn
@@ -1106,7 +1117,7 @@ export class GameClient {
     if (q === this.quality) { this.autoChecks = 3; return; }
     setAutoLevel(q); this.applyQuality(q);
     const el = document.createElement('div'); el.className = 'toast';
-    el.textContent = `Grafika automatycznie: ${QUALITY_PL[q]} (${Math.round(fps)} FPS). Zmienisz w Ustawieniach lub klawiszem F8.`;
+    el.textContent = `Grafika automatycznie: ${QUALITY_PL[q]} (${Math.round(fps)} FPS). Zmienisz w Ustawieniach lub klawiszem ‹quality›.`;
     $('toasts')?.appendChild(el); setTimeout(() => el.remove(), 4500);
   }
 
@@ -1118,16 +1129,15 @@ export class GameClient {
   }
 
   input() {
-    const k = this.keys;
-    const f = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
-    const r = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+    const on = (id) => (isHeld(this.keys, id) ? 1 : 0);
+    const f = on('fwd') - on('back'), r = on('right') - on('left');
     const ads = this.aiming && !this.driving ? 0.55 : 1; // celując idziemy wolniej i bez sprintu
     return {
-      f: f * ads, r: r * ads, yaw: this.camYaw, sprint: ads === 1 && (k.has('ShiftLeft') || k.has('ShiftRight')),
-      throttle: f, steer: r, brake: k.has('Space'),
+      f: f * ads, r: r * ads, yaw: this.camYaw, sprint: ads === 1 && !!on('sprint'),
+      throttle: f, steer: r, brake: !!on('brake'),
       jump: this.jumpQueued, roll: this.rollQueued, crouch: this.crouched && !this.myVehicle,
-      up: (k.has('Space') || k.has('ShiftLeft') ? 1 : 0) - (k.has('ControlLeft') || k.has('KeyC') ? 1 : 0),
-      strafe: (k.has('KeyE') ? 1 : 0) - (k.has('KeyQ') ? 1 : 0),
+      up: on('up') - on('down'),
+      strafe: on('strafeR') - on('strafeL'),
     };
   }
 
@@ -1482,7 +1492,7 @@ export class GameClient {
     sfx.setAmbient(0.5 + Math.min(0.5, Math.max(0, this.me.y - 20) / 120) + (this.me.glide && !this.myVehicle ? (this.me.gv || 0) / 12 : 0)); // v43: szum powietrza w skrzydle
     const kind = this.driving ? VEHICLE_BY_ID[this.local.defId]?.kind : 'car';
     const revs = kind === 'boat' && this.local.spin ? 34 : 0; // v68: łódź boksuje na brzegu – śruba wyje
-    sfx.setEngine(this.driving ? revs || this.local.speed * (this.local.air && this.local.airT > 0.15 && this.keys.has('KeyW') ? 1.12 : 1) : 0, !!this.driving && !this.myVehicle?.fl, kind);
+    sfx.setEngine(this.driving ? revs || this.local.speed * (this.local.air && this.local.airT > 0.15 && isHeld(this.keys, 'fwd') ? 1.12 : 1) : 0, !!this.driving && !this.myVehicle?.fl, kind);
     sfx.setSkid(this.driving && kind !== 'heli' ? Math.min(1, Math.max(0, ((this.local.drift || 0) - 2.5) / 6) + (this.local.slip || 0) * Math.min(1, Math.abs(this.local.speed) / 10) * 0.6) : 0);
 
     // --- HUD ---

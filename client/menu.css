@@ -158,6 +158,12 @@ body.settings-open #menu .panel, body.settings-open #lobby .panel { visibility: 
 .set-seg { clip-path: var(--chip); background: var(--field); } .set-seg button { font: 500 15px var(--body); text-transform: none; letter-spacing: 0; padding: 11px 6px; background: rgba(110, 140, 220, .15); clip-path: none !important; } .set-seg button.active { background: linear-gradient(180deg, #3a82ff, #1a50cf); font-weight: 700; }
 .set-check input:checked + .switch { background: var(--blue); }
 .keys-list td { padding: 9px 8px; border-color: var(--line); color: #d7e0f4; font-size: 15px; } .keys-list td:first-child { width: 140px; font: 600 17px var(--head); color: var(--gold); }
+/* v71: własne klawisze */
+.set-body h4 { margin: 20px 6px 4px; font: italic 700 17px var(--head); letter-spacing: .4px; text-transform: uppercase; color: #8fb6ff; }
+.key-row { display: grid; grid-template-columns: 1fr 128px 128px; gap: 8px; align-items: center; padding: 6px; border-bottom: 1px solid var(--line); color: #d7e0f4; font-size: 15px; }
+.key-btn { min-height: 34px; padding: 4px 8px; border: 1px solid var(--line); background: var(--field); color: var(--gold); font: 600 16px var(--head); letter-spacing: 0; text-transform: none; cursor: pointer; overflow-wrap: anywhere; }
+.key-btn:hover, .key-btn:focus-visible { border-color: #7fb0ff; background: rgba(110, 140, 220, .3); } .key-btn.none { color: var(--muted); } .key-btn.lost { border-color: var(--red); } .key-btn.wait { color: #fff; background: var(--blue); font-size: 14px; }
+.key-help { position: sticky; top: -8px; z-index: 1; margin: 0 0 4px; padding: 10px 6px; background: #0b1226; } .key-help.warn { color: #ffb3bd; }
 
 /* ---------- menu gry, sklepy, ekwipunek i podsumowanie w tym samym stylu ---------- */
 #clickToPlay { width: 390px; padding: 32px 38px 26px; } .pm-title { font: italic 700 38px/1 var(--head); letter-spacing: 1px; } .pm-sub { font-size: 14px; color: var(--muted); } .pm-foot { font-size: 13px; color: #93a2c4; }
@@ -200,3 +206,4 @@ body:not([data-screen="game"]) #voiceHud { right: auto; left: 28px; bottom: 24px
 .vh.on.team { color: #6ee7a0; } .vh.on.near { color: var(--gold); }
 .set-select { flex: 1; min-width: 0; padding: 10px 12px; color: #fff; background: #14203f; border: 1px solid var(--line); font: 500 15px var(--body); }
 .set-meter { grid-column: 2 / 4; height: 9px; background: rgba(130, 156, 220, .24); overflow: hidden; } .set-meter i { display: block; width: 0; height: 100%; background: linear-gradient(90deg, #35c46a, var(--gold)); transition: width .06s linear; }
+@media (max-width: 700px) { .key-row { grid-template-columns: 1fr 84px 84px; } }

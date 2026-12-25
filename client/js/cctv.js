@@ -1,12 +1,13 @@
 // v45: monitoring miejski w komendzie. [E] w pokoju monitoringu = pełny ekran z wybranej kamery na żywo (kamera gry staje na maszcie,
 // więc widać prawdziwych graczy, auta i przechodniów), a monitory w pokoju pokazują po kolei wszystkie kamery (obraz do tekstury).
+import { actionsOf } from './keys.js';
 import { tr } from './tr.js';
 import * as THREE from 'three';
 import { cctvOf, inCctvRoom } from '/shared/cctv.js';
 import * as sfx from './audio.js';
 
 const RW = 384, RH = 216, ALARM_SEC = 60, SWEEP = { low: 0.6, medium: 0.35, high: 0.2 }; // co ile sekund odświeża się kolejny monitor
-const PASS = new Set(['KeyM', 'KeyP', 'KeyT', 'Enter', 'NumpadEnter']); // mapa, wyniki i czat działają też przy kamerach
+const PASS = new Set(['map', 'score', 'chatAll', 'chatTeam', 'quality', 'fps']); // mapa, wyniki i czat działają też przy kamerach
 const pad = (n) => String(n).padStart(2, '0');
 
 export class CctvClient {
@@ -15,7 +16,7 @@ export class CctvClient {
     this.active = null; this.view = 0; this.last = 0; this.alarms = new Map(); // numer kamery → do kiedy świeci alarm
     this.screens = null; this.nextT = 0; this.k = 0;
     const el = this.el = document.createElement('div'); el.id = 'cctv'; el.className = 'hidden';
-    el.innerHTML = '<div class="cc-lines"></div><div class="cc-head"><b class="cc-rec">● NA ŻYWO</b><span class="cc-name"></span><span class="cc-alarm">NAPAD</span></div><div class="cc-time"></div><div class="cc-foot"><div class="cc-list"></div><div class="cc-keys"><b>A</b> / <b>D</b> albo <b>1–5</b> – kamera · <b>W</b> / <b>S</b> – ujęcie · <b>E</b> – wyjdź</div></div>';
+    el.innerHTML = '<div class="cc-lines"></div><div class="cc-head"><b class="cc-rec">● NA ŻYWO</b><span class="cc-name"></span><span class="cc-alarm">NAPAD</span></div><div class="cc-time"></div><div class="cc-foot"><div class="cc-list"></div><div class="cc-keys"><b>‹left›</b> / <b>‹right›</b> albo <b>1–5</b> – kamera · <b>‹fwd›</b> / <b>‹back›</b> – ujęcie · <b>‹interact›</b> – wyjdź</div></div>';
     document.getElementById('hud').prepend(el);
     this.cam = new THREE.PerspectiveCamera(66, RW / RH, 0.3, 700);
   }
@@ -52,13 +53,14 @@ export class CctvClient {
   }
   // Klawisze przy kamerach; true = klawisz obsłużony (postać się nie rusza)
   onKey(k, e) {
-    if (PASS.has(k)) return false;
+    const acts = actionsOf(k), is = (...ids) => ids.some((a) => acts.includes(a));
+    if (acts.some((a) => PASS.has(a))) return false;
     e.preventDefault?.(); if (e.repeat) return true;
     const V = this.cams[this.active].views.length, d = /^(?:Digit|Numpad)([1-9])$/.exec(k);
     if (d && this.cams[d[1] - 1]) this.show(d[1] - 1);
-    else if (k === 'KeyA' || k === 'ArrowLeft') this.show(this.active - 1); else if (k === 'KeyD' || k === 'ArrowRight') this.show(this.active + 1);
-    else if (k === 'KeyW' || k === 'ArrowUp' || k === 'Space') this.show(this.active, this.view + 1); else if (k === 'KeyS' || k === 'ArrowDown') this.show(this.active, this.view + V - 1);
-    else if (k === 'KeyE' || k === 'Escape' || k === 'KeyF') this.close();
+    else if (k === 'ArrowLeft' || is('left')) this.show(this.active - 1); else if (k === 'ArrowRight' || is('right')) this.show(this.active + 1);
+    else if (k === 'ArrowUp' || k === 'Space' || is('fwd')) this.show(this.active, this.view + 1); else if (k === 'ArrowDown' || is('back')) this.show(this.active, this.view + V - 1);
+    else if (k === 'Escape' || is('interact', 'vehicle')) this.close();
     return true;
   }
 

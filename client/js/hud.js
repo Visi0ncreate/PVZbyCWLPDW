@@ -453,7 +453,7 @@ export class Hud {
     if (this.iconFor !== (mm.cur || '')) { this.iconFor = mm.cur || ''; try { $('weaponIcon').src = it ? (w ? weaponIcon(w) : itemIcon(it.id)) : ''; } catch { /* brak WebGL */ } this.css('weaponIcon', 'visibility', it ? 'visible' : 'hidden'); }
     const a = mm.w[mm.cur] || [0, 0];
     const cnt = (mm.inv || []).reduce((n, e) => n + (e && e[0] === mm.cur ? e[1] : 0), 0);
-    this.html('ammo', !it ? '—' : !w ? (it.kind === 'consumable' ? `×${cnt}<small> LPM: użyj</small>` : it.kind === 'key' ? '<small>[U] zamknij / otwórz</small>' : '<small>[E]</small>') : w.melee ? '∞' : `${a[0]}<small> / ${a[1] < 0 || w.infiniteReserve ? '∞' : a[1]}</small>`);
+    this.html('ammo', !it ? '—' : !w ? (it.kind === 'consumable' ? `×${cnt}<small> ‹fire›: użyj</small>` : it.kind === 'key' ? '<small>[U] zamknij / otwórz</small>' : '<small>[E]</small>') : w.melee ? '∞' : `${a[0]}<small> / ${a[1] < 0 || w.infiniteReserve ? '∞' : a[1]}</small>`);
     this.cls('ammo', 'low', !!w && !w.melee && a[0] <= Math.max(1, Math.floor(w.mag / 4)));
     // v14: naboje w magazynku jako „kreski” (do 30 – przy większych magazynkach skalowane)
     const pipSig = w && !w.melee ? `${w.id}:${a[0]}` : '';
