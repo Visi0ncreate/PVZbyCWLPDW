@@ -60,6 +60,8 @@ Klawisze domyślne – każdy gracz może je zmienić w **Ustawienia → Klawisz
 | F | wsiądź / wysiądź (stary klawisz, nadal działa) |
 | H | syrena (policja) |
 | G | klakson |
+| X | laptop złodzieja: misje, napady, ekipa i zaproszenia |
+| V / Z | czat głosowy: drużyna / wszyscy w pobliżu (przytrzymaj) |
 | B | kaucja (gotówką lub z sejfu) i przelewy (złodzieje) |
 | M | duża mapa (kółko przybliża, przeciąganie lub strzałki przesuwają) |
 | + / − | zasięg minimapy |
@@ -482,6 +484,13 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v74 – laptop złodziei i ekipy
+- **Laptop `[X]`** (tylko złodzieje, każdy ma swój; `client/js/laptop.js`, `client/laptop.css`): Misje, Napady, Portfel, Wygląd i panel ekipy. Tryb dzień / noc / jak na zegarze, trzy tapety i pięć kolorów zapisują się w przeglądarce.
+- **Ekipa:** szef wybiera misję albo napad i zaprasza kolegów (do 5 osób, zaproszenie ważne 60 s). Reszta drużyny nie zacznie tego zlecenia ani nie wsiądzie do jego pojazdów. Kto weźmie misję prosto u zleceniodawcy, zostaje szefem jednoosobowej ekipy i może kogoś zaprosić w trakcie. W trybie 2 zlecenie blokuje się tylko dla własnej ekipy, konkurencja ściga się jak dawniej.
+- **Napady:** 2 / 3 / 4 / 5 osób = łup ×1,15 / ×1,25 / ×1,40 / ×1,50, dzielony po równo. Liczą się osoby w kole w chwili zakończenia napadu, a ekipę zbiera się przed nim. U jubilera premię wypłaca lombard. Misje nie mają mnożnika.
+- **Białe koło:** 120 m wokół szefa, gdy w trwającym zleceniu są co najmniej 2 osoby; widać sam brzeg w świecie (`squadRing.js`), na minimapie i na mapie. Kto wyjdzie, ma 15 s na powrót (60 s na pierwszy dojazd), potem wypada z ekipy. Gdy szef zginie, trafi do aresztu albo się rozłączy, dowodzi następna osoba. Koło nie działa w locie samolotem u Rybaka (2 miejsca).
+- **Koniec:** po skończonym zleceniu ekipa się rozpada. Przerwany napad można powtórzyć tą samą ekipą. Liczby: `squad*` w `shared/config.js`, zasady: `server/systems/squads.js`, testy: `tests/v74-laptop-ekipy.test.js`.
+
 ### Nowości v72 – twarde auta NPC i kradzież radiowozów
 
 - **Pieszy staje przed autem NPC** (`keepOut` w `shared/collide.js`): odstęp od blachy to 0,6 m, więc noga w wykroku i ręka z bronią nie wchodzą w karoserię. Postać traci prędkość „w głąb” auta, zamiast biec w miejscu. Auto trzeba obejść.
@@ -805,7 +814,7 @@ Każdy złodziej ma własny pasek obławy 0–5 (fioletowy, pod minimapą). Pase
 - Testy: `tests/v66-koniec-jubiler.test.js`.
 
 ### Czat głosowy
-- **Dwa kanały, klawisz trzeba przytrzymać:** `V` = drużyna (albo ekipa), słychać z każdej odległości; `X` = wszyscy w pobliżu, także przeciwnicy. Do 5 m pełna głośność, potem coraz ciszej, od 50 m cisza (`shared/voice.js`). W lobby, w przerwie i na wynikach „w pobliżu” słyszą wszyscy.
+- **Dwa kanały, klawisz trzeba przytrzymać:** `V` = drużyna (albo ekipa), słychać z każdej odległości; `Z` (do v73 `X`) = wszyscy w pobliżu, także przeciwnicy. Do 5 m pełna głośność, potem coraz ciszej, od 50 m cisza (`shared/voice.js`). W lobby, w przerwie i na wynikach „w pobliżu” słyszą wszyscy.
 - **Ustawienia → Głos:** włącznik, mówienie po wciśnięciu klawisza albo stale włączone (z wyborem kanału), wybór mikrofonu z podglądem poziomu, głośność rozmów.
 - Kto mówi, widać nad panelem broni (w lobby w lewym dolnym rogu).
 - **Jak to działa:** dźwięk idzie bezpośrednio między przeglądarkami (WebRTC, `client/js/voice.js`), serwer tylko pomaga się połączyć (`server/voice.js`). O odbiorcach decyduje nadawca, więc przeciwnik nie dostaje rozmów drużyny. Gracze połączeni bezpośrednio mogą technicznie poznać swoje adresy IP.

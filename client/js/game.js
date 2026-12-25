@@ -62,6 +62,8 @@ import { ParkedCars } from './parking.js';
 import { Wrecks } from './wreck.js';
 import { RotexClient } from './rotex.js';
 import { KombajnClient } from './kombajn.js';
+import { Laptop } from './laptop.js'; // v74
+import { SquadRing } from './squadRing.js';
 
 const SEND_HZ = 20;
 const $ = (id) => document.getElementById(id);
@@ -69,7 +71,7 @@ const $ = (id) => document.getElementById(id);
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _s = { x: 0, y: 0, z: 0, yaw: 0 };
 const _s3 = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(); // v27: wychylenie przez okno
 const TRACERS = 24;
-const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'], DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb', 'wl']; // jak w server/game.js
+const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'], DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb', 'wl', 'sq']; // jak w server/game.js
 // Animacja postaci i pojazdów rzadziej z daleka: [odległość, odstęp między aktualizacjami w s]
 const ANIM_LOD = [[30, 0], [70, 1 / 30], [120, 1 / 15], [Infinity, 1 / 8]];
 const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; return 1 / 8; };
@@ -109,6 +111,7 @@ export class GameClient {
     this.shop = new Shop(this);
     this.inv = new Inventory(this);
     this.inv.sendSavedLayout();
+    this.laptop = new Laptop(this); this.squadRing = new SquadRing(this.scene, this.surfaceY); // v74
     this.bindInput();
     this.lastFrame = performance.now();
     this.loop = this.loop.bind(this);
@@ -133,7 +136,7 @@ export class GameClient {
   // v48: czy zlecenie robi teraz inna ekipa
   rival(key) { return (this.snap?.me?.mb?.[key] ?? -1) >= 0; }
   jobCtx(key, ctx) {
-    const c = ctx?.action ? this.snap?.me?.mb?.[key] : null; if (c == null) return ctx;
+    const c = ctx?.action ? this.snap?.me?.mb?.[key] : null; if (c == null) return this.laptop.block(key, ctx);
     return { text: c < 0 ? `Twoja ekipa niedawno zrobiła to zlecenie – następne za ${fmtWait(-c)}` : `To zlecenie robi teraz ekipa ${CREWS[c].name} – poczekaj albo im przeszkodź` };
   }
   get driving() { const v = this.myVehicle; return !!(v && v.drv === this.myId && this.local); }
@@ -615,7 +618,7 @@ export class GameClient {
   surfaceY = (x, z) => heightAt(this.map, x, z) + roadLift(this.map, x, z); // v46: rysowana nawierzchnia pod kołem
   bindInput() {
     const canvas = this.renderer.domElement;
-    this.requestLock = () => { if (!this.shop.open && !this.inv?.open && document.pointerLockElement !== canvas) canvas.requestPointerLock?.()?.catch?.(() => {}); };
+    this.requestLock = () => { if (!this.shop.open && !this.inv?.open && !this.laptop?.open && document.pointerLockElement !== canvas) canvas.requestPointerLock?.()?.catch?.(() => {}); };
     // v46: Esc zamyka otwarte menu i wraca do gry. Przeglądarka po samym Esc nie oddaje kursora od razu, więc do pierwszego
     // klawisza albo kliknięcia gra działa bez przechwyconej myszy (freeLook), zamiast pokazywać menu gry.
     // v61: runda też zaczyna się w tym trybie – kursora nie da się przechwycić bez klawisza albo kliknięcia, więc menu gry
@@ -666,7 +669,7 @@ export class GameClient {
   }
 
   // Okna, przy których kursor jest potrzebny albo które zasłaniają grę.
-  menuOpen() { return this.shop.open || this.inv.open || this.cctv.on || !$('bigmap').classList.contains('hidden'); }
+  menuOpen() { return this.shop.open || this.inv.open || this.laptop.open || this.cctv.on || !$('bigmap').classList.contains('hidden'); }
   closeOverlay() {
     if (this.chat?.open) { this.chat.close(); return true; }
     if (this.cctv.on) { this.cctv.close(); return true; }
@@ -681,6 +684,7 @@ export class GameClient {
   closeMenus() {
     if (!$('missionModal').classList.contains('hidden')) this.closeMission();
     else if (this.inv.open) this.inv.toggle(false);
+    else if (this.laptop.open) this.laptop.toggle(false);
     else if (this.shop.mode) this.shop.close();
     else if (!$('bailModal').classList.contains('hidden')) this.shop.closeBail();
     else return this.closeOverlay();
@@ -695,6 +699,8 @@ export class GameClient {
     if (down && is('fwd', 'back', 'left', 'right', 'jump', 'sprint') && this.freeLook && !this.menuOpen()) this.requestLock();
     if (down && k !== 'Escape' && this.cctv.on && this.cctv.onKey(k, e)) return; // v45: przełączanie kamer
     if (k === 'Tab') e.preventDefault();
+    if (is('laptop') && this.laptop.on && !settingsOpen() && !this.chat?.open) { if (down && !e.repeat) this.laptop.toggle(); return; } // v74
+    if (this.laptop.open && is('inventory')) return;
     if (is('inventory')) { if (down && !e.repeat) this.inv.toggle(); return; }
     if (is('fire')) this.mouseDown = down && document.pointerLockElement === this.renderer.domElement;
     if (is('aim')) this.aimHeld = down && document.pointerLockElement === this.renderer.domElement;
@@ -711,7 +717,7 @@ export class GameClient {
       return;
     }
     if (k === 'Escape') { this.onEscape(); return; }
-    if (this.shop.open) return;
+    if (this.shop.open || this.laptop.open) return;
     const slot = acts.find((a) => a.startsWith('slot'));
     if (slot) { this.selectSlot(slot.slice(4) - 1); return; }
     if (this.inv.open) return;
@@ -876,7 +882,7 @@ export class GameClient {
         if (h) return { text: 'Tu już trwa napad' };
         if (this.cooldowns[tg.id]) return { text: `${tg.name}: pusto, wróć za ${this.cooldowns[tg.id]} s` };
         if (me.cur !== 'crowbar') { const sl = (me.inv || []).findIndex((e) => e && e[0] === 'crowbar'); return { text: sl >= 0 && sl < HOTBAR ? `Weź łom [${sl + 1}], potem [E] Napad: ${tg.name}` : `Potrzebujesz łomu na pasku [TAB] – odbierz go u magazyniera w kryjówce` }; }
-        return { text: `[E] Napad: ${tg.name}`, action: () => this.net.send({ t: 'interact' }) };
+        return this.laptop.block('t' + tg.id, { text: `[E] Napad: ${tg.name}`, action: () => this.net.send({ t: 'interact' }) });
       }
     } else {
       for (const p of this.players.values()) {
@@ -948,7 +954,7 @@ export class GameClient {
   // ---------------------------------------------------------------- strzelanie
   tryShoot(now) {
     const me = this.snap?.me; const myP = this.players.get(this.myId);
-    if (!me || !myP || me.st !== 'alive' || this.shop.open || this.inv.open || me.stun > 0 || (!myP.v && this.me.dodge) || (!myP.v && this.me.swim && !(me.cur === 'crowbar' && this.nearestVehicle()?.lk)) || this.rotex.carrying() || this.kombajn.hauling() != null) return; // v29: z wózkiem paletowym bez strzelania
+    if (!me || !myP || me.st !== 'alive' || this.shop.open || this.inv.open || this.laptop.open || me.stun > 0 || (!myP.v && this.me.dodge) || (!myP.v && this.me.swim && !(me.cur === 'crowbar' && this.nearestVehicle()?.lk)) || this.rotex.carrying() || this.kombajn.hauling() != null) return; // v29: z wózkiem paletowym bez strzelania
     if (me.cur === 'medkit') {
       if (now - this.lastShotT < 1 || myP.v) return;
       this.lastShotT = now;
@@ -1175,7 +1181,7 @@ export class GameClient {
     const myP = this.players.get(this.myId);
     const meS = this.snap.me;
     const stunned = meS.stun > 0;
-    const inp = this.shop.open || this.inv.open || this.cctv.on || stunned ? { f: 0, r: 0, yaw: this.camYaw, throttle: 0, steer: 0, up: 0, strafe: 0 } : this.input();
+    const inp = this.shop.open || this.inv.open || this.laptop.open || this.cctv.on || stunned ? { f: 0, r: 0, yaw: this.camYaw, throttle: 0, steer: 0, up: 0, strafe: 0 } : this.input();
     inp.wet = this.rainNow.k; // v36: mokra droga
     const sea = inp.sea = this.seaTime(); if (sea != null) SEA_TIME.value = sea; // v50: fale
     if (this.boarding) Object.assign(inp, { throttle: 0, steer: 0, f: 0, r: 0 }); // v50: najpierw trzeba wsiąść
@@ -1479,6 +1485,7 @@ export class GameClient {
       const want = d0 < 14 ? Math.atan2(this.me.x - n.obj.position.x, this.me.z - n.obj.position.z) : n.b.npc.yaw; n.obj.rotation.y += wrapAngle(want - n.obj.rotation.y) * Math.min(1, dt * 4); }
 
     this.updateMissionMarkers(now);
+    this.squadRing.update(this.laptop.circle(), now, this.snap.me.so != null); // v74
     this.volcano.update(dt, now);
     this.lysy.update(dt, now);
     this.jeweler.update(dt, now);
@@ -1514,7 +1521,7 @@ export class GameClient {
     const mmS = this.snap.me;
     setMusicMood(mmS.ch || (this.snap.h || []).some((hh) => hh.by === this.myId) ? 2 : 1);
     this.reloadingUntil = this.reloadingUntil > now ? this.reloadingUntil : 0;
-    this.hud.update(real);
+    this.hud.update(real); this.laptop.update(real);
     if (this.snap.me.w[this.snap.me.cur]) this.snap.me.w[this.snap.me.cur][0] = this.localMag;
     void inBase;
   }
@@ -1790,7 +1797,7 @@ export class GameClient {
   get aiming() {
     if (!this.aimHeld || !this.snap) return false;
     const me = this.snap.me, w = WEAPON_BY_ID[me.cur];
-    return me.st === 'alive' && !!w && !w.melee && !this.driving && !this.shop.open && !this.inv.open;
+    return me.st === 'alive' && !!w && !w.melee && !this.driving && !this.shop.open && !this.inv.open && !this.laptop.open;
   }
 
   updateCamera(dt = 0.016) {
@@ -1902,7 +1909,7 @@ export class GameClient {
     document.removeEventListener('pointerlockchange', this.h.lock); document.removeEventListener('settings-esc', this.h.setEsc);
     window.removeEventListener('resize', this.onResize);
     document.exitPointerLock?.(); document.body.classList.remove('no-cursor');
-    this.shop.dispose(); this.inv.dispose(); this.hud.bigMap.dispose();
+    this.shop.dispose(); this.inv.dispose(); this.laptop.dispose(); this.hud.bigMap.dispose();
     $('shop').classList.add('hidden'); $('invPanel').classList.add('hidden'); $('bailModal').classList.add('hidden'); $('missionModal').classList.add('hidden'); $('bigmap').classList.add('hidden'); $('scoreboard').classList.add('hidden');
     this.fx.dispose();
     // zwolnienie pamięci GPU: geometrie, materiały i tekstury całej sceny

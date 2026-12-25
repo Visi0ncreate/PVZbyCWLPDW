@@ -231,6 +231,7 @@ export class Hud {
     g.jeweler?.drawMap(ctx, P, inView, upright, k, full, now, PIN); // v20: jubiler w Wieży Wschodniej
     g.kombajn?.drawMap(ctx, P, inView, upright, k, full, now, PIN); // v44
     g.rotex?.drawMap(ctx, P, inView, upright, k, full, now, PIN); // v29: dostawa z Rotexu – T. Fnęg, trasa, Simon
+    g.laptop?.drawMap(ctx, P, inView, upright, k, full, now, s, R); // v74: koło szefa ekipy i zaplanowane zlecenie
     this.markers = this.markers.filter((mk) => mk.until > now);
     for (const mk of this.markers) {
       const [x, y] = P(mk.x, mk.z);

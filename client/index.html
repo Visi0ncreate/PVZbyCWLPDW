@@ -9,6 +9,7 @@
   <style>.lang-wait body { visibility: hidden; }</style> <!-- do wyboru języka (js/i18n.js), żeby nie mignęły polskie teksty -->
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="menu.css">
+  <link rel="stylesheet" href="laptop.css">
   <script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three-addons/" } }</script>
   <!-- v34: wszystkie moduły gry pobierane od razu, a nie jeden po drugim (lista sprawdzana w tests/v34.test.js) -->
   <link rel="modulepreload" href="/js/i18n.js">
@@ -136,6 +137,9 @@
   <link rel="modulepreload" href="/js/mapBase.js">
   <link rel="modulepreload" href="/js/mapView.js">
   <link rel="modulepreload" href="/js/bigMap.js">
+  <link rel="modulepreload" href="/js/laptop.js">
+  <link rel="modulepreload" href="/js/squadRing.js">
+  <link rel="modulepreload" href="/shared/squads.js">
   <link rel="modulepreload" href="/js/lod.js">
   <link rel="modulepreload" href="/three-addons/postprocessing/Pass.js">
   <link rel="modulepreload" href="/three-addons/libs/meshopt_simplifier.module.js">
@@ -250,6 +254,7 @@
       <div id="heistBox" class="glass hidden"><div class="heist-title" id="heistTitle">NAPAD W TOKU</div><div class="bar"><div id="heistFill"></div></div><div id="heistText"></div></div>
       <div id="missionBox" class="glass hidden"><div class="ms-title" id="missionTitle"></div><div class="bar"><div id="missionFill"></div><i id="missionMark"></i></div><div id="missionText"></div></div>
       <div id="chase" class="hidden"><img class="icn" src="img/icons/alarm.png" alt=""> POŚCIG</div>
+      <div id="squadChip" class="hidden"></div>
       <div id="stunChip" class="hidden">SPARALIŻOWANY <span id="stunLeft"></span></div>
       <!-- lewy dół: zdrowie i pojazd -->
       <div id="hudBottomLeft">
@@ -351,6 +356,28 @@
         <div class="shop-head"><h2>Przewóz tajnego towaru</h2><button class="btn small ghost" id="missionClose">Zamknij [Esc]</button></div>
         <div id="missionBody"></div>
         <div class="row end"><button class="btn ghost" id="missionCancel">Nie teraz</button><button class="btn big" id="missionAccept">Przyjmij zlecenie</button></div>
+      </div>
+    </div>
+
+    <!-- v74: laptop złodzieja [X] -->
+    <div id="laptop" class="hidden">
+      <div class="lp-case">
+        <div class="lp-lid"><i class="lp-cam"></i>
+          <div class="lp-screen">
+            <svg class="lp-wall" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="lpGlow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="w-g0"/><stop offset="1" class="w-g1"/></linearGradient></defs><g id="lpScene">
+              <rect class="w-sky" width="1200" height="700"/><rect class="w-glow" y="150" width="1200" height="550" fill="url(#lpGlow)"/>
+              <g class="w-stars"><circle cx="90" cy="70" r="2"/><circle cx="210" cy="150" r="1.5"/><circle cx="330" cy="50" r="2"/><circle cx="450" cy="120" r="1.5"/><circle cx="560" cy="60" r="2"/><circle cx="690" cy="140" r="1.5"/><circle cx="800" cy="45" r="2"/><circle cx="1090" cy="90" r="2"/><circle cx="1150" cy="200" r="1.5"/><circle cx="140" cy="250" r="1.5"/><circle cx="620" cy="220" r="1.5"/></g>
+              <circle class="w-orb" cx="1030" cy="410" r="58"/>
+              <g class="w-miasto"><path class="w-far" d="M0 700V470h70v-50h60v80h50V390h80v90h60v-60h50v-60h70v110h60v-80h70V350h60v130h70v-60h60v50h60V370h80v90h50v-60h70v80h60v-50h70v270z"/><path class="w-near" d="M0 700V560h90v-60h70v90h60V470h20v-30h50v30h20v110h70v-50h90v70h50V440h90v150h60v-70h80v60h60V490h30v-40h40v40h30v90h70v-50h80v50h60v-80h70v200z"/><path class="w-win" d="M20 580h12v10H20zM52 610h12v10H52zM108 525h12v10h-12zM130 560h12v10h-12zM256 490h12v10h-12zM280 530h12v10h-12zM256 570h12v10h-12zM400 560h12v10h-12zM510 470h12v10h-12zM545 500h12v10h-12zM510 540h12v10h-12zM660 550h12v10h-12zM812 520h12v10h-12zM840 560h12v10h-12zM812 600h12v10h-12zM960 560h12v10h-12zM1070 600h12v10h-12zM1150 530h12v10h-12z"/></g>
+              <g class="w-wulkan"><path class="w-far" d="M0 700V560l180-70 140 60 160-90 190-10 150 80 180-60 200 90v140z"/><path class="w-near" d="M150 700 470 300l30 14 40-20 50 18 44-14 340 402z"/><path class="w-lava" d="M470 300l30 14 40-20 50 18 44-14-30 66-22-26-18 90-26-84-20 40z"/></g>
+              <g class="w-morze"><path class="w-far" d="M0 700V500l160-40 120 40z"/><rect class="w-near" y="500" width="1200" height="200"/><path class="w-shine" d="M900 520h120v6H900zM870 556h180v6H870zM920 592h90v6h-90zM850 630h220v6H850z"/><path class="w-boat" d="M330 520h230l-34 44H372zM430 512V400l84 100z"/></g>
+            </g></svg>
+            <div class="lp-bar"><b class="lp-os">SzajkaOS</b><span class="lp-time"><span>Do końca rundy</span> <b data-live="clock"></b></span><span class="lp-cash" data-live="cash"></span><button id="lpTheme" data-a="theme" title="Dzień albo noc" aria-label="Dzień albo noc"></button><button class="lp-x-btn" data-a="close" title="Zamknij [X]" aria-label="Zamknij"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+            <div class="lp-desk"><nav id="lpDock"></nav><div class="lp-win"><div id="lpInv"></div><div id="lpMain"></div></div><aside id="lpSide"></aside></div>
+            <div class="lp-boot"><b>SzajkaOS</b><i></i></div>
+          </div>
+        </div>
+        <div class="lp-base"><i></i></div>
       </div>
     </div>
 

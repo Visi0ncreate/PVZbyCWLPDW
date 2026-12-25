@@ -661,7 +661,7 @@ export class Game {
       rotexReward: Math.round(c.lootThreshold * c.rotexRewardShare), rotexSilentBonus: c.rotexSilentBonus, rotexUnpackSec: c.rotexUnpackSec, rotexCircleR: c.rotexCircleR, rotexCaptureSec: c.rotexCaptureSec, rotexCaptureReward: c.rotexCaptureReward, // v29
       lysyReward: Math.round(c.lootThreshold * c.lysyRewardShare), missionStopReward: c.missionStopReward, lysyHangSec: c.lysyHangSec, lysyTearSec: c.lysyTearSec,
       jewelerCrateValue: c.jewelerCrateValue, jewelerCrateHits: c.jewelerCrateHits, jewelerLaserDamage: c.jewelerLaserDamage, jewelerRestockSec: c.jewelerRestockSec, fallDeathHeight: c.fallDeathHeight,
-      squadMax: c.squadMax, squadLoot: c.squadLoot, squadRadius: c.squadRadius, squadReturnSec: c.squadReturnSec, // v74
+      squadMax: c.squadMax, squadLoot: c.squadLoot, squadRadius: c.squadRadius, squadReturnSec: c.squadReturnSec, heistLoot: { shop: c.lootShop, pawn: c.lootPawn, fuel: c.lootFuel, store: c.lootStore }, // v74
       kombajnLockSec: c.kombajnLockSec, // v44
       breakoutSec: c.breakoutSec, breakoutRadius: c.breakoutRadius, lockpickFactor: c.lockpickFactor,
       players: [...this.players.values()].filter((p) => !p.npc).map((p) => ({ id: p.id, name: p.name, team: p.team, crew: p.crew ?? undefined })),

@@ -147,7 +147,8 @@ export function sell(g, p, quiet = false) {
   if (g.heists.has(t.id)) { g.notifyPlayer(p, { kind: 'error', text: 'Trwa napad na ten lombard – teraz nic tu nie sprzedasz.' }); return true; }
   const n = p.inv.reduce((s, e) => s + (isJewel(e) ? e.qty : 0), 0), own = jewelValue(g, p), bonus = Math.round((p.jwExtra || 0) * Math.min(1, own / (p.jwBase || own))), v = takeJewels(g, p) + bonus;
   p.money += v; p.stolen += v; g.stats.totalLoot += v;
-  g.notifyPlayer(p, { kind: 'loot', text: `Lombard: sprzedano biżuterię (${n} szt.) za ${fmt(v)}${bonus ? ` (w tym premia za ekipę ${fmt(bonus)})` : ''}. Zanieś gotówkę do sejfu!` });
+  g.notifyPlayer(p, { kind: 'loot', text: `Lombard: sprzedano biżuterię (${n} szt.) za ${fmt(v)}. Zanieś gotówkę do sejfu!` });
+  if (bonus) g.notifyPlayer(p, { kind: 'loot', text: `W tym premia za ekipę: ${fmt(bonus)}.` });
   return true;
 }
 
