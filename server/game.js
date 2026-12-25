@@ -33,6 +33,7 @@ import * as roadside from './systems/roadside.js';
 import * as crews from './systems/crews.js'; // v48
 import * as npcPolice from './systems/npcPolice.js';
 import * as heat from './systems/heat.js'; // v69
+import * as squads from './systems/squads.js'; // v74: ekipy z laptopa
 import { PALLET_SPEED } from '../shared/rotex.js';
 import { HAUL_SPEED, inHome } from '../shared/kombajn.js';
 import { slowK } from '../shared/slowmo.js';
@@ -84,7 +85,8 @@ export class Game {
     this.result = null;
     this.events = []; // log (przydaje się w testach)
     // referencje między systemami (unikamy cyklicznych importów)
-    this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory; this._mission = mission; this._jeweler = jeweler; this._economy = economy; this._rotex = rotex; this._kombajn = kombajn; this._npcPolice = npcPolice;
+    this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory; this._mission = mission; this._jeweler = jeweler; this._economy = economy; this._rotex = rotex; this._kombajn = kombajn; this._npcPolice = npcPolice; this._squads = squads;
+    squads.init(this);
     if (this.cfg.crews) crews.init(this);
     roadside.init(this);
     boats.init(this); // v55: łódki dla każdego
@@ -160,7 +162,7 @@ export class Game {
     return this.withSide(p.crew, () => this.dispatch(p, msg));
   }
   dispatch(p, msg) {
-    const job = (key, fn, accept) => crews.act(this, p, key, fn, accept); // v48: cudzego zlecenia się nie przejmuje
+    const job = (key, fn, accept) => crews.act(this, p, key, () => squads.guard(this, p, key, fn), accept); // v48, v74: cudzego zlecenia się nie przejmuje
     switch (msg.t) {
       case 'st': return this.onState(p, msg);
       case 'resync': p._sent = null; return; // v24: klient nie ma poprzedniego snapshotu – następny pełny
@@ -200,6 +202,7 @@ export class Game {
       case 'rotex': return msg.a === 'accept' ? job('rotex', () => rotex.accept(this, p), true) : msg.a === 'stairs' ? rotex.stairs(this, p) : msg.a === 'lift' ? rotex.lift(this, p) : msg.a === 'grab' ? job('rotex', () => rotex.grab(this, p, msg.i | 0)) : msg.a === 'load' ? job('rotex', () => rotex.load(this, p)) : msg.a === 'unpack' ? job('rotex', () => rotex.unpack(this, p)) : undefined; // v29
       case 'kombajn': if (msg.a === 'door' && this.map.home && inHome(this.map.home, p.x, p.z)) return kombajn.handle(this, p, msg); // v48: wyjść z domku można zawsze
         return job('kombajn', () => kombajn.handle(this, p, msg), msg.a === 'accept'); // v44
+      case 'sq': return squads.handle(this, p, msg); // v74: laptop złodziei
       case 'jw': return msg.a === 'take' ? jeweler.collect(this, p) : jeweler.use(this, p); // v20: schody / winda, v42: zbieranie z rozbitej gabloty
       case 'pawn': return jeweler.sell(this, p); // v42: sprzedaż biżuterii w lombardzie
       case 'cctv': return cctv.watch(this, p, msg.i); // v45: monitoring miejski w komendzie
@@ -328,6 +331,7 @@ export class Game {
     jeweler.update(this, now);
     crews.step(this, 'kombajn', () => kombajn.update(this, now, dt));
     crews.step(this, 'rotex', () => rotex.update(this, now));
+    squads.update(this, now, dt);
     npcPolice.update(this, now, slow);
     roadside.update(this, now);
     this.updateWeather();
@@ -610,6 +614,7 @@ export class Game {
         jl: p.state === 'jailed' ? (p.jailUntil ? Math.max(0, Math.ceil(p.jailUntil - this.now)) : -1) : 0,
         eb: this.enemyBaseAccess(p), ms: rival.mission >= 0 ? { st: 0, cd: 0 } : mission.snapshot(this, p), vm: rival.volcano >= 0 ? { cd: 0 } : volcano.snapshot(this, p), rx: rival.rotex >= 0 ? { cd: 0 } : rotex.snapshot(this, p), kb: rival.kombajn >= 0 ? {} : kombajn.snapshot(this, p), mb: this.cfg.crews ? rival : undefined, lt: lysy.copCanClaim(this, p) ? 1 : undefined,
         disc: p.team === TEAMS.THIEVES && this.discounts[p.crew ?? 0] ? this.discounts[p.crew ?? 0] : undefined,
+        sq: squads.snapshot(this, p), so: squads.outLeft(this, p), // v74: moja ekipa, zaproszenia, zajęte zlecenia; sekundy na powrót do koła
         ht: p.team === TEAMS.THIEVES ? r2(p.heat) : undefined, wl: cop ? heat.wantedList(this) : undefined, // v69: obława – mój pasek / dla policji lista poszukiwanych
         seq: p.tpSeq, salaryIn: p.team === TEAMS.POLICE ? Math.max(0, Math.ceil(this.nextSalaryAt - this.now)) : undefined,
         bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q), left: q.jailUntil ? Math.max(0, Math.ceil(q.jailUntil - this.now)) : -1 })) : undefined,
@@ -656,6 +661,7 @@ export class Game {
       rotexReward: Math.round(c.lootThreshold * c.rotexRewardShare), rotexSilentBonus: c.rotexSilentBonus, rotexUnpackSec: c.rotexUnpackSec, rotexCircleR: c.rotexCircleR, rotexCaptureSec: c.rotexCaptureSec, rotexCaptureReward: c.rotexCaptureReward, // v29
       lysyReward: Math.round(c.lootThreshold * c.lysyRewardShare), missionStopReward: c.missionStopReward, lysyHangSec: c.lysyHangSec, lysyTearSec: c.lysyTearSec,
       jewelerCrateValue: c.jewelerCrateValue, jewelerCrateHits: c.jewelerCrateHits, jewelerLaserDamage: c.jewelerLaserDamage, jewelerRestockSec: c.jewelerRestockSec, fallDeathHeight: c.fallDeathHeight,
+      squadMax: c.squadMax, squadLoot: c.squadLoot, squadRadius: c.squadRadius, squadReturnSec: c.squadReturnSec, heistLoot: { shop: c.lootShop, pawn: c.lootPawn, fuel: c.lootFuel, store: c.lootStore }, // v74
       kombajnLockSec: c.kombajnLockSec, // v44
       breakoutSec: c.breakoutSec, breakoutRadius: c.breakoutRadius, lockpickFactor: c.lockpickFactor,
       players: [...this.players.values()].filter((p) => !p.npc).map((p) => ({ id: p.id, name: p.name, team: p.team, crew: p.crew ?? undefined })),
@@ -670,7 +676,7 @@ export const VEHICLE_SEND_RANGE = 700;
 // v50: miejsca zostają na swoich numerach (pusty fotel = null), bez pustych na końcu
 const trimSeats = (o) => { let n = o.length; while (n && !o[n - 1]) n--; return o.slice(0, n); };
 const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'];
-const DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb', 'wl'];
+const DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb', 'wl', 'sq'];
 function omitSame(obj, k, last) {
   const j = JSON.stringify(obj[k]) ?? 'u';
   if (last[k] === j) { delete obj[k]; return; }

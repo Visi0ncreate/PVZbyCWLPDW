@@ -94,7 +94,7 @@ test('misje: zlecenie robi jedna ekipa naraz, zrobiona misja wraca najpierw dla 
   g.lysy.posted = g.lysy.posted.map(() => true); g.lysy.state = 'return';
   g.handle('b0', { t: 'lysy', a: 'accept' }); assert.equal(g.lysy.state, 'return', 'rywal nie odbierze nagrody');
   g.handle('a0', { t: 'lysy', a: 'accept' }); assert.equal(g.lysy.state, 'done');
-  assert.ok(g.banks[0] > 0); assert.equal(g.banks[1], 0);
+  assert.ok(P('a0').money > 0); assert.equal(P('b0').money, 0);
   advance(g.cfg.crewMissionReopenSec + 1, 0.25); assert.equal(g.lysy.state, 'idle');
   go('a0'); go('b0');
   g.handle('a0', { t: 'lysy', a: 'accept' }); assert.equal(g.lysy.state, 'idle', 'ta sama ekipa musi poczekać');

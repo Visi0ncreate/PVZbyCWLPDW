@@ -210,7 +210,7 @@ export class VolcanoClient {
       <li>Trasa: Zielone Pola → szopa na Spokojnej Farmie → droga w Gorące Szczyty (ok. ${km} km, fioletowa linia na mapie [M])</li>
       <li>Artur jest 2× większy od ciebie – [E] przy nim bierze go do ekwipunku, [E] przy tylnej klapie kładzie na pakę</li>
       <li>Gdy tylko zabierzesz Artura, sąsiad dzwoni na policję – zobaczą trasę do wulkanu</li>
-      <li>Nagroda: <b>${fmtM(S.volcanoReward ?? 25000)}</b> do sejfu i <b>−${Math.round((S.volcanoDiscount ?? 0.2) * 100)}%</b> na wszystkie zakupy drużyny do końca rundy</li></ul>
+      <li>Nagroda: <b>${fmtM(S.volcanoReward ?? 25000)}</b> dla szefa misji i <b>−${Math.round((S.volcanoDiscount ?? 0.2) * 100)}%</b> na wszystkie zakupy drużyny do końca rundy</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
     const btn = $('missionAccept'); btn.disabled = !can;
     btn.onclick = () => { g.net.send({ t: 'volcano', a: 'accept' }); g.closeMission(); };

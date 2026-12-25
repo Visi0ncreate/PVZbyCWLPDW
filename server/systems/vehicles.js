@@ -42,6 +42,7 @@ export function canBoard(g, p, v) {
   if (v.locked) return { ok: false, why: 'Pojazd jest zamknięty.' };
   if (v.team !== p.team && !VEHICLE_BY_ID[v.def].free && v.mission) return { ok: false, why: 'Tego pojazdu nie możesz użyć.' };
   if (v.mission && missionRival(g, v, p)) return { ok: false, why: 'Tym pojazdem jeździ teraz inna ekipa.' };
+  if (v.mission) { const key = g._mission.missionKeyOfVehicle(v), why = key && (g[key]?.state === 'active' || g[key]?.state === 'return') && g._squads.denied(g, p, key); if (why) return { ok: false, why }; } // v74
   for (const id of v.occupants) { const q = id && g.players.get(id); if (q && !g.same(q, p) && !(q.npc && q.state !== 'alive')) return { ok: false, why: 'W środku siedzi ktoś z drugiej drużyny.' }; }
   return { ok: true };
 }

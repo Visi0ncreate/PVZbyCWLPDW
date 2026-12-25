@@ -69,7 +69,7 @@ test('misja: Łysy → 5 plakatów (10 s, cynki dla policji) → nagroda 20% cel
   assert.equal(game.lysy.hangs.size, 0);
   place('t0', LY.npc.x, LY.npc.z + 1); game.handle('t0', { t: 'lysy', a: 'accept' });
   assert.equal(game.lysy.state, 'active');
-  const bank0 = game.teamBank;
+  const cash0 = P('t0').money;
   for (const b of LY.boards) {
     const alerts0 = evs('c0', 'missionAlert').length;
     // wjazd do miasta = cynk (raz)
@@ -93,7 +93,7 @@ test('misja: Łysy → 5 plakatów (10 s, cynki dla policji) → nagroda 20% cel
   assert.equal(game.lysy.state, 'return');
   place('t0', LY.npc.x, LY.npc.z + 1); game.handle('t0', { t: 'lysy', a: 'accept' });
   assert.equal(game.lysy.state, 'done');
-  assert.equal(game.teamBank - bank0, 20000);
+  assert.equal(P('t0').money - cash0, 20000);
   assert.ok(P('t0').garage.has('l_ursus'), 'traktor w garażu');
   const tr = [...game.vehicles.values()].find((v) => v.def === 'l_ursus');
   assert.ok(tr && tr.owner === 't0' && Math.hypot(tr.x - LY.tractor.x, tr.z - LY.tractor.z) < 1, 'traktor stoi przed willą');

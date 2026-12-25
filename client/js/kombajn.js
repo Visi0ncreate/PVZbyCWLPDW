@@ -352,7 +352,7 @@ export class KombajnClient {
       <ul class="mission-list"><li><b>Losowy domek</b> gdzieś na mapie: zielony znacznik i mapa [M]. <b>[E]</b> przy drzwiach – wejście</li>
       <li>W środku tylko <b>na kucaka [C]</b>. Hałasują: chodzenie i bieg, skok, zahaczenie niesioną rzeczą o ścianę lub mebel, cios, strzał. Pasek hałasu pełny = domownik się budzi</li>
       <li><b>${K.N_ITEMS} rzeczy za ${fmtM(K.TOTAL)}</b>: duże (telewizor, lodówka…) niesiesz w rękach po jednej, drobiazgi do kieszeni (${K.POCKET_MAX}), a gotówki poszukaj w szafkach</li>
-      <li><b>[E]</b> przy pace albo przyczepce – załadunek. Potem <b>dowolny lombard</b>: pick-up obok, <b>[E]</b> przy ladzie. Sprzedaż kończy zlecenie, kasa po równo na ekipę</li>
+      <li><b>[E]</b> przy pace albo przyczepce – załadunek. Potem <b>dowolny lombard</b>: pick-up obok, <b>[E]</b> przy ladzie. Sprzedaż kończy zlecenie, całą kasę dostaje szef misji</li>
       <li>Obudzisz domownika: policja wie od razu, drzwi <b>zablokowane na ${lock} s</b> i nic więcej nie weźmiesz. Cicha robota: policja dostaje cynk dopiero po ${K.ALERT_AT} wyniesionych rzeczach, a dom zostaje otwarty</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
     const btn = $('missionAccept'); btn.disabled = !can;

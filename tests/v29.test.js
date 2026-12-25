@@ -139,11 +139,11 @@ test('dostawa: zlecenie od właściciela sklepu, piwnica, 10 palet windą do dos
   const sw = map.towns.find((t) => t.name === 'Zielone Pola');
   Object.assign(v, { x: (sw.minX + sw.maxX) / 2, z: (sw.minZ + sw.maxZ) / 2 }); advance(0.2);
   assert.equal(game.rotex.via, true);
-  const bank = game.teamBank;
+  const cash0 = game.players.get('t0').money;
   Object.assign(v, { x: R.drop.x, z: R.drop.z, speed: 0 }); advance(0.2);
   assert.equal(game.rotex.state, 'active', 'v37: najpierw rozpakowanie'); unpackAll(ctx);
   assert.equal(game.rotex.state, 'done');
-  assert.equal(game.teamBank - bank, Math.round(game.cfg.lootThreshold * game.cfg.rotexRewardShare * 1.5));
+  assert.equal(game.players.get('t0').money - cash0, Math.round(game.cfg.lootThreshold * game.cfg.rotexRewardShare * 1.5));
   assert.ok(!game.vehicles.has(v.id), 'dostawczak oddany');
 });
 
@@ -158,10 +158,10 @@ test('dostawa: im więcej szkód na aucie, tym mniej kasy; alarm zabiera premię
   put(game, 't0', v.x + 1.5, R.y, v.z); game.handle('t0', { t: 'enter', id: v.id });
   const sw = map.towns.find((t) => t.name === 'Zielone Pola');
   Object.assign(v, { x: (sw.minX + sw.maxX) / 2, z: (sw.minZ + sw.maxZ) / 2 }); advance(0.2);
-  const bank = game.teamBank;
+  const cash0 = game.players.get('t0').money;
   Object.assign(v, { x: R.drop.x, z: R.drop.z, speed: 0 }); advance(0.2);
   assert.equal(game.rotex.state, 'active', 'v37: najpierw rozpakowanie'); unpackAll(ctx);
-  assert.equal(game.teamBank - bank, Math.round(game.cfg.lootThreshold * game.cfg.rotexRewardShare * 0.5));
+  assert.equal(game.players.get('t0').money - cash0, Math.round(game.cfg.lootThreshold * game.cfg.rotexRewardShare * 0.5));
 });
 
 test('ochroniarz: złodziej w świetle latarki włącza alarm – policja od razu wie', () => {

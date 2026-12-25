@@ -1,7 +1,7 @@
 // v15: droga w Tatry, wulkan, misja „Artur do wulkanu” (wywrotka, [Y]), zniżka −20% dla złodziei.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeGame } from './helpers.js';
+import { makeGame, squadUp } from './helpers.js';
 import { generateMap, heightAt } from '../shared/map.js';
 import { VEHICLE_BY_ID, vehiclesForTeam } from '../shared/vehicles.js';
 import { rearPoint } from '../server/systems/volcano.js';
@@ -57,6 +57,7 @@ test('misja: właściciel otwiera wywrotkę, Artur → paka → wulkan = $25 000
   atOwner('t0'); game.handle('t0', { t: 'volcano', a: 'accept' });
   assert.equal(game.volcano.state, 'active');
   assert.equal(truck.locked, false);
+  squadUp({ game, P }, 't0', 't1'); // v74: bez zaproszenia kolega nie ruszy zlecenia
   // GPS: złodzieje widzą trasę do szopy, policja nic
   const snapT = game.snapshotFor(P('t0'), game.snapshotCommon()), snapC = game.snapshotFor(P('c0'), game.snapshotCommon());
   assert.equal(snapT.me.vm.ph, 1); assert.equal(snapC.me.vm.ph, undefined);
@@ -80,12 +81,12 @@ test('misja: właściciel otwiera wywrotkę, Artur → paka → wulkan = $25 000
   const pk = VM.park, c = VM.crater, yaw = Math.atan2(pk.x - c.x, pk.z - c.z); // przód od krateru = tył do krateru
   driveTo(game, truck, pk.x, pk.z, yaw);
   advance(0.2);
-  const bank = game.teamBank;
+  const cash = P('t0').money;
   game.handle('t0', { t: 'tip' });
   advance(3.2);
   assert.equal(game.volcano.state, 'done');
   assert.equal(game.volcano.mam.at, 'lava');
-  assert.equal(game.teamBank, bank + 25000);
+  assert.equal(P('t0').money, cash + 25000, 'v74: gotówka szefa misji'); assert.equal(game.teamBank, 0);
   assert.equal(game.thiefDiscount, 0.2);
   assert.equal(evs('t1', 'missionDone').length, 1);
   assert.ok(truck.tip >= 0.99, 'paka podniesiona');

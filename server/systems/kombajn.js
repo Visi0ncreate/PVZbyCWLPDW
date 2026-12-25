@@ -6,7 +6,7 @@
 //      100 = domownik się budzi: policja od razu dostaje zgłoszenie, drzwi blokują się na kombajnLockSec, nic więcej nie da się wziąć.
 //   4. Bez pobudki: gdy 3/4 rzeczy jest już poza domem, sąsiad dzwoni na policję, ale dom zostaje otwarty.
 //   5. Rzeczy ładuje się [E] na pakę i przyczepkę, a sprzedaje [E] w dowolnym lombardzie (pick-up musi stać obok).
-//      Sprzedaż kończy zlecenie; pieniądze dzielą się po równo na ekipę.
+//      Sprzedaż kończy zlecenie; wszystkie pieniądze dostaje szef misji (v74).
 // Porażka: pick-up zniszczony / przejęty przez policję, cała ekipa w areszcie, robota porzucona, nic nie wyniesiono.
 import { TEAMS, fmtWait } from '../../shared/config.js';
 import { MISSION_PICKUP } from '../../shared/vehicles.js';
@@ -106,7 +106,7 @@ export function door(g, p) {
   g.fx({ k: 'kbDoor', x: H.outside.x, z: H.outside.z });
   return true;
 }
-// złodziej wychodzi: to, co ma przy sobie, jest „wyniesione”; znaleziona gotówka jest już jego
+// złodziej wychodzi: to, co ma przy sobie, jest „wyniesione”; znaleziona gotówka trafia do szefa misji (v74)
 function leave(g, p) {
   const M = g.kombajn;
   let cash = 0;
@@ -116,8 +116,8 @@ function leave(g, p) {
     if (ITEMS[i].cash) { cash += ITEMS[i].v; M.items[i] = { at: 'done' }; }
   });
   if (cash) {
-    p.money += cash; p.stolen += cash; g.stats.totalLoot += cash;
-    g.notifyPlayer(p, { kind: 'loot', text: `Znaleziona gotówka jest twoja: +${fmt(cash)}.` });
+    const boss = g._squads.payBoss(g, 'kombajn', cash, p);
+    if (boss !== p) g.notifyPlayer(p, { kind: 'info', text: `Znaleziona gotówka (${fmt(cash)}) trafia do szefa misji.` });
   }
   if (M.out.size >= K.ALERT_AT && !M.alerted) {
     alert(g, `ZGŁOSZENIE: sąsiad widzi, że ktoś wynosi rzeczy z domu (${M.place})! Dom i pick-up z przyczepką są na mapie [M].`);
@@ -230,7 +230,7 @@ export function addNoise(g, p, n) {
 }
 export function noteShot(g, p, w) { // combat.shoot
   const M = g.kombajn, H = g.map.home;
-  if (!H || M.state !== 'active' || M.awake) return;
+  if (!H || M.state !== 'active' || M.awake || (p.team === TEAMS.THIEVES && !g._squads.involved(g, p, 'kombajn'))) return;
   if (K.inHome(H, p.x, p.z)) addNoise(g, p, w.melee ? NOISE.melee : NOISE.shot);
   else if (!w.melee && dist(p.x, p.z, H.b.x, H.b.z) < NOISE.outR) addNoise(g, p, NOISE.outShot);
 }
@@ -257,16 +257,12 @@ export function sell(g, p) {
   if (g.heists.has(S.t.id)) return err(g, p, 'Trwa napad na ten lombard, teraz nic tu nie sprzedasz.');
   M.crew.add(p.id);
   const crew = [...M.crew].map((id) => g.players.get(id)).filter((q) => q && q.connected && g.mine(q) && q.state !== 'jailed');
-  const share = Math.floor(S.value / crew.length);
-  for (const q of crew) {
-    const got = share + (q === p ? S.value - share * crew.length : 0);
-    q.money += got; q.stolen += got; if (S.list.length >= K.N_OBJ / 2) q.missions = (q.missions || 0) + 1;
-    g.notifyPlayer(q, { kind: 'loot', text: `Twoja część za łup z domku: +${fmt(got)}. Zanieś gotówkę do sejfu!`, ttl: 10 });
-  }
-  g.stats.totalLoot += S.value; g.stats.missions = (g.stats.missions || 0) + 1;
+  const boss = g._squads.payBoss(g, 'kombajn', S.value, p);
+  if (S.list.length >= K.N_OBJ / 2) for (const q of crew) q.missions = (q.missions || 0) + 1;
+  g.stats.missions = (g.stats.missions || 0) + 1;
   heat.addAll(g, crew.map((q) => q.id), g.cfg.heat.missionDone);
   g.fx({ k: 'kbSold', x: S.t.x, z: S.t.z });
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Lombard kupił ${S.list.length} rzeczy z domku za ${fmt(S.value)}${crew.length > 1 ? `, po ${fmt(share)} na głowę` : ''}. Włamywacz: „I to ja rozumiem!”`, ttl: 14 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Lombard kupił ${S.list.length} rzeczy z domku za ${fmt(S.value)}. Pieniądze ma szef misji: ${boss.name}. Włamywacz: „I to ja rozumiem!”`, ttl: 14 });
   if (M.alerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'kombajn', text: 'Łup z okradzionego domu trafił do lombardu. Sprawcy uciekli.' });
   finish(g, g.cfg.missionCooldownSec);
   const v = truckOf(g);

@@ -72,7 +72,7 @@ export function jewelValue(g, p) { return p.inv.reduce((v, e) => v + (isJewel(e)
 export function takeJewels(g, p) {
   const v = jewelValue(g, p);
   p.inv.forEach((e, i) => { if (isJewel(e)) g._inventory.takeFromSlot(p, i); });
-  p.jwLoot = 0;
+  p.jwLoot = p.jwBase = p.jwExtra = 0;
   return v;
 }
 
@@ -91,6 +91,8 @@ export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
     if (t >= 0 && t <= range + 1.4 && t < bt) { bt = t; best = c; }
   }
   if (!best) return false;
+  const why = g._squads.denied(g, p, 'jeweler'); if (why) { g.notifyPlayer(p, { kind: 'error', text: why }); return true; } // v74
+  g._squads.claim(g, p, 'jeweler');
   const need = g.cfg.jewelerCrateHits;
   M.hits[best.i]++;
   g.fx({ k: 'crate', i: best.i, h: M.hits[best.i], x: best.x, y: best.y + JW.CRATE_H, z: best.z });
@@ -118,9 +120,11 @@ export function collect(g, p) {
   if (!JW.CRATE_FLOORS.includes(f)) return false;
   const c = JW.crateNear(JJ, f, p.x, p.z);
   if (!c || M.hits[c.i] !== need) return false;
+  const why = g._squads.denied(g, p, 'jeweler'); if (why) { g.notifyPlayer(p, { kind: 'error', text: why }); return true; } // v74
   const k = JW.KIND_BY_ID[c.kind], value = k.qty * priceOf(g, k.id);
   if (!g._inventory.addItem(p, k.id, k.qty)) { g.notifyPlayer(p, { kind: 'error', text: 'Ekwipunek jest pełny – wyrzuć coś [TAB].' }); return true; }
   M.hits[c.i] = need + 1;
+  p.jwBase = (p.jwBase || 0) + value; p.jwExtra = (p.jwExtra || 0) + value * (g._squads.jewelMul(g, p) - 1); // v74: premia za ekipę, płaci ją lombard
   p.jwLoot = (p.jwLoot || 0) + value; // v20b: łup z trwającego napadu (dla nagrody policji)
   g.fx({ k: 'jwTake', x: c.x, y: c.y + JW.CRATE_H, z: c.z });
   const left = M.hits.filter((h) => h <= need).length;
@@ -141,9 +145,10 @@ export function sell(g, p, quiet = false) {
   if (!t) return false;
   if (!jewelValue(g, p)) { if (!quiet) g.notifyPlayer(p, { kind: 'error', text: 'Nie masz biżuterii na sprzedaż.' }); return false; }
   if (g.heists.has(t.id)) { g.notifyPlayer(p, { kind: 'error', text: 'Trwa napad na ten lombard – teraz nic tu nie sprzedasz.' }); return true; }
-  const n = p.inv.reduce((s, e) => s + (isJewel(e) ? e.qty : 0), 0), v = takeJewels(g, p);
+  const n = p.inv.reduce((s, e) => s + (isJewel(e) ? e.qty : 0), 0), own = jewelValue(g, p), bonus = Math.round((p.jwExtra || 0) * Math.min(1, own / (p.jwBase || own))), v = takeJewels(g, p) + bonus;
   p.money += v; p.stolen += v; g.stats.totalLoot += v;
   g.notifyPlayer(p, { kind: 'loot', text: `Lombard: sprzedano biżuterię (${n} szt.) za ${fmt(v)}. Zanieś gotówkę do sejfu!` });
+  if (bonus) g.notifyPlayer(p, { kind: 'loot', text: `W tym premia za ekipę: ${fmt(bonus)}.` });
   return true;
 }
 
@@ -164,12 +169,12 @@ export function landed(g, p) {
 }
 
 // v66: czy złodziej bierze jeszcze udział w napadzie: jest w wieży, na jej dachu albo leci stamtąd z łupem
-function robbing(g, p) {
-  if (p.team !== TEAMS.THIEVES || p.state === 'jailed' || !p.connected || p.vehicleId) return false; // powalony w wieży też się liczy
+export function robbing(g, p) {
+  if (!p || p.team !== TEAMS.THIEVES || p.state === 'jailed' || !p.connected || p.vehicleId) return false; // powalony w wieży też się liczy
   const JJ = J(g), onRoof = p.y > JJ.roofY - 1.5 && Math.abs(p.x - JJ.x) <= JJ.half && Math.abs(p.z - JJ.z) <= JJ.half;
   return floorOf(g, p) >= 0 || onRoof || ((p.glide || p.fall) && p.jwLoot > 0);
 }
-const QUIET_SEC = 3; // tyle sekund bez złodziei w wieży = koniec napadu (stanie w drzwiach nie przełącza alarmu w kółko)
+export const QUIET_SEC = 3; // tyle sekund bez złodziei w wieży = koniec napadu (stanie w drzwiach nie przełącza alarmu w kółko)
 function updateAlarm(g, now) {
   const M = g.jeweler; if (!M.live) return;
   if ([...g.players.values()].some((p) => robbing(g, p))) { M.quietAt = 0; return; }

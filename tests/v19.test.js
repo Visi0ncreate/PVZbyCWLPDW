@@ -2,7 +2,7 @@
 // lądowanie na dachu wieżowca (35% celu + paralotnia), rozbicie = wybuch i odrodzenie w losowej kryjówce.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeGame } from './helpers.js';
+import { makeGame, squadUp } from './helpers.js';
 import { heightAt, deckAt, generateMap, SEA_RUNWAY } from '../shared/map.js';
 import { VEHICLE_BY_ID } from '../shared/vehicles.js';
 import { stepPlane, stepBoat, stepFoot, PLANE_CRASH } from '../shared/physics.js';
@@ -155,6 +155,7 @@ test('misja: samolot – 10 uderzeń łomem, zgłoszenie dla policji, lądowanie
   const ctx = makeGame({ thieves: 2, police: 1 });
   const { game, P, evs, advance } = ctx;
   const { plane } = startAndDeliver(ctx);
+  squadUp(ctx, 't0', 't1'); // v74
   stand(ctx, 't0', plane.x - 5.5, plane.z);
   for (let i = 0; i < 9; i++) swing(ctx, 't0', plane);
   assert.ok(plane.locked);
@@ -188,10 +189,10 @@ test('misja: samolot – 10 uderzeń łomem, zgłoszenie dla policji, lądowanie
   // v30: sam przelot nad dachem (60 m/s, 10 m wyżej) wystarcza – samolot parkuje automatycznie
   advance(0.1);
   assert.equal(game.mission.state, 'idle');
-  // v24: 35% celu jako gotówka załogi (po równo), sejf bez zmian
+  // v74: 35% celu jako gotówka szefa misji, sejf bez zmian
   assert.equal(game.teamBank, 0);
   assert.equal(crew.reduce((a, q, i) => a + q.money - m0[i], 0), Math.round(game.cfg.lootThreshold * 0.35));
-  for (const [i, q] of crew.entries()) assert.equal(q.money - m0[i], Math.floor(35000 / crew.length));
+  for (const [i, q] of crew.entries()) assert.equal(q.money - m0[i], q.id === 't0' ? 35000 : 0);
   assert.ok(!game.vehicles.has(plane.id));
   for (const id of ['t0', 't1']) {
     const p = P(id);

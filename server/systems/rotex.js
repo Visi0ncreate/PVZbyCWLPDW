@@ -7,7 +7,7 @@
 //      latarki (bez zasłony) dłużej niż chwilę, włącza alarm: policja od razu dostaje zgłoszenie. Bez alarmu
 //      zgłoszenie przychodzi dopiero po ostatniej palecie (ktoś zauważył wyjeżdżający dostawczak).
 //   4. Dostawczakiem z 10 paletami przez Święcany do Simona kicked w Gamracie: zatrzymać się na znaczniku przed nim.
-//      Nagroda do sejfu: rotexRewardShare celu × wytrzymałość auta (im więcej szkód, tym mniej) × 1,5 bez alarmu.
+//      Nagroda dla szefa misji: rotexRewardShare celu × wytrzymałość auta (im więcej szkód, tym mniej) × 1,5 bez alarmu.
 //   5. v37: po zatrzymaniu wokół dostawczaka pojawia się kółko, a złodzieje rozpakowują palety: [E] przy tylnych
 //      drzwiach, rotexUnpackSec na paletę. Wszystkie rozpakowane = wygrana. Policjant stojący w kółku pieszo
 //      wstrzymuje rozpakowywanie, a po rotexCaptureSec bez przerwy przejmuje towar (rotexCaptureReward).
@@ -88,6 +88,7 @@ export function stairs(g, p) {
   if (p.state !== 'alive' || p.vehicleId) return;
   const top = near(p, R.stairsTop), bottom = near(p, R.stairsBottom);
   if (!top && !bottom) return;
+  const why = top && g._squads.denied(g, p, 'rotex'); if (why) return g.notifyPlayer(p, { kind: 'error', text: why }); // v74
   if (!doorsOpen(g) && top) return g.notifyPlayer(p, { kind: 'error', text: 'Drzwi do piwnicy są zamknięte na klucz.' });
   if (p.pallet != null) return g.notifyPlayer(p, { kind: 'error', text: 'Z wózkiem paletowym po schodach się nie da – użyj windy towarowej.' });
   const to = top ? R.stairsBottom : R.stairsTop;
@@ -101,6 +102,7 @@ export function lift(g, p) {
   if (p.state !== 'alive' || p.vehicleId) return;
   const bottom = near(p, R.liftBottom), top = near(p, R.liftTop, SPOT_R + 0.4);
   if (!top && !bottom) return;
+  const why = !bottom && g._squads.denied(g, p, 'rotex'); if (why) return g.notifyPlayer(p, { kind: 'error', text: why }); // v74
   if (!doorsOpen(g)) return g.notifyPlayer(p, { kind: 'error', text: 'Winda towarowa jest wyłączona.' });
   const to = bottom ? R.liftTop : R.liftBottom;
   g.teleport(p, to.x, to.y, to.z, bottom ? Math.PI / 2 : -Math.PI / 2);
@@ -308,15 +310,14 @@ function succeed(g, v) {
   g._vehicles.despawn(g, v.id);
   M.vanId = null;
   for (const P of M.pallets) P.at = 'done';
-  g.teamBank += reward;
-  g.stats.deposited += reward;
+  const boss = g._squads.payBoss(g, 'rotex', reward, drv || [...M.crew].map((id) => g.players.get(id)).find((q) => q && g.mine(q))); // v74
   g.stats.rotex = (g.stats.rotex || 0) + 1;
   g.stats.missions = (g.stats.missions || 0) + 1;
   for (const id of M.crew) { const q = g.players.get(id); if (q && g.mine(q)) q.missions = (q.missions || 0) + 1; }
   const dmg = Math.round((1 - hpK) * 100);
   heat.addAll(g, M.crew, g.cfg.heat.missionDone);
   g.fx({ k: 'rxDone', x: v.x, z: v.z });
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Kierownik Sprzedaży: „Wszystko jest, dobra robota”. ${fmt(reward)} trafia do sejfu${M.alarm ? '' : ' (z premią za cichą robotę +50%)'}${dmg > 0 ? ` – auto uszkodzone w ${dmg}%, więc mniej kasy` : ' – auto bez rysy'}.`, ttl: 16 });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Kierownik Sprzedaży: „Wszystko jest, dobra robota”. ${fmt(reward)} dla szefa misji (${boss?.name || '?'})${M.alarm ? '' : ' (z premią za cichą robotę +50%)'}${dmg > 0 ? ` – auto uszkodzone w ${dmg}%, więc mniej kasy` : ' – auto bez rysy'}.`, ttl: 16 });
   g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'rotex', text: 'Dostawczak z Cichego Sklepu dojechał do Strefy Przemysłowej – towar zniknął.' });
 }
 
@@ -340,7 +341,7 @@ export function update(g, now) {
   // ochroniarz: kto stoi w świetle latarki, ten po chwili włącza alarm
   const pose = guardPose(R, now - M.t0), dt = Math.min(0.25, now - (M.lastTick ?? now)); M.lastTick = now;
   for (const p of g.players.values()) {
-    if (!g.mine(p) || !p.connected || p.state !== 'alive' || p.vehicleId || dist(p.x, p.z, R.b.x, R.b.z) > 30) { M.susp.delete(p.id); continue; }
+    if (!g.mine(p) || !g._squads.involved(g, p, 'rotex') || !p.connected || p.state !== 'alive' || p.vehicleId || dist(p.x, p.z, R.b.x, R.b.z) > 30) { M.susp.delete(p.id); continue; }
     const cols = collidersInBox(g.map, Math.min(pose.x, p.x) - 1, Math.min(pose.z, p.z) - 1, Math.max(pose.x, p.x) + 1, Math.max(pose.z, p.z) + 1);
     const d = guardSees(pose, p.x, p.y, p.z, !!p.crouch && p.pallet == null, cols);
     let s = M.susp.get(p.id) || 0;
