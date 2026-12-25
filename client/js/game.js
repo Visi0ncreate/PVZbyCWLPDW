@@ -572,7 +572,7 @@ export class GameClient {
       sfx.playExplosion(Math.max(0, 1 - d / 400));
       this.shake = Math.max(this.shake, Math.max(0, 1 - d / 60) * 1.2);
     } else if (m.k === 'clang') { // v19: łom w kłódkę / zamek samolotu
-      if (d < 80) { this.effects.sparks(m.x, m.y, m.z, 10, 4); sfx.playCrash(0.18, Math.max(0, 1 - d / 80)); }
+      if (d < 80) { this.effects.sparks(m.x, m.y, m.z, 10, 4); sfx.playClang(Math.max(0, 1 - d / 80)); }
     } else if (m.k === 'horn') sfx.playHorn(Math.max(0, 1 - d / 150));
     else if (m.k === 'lock') { // v12: pilot w kluczykach – piknięcie i kłódka nad autem
       sfx.playLock(m.on, Math.max(0, 1 - d / 60));
@@ -589,7 +589,7 @@ export class GameClient {
     const h = $('hitmarker'), head = m?.z === 'head';
     if (!h.classList.contains('on')) h.classList.remove('head', 'limb'); // śruciny z jednego strzału: liczy się najlepsza
     if (head) { h.classList.remove('limb'); h.classList.add('head'); } else if (m?.z === 'limb' && !h.classList.contains('on')) h.classList.add('limb'); else if (m?.z !== 'limb') h.classList.remove('limb');
-    h.classList.add('on'); sfx.playHit(head); clearTimeout(this._hm); this._hm = setTimeout(() => h.classList.remove('on'), head ? 220 : 120);
+    h.classList.add('on'); sfx.playHit(head); if (WEAPON_BY_ID[this.snap?.me?.cur]?.melee) sfx.playPunch(); clearTimeout(this._hm); this._hm = setTimeout(() => h.classList.remove('on'), head ? 220 : 120);
   }
 
   onEvent(ev) {
@@ -1348,7 +1348,7 @@ export class GameClient {
         p.obj.position.set(wp.x + Math.cos(veh.yaw) * k, veh.y + ws.y - 0.35 - HIP * Math.cos(roll), wp.z - Math.sin(veh.yaw) * k);
         p.obj.quaternion.setFromAxisAngle(_Y, veh.yaw).multiply(_qa.setFromAxisAngle(_Z, roll)).multiply(_qb.setFromAxisAngle(_Y, relC));
       } else if (inside) {
-        if (p.board) { bp = boardingPose(p, veh, p.board, now, (open) => { if (Math.hypot(veh.x - cam.x, veh.z - cam.z) < 40) sfx.playThud(open ? 0.15 : 0.4); }); if (!bp) p.board = null; else if (isMe) this.boarding = p.board; }
+        if (p.board) { bp = boardingPose(p, veh, p.board, now, (open) => { const d = Math.hypot(veh.x - cam.x, veh.z - cam.z); if (d < 40) sfx.playDoor((open ? 0.35 : 1) * (1 - d / 40)); }); if (!bp) p.board = null; else if (isMe) this.boarding = p.board; }
         if (!bp) seatCharacter(p.obj, veh, seatI);
       } else if (rides) { // motocykl / traktor bez kabiny: kierowca widoczny
         const seat = (veh.occ || []).indexOf(p.id);
@@ -1492,7 +1492,7 @@ export class GameClient {
     // --- dźwięk ---
     let sirenVol = 0;
     for (const v of this.vehicles.values()) if (v.sir) sirenVol = Math.max(sirenVol, 1 - dist(v.x, v.z, this.me.x, this.me.z) / 180);
-    sfx.setSiren(Math.max(0, sirenVol));
+    sfx.setSiren(Math.max(0, sirenVol), !!this.snap.me.ch || !!(this.myVehicle?.sir && Math.abs(this.myVehicle.s || this.local?.speed || 0) > 22)); // w pościgu i przy szybkiej jeździe na sygnale: szybka modulacja
     // kroki i szum wiatru (wiatr głośniejszy wysoko i poza miastem)
     if (!this.myVehicle && this.snap.me.st === 'alive' && (this.me.speed || 0) > 1 && !((this.me.jh || 0) > 0) && !this.me.glide) {
       this.stepT = (this.stepT || 0) + dt * (0.9 + this.me.speed * 0.28);
@@ -1501,7 +1501,12 @@ export class GameClient {
     sfx.setAmbient(0.5 + Math.min(0.5, Math.max(0, this.me.y - 20) / 120) + (this.me.glide && !this.myVehicle ? (this.me.gv || 0) / 12 : 0)); // v43: szum powietrza w skrzydle
     const kind = this.driving ? VEHICLE_BY_ID[this.local.defId]?.kind : 'car';
     const revs = kind === 'boat' && this.local.spin ? 34 : 0; // v68: łódź boksuje na brzegu – śruba wyje
-    sfx.setEngine(this.driving ? revs || this.local.speed * (this.local.air && this.local.airT > 0.15 && isHeld(this.keys, 'fwd') ? 1.12 : 1) : 0, !!this.driving && !this.myVehicle?.fl, kind);
+    const spd = revs || this.local?.speed || 0, gas = revs || isHeld(this.keys, 'fwd') || (isHeld(this.keys, 'back') && spd < 1) ? 1 : 0;
+    sfx.setEngine(this.driving && !this.myVehicle?.fl ? this.myVehicle.def : null, this.local?.air && gas ? spd * 1.12 : spd, gas);
+    // najbliższy pojazd prowadzony przez innego gracza (także ten, w którym siedzę jako pasażer)
+    let near = null, nd = 70;
+    for (const v of this.vehicles.values()) if (v.drv && v.drv !== this.myId && !v.fl) { const d = v === this.myVehicle ? 0 : dist(v.x, v.z, this.me.x, this.me.z); if (d < nd) { nd = d; near = v; } }
+    sfx.setOtherEngine(near?.def || null, near?.s || 0, near ? (1 - nd / 70) ** 1.5 : 0);
     sfx.setSkid(this.driving && kind !== 'heli' ? Math.min(1, Math.max(0, ((this.local.drift || 0) - 2.5) / 6) + (this.local.slip || 0) * Math.min(1, Math.abs(this.local.speed) / 10) * 0.6) : 0);
 
     // --- HUD ---
@@ -1889,7 +1894,7 @@ export class GameClient {
     setQualityHook(null);
     this.alive = false; this.cctv.dispose(); $('doorFade')?.classList.remove('on');
     this.npcs?.dispose(); this.effects?.dispose(); this.rain?.dispose();
-    sfx.setSiren(0); sfx.setEngine(0, false); sfx.setSkid(0); sfx.setAmbient(0); sfx.setRain(0);
+    sfx.setSiren(0); sfx.setEngine(null); sfx.setOtherEngine(null); sfx.setSkid(0); sfx.setAmbient(0); sfx.setRain(0);
     const canvas = this.renderer.domElement;
     canvas.removeEventListener('click', this.h.click);
     document.removeEventListener('mousemove', this.h.mousemove);

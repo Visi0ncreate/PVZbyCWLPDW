@@ -488,6 +488,7 @@ export default {
   'Mikrofon nadaje cały czas na wybranym kanale. Klawisz przełącza kanał, dopóki go trzymasz:': 'The microphone broadcasts all the time on the selected channel. A key switches the channel while you hold it:',
   'Przytrzymaj i mów:': 'Hold and talk:',
   'Wycisz muzykę': 'Mute music',
+  'Efekty dźwiękowe: elevenlabs.io': 'Sound effects: elevenlabs.io',
   'Włącz dźwięk': 'Unmute',
   'Odwróć oś Y myszy': 'Invert mouse Y axis',
   'Jakość grafiki': 'Graphics quality',
