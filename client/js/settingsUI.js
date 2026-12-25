@@ -108,7 +108,8 @@ function render() {
     html = SLIDERS.audio.map(slider).join('') +
       `<div class="set-row"><span class="set-label">Szybko</span><div class="set-btns">
         <button class="btn small ghost" data-quick="mute-music">Wycisz muzykę</button>
-        <button class="btn small ghost" data-quick="mute-all">${s.master == 0 ? 'Włącz dźwięk' : 'Wycisz wszystko'}</button></div></div>`;
+        <button class="btn small ghost" data-quick="mute-all">${s.master == 0 ? 'Włącz dźwięk' : 'Wycisz wszystko'}</button></div></div>` +
+      '<p class="muted set-note">Efekty dźwiękowe: elevenlabs.io</p>';
   } else if (tab === 'controls') {
     html = SLIDERS.controls.map(slider).join('') +
       `<label class="set-row set-check"><span class="set-label">Odwróć oś Y myszy</span><input type="checkbox" data-key="invertY" ${s.invertY ? 'checked' : ''}><span class="switch"></span></label>`;
