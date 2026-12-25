@@ -2,7 +2,7 @@
 // przodem w +Z, środek przy ziemi. Materiały są współdzielone (cache), żeby było lekko.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { personMesh, HAIR_STYLES, OUTFITS } from './people.js';
+import { personMesh, civReady, bodyTop, HAIR_STYLES, OUTFITS } from './people.js';
 import { weaponMesh } from './weapons.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { glassWithout, ASSETS, carPaint } from './assets.js';
@@ -92,8 +92,9 @@ const TEAM_LOOK = {
   police: { Shirt: 0x6aa8e8, Pants: 0x1e3460, Shoes: 0x111111 },
   thieves: { Shirt: 0x1c1c20, Pants: 0x3f5a2a, Shoes: 0x16161a },
 };
-const SKINS = [0xe9c1a0, 0xd9a882, 0xc68b62, 0x9c6b4a, 0x70482f, 0xf0cfb4];
+const SKINS = [0xe6bd9c, 0xdcae88, 0xe2b592, 0xa67a5c, 0x7a5644, 0xeec9ae];
 const HAIRS = [0x1b120c, 0x3a2617, 0x6b4a2b, 0xa58050, 0x2a2a2a, 0x8a8a8a];
+const GREY = new Set([0x8a8a8a, 0x9a9a98, 0x8f8d88, 0x6b7280]); // siwe włosy → starsza sylwetka i twarz
 const SHIRTS = [0x9f2f2c, 0x33598f, 0x3f7a52, 0xc99a3a, 0xdcdcd6, 0x5e4a86, 0x2f706b, 0x8a3b52, 0x3b4754, 0xb9693a, 0x7d8a70, 0x20262e];
 const SUITS = [0x23272f, 0x2b3650, 0x4a4742, 0x3a2f2a];
 const ACCENTS = [0xb23a34, 0x2f5f9e, 0xd8b04a, 0x2c2f35, 0xe4e1d8, 0x4c7a55, 0x7a5236];
@@ -131,7 +132,7 @@ export function buildCharacter(team, opts = {}) {
   // gracze i NPC drużyn: nowe modele policjanta i złodzieja (gdy wczytane)
   if (ASSETS.chars[team]) return buildRigCharacter(team, opts);
   const H = ASSETS.human;
-  if (!H) return buildCharacterBox(team === 'police' ? 'police' : 'thieves');
+  if (!H || !civReady()) return buildCharacterBox(team === 'police' ? 'police' : 'thieves');
   const root = new THREE.Group();
   const model = SkeletonUtils.clone(H.scene);
   root.add(model);
@@ -139,14 +140,15 @@ export function buildCharacter(team, opts = {}) {
   const pick = (arr) => arr[(seed = (seed * 16807) % 2147483647) % arr.length];
   // v31: wariant postaci (płeć, ubranie, fryzura, dodatki) i kolory z seeda; opts.spec / opts.look nadpisują wybrane cechy
   const o = opts.spec || {}, sex = o.sex || (TEAM_LOOK[team] || opts.bald || opts.look ? 'm' : pick(['m', 'f', 'm', 'f', 'm'])), outfit = o.outfit || pick(OUTFITS[sex]);
-  const spec = { sex, outfit, hair: opts.bald ? 'bald' : o.hair || pick(HAIR_STYLES[sex]), beard: opts.bald ? 'goatee' : o.beard ?? (sex === 'm' ? pick(['', 'full', '', '', 'goatee']) : ''), glasses: o.glasses ?? pick([0, 0, 1, 0, 0]), pack: o.pack ?? (outfit === 'suit' || outfit === 'dress' ? 0 : pick([0, 0, 0, 1])) };
-  const colors = { Skin: pick(SKINS), Hair: pick(HAIRS), Iris: pick([0x4a2f1a, 0x3f6b8c, 0x4d6b3a, 0x2a1c12]), Accent: pick(ACCENTS), Shirt: pick(outfit === 'suit' ? SUITS : SHIRTS), Pants: pick(PANTS), Shoes: pick([0x1f1f22, 0x5b3a22, 0xd9dade, 0x7c2d2d, 0x2b4468]), ...(TEAM_LOOK[team] || {}), ...(opts.look || {}) };
+  const hairName = opts.bald ? 'bald' : o.hair || pick(HAIR_STYLES[sex]), hairColor = opts.look?.Hair ?? pick(HAIRS), grey = GREY.has(hairColor);
+  const spec = { sex, body: o.body || sex + (grey ? 2 : pick([1, 2, 1, 1, 2])), outfit, hair: hairName, beard: opts.bald ? 'goatee' : o.beard ?? (sex === 'm' ? pick(['', 'full', '', '', 'goatee']) : ''), glasses: o.glasses ?? pick([0, 0, 1, 0, 0]), pack: o.pack ?? (outfit === 'suit' || outfit === 'dress' ? 0 : pick([0, 0, 0, 1])) };
+  const colors = { Skin: pick(SKINS), Hair: hairColor, Accent: pick(ACCENTS), Shirt: pick(outfit === 'suit' ? SUITS : SHIRTS), Pants: pick(PANTS), Shoes: pick([0x1f1f22, 0x5b3a22, 0xd9dade, 0x7c2d2d, 0x2b4468]), ...(TEAM_LOOK[team] || {}), ...(opts.look || {}) };
   if (outfit === 'suit' && opts.look?.Pants == null) colors.Pants = colors.Shirt;
   if (opts.bald) colors.Hair = 0xc2410c; // Łysy: łysa głowa i ruda kozia bródka bez wąsów
   const old = model.getObjectByName('HumanBody'); if (old) old.removeFromParent();
   model.updateMatrixWorld(true);
-  const skel = makeSkeleton(model, CIVIL_BONES), bodies = personMesh(model, spec, colors);
-  const handR = model.getObjectByName('handR'), headTopY = 1.8;
+  const bodies = personMesh(model, spec, colors), skel = makeSkeleton(model, CIVIL_BONES); // najpierw siatka: dopasowuje długości kości do sylwetki
+  const handR = model.getObjectByName('handR'), headTopY = bodyTop(spec.body) + 0.04;
   // mocowanie broni: orientacja liczona w pozie "aim", żeby lufa patrzyła przed siebie
   const mixer = new THREE.AnimationMixer(model);
   const mount = new THREE.Group();
@@ -161,6 +163,7 @@ export function buildCharacter(team, opts = {}) {
     mixer.stopAllAction(); mixer.uncacheRoot(model);
   }
   root.userData = { glb: true, model, clips: H.clips, skel, gait: newGait(Math.random() * 100), ov: {}, mount, bodies, weapon: null, weaponModel: null, melee: true, headTopY };
+  const tall = opts.tall ?? (sex === 'm' ? 1.035 : 1.01); model.scale.setScalar(tall); root.userData.headTopY *= tall; // v66: wzrost
   castShadows(root);
   return root;
 }

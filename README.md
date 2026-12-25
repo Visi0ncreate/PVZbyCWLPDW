@@ -626,6 +626,14 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Wydajność:** 12 aut ma ok. 10–14 tys. trójkątów (wcześniej 10–12 tys.), Lancer i Fiesta ok. 12–13 tys. zamiast 20–23 tys. Lekkie wersje aut z daleka powstają same z nowych modeli.
 - Po zmianie nadwozia trzeba od nowa zmierzyć wysokość dachu (`CABINS.roof` w `shared/vehicles.js`). Podgląd aut: `/dev/auta.html`. Testy: `tests/v56.test.js`.
 
+### Nowości v66 – przechodnie
+
+- **Realistyczniejsi przechodnie i postacie z misji**: prawdziwe sylwetki, twarze, włosy, ubrania i buty zamiast prostych brył. Są 4 sylwetki, różne stroje, fryzury, wiek, wzrost i dodatki,
+  więc ludzie na ulicy się nie powtarzają.
+- **Spojrzenie na gracza**: część przechodniów odwraca głowę, gdy przechodzisz obok (do 7 m).
+- **Bez dodatkowego obciążenia**: jedna osoba to nadal jedno rysowanie i podobna liczba trójkątów co wcześniej, z daleka działa uproszczona wersja (ok. 5 razy mniej trójkątów).
+- Model `client/models/civ.glb` buduje `tools/characters/real/civ.py` (dane MakeHuman, CC0), postać składa `client/js/people.js`. Podgląd: `/dev/postacie.html`. Testy: `tests/v66-przechodnie.test.js`.
+
 ### Nowości v65 – drogi, góry i jeziora
 - **Mosty bez progu**: grunt przed każdym mostem sięga wysokości jezdni (przyczółki w `buildHeight`), więc na drodze na latarnię nie ma już uskoku ani pęknięcia.
 - **Zakończenia dróg** (`client/js/roadEnds.js`): szosa wchodząca do miasta albo na plac (Orlen, Rotex, parking przy kraterze) rozszerza się łukami, ślepa droga kończy się półkolem, a asfalt miast i placów ma zaokrąglone narożniki.

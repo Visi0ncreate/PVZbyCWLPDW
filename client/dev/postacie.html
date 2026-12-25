@@ -1,7 +1,7 @@
 <!doctype html><html><body style="margin:0;background:#9ab">
 <script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three-addons/" } }</script>
 <script type="module">
-// Podgląd postaci: /dev/postacie.html?w=police,thieves,artur&ry=0.4&y=1&d=5&a=walk|climb&lh=1.2&gun=rifle&fov=30&seed=0
+// Podgląd postaci: /dev/postacie.html?w=police,thieves,artur&ry=0.4&y=1&d=5&a=walk|climb&lh=1.2&gun=rifle&fov=30&seed=0&ds=7919 (inny przechodzień w kolumnie)&far=1 (model z daleka)&specs=body:m1+sex:m+hair:side+outfit:tee;…
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { loadAssets } from '/js/assets.js';
@@ -14,12 +14,12 @@ s.add(new THREE.HemisphereLight(0xdfeaf5, 0x6a6a55, 0.9)); const sun = new THREE
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x8b9096, roughness: 0.95 })); floor.receiveShadow = true; s.add(floor);
 await loadAssets();
 window.shot = (o = {}) => {
-  const { w = 'police,thieves', ry = 0.4, y = 1, d = 5, a = 'idle', gun = '', fov = 30, seed = 0, sp = 1.1, t = 0.4, h = 0, cx = 0 } = o;
+  const { w = 'police,thieves', ry = 0.4, y = 1, d = 5, a = 'idle', gun = '', fov = 30, seed = 0, sp = 1.1, t = 0.4, h = 0, cx = 0, ds = 0, far = 0, specs = '' } = o, SP = specs ? specs.split(';').map((q) => Object.fromEntries(q.split('+').map((e) => e.split(':')))) : [];
   for (const c of [...s.children]) if (c.userData.dev) s.remove(c);
   const L = w.split(','), G = gun.split(','), A = a.split(',');
   L.forEach((k, i) => {
     let c; if (k === 'artur') c = buildArtur(3.6); else {
-      c = buildCharacter(k, { seed: +seed }); const g = G[i % G.length]; if (g) setCharacterWeapon(c, g);
+      c = buildCharacter(k, { seed: +seed + i * +ds, spec: SP[i % SP.length] }); const g = G[i % G.length]; if (g) setCharacterWeapon(c, g);
       const an = A[i % A.length], st = { idle: {}, walk: { speed: 1.6 }, run: { speed: 6 }, crouch: { crouch: true }, sit: { seated: true, driver: true }, down: { downed: true }, jump: { air: true }, cuffed: { jailed: true }, swim: { fly: 'swim', speed: 2 },
         climb: { climb: { h: +o.lh || 0, top: 3, d: 0.35, r0: 0.3, rs: 0.3, rail: 4.1 } }, edge: { climb: { edge: [1.4, 0.42] } }, salute: { salute: true } }[an] || {};
       for (let q = 0; q < 40 + t * 20; q++) animateCharacter(c, 0.05, { speed: 0, reload: -1, ...st });
@@ -30,7 +30,7 @@ window.shot = (o = {}) => {
       for (const q of [-1, 1]) B(0.07, 4.1, 0.07, q * 0.26, 2.05, 0.35); for (let y = 0.3; y < 3.1; y += 0.3) B(0.5, 0.045, 0.045, 0, y, 0.35);
     } p.position.x = (i - (L.length - 1) / 2) * sp; p.rotation.y = +ry; s.add(p);
   });
-  const cam = new THREE.PerspectiveCamera(+fov, innerWidth / innerHeight, 0.05, 100); cam.position.set(+cx, +y + +h, +d); cam.lookAt(+cx, +y, 0); r.render(s, cam); return r.info.render.triangles;
+  const cam = new THREE.PerspectiveCamera(+fov, innerWidth / innerHeight, 0.05, 100); cam.position.set(+cx, +y + +h, +d); if (+far) s.traverse((q) => { const b = q.userData.bodies; if (b) { b[0].visible = false; b[1].visible = true; } }); cam.lookAt(+cx, +y, 0); r.render(s, cam); return r.info.render.triangles;
 };
 const o = Object.fromEntries(new URLSearchParams(location.search)); window.shot(o); window.done = true;
 </script></body></html>

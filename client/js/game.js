@@ -1356,7 +1356,7 @@ export class GameClient {
     this.kombajn.update(dt, now);
     this.rotex.update(dt, now);
     // --- NPC (liczeni na serwerze, tu tylko rysowani) i efekty ---
-    this.npcs.update(dt, this.camera.position, now);
+    this.npcs.update(dt, this.camera.position, now, this.me);
     this.updateRain(dt);
     this.updateEffects(dt, now);
 
