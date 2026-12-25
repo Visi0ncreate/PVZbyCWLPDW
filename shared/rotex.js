@@ -160,6 +160,26 @@ export function inCellar(R, x, z, y) {
   const c = R.cellar;
   return x >= c.minX - 0.5 && x <= c.maxX + 0.5 && z >= c.minZ - 0.5 && z <= c.maxZ + 0.5 && y < R.y - 1.5;
 }
+// v68: ile metrów kamera może się odsunąć od punktu (x, y, z) w kierunku (dx, dy, dz), nie wychodząc z piwnicy ani nie
+// wchodząc w regały, schody i windę. Działa także wtedy, gdy punkt jest tuż przy ścianie (zwykłe ramię kamery wtedy przez nią przelatuje).
+export const CAM_GAP = 0.22;
+export function cellarRay(R, x, y, z, dx, dy, dz, len) {
+  const C = R.cellar, o = [x, y, z], d = [dx, dy, dz];
+  let best = len;
+  const lo = [C.minX + CAM_GAP, C.y + CAM_GAP, C.minZ + CAM_GAP], hi = [C.maxX - CAM_GAP, C.ceil - 0.34, C.maxZ - CAM_GAP]; // 0,34: belki pod stropem
+  for (let k = 0; k < 3; k++) if (Math.abs(d[k]) > 1e-6) best = Math.min(best, Math.max(0, ((d[k] > 0 ? hi[k] : lo[k]) - o[k]) / d[k]));
+  for (const c of R.solid) {
+    const mn = [c.minX - CAM_GAP, c.y0, c.minZ - CAM_GAP], mx = [c.maxX + CAM_GAP, c.y0 + c.h + 0.1, c.maxZ + CAM_GAP];
+    let t0 = 0, t1 = best, ok = true;
+    for (let k = 0; k < 3 && ok; k++) {
+      if (Math.abs(d[k]) < 1e-6) { ok = o[k] > mn[k] && o[k] < mx[k]; continue; }
+      let a = (mn[k] - o[k]) / d[k], b = (mx[k] - o[k]) / d[k]; if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b); ok = t0 <= t1;
+    }
+    if (ok) best = Math.min(best, t0);
+  }
+  return best;
+}
 export function inStore(R, x, z, y) {
   const b = R.b;
   return Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2 && y > R.y - 1.5 && y < R.y + 3;

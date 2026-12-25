@@ -2,6 +2,7 @@
 // drogi, chodniki, budynki w jednolitych kolorach z nakładką okien, drzewa z brył (stożki, ikosaedry),
 // pola, płoty, farmy, bazy, fotoradary, strefy napadów. Geometria jest scalana per materiał,
 // drzewa to InstancedMesh – mało wywołań rysowania.
+import { cityGarageSigns } from './cityGarage.js';
 import * as THREE from 'three';
 import { heightAt, terrainAt, signedPolyDist, WALK_LIFT, BRIDGE_RAIL } from '/shared/map.js';
 import { box, cyl, mat, bake } from './models.js';
@@ -101,21 +102,10 @@ export function buildWorld(map, myTeam) {
     ring.rotation.x = -Math.PI / 2; ring.position.set(cs.zone.x, b.y0 + 0.24, cs.zone.z); ring.userData.cull = 'detail'; root.add(ring);
   }
 
-  // v24: darmowe garaże miejskie – brama rolowana, szyld, ikona na dachu, krąg przed bramą
+  // v24: garaże miejskie – szyld, ikona na dachu, krąg przed bramą (bryła i brama: cityGarage.js)
   for (const cg of map.cityGarages || []) {
     const b = map.buildings[cg.buildingId];
-    const [fx, fz] = cg.face, yaw = Math.atan2(fx, fz);
-    const fr = { x: b.x + fx * (b.w / 2 + 0.06), z: b.z + fz * (b.d / 2 + 0.06) };
-    const door = new THREE.Mesh(new THREE.BoxGeometry(cg.door.w, cg.door.h, 0.1), new THREE.MeshLambertMaterial({ color: 0x6b7280, flatShading: true }));
-    door.position.set(fr.x, b.y0 + cg.door.h / 2, fr.z); door.rotation.y = yaw; root.add(door);
-    for (let i = 1; i < 8; i++) { // poziome listwy bramy
-      const l = new THREE.Mesh(new THREE.BoxGeometry(cg.door.w, 0.06, 0.04), new THREE.MeshLambertMaterial({ color: 0x4b5563 }));
-      l.position.set(fr.x + fx * 0.06, b.y0 + (cg.door.h * i) / 8, fr.z + fz * 0.06); l.rotation.y = yaw; root.add(l);
-    }
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(cg.door.w + 1.2, 0.5, 0.12), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
-    stripe.position.set(fr.x, b.y0 + cg.door.h + 0.45, fr.z); stripe.rotation.y = yaw; root.add(stripe);
-    const label = boardSprite('Garaż · twoje auta', { color: '#991b1b', scale: 0.62 });
-    label.position.set(fr.x + fx * 0.5, b.y0 + cg.door.h + 1.5, fr.z + fz * 0.5); root.add(signBoard(label, fx, fz, (fx ? b.d : b.w) * 0.94));
+    cityGarageSigns(root, b, cg, signBoard);
     const icon = placeSign('Garaż', { icon: 'garaz', sub: 'TWOJE AUTA', accent: '#ff6b5e', scale: 2.6 }); icon.position.set(b.x, b.y0 + b.h + 2.8, b.z); root.add(icon);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.75 }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(cg.zone.x, b.y0 + 0.24, cg.zone.z); ring.userData.cull = 'detail'; root.add(ring);

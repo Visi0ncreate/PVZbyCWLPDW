@@ -375,6 +375,13 @@ tests/                    testy node:test
 - **Mokra droga** (auta i motocykle obu drużyn): dłuższe hamowanie (z 72 km/h ok. 22 m zamiast 13 m), słabsze przyspieszenie, a w szybkich zakrętach auto wynosi na zewnątrz. Siła efektu: `WET` w `shared/weather.js`. Auta NPC jeżdżą bez zmian.
 - **Wygląd**: krople, rozpryski, szare niebo, bliższa mgła, mokry asfalt z kałużami, woda spod kół i szum deszczu; pod dachem nie pada (`client/js/rain.js`).
 
+### Nowości v68 – garaże miejskie i piwnica Rotexu
+
+- **Garaże miejskie są większe i ładniejsze** (`client/js/cityGarage.js`): 7,2 m wysokości zamiast 6, dłuższe i głębsze tam, gdzie w kwartale jest wolne miejsce (`growGarage` w `shared/map.js`). Brama segmentowa z okienkami i pasami ostrzegawczymi, ceglany cokół, blacha, biuro z witryną, opony na ścianie, okna z boku, rynny, świetliki na dachu. Brama, krąg [E] i miejsce wydawania auta zostały tam, gdzie były.
+- **Piwnica Rotexu bez niewidzialnych przeszkód:** auta stojące na parkingu nad piwnicą rozpychały postać na dole. Teraz auto nie dotyka nikogo, kto jest ponad 3 m niżej, i nie da się do niego stamtąd wsiąść (`underCar`).
+- **Ściany piwnicy nie znikają:** przy ścianie i w rogu kamera wylatywała na parking. Teraz zostaje w środku i nie wchodzi w regały (`cellarRay` w `shared/rotex.js`).
+- Testy: `tests/v68-garaze-piwnica.test.js`.
+
 ### Nowości v37 – poprawiona „Dostawa z Rotexu”
 
 - **Piwnica 2× większa** (32,4 × 18 m) z nowymi regałami i skrzynkami. Ochroniarz obchodzi całą.

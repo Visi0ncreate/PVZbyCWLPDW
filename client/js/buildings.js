@@ -6,6 +6,7 @@ import { WALL_T, DOOR_H } from '/shared/map.js';
 import * as TX from './textures.js';
 import { Geo, WHITE, TILE, Z4, gbox, cbox, slab, hb } from './geo.js';
 import { lam, std, facadeMaterial } from './materials.js';
+import { cityGarageShell } from './cityGarage.js';
 
 const ROOF_COLORS = { // stonowane kolory dachówek, papy i blachy
   brick: [0x8c3b2c, 0x6f3227, 0x4d5259], plaster: [0xa8492f, 0x8a3a28, 0x5a4a42, 0x9c5a33, 0x4a5058], wood: [0x5f4030, 0x47524a, 0x7a4a2c],
@@ -65,6 +66,7 @@ export function buildBuildings(root, map) {
   const districtOf = (b) => { const t = map.towns[b.townId]; const d = t?.districts.find((q) => Math.abs(b.x - q.cx) <= q.hw && Math.abs(b.z - q.cz) <= q.hd); return d?.type; };
   for (const b of map.buildings) {
     if (b.enter) { enterables.push(buildEnterable(root, map, b)); continue; }
+    if (b.kind === 'cityGarage') { cityGarageShell(b, map.cityGarages.find((c) => c.buildingId === b.id), { G, deco, gloss, flatG }); continue; } // v68
     const blok = isBlok(b), style = blok ? 'blok' : facadeStyle(b), R = (k) => hb(b.id, k), tc = new THREE.Color(TRIMS[Math.floor(R(2) * TRIMS.length)]);
     wallColor(b, style, col);
     const house = b.kind === 'house' || b.kind === 'farmhouse', flat = b.roof !== 'gable';

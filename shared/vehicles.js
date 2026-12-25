@@ -256,3 +256,6 @@ export function meleeHitsHull(v, def, x, z, dx, dz, range) {
 export const KMH = 1 / 3.6; // km/h -> m/s
 // v19: pojazdy latające (bez kół i bez potrąceń z powietrza)
 export const isAir = (def) => !!def && (def.kind === 'heli' || def.kind === 'plane');
+
+// v68: pieszy piętro niżej niż pojazd (piwnica pod parkingiem, droga pod mostem) – auto go nie rozpycha i nie da się do niego wsiąść
+export const underCar = (p, v) => v.y - p.y > 3;
