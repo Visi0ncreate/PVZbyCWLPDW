@@ -315,7 +315,7 @@ tests/                    testy node:test
 - **Jubiler „Diament”** w **Wieży Wschodniej (112 m)** w Jaśle (`shared/jeweler.js`, `server/systems/jeweler.js`, `client/js/jeweler.js`). Wejście od ulicy (drzwi od południa), w środku parter + 4 piętra. Między piętrami chodzi się schodami w rogach [E].
 - **1. i 2. piętro – salon:** po 12 gablot (diamenty, złoto, zegarki, pierścionki, perły, naszyjniki), razem 24. Rozbija się je **łomem, 3 uderzeniami**, a łup zbiera [E] i sprzedaje w lombardzie (zob. „Nowości v42”).
 - **Alarm:** po rozbiciu pierwszej gabloty policja dostaje zgłoszenie z miejscem napadu, a jubiler świeci na czerwono na mapie.
-- **3. i 4. piętro – tor przeszkód z laserami:** niskie (przeskocz Spacją), wysokie (kucnij C), migające (przeczekaj), ruchome i obrotowe (przejdź za nimi). Dotknięcie lasera = −15 HP i powrót na początek piętra. Policji lasery nie ranią.
+- **3. i 4. piętro – tor przeszkód z laserami:** niskie (przeskocz Spacją), wysokie (kucnij C), migające (przeczekaj), ruchome i obrotowe (przejdź za nimi). Dotknięcie lasera = −15 HP i powrót na początek piętra. Od v66 dotyczy to także policji.
 - **Dach:** z 4. piętra winda wjeżdża na dach. Złodziej dostaje tam **jednorazową lotnię** (przedmiot „Lotnia”, 1 na złodzieja do odnowienia towaru). Zejście z krawędzi dachu = lot; po wylądowaniu lotnia znika. Skrzynki i lotnie odnawiają się po 10 minutach (`jewelerRestockSec`).
 - **Upadek z wieżowca = śmierć:** bez lotni albo paralotni zejście z krawędzi dachu wieży kończy się spadaniem i śmiercią (od wysokości `fallDeathHeight` = 10 m). Schody z dachu zostały usunięte – z wież uciekasz tylko w powietrzu (lub windą jubilera w dół).
 - **Wyspa:** wejście do morza (głęboka woda poza rzekami) = śmierć. Złodziej traci wtedy gotówkę przy sobie i odradza się w kryjówce.
@@ -642,6 +642,13 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Jeden cios zamiast dwóch:** własny cios nie zaczyna się drugi raz po odpowiedzi serwera, a ręka po ciosie spokojnie wraca do wymachu przy chodzeniu.
 - **Wsiadanie bez obiegania auta:** postać od razu otwiera drzwi swojego fotela i wsiada.
 - Testy: `tests/v64.test.js`.
+
+### Nowości v66 – zwolnienie na koniec, lasery i zgłoszenia
+
+- **Ostatnie 5 sekund gry** (`endSlowSec` w `shared/config.js`): świat powoli zwalnia razem z animacjami, a auta, motocykle i łodzie hamują do zera. Dotyczy końca czasu (także każdej połowy) i zamknięcia wszystkich złodziei w areszcie. Walkower kończy grę od razu. Wzór jest w `shared/slowmo.js`; klient ma zegar świata `gameSec()`, serwer zwalnia NPC. Liczniki napadów i misji idą normalnie.
+- **Lasery u jubilera** działają na policjanta tak samo jak na złodzieja: −10 HP i powrót na początek korytarza.
+- **Zgłoszenia policji znikają**, gdy akcja się skończy: wpis na liście, znacznik na mapie i czerwony słup (`src` w alarmie, `end` w wiadomości końcowej), także po próbie odbicia z aresztu. Panel „Napad na jubilera” wisiał do 10 minut, aż do uzupełnienia gablot; teraz gaśnie, gdy w wieży nie ma już złodziei. Następna rozbita gablota to nowy alarm.
+- Testy: `tests/v66-koniec-jubiler.test.js`.
 
 ### Nowości v62 – stopy na ziemi, a nie w ziemi
 

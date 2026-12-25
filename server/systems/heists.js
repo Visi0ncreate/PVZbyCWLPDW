@@ -55,7 +55,7 @@ function fail(g, h, why) {
   if (p && ['downed', 'stunned', 'arrested'].includes(why)) p.heistBroken = { loot: h.loot || 0, life: p.life, at: g.now };
   const reasons = { left: 'opuściłeś strefę', downed: 'zostałeś powalony', arrested: 'zostałeś zatrzymany', weapon: 'schowałeś łom', vehicle: 'wsiadłeś do pojazdu', disconnect: 'rozłączenie', stunned: 'trafił cię taser' };
   if (p) g.notifyPlayer(p, { kind: 'heistFail', text: `Napad przerwany: ${reasons[why] || why}. Brak łupu.`, tg: t.id });
-  if (h.alerted) g.notifyTeam(TEAMS.POLICE, { kind: 'heistEnd', text: `Napad na ${t.name} przerwany.`, tg: t.id, x: t.x, z: t.z });
+  if (h.alerted) g.notifyTeam(TEAMS.POLICE, { kind: 'heistEnd', end: 'h' + t.id, text: `Napad na ${t.name} przerwany.`, tg: t.id, x: t.x, z: t.z });
 }
 
 export function update(g, now) {
@@ -71,7 +71,7 @@ export function update(g, now) {
     const el = now - h.startedAt;
     if (!h.alerted && el >= g.cfg.heistAlertAfterSec) {
       h.alerted = true;
-      g.notifyTeam(TEAMS.POLICE, { kind: 'heistAlert', text: `ALARM! Napad: ${t.name}${t.name.includes(placeName(g, t)) ? '' : ` (${placeName(g, t)})`}.`, tg: t.id, x: t.x, z: t.z, ttl: 40 });
+      g.notifyTeam(TEAMS.POLICE, { kind: 'heistAlert', src: 'h' + t.id, text: `ALARM! Napad: ${t.name}${t.name.includes(placeName(g, t)) ? '' : ` (${placeName(g, t)})`}.`, tg: t.id, x: t.x, z: t.z, ttl: 40 });
       g.notifyPlayer(p, { kind: 'warn', text: 'Cichy alarm! Policja wie o napadzie.' });
       p.flaggedUntil = Math.max(p.flaggedUntil, now + 25);
     }
@@ -83,7 +83,7 @@ export function update(g, now) {
       g.targetReadyAt.set(t.id, now + g.cfg.heistCooldownSec);
       g.notifyPlayer(p, { kind: 'loot', text: `Udany napad! +$${loot.toLocaleString('pl-PL')}. Zanieś gotówkę do sejfu w kryjówce – dopiero tam jest bezpieczna!`, tg: t.id });
       g.withSide(p.crew, () => g.notifyTeam(TEAMS.THIEVES, { kind: 'teamLoot', text: `${p.name} obrobił: ${t.name} (+$${loot.toLocaleString('pl-PL')}).` }));
-      g.notifyTeam(TEAMS.POLICE, { kind: 'heistEnd', text: `Złodziej uciekł z łupem z: ${t.name}!`, tg: t.id, x: t.x, z: t.z });
+      g.notifyTeam(TEAMS.POLICE, { kind: 'heistEnd', end: 'h' + t.id, text: `Złodziej uciekł z łupem z: ${t.name}!`, tg: t.id, x: t.x, z: t.z });
     }
   }
 }

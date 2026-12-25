@@ -117,7 +117,7 @@ export function take(g, p) {
   if (!M.alerted) {
     M.alerted = true; M.phase = 2;
     const B = vm(g).b;
-    g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text: 'ZGŁOSZENIE: porwanie w Bieździadce! Złodzieje wiozą Artura wywrotką w Tatry, do wulkanu. Trasa na mapie [M]. Odbij go [E]!', x: p.x, z: p.z, ttl: 40 });
+    g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'volcano', text: 'ZGŁOSZENIE: porwanie w Bieździadce! Złodzieje wiozą Artura wywrotką w Tatry, do wulkanu. Trasa na mapie [M]. Odbij go [E]!', x: p.x, z: p.z, ttl: 40 });
     g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Sąsiad zadzwonił na policję – policja zna trasę do wulkanu!' });
     g.notifyPlayer(p, { kind: 'mission', text: `Masz Artura! Połóż go na pace wywrotki ([E] przy tylnej klapie) i jedź na parking przy wulkanie (${Math.round(B.length / 100) / 10} km).`, ttl: 12 });
     p.flaggedUntil = Math.max(p.flaggedUntil || 0, g.now + 8);
@@ -166,7 +166,7 @@ function fail(g, why, cop = null) {
   M.truckId = null; // nowa wywrotka stanie w garażu po przerwie
   g.stats.volcanoFailed = (g.stats.volcanoFailed || 0) + 1;
   g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `Misja „Artur do wulkanu” nieudana: ${why}. Właściciel wywrotki da nową za ${g.cfg.volcanoCooldownSec} s.` });
-  if (wasAlerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: `Porwanie Artura udaremnione: ${why}.` });
+  if (wasAlerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'volcano', text: `Porwanie Artura udaremnione: ${why}.` });
   payStopper(g, 'volcano', 'Artur do wulkanu', cop); // v24: 15k dla policjanta, który to zrobił
   return true;
 }
@@ -188,7 +188,7 @@ function succeed(g, v, from) {
   if (drv) drv.missions = (drv.missions || 0) + 1;
   const pc = Math.round(g.cfg.volcanoDiscount * 100);
   g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Artur wpadł do wulkanu! ${fmt(reward)} trafia do sejfu, a wszystkie zakupy złodziei są tańsze o ${pc}% do końca rundy.`, ttl: 14 });
-  g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: 'Artur zniknął w kraterze wulkanu – złodzieje dostali zniżkę na wszystko!' });
+  g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'volcano', text: 'Artur zniknął w kraterze wulkanu – złodzieje dostali zniżkę na wszystko!' });
 }
 
 // Paka podniesiona z Arturem: sukces, gdy spada do krateru (parking przy wulkanie + tył do krateru), inaczej na ziemię.

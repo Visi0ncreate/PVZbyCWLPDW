@@ -20,6 +20,7 @@ import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { rayAabb, raySphere, rayCapsuleY, dist, wrapAngle, sameFloor, boxHit } from '/shared/geom.js';
 import { CONFIG, CREWS } from '/shared/config.js';
 import { setTrafficTime } from './roadside.js';
+import { slowK, brakeK } from '/shared/slowmo.js';
 import { Breakables } from './breakables.js';
 import { roadsideTouching } from '/shared/roadside.js';
 import { buildWorld, textSprite, SWAY_TIME } from './world.js';
@@ -90,6 +91,7 @@ export class GameClient {
     this.shopSig = '';
     this.alive = true;
     this.clock = new ServerClock();
+    this.lag = 0; this.endAt = null; // v66: o ile ms zegar świata gry jest za prawdziwym (zwolnione tempo) i kiedy koniec gry
     this.initRender();
     this.hud = new Hud(this);
     this.shop = new Shop(this);
@@ -100,6 +102,11 @@ export class GameClient {
     this.loop = this.loop.bind(this);
     requestAnimationFrame(this.loop);
   }
+
+  // v66: czas świata gry (s). Biegnie jak zwykły zegar, a pod koniec gry coraz wolniej – razem z nim wszystkie animacje.
+  gameSec() { return (performance.now() - this.lag) / 1000; }
+  // sekundy do końca gry albo null, gdy koniec jeszcze daleko
+  endLeft(nowMs = performance.now()) { return this.endAt == null ? null : Math.max(0, (this.endAt - nowMs) / 1000); }
 
   get myVehicle() { const p = this.players.get(this.myId); return p && p.v ? this.vehicles.get(p.v) : null; }
   // v48: swój = ta sama drużyna, a w trybie z ekipami ta sama ekipa
@@ -388,6 +395,7 @@ export class GameClient {
     }
     const nowMs = performance.now();
     if (s.ts != null) this.clock.sample(s.ts, nowMs);
+    { const end = s.fin == null ? null : nowMs + s.fin * 1000; this.endAt = end == null || this.endAt == null ? end : Math.min(this.endAt, end); } // v66: najszybszy pakiet = najlepsza estymata
     const ts = s.ts != null ? s.ts / 1000 : nowMs / 1000;
     this.snap = s; this.kombajn?.syncHome();
     const seen = new Set();
@@ -430,17 +438,17 @@ export class GameClient {
     }
     for (const [id, v] of this.vehicles) if (!vseen.has(id)) { this.scene.remove(v.obj); disposeMaterials(v.obj); this.vehicles.delete(id); }
 
-    this.npcs.apply(s.n, performance.now() / 1000);
-    this.breakables.apply(s.rb, performance.now() / 1000);
-    { const T = this.setup.roundDurationSec - s.tl, now = performance.now() / 1000; if (this.roundT0 == null || Math.abs(now - this.roundT0 - T) > 0.25) this.roundT0 = now - T; } // czas rundy między snapshotami (światła)
+    this.npcs.apply(s.n, this.gameSec());
+    this.breakables.apply(s.rb, this.gameSec());
+    { const T = this.setup.roundDurationSec - s.tl, now = this.gameSec(); if (this.roundT0 == null || slowK(this.endLeft(), this.setup.endSlowSec) === 1 && Math.abs(now - this.roundT0 - T) > 0.25) this.roundT0 = now - T; } // czas rundy między snapshotami (światła)
     this.heistByTarget = new Map(s.h.map((h) => [h.tg, h]));
     this.syncGroundItems(s.gi);
     if (!this.camInit && this.team === 'thieves' && s.me.home != null) { this.camInit = true; this.camYaw = this.map.thiefBases[s.me.home].facing; }
     this.cooldowns = s.cd;
     const me = s.me;
     if (this.pendingSel && performance.now() - this.pendingSel.at < 400) me.cur = this.pendingSel.cur; // nie migaj przed potwierdzeniem
-    if (this.localMag === null || performance.now() / 1000 - this.lastShotT > 0.25) this.localMag = me.w[me.cur]?.[0] ?? 0;
-    if (me.rl <= 0 && this.reloadingUntil > performance.now() / 1000 + 0.3) this.reloadingUntil = 0;
+    if (this.localMag === null || this.gameSec() - this.lastShotT > 0.25) this.localMag = me.w[me.cur]?.[0] ?? 0;
+    if (me.rl <= 0 && this.reloadingUntil > this.gameSec() + 0.3) this.reloadingUntil = 0;
     const myP = this.players.get(this.myId);
     if (myP && myP.st !== 'alive') { this.me.x = myP.tx; this.me.y = myP.ty; this.me.z = myP.tz; }
     if (myP && myP.st === 'jailed' && this.local) this.local = null;
@@ -545,7 +553,7 @@ export class GameClient {
       if (v && d < 120) {
         const s = textSprite(m.on ? '{klodka-zamknieta}' : '{klodka-otwarta}', { size: 64, scale: 0.9, bg: m.on ? 'rgba(127,29,29,0.85)' : 'rgba(21,128,61,0.85)' });
         s.position.set(v.x, v.y + 3.2, v.z); this.scene.add(s);
-        this.beacons.push({ m: s, until: performance.now() / 1000 + 1.6 });
+        this.beacons.push({ m: s, until: this.gameSec() + 1.6 });
       }
     }
   }
@@ -553,15 +561,22 @@ export class GameClient {
   onHit() { const h = $('hitmarker'); h.classList.add('on'); sfx.playHit(); clearTimeout(this._hm); this._hm = setTimeout(() => h.classList.remove('on'), 120); }
 
   onEvent(ev) {
+    if (ev.end) this.endAlert(ev.end); // v66
     this.hud.feed(ev);
     this.hud.addMarker(ev);
     this.cctv.onEvent(ev);
     if (ev.x != null && ['heistAlert', 'camera', 'spot', 'downed', 'missionAlert'].includes(ev.kind)) this.addBeacon(ev);
     if (ev.kind === 'heistAlert' || ev.kind === 'missionAlert') sfx.playAlert();
     else if (ev.kind === 'missionDone') sfx.playCash();
-    else if (ev.kind === 'camera') { sfx.playFlash(); this.camFlash.set(ev.cam, performance.now() / 1000 + 1.5); }
+    else if (ev.kind === 'camera') { sfx.playFlash(); this.camFlash.set(ev.cam, this.gameSec() + 1.5); }
     else if (ev.kind === 'loot' || ev.kind === 'salary' || ev.kind === 'buy' || ev.kind === 'arrest' && this.team === 'police') sfx.playCash();
     else if (ev.kind === 'warn' || ev.kind === 'downed') sfx.playAlert();
+  }
+
+  // v66: akcja złodziei się skończyła – znika jej zgłoszenie: wpis, znacznik na mapie i słup światła
+  endAlert(src) {
+    this.hud.endAlert(src);
+    for (const b of this.beacons) if (b.src === src) b.until = 0;
   }
 
   // ---------------------------------------------------------------- wejście
@@ -589,7 +604,7 @@ export class GameClient {
         const sens = (this.camera.fov / (st.fov || 70)) * (st.sens || 1); // przy przybliżeniu mysz jest proporcjonalnie wolniejsza
         this.camYaw -= e.movementX * 0.0025 * sens;
         this.camPitch = Math.max(-0.6, Math.min(1.2, this.camPitch + e.movementY * 0.0022 * sens * (st.invertY ? -1 : 1)));
-        this.lastMouseMove = performance.now() / 1000;
+        this.lastMouseMove = this.gameSec();
       },
       mousedown: (e) => { if (document.pointerLockElement !== canvas) return; if (e.button === 0) this.mouseDown = true; if (e.button === 2) this.aimHeld = true; },
       mouseup: (e) => { if (e.button === 0) this.mouseDown = false; if (e.button === 2) this.aimHeld = false; },
@@ -696,7 +711,7 @@ export class GameClient {
     const me = this.snap?.me; if (!me) return;
     const w = WEAPON_BY_ID[me.cur]; const a = me.w[me.cur];
     if (!w || w.melee || !a || a[0] >= w.mag || (a[1] === 0)) return;
-    const now = performance.now() / 1000;
+    const now = this.gameSec();
     if (this.reloadingUntil > now) return;
     this.net.send({ t: 'reload' });
     this.reloadingUntil = now + w.reload;
@@ -940,7 +955,7 @@ export class GameClient {
   }
 
   // v50: wysokość fali w punkcie (0 na lądzie i przed startem rundy) – ta sama, którą liczy serwer
-  seaTime() { return this.roundT0 == null ? null : performance.now() / 1000 - this.roundT0; }
+  seaTime() { return this.roundT0 == null ? null : this.gameSec() - this.roundT0; }
   seaY(x, z) { const t = this.seaTime(); return t == null ? 0 : waveHeight(this.map, x, z, t); }
 
   // Punkt celowania: pierwsze trafienie promienia z kamery (budynki, wrogowie, pojazdy).
@@ -990,13 +1005,13 @@ export class GameClient {
     const m = new THREE.Mesh(this.beaconGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     m.position.set(ev.x, heightAt(this.map, ev.x, ev.z) + 80, ev.z);
     this.scene.add(m);
-    this.beacons.push({ m, until: performance.now() / 1000 + Math.min(ev.ttl || 12, 30) });
+    this.beacons.push({ m, src: ev.src, until: this.gameSec() + Math.min(ev.ttl || 12, 30) });
   }
 
   addTracer(a, b) {
     const t = this.tracerPool[this.tracerK++ % TRACERS], pa = t.line.geometry.attributes.position;
     pa.setXYZ(0, a[0], a[1], a[2]); pa.setXYZ(1, b[0], b[1], b[2]); pa.needsUpdate = true;
-    t.line.visible = true; t.until = performance.now() / 1000 + 0.07;
+    t.line.visible = true; t.until = this.gameSec() + 0.07;
   }
 
   // ---------------------------------------------------------------- pętla
@@ -1004,10 +1019,12 @@ export class GameClient {
     if (!this.alive) return;
     requestAnimationFrame(this.loop);
     const nowMs = performance.now();
-    const dt = Math.min(0.05, (nowMs - this.lastFrame) / 1000); this.lastFrame = nowMs;
-    const now = nowMs / 1000;
+    const frame = nowMs - this.lastFrame, real = Math.min(0.05, frame / 1000); this.lastFrame = nowMs;
+    const k = slowK(this.endLeft(nowMs), this.setup.endSlowSec), dt = real * k; // v66: pod koniec gry świat zwalnia
+    this.lag += frame * (1 - k); this.frameSec = frame / 1000; // bez limitu 0,05 s – przy małej liczbie klatek auto też ma zdążyć wyhamować
+    const now = (nowMs - this.lag) / 1000;
     VIEW.k = Math.tan(70 * Math.PI / 360) / Math.tan(this.camera.fov * Math.PI / 360); // luneta
-    if (this.snap) this.step(dt, now);
+    if (this.snap) this.step(dt, now, real);
     for (const m of this.world.animated) if (m.userData.sh) m.userData.sh.uniforms.time.value = now;
     SWAY_TIME.value = now; SKY_TIME.value = now; if (this.roundT0 != null) setTrafficTime(now - this.roundT0);
     const t1 = performance.now();
@@ -1016,7 +1033,7 @@ export class GameClient {
     this.fx.render();
     const t2 = performance.now();
     this.perf.frame(t1 - nowMs, t2 - t1);
-    this.autoQuality(now);
+    this.autoQuality(nowMs / 1000);
   }
 
   // v52: gdy poziom jakości jest już dobrany, a nadal brakuje FPS, tryb automatyczny zmniejsza samą rozdzielczość obrazu 3D
@@ -1049,6 +1066,13 @@ export class GameClient {
     $('toasts')?.appendChild(el); setTimeout(() => el.remove(), 4500);
   }
 
+  // v66: w ostatnich sekundach auta, motocykle i łodzie same hamują – równo do zera w chwili końca gry
+  endBrake(inp, def) {
+    const left = this.endLeft(); if (left == null || left >= this.setup.endSlowSec || isAir(def)) return;
+    const L = this.local, f = brakeK(left, this.frameSec); inp.throttle = 0;
+    L.speed = (L.speed || 0) * f; if (L.vx != null) { L.vx *= f; L.vz *= f; }
+  }
+
   input() {
     const k = this.keys;
     const f = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
@@ -1063,7 +1087,7 @@ export class GameClient {
     };
   }
 
-  step(dt, now) {
+  step(dt, now, real = dt) { // real – prawdziwy czas klatki (kamera, HUD, wysyłka), dt i now – czas świata gry
     const myP = this.players.get(this.myId);
     const meS = this.snap.me;
     const stunned = meS.stun > 0;
@@ -1084,6 +1108,7 @@ export class GameClient {
         const px = this.local.x, pz = this.local.z, wasWet = this.local.splash;
         inp.dead = !!myVeh.fl; // v46: zalany silnik
         this.kombajn.towInput(inp); // v50: przyczepka
+        this.endBrake(inp, def);
         const impact = stepVehicle(this.local, def, inp, dt, this.map);
         if (def.tipper && (myVeh.tp || 0) > 0.05 && Math.abs(this.local.speed) > 2.5) { // podniesiona paka: tylko powolutku
           const f = 2.5 / Math.abs(this.local.speed); this.local.speed *= f; if (this.local.vx != null) { this.local.vx *= f; this.local.vz *= f; }
@@ -1145,7 +1170,8 @@ export class GameClient {
     if (myVeh && !this.local && meS.st === 'alive') { /* pasażer */ }
 
     // --- wysyłka stanu ---
-    if (now - this.lastSend >= 1 / SEND_HZ) {
+    const sendT = performance.now() / 1000;
+    if (sendT - this.lastSend >= 1 / SEND_HZ) {
       const L = this.driving ? this.local : this.me;
       const m = { t: 'st', seq: this.seq, x: +L.x.toFixed(2), y: +(L.y || 0).toFixed(2), z: +L.z.toFixed(2), yaw: +L.yaw.toFixed(3), speed: +(L.speed || 0).toFixed(2), lean: +(L.lean || 0).toFixed(2), pitch: +(L.pitch || 0).toFixed(2), roll: +(L.roll || 0).toFixed(2),
         jh: this.driving ? 0 : +(this.me.jh || 0).toFixed(2), cr: !this.driving && this.me.crouch ? 1 : 0, gl: !this.driving && this.me.glide ? 1 : 0, fl: !this.driving && this.me.fall ? 1 : 0,
@@ -1153,7 +1179,7 @@ export class GameClient {
         ld: this.me.ladder?.id, pc: this.me.perch?.i }; // v42: drabina, której się trzymam / billboard, na którego pomoście stoję
       // stojąc w miejscu nie wysyłamy tego samego co 50 ms – wystarczy raz na pół sekundy
       const sig = `${m.seq}|${m.x}|${m.y}|${m.z}|${m.yaw}|${m.speed}|${m.jh}|${m.cr}|${m.lean}|${m.pitch}|${m.roll}|${m.ld}|${m.pc}|${m.wl}|${m.tw}`;
-      if (sig !== this.lastSt || now - this.lastSend >= 0.5) { this.lastSend = now; this.lastSt = sig; this.net.send(m); }
+      if (sig !== this.lastSt || sendT - this.lastSend >= 0.5) { this.lastSend = sendT; this.lastSt = sig; this.net.send(m); }
     }
 
     if (this.mouseDown && !this.cctv.on) this.tryShoot(now);
@@ -1305,7 +1331,7 @@ export class GameClient {
 
     // --- kamera ---
     this.cctv.update();
-    if (this.cctv.on) this.cctv.pose(this.camera); else this.updateCamera(dt);
+    if (this.cctv.on) this.cctv.pose(this.camera); else this.updateCamera(real);
     const eye = this.cctv.eye; // moja postać albo kamera miejska
     // trafienie mnie: czerwony błysk na krawędziach ekranu i drgnięcie kamery; przy niskim HP pulsowanie
     { const hp = this.snap.me.hp;
@@ -1384,7 +1410,7 @@ export class GameClient {
     const mmS = this.snap.me;
     setMusicMood(mmS.ch || (this.snap.h || []).some((hh) => hh.by === this.myId) ? 2 : 1);
     this.reloadingUntil = this.reloadingUntil > now ? this.reloadingUntil : 0;
-    this.hud.update(dt);
+    this.hud.update(real);
     if (this.snap.me.w[this.snap.me.cur]) this.snap.me.w[this.snap.me.cur][0] = this.localMag;
     void inBase;
   }
@@ -1627,7 +1653,7 @@ export class GameClient {
     const target = _t.set(this.me.x, (this.camY ?? this.me.y) + h + swell, this.me.z).addScaledVector(right, shoulder);
     { const s = !v && this.players.get(this.myId)?.stepOff; if (s) { target.x += s.dx; target.y += s.dy; target.z += s.dz; } } // v55
     { // v50: przy wsiadaniu kamera płynnie przechodzi z postaci na pojazd
-      const F = this.camFrom, k = F ? (performance.now() / 1000 - F.t0) / F.len : 1;
+      const F = this.camFrom, k = F ? (this.gameSec() - F.t0) / F.len : 1;
       if (k < 1) { const e = k * k * (3 - 2 * k); target.lerp(_s3.set(F.x, F.y + 1.65, F.z).addScaledVector(right, 0.7), 1 - e); distC = 5.2 + (distC - 5.2) * e; } else this.camFrom = null;
       if (!v) this.camMe = { x: this.me.x, y: this.me.y, z: this.me.z };
     }

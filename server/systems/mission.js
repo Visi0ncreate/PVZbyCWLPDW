@@ -124,11 +124,11 @@ function finish(g, ok, why, crew = []) {
     g.stats.missions = (g.stats.missions || 0) + 1;
     g.stats.totalLoot += each * payees.length;
     g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Samolot wylądował na dachu ${why}! ${fmt(reward)} gotówki dla załogi (${payees.map((q) => q.name).join(', ')}) i paralotnie.`, ttl: 14 });
-    g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: `Skradziony samolot wylądował na dachu ${why} – złodzieje wygrali tę robotę.` });
+    g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'mission', text: `Skradziony samolot wylądował na dachu ${why} – złodzieje wygrali tę robotę.` });
   } else {
     g.stats.missionsFailed = (g.stats.missionsFailed || 0) + 1;
     g.notifyTeam(TEAMS.THIEVES, { kind: 'heistFail', text: `Robota dla Ślusarza nieudana: ${why}.` });
-    if (M.alerted || M.planeAlerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', text: `Akcja złodziei udaremniona: ${why}.` });
+    if (M.alerted || M.planeAlerted) g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'mission', text: `Akcja złodziei udaremniona: ${why}.` });
     payStopper(g, 'mission', 'Robota dla Ślusarza');
   }
   return true;
@@ -172,7 +172,7 @@ export function crowbarHit(g, p, ox, oy, oz, dx, dy, dz, range) {
     } else {
       M.stage = 'plane'; M.planeAlerted = true; M.emptySince = g.now;
       g.notifyTeam(TEAMS.THIEVES, { kind: 'mission', text: `${p.name} otworzył samolot! Leć nad Wieżę Zachodnią w Jaśle (zielony słup) – nad dachem samolot sam zaparkuje. Uważaj – każde uderzenie w budynek to wybuch!`, ttl: 16 });
-      g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text: 'ZGŁOSZENIE: złodzieje kradną samolot z pasa startowego na morzu! Samolot widać na mapie [M].', x: v.x, z: v.z, ttl: 40 });
+      g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'mission', text: 'ZGŁOSZENIE: złodzieje kradną samolot z pasa startowego na morzu! Samolot widać na mapie [M].', x: v.x, z: v.z, ttl: 40 });
     }
     return true;
   }
@@ -239,7 +239,7 @@ export function update(g, now) {
     if (!M.alerted && M.s >= def.length * g.cfg.missionAlertShare) {
       M.alerted = true;
       const drv = v.driver && g.players.get(v.driver);
-      g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', text: 'ZGŁOSZENIE: podejrzany bus przewozi tajny towar z portu do latarni morskiej! Trasa na mapie [M].', x: v.x, z: v.z, ttl: 40 });
+      g.notifyTeam(TEAMS.POLICE, { kind: 'missionAlert', src: 'mission', text: 'ZGŁOSZENIE: podejrzany bus przewozi tajny towar z portu do latarni morskiej! Trasa na mapie [M].', x: v.x, z: v.z, ttl: 40 });
       g.notifyTeam(TEAMS.THIEVES, { kind: 'warn', text: 'Ktoś doniósł policji o transporcie – policja zna trasę!' });
       if (drv) drv.flaggedUntil = Math.max(drv.flaggedUntil || 0, now + 8);
     }

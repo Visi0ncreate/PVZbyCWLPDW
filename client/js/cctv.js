@@ -23,11 +23,11 @@ export class CctvClient {
   // punkt, z którego patrzę: kamera miejska albo moja postać (wnętrza, deszcz i piętra jubilera zależą od niego)
   get eye() { if (!this.on) return this.g.me; const v = this.shot; return { x: v.x, y: v.floor || this.view ? v.ty : v.y, z: v.z }; }
   usable() { const g = this.g; return g.team === 'police' && g.snap?.me.st === 'alive' && !g.myVehicle && inCctvRoom(g.map, g.me); }
-  alarm(i) { const c = this.cams[i]; return c.jeweler ? !!this.g.snap?.jw?.al : (this.alarms.get(i) || 0) > performance.now() / 1000; }
+  alarm(i) { const c = this.cams[i]; return c.jeweler ? !!this.g.snap?.jw?.al : (this.alarms.get(i) || 0) > this.g.gameSec(); }
 
   onEvent(ev) {
     if (ev.tg == null) return; const c = this.cams.find((q) => q.tg === ev.tg); if (!c) return;
-    if (ev.kind === 'heistAlert') this.alarms.set(c.i, performance.now() / 1000 + ALARM_SEC); else if (ev.kind === 'heistEnd') this.alarms.delete(c.i);
+    if (ev.kind === 'heistAlert') this.alarms.set(c.i, this.g.gameSec() + ALARM_SEC); else if (ev.kind === 'heistEnd') this.alarms.delete(c.i);
   }
   context() {
     if (!this.usable()) return null; const c = this.cams.find((q) => this.alarm(q.i));

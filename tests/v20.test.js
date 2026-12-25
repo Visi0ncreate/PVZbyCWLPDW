@@ -121,7 +121,7 @@ test('schody [E] między piętrami, winda z 4. piętra na dach daje złodziejowi
   assert.equal(c.y, J.roofY); assert.ok(!game._inventory.hasItem(c, 'hangglider'));
 });
 
-test('lasery: trafienie = −HP i powrót na początek piętra; skok / kucnięcie przechodzi; policji nie ruszają', () => {
+test('lasery: trafienie = −HP i powrót na początek piętra; skok / kucnięcie przechodzi; policjanta trafiają tak samo (v66)', () => {
   const ctx = makeGame({ thieves: 1, police: 1 });
   const { game } = ctx;
   const low = J.lasers.find((l) => l.f === 3 && l.t === 'low'), high = J.lasers.find((l) => l.f === 3 && l.t === 'high');
@@ -144,7 +144,8 @@ test('lasery: trafienie = −HP i powrót na początek piętra; skok / kucnięci
   const c = put(ctx, 'c0', mid(high).x + 0.5, mid(high).z, 3);
   step(ctx, 'c0', mid(high).x, mid(high).z);
   ctx.advance(0.2);
-  assert.equal(c.hp, 100);
+  assert.equal(c.hp, 100 - game.cfg.jewelerLaserDamage, 'laser trafił policjanta');
+  assert.ok(Math.hypot(c.x - st.x, c.z - st.z) < 0.1 && c.y === J.levels[3], 'policjant też wraca na początek korytarza');
   // v23: ściana laserów na pół korytarza – zasłoniętą stroną nie przejdziesz (ani skokiem, ani na kucaka), wolną tak
   const wl = J.lasers.find((l) => l.t === 'wall'), ws = JW.laserSeg(J, wl), wx = (ws.ax + ws.bx) / 2, wz = (ws.az + ws.bz) / 2;
   const solo = { ...J, lasers: [wl] };
