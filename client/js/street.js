@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Geo, WHITE, Z4 } from './geo.js';
 import { lam } from './materials.js';
 import { streetClearance } from '/shared/traffic.js';
-import { streetPropsOf } from '/shared/street.js';
+import { streetPropsOf, TREE_BOX } from '/shared/street.js';
 import { leafGeo, flowerGeo, leafMaterial } from './shrubs.js';
 import { buildRoadside } from './roadside.js';
 
@@ -46,6 +46,8 @@ const MODELS = {
   hydrant: () => M([P(Cy(0.13, 0.15, 0.6, 9), 0xb3261e, 0, 0.3, 0), P(new THREE.SphereGeometry(0.14, 9, 5, 0, 6.3, 0, 1.6), 0xb3261e, 0, 0.6, 0), P(Cy(0.06, 0.06, 0.42, 7), 0xd9d9d9, 0, 0.42, 0, 0, 0, 1.57), P(Cy(0.18, 0.18, 0.06, 9), 0x7d1a14, 0, 0.03, 0)]),
   bollard: () => M([P(Cy(0.07, 0.08, 0.9, 8), IRON, 0, 0.45, 0), P(Cy(0.075, 0.075, 0.1, 8), 0xe8e8e8, 0, 0.74, 0), P(new THREE.SphereGeometry(0.08, 8, 5), IRON, 0, 0.92, 0)]),
   planter: () => M([P(B(1.5, 0.5, 0.6), 0x8f8a80, 0, 0.25, 0), P(B(1.36, 0.06, 0.46), 0x3b2b1e, 0, 0.5, 0)]), // rośliny: LEAFY niżej
+  // v72: kamienna skrzynia pod drzewem na bruku: cokół, ściany, jaśniejszy wieniec, ziemia
+  treeBox: () => { const w = TREE_BOX.w, h = TREE_BOX.h, e = w / 2 - 0.12, ring = (y, t, d, c) => [[0, e, w, d], [0, -e, w, d], [e, 0, d, w - d], [-e, 0, d, w - d]].map(([x, z, a, b]) => P(B(a, t, b), c, x, y, z)); return M([...ring(0.05, 0.1, 0.24, 0x6f6b63), ...ring(h / 2, h - 0.08, 0.18, 0x9a958c), ...ring(h - 0.05, 0.1, 0.24, 0xbdb8ad), P(B(w - 0.3, 0.05, w - 0.3), 0x3b2b1e, 0, TREE_BOX.soil, 0)]); },
   // sygnalizator: słup z głowicą i wysięgnik z drugą głowicą nad pasem (soczewki: roadside.js), przód = +Z, jezdnia po stronie −X
   signal: () => signalParts(3.35), signalHw: () => signalParts(4.9),
   post: () => M([P(Cy(0.035, 0.035, 3, 6), STEEL, 0, 1.5, 0)]),
@@ -121,7 +123,7 @@ export function buildStreets(root, map) {
     LOW = true; const far = leaf ? M(leaf(true)) : MODELS[k](); LOW = false;
     const im = new THREE.InstancedMesh(leaf ? M(leaf(false)) : MODELS[k](), leaf ? leafMaterial() : mtl, a.length / 4); im.userData.far = far; im.userData.farShadow = /lamp|signal|stop|column|parcel|billboard/i.test(k);
     for (let i = 0; i < a.length / 4; i++) im.setMatrixAt(i, m4.compose(v.set(a[i * 4], a[i * 4 + 1], a[i * 4 + 2]), q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, a[i * 4 + 3]), one));
-    im.castShadow = !/^pole(Not|Flo|Bin)|^roadFoot/.test(k); im.receiveShadow = true; im.userData.cull = /board/i.test(k) ? 'prop' : 'detail'; if (ids[k]) im.userData.ids = ids[k]; im.computeBoundingSphere(); root.add(im);
+    im.castShadow = !/^pole(Not|Flo|Bin)|^roadFoot/.test(k); im.receiveShadow = true; im.userData.cull = /board|treeBox/i.test(k) ? 'prop' : 'detail'; if (ids[k]) im.userData.ids = ids[k]; im.computeBoundingSphere(); root.add(im);
   }
   void WHITE;
 }

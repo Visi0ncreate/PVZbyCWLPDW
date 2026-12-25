@@ -490,6 +490,18 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - Auta graczy: policja wsiada do aut złodziei i odwrotnie, chyba że właściciel zamknął je kluczykami. Pojazdy misji są tylko dla złodziei.
 - Testy: `tests/v72-auta-kolizje.test.js`.
 
+### Nowości v72 – kółka napadów, rondo, drzewa na chodnikach
+
+- **Kółko napadu mieści się w budynku** we wszystkich 17 miejscach. Każdy cel ma własny promień (`r` w `map.targets`, 3,5–5,7 m zależnie od lokalu) zamiast wspólnych 7 m, więc napad robi się w środku, a nie z ulicy. Ta sama strefa służy do sprzedaży biżuterii w lombardzie.
+- **Zjazd z ronda do Słonecznej Doliny** dochodzi prosto do ulicy miasta (`SLONECZNA_RONDO` w `shared/island.js`). Rondo jest przesunięte o 19 m na zachód, na wprost ulicy.
+- **Drzewa na bruku** rosną tylko w kamiennych skrzyniach, najwyżej jedno na kwartał (`pavedTrees` w `shared/map.js`, model `treeBox`). Trawniki zostają bez zmian.
+- Testy: `tests/v72-kolka-rondo-drzewa.test.js`.
+
+### Nowa muzyka w menu
+
+- W menu i lobby gra nowy utwór „Nocny pościg” (synthwave, 100 BPM, 2:34, bez słyszalnego szwu na pętli) zamiast „Rulona”: `client/audio/nocny-poscig.mp3`. W trakcie rundy muzyka jest dalej generowana na żywo.
+- Utwór powstaje w całości ze skryptu `tools/music/menu_theme.py` (bez sampli i cudzych nagrań). Zmiana tempa lub długości w skrypcie wymaga poprawienia `MENU_LOOP_SEC` w `client/js/music.js`. Testy: `tests/muzyka-menu.test.js`.
+
 ### Nowości v71 – własne klawisze
 - **Ustawienia → Klawisze:** każda czynność ma dwa pola. Kliknięcie pola czeka na klawisz albo przycisk myszy (lewy: kliknij to samo pole drugi raz), Esc anuluje, Delete usuwa. „Przywróć domyślne” w tej zakładce cofa tylko klawisze.
 - Ten sam klawisz może robić co innego pieszo, w aucie i w powietrzu. Gdy jest zajęty w tym samym miejscu, czynności zamieniają się klawiszami, a jeśli się nie da – pole starej czynności zostaje puste (czerwona ramka).

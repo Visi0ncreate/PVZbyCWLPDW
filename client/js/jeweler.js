@@ -273,7 +273,7 @@ export class JewelerClient {
   lootValue() { const cv = this.g.setup?.jewelerCrateValue ?? 1000; return (this.g.snap?.me?.inv || []).reduce((v, e) => v + (e ? e[1] * JW.jewelPrice(e[0], cv) : 0), 0); }
   pawnContext() {
     const g = this.g, v = g.team === 'thieves' ? this.lootValue() : 0; if (!v) return null;
-    const t = g.map.targets.find((q) => q.type === 'pawn' && dist(g.me.x, g.me.z, q.x, q.z) <= g.setup.heistRadius && sameFloor(g.me, q));
+    const t = g.map.targets.find((q) => q.type === 'pawn' && dist(g.me.x, g.me.z, q.x, q.z) <= q.r && sameFloor(g.me, q));
     if (!t || g.heistByTarget.get(t.id)) return null;
     return { text: `[E] ${t.name} – sprzedaj biżuterię za ${fmtM(v)}`, action: () => g.net.send({ t: 'pawn' }) };
   }

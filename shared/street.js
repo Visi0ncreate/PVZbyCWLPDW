@@ -18,6 +18,7 @@ function layout(map) {
   const put = {}, ads = []; const add = (k, x, y, z, yaw = 0) => { (put[k] ||= []).push(x, y, z, yaw); };
   const hwy = map.roadLines.map((l) => l.pts), { nearHwy, busy } = streetClearance(map); // nie zastawiamy wejść, witryn ani szos
   const taken = trafficOf(map).stops.map((q) => [q.x, q.z, 3.4]); // rekwizyty nie stoją jeden w drugim; wiaty mają pierwszeństwo
+  for (const t of map.trees) if (t.box) { add('treeBox', t.x, t.y - TREE_BOX.soil, t.z); taken.push([t.x, t.z, 1.6]); } // v72: drzewa na bruku stoją w skrzyniach
   map.sidewalks.forEach((s, id) => {
     const t = map.towns[s.town], type = t.districts.find((d) => Math.abs((s.x0 + s.x1) / 2 - d.cx) <= d.hw && Math.abs((s.z0 + s.z1) / 2 - d.cz) <= d.hd)?.type || 'downtown', top = s.y + 0.16;
     const m = 0.7, E = [[0, 1], [1, 0], [0, -1], [-1, 0]]; // krawędzie kwartału, przód rekwizytu do ulicy
@@ -77,7 +78,7 @@ export const SMASH = {
   bench: { min: 4, w: 0.09, h: 0.85, fly: 0.28 }, bin: { min: 2, w: 0.04, h: 0.9, fly: 0.5 }, planter: { min: 6, w: 0.25, h: 0.6, fly: 0.12 }, wheelie: { min: 2, w: 0.05, h: 1.05, fly: 0.4 }, recycle: { min: 6, w: 0.3, h: 1.25, fly: 0.12 },
   cabinet: { min: 5, w: 0.12, h: 1.2 }, bikes: { min: 3, w: 0.06, h: 0.95, fly: 0.3 }, roadBench: { min: 4, w: 0.09, h: 0.85 }, roadCabinet: { min: 5, w: 0.12, h: 1.3 }, roadBike: { min: 2, w: 0.03, h: 0.95, fly: 0.4 },
 };
-const CAR_SOLID = new Set(['stop', 'citylight', 'column', 'parcel', 'roadShrine', 'billboard']);
+const CAR_SOLID = new Set(['treeBox', 'stop', 'citylight', 'column', 'parcel', 'roadShrine', 'billboard']);
 // v52: o ok. 20% mniej drobiazgów w miastach (wydajność). Ułamek = ile sztuk zostaje, równo rozłożone; ławki, donice, skrzynki,
 // kontenery na surowce i wiaty (na nich się staje i za nimi chowa) oraz latarnie i światła zostają wszystkie.
 export const KEEP = { poleNotices: 0.25, poleBaskets: 0.5, poleBin: 0.5, bollard: 0.67, wheelie: 0.67, bin: 0.8 };
@@ -104,9 +105,10 @@ function nearLine(pts, x, z) { let m = 1e9; for (let i = 1; i < pts.length; i++)
 
 // ------------------------------------------------------------------ przeszkody dla pieszych
 // Bryły modeli: [x, z, szerokość, głębokość, wysokość, 1 = da się na tym stanąć] w układzie rekwizytu (przód = +Z).
+export const TREE_BOX = { w: 2, h: 0.55, soil: 0.45 }; // v72: skrzynia pod drzewem na bruku: bok, wysokość ścian, poziom ziemi
 const BOXES = {
   lamp: [[0, 0, 0.34, 0.34, 6.4]], roadLamp: [[0, 0, 0.36, 0.36, 7.6]], signal: [[0, 0, 0.36, 0.36, 5.8]], signalHw: [[0, 0, 0.36, 0.36, 5.8]], post: [[0, 0, 0.12, 0.12, 3]], boardPosts: [[-1.2, 0, 0.14, 0.14, 3.4], [1.2, 0, 0.14, 0.14, 3.4]],
-  bench: [[0, 0.02, 1.7, 0.54, 0.48, 1], [0, -0.31, 1.7, 0.1, 0.88]], bin: [[0, 0, 0.5, 0.5, 0.9, 1]], hydrant: [[0, 0, 0.32, 0.32, 0.72, 1]], bollard: [[0, 0, 0.16, 0.16, 0.98]], planter: [[0, 0, 1.5, 0.6, 0.53, 1]],
+  bench: [[0, 0.02, 1.7, 0.54, 0.48, 1], [0, -0.31, 1.7, 0.1, 0.88]], bin: [[0, 0, 0.5, 0.5, 0.9, 1]], hydrant: [[0, 0, 0.32, 0.32, 0.72, 1]], bollard: [[0, 0, 0.16, 0.16, 0.98]], planter: [[0, 0, 1.5, 0.6, 0.53, 1]], treeBox: [[0, 0, TREE_BOX.w, TREE_BOX.w, TREE_BOX.h, 1]],
   stop: [[0, -0.6, 3.4, 0.1, 2.45], [-1.65, -0.1, 0.1, 1.05, 2.45], [-0.3, -0.32, 2.3, 0.4, 0.5, 1], [1.68, 0, 0.16, 1.2, 2.3]], citylight: [[0, 0, 1.34, 0.24, 2.53]], column: [[0, 0, 1.15, 1.15, 3]],
   recycle: [[0, 0, 3.6, 0.92, 1.27, 1]], wheelie: [[0, 0, 1.32, 0.7, 1.08, 1]], parcel: [[0, 0.05, 3.05, 0.75, 2.28]], bikes: [[0, 0, 2, 1.3, 0.9]], cabinet: [[0, 0, 1.04, 0.4, 1.24, 1]], delineator: [[0, 0, 0.12, 0.1, 0.95]],
   poleFlowers: [[0, 0, 1, 1, 0.36, 1]], roadBench: [[1.7, -0.5, 1.7, 0.5, 0.48, 1], [1.7, -0.77, 1.7, 0.1, 0.88], [3.05, -0.5, 0.45, 0.45, 0.76, 1]], roadCabinet: [[1.3, -0.5, 1.06, 0.46, 1.3, 1]], roadShrine: [[2, -1, 0.92, 0.92, 2.3]],
