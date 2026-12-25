@@ -84,7 +84,7 @@ export function buildWorld(map, myTeam) {
     const label = boardSprite(tg.shortName, { color: bg, scale: tg.townId == null ? 2 : 1.4 });
     label.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + (tg.townId == null ? 5.6 : 4.3), b.z + fz * (b.d / 2 + 0.6)); root.add(signBoard(label, fx, fz, (fx ? b.d : b.w) * 0.94));
     const icon = placeSign(tg.shortName, { icon: big ? 'sredni-napad' : 'maly-napad', sub: big ? 'ŚREDNI NAPAD' : 'MAŁY NAPAD', accent: big ? '#ffb020' : '#4ade80', scale: 2.3 }); icon.position.set(b.x, b.y0 + b.h + 2.6, b.z); root.add(icon);
-    const ring = new THREE.Mesh(new THREE.RingGeometry((map.heistRadius || 7) - 0.6, map.heistRadius || 7, 40), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.6, depthWrite: false }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(tg.r - 0.35, tg.r, 40), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.6, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(tg.x, (tg.y ?? 0) + 0.245, tg.z);
     root.add(ring); rings.set(tg.id, ring);
   }
