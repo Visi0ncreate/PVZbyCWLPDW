@@ -169,7 +169,7 @@ export class Shop {
       ${v.onroad ? stat('Na ulicy', v.maxSpeed * v.onroad, 260, `${Math.round(v.maxSpeed * v.onroad)} km/h`) : ''}
       ${stat('Przyspieszenie', v.accel, 16, v.accel.toFixed(1) + plus(v.accel, v0.accel))}
       ${stat('Prowadzenie', v.handling, 1, Math.round(v.handling * 100) + '%')}
-      ${stat('Wytrzymałość', v.hp, 700, v.hp + plus(v.hp, v0.hp))}
+      ${stat('Wytrzymałość', v.hp, 800, v.hp + plus(v.hp, v0.hp))}
       ${stat('Miejsca', v.seats, 8, v.seats)}
       ${stat('Teren', v.offroad, 1, Math.round(v.offroad * 100) + '%')}
       <div class="row">

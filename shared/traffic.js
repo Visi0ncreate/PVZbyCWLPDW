@@ -149,6 +149,10 @@ function placeStops(map, t) {
 }
 
 // ------------------------------------------------------------------ tory jazdy
+// v70: łącznik – odcinek między dwoma skrzyżowaniami tak bliskimi, że auto (autobus) nie zmieści się na nim przed linią zatrzymania.
+// Taka para działa jak jedno skrzyżowanie: auto wjeżdża dopiero, gdy może przejechać oba (npcsim.js), a na łączniku nie ma świateł (roadside.js).
+const LINK_FIT = Math.max(...CIV_TYPES.map((t) => t.len)) + 1.5;
+export const isLink = (e) => e.a.arms.length >= 3 && e.b.arms.length >= 3 && [armAt(e.a, e), armAt(e.b, e)].some((a, i, A) => e.len - a.stop - A[1 - i].T < LINK_FIT);
 export const armAt = (n, e) => n.arms.find((a) => a.e === e);
 // Pas ruchu krawędzi w danym kierunku (prawa strona): prosta od końca łuku do początku następnego.
 export function laneOf(t, e, fwd) {
@@ -157,6 +161,7 @@ export function laneOf(t, e, fwd) {
   const T0 = A.T, len = Math.max(0.5, e.len - A.T - B.T);
   l = { e, fwd, from, to, dx, dz, arm: B, yaw: Math.atan2(dx, dz), len, limit: e.limit, x0: from.x + dx * T0 - dz * o, z0: from.z + dz * T0 + dx * o,
     stopS: e.len - T0 - B.stop, stops: e.stops.filter((s) => s.fwd === fwd).map((s) => s.s - T0), turns: new Map() };
+  l.link = isLink(e);
   l.x1 = l.x0 + dx * len; l.z1 = l.z0 + dz * len;
   t.lanes.set(key, l); return l;
 }

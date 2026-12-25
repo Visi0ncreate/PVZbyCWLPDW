@@ -25,7 +25,7 @@ import { slowK, brakeK } from '/shared/slowmo.js';
 import { Breakables } from './breakables.js';
 import { roadsideTouching } from '/shared/roadside.js';
 import { smashOf } from '/shared/smash.js';
-import { bodyOf, hitBodies, slideStep } from '/shared/collide.js';
+import { bodyOf, hitBodies, pushFromCar, slideStep } from '/shared/collide.js';
 import { buildWorld, textSprite, SWAY_TIME } from './world.js';
 import { SKY_TIME, HORIZON, makeEnvironment } from './sky.js';
 import { Rain, RAIN, RAIN_HORIZON } from './rain.js';
@@ -1714,13 +1714,16 @@ export class GameClient {
     for (const v of this.vehicles.values()) {
       if (this.alt(v) > 2 || this.me.y - v.y > 4.5 || underCar(this.me, v)) continue; // v68: auto na parkingu nad piwnicą albo na moście nie rozpycha tych, co są pod spodem
       if (v.def.kind === 'car' || v.def.kind === 'moto') { // v66: prawdziwy obrys, a nie koło
-        const { hw, hl } = vehicleSize(v.def), s = Math.sin(v.yaw), c = Math.cos(v.yaw), dx = this.me.x - v.x, dz = this.me.z - v.z, u = dx * c - dz * s, w = dx * s + dz * c, eu = hw + 0.4 - Math.abs(u), ew = hl + 0.4 - Math.abs(w);
-        if (eu > 0 && ew > 0) { const nu = eu < ew ? Math.sign(u || 1) * (hw + 0.4) : u, nw = eu < ew ? w : Math.sign(w || 1) * (hl + 0.4); this.me.x = v.x + nu * c + nw * s; this.me.z = v.z - nu * s + nw * c; }
+        const q = pushFromCar(this.me.x, this.me.z, v, vehicleSize(v.def)); if (q) Object.assign(this.me, q);
         continue;
       }
       const rr = vehicleRadius(v.def) * 0.75 + 0.4;
       const d = dist(this.me.x, this.me.z, v.x, v.z);
       if (d < rr && d > 1e-3) { this.me.x = v.x + ((this.me.x - v.x) / d) * rr; this.me.z = v.z + ((this.me.z - v.z) / d) * rr; }
+    }
+    for (const c of this.npcs.liveCars(this.gameSec())) { // v70: auta NPC też są twarde, nie da się wejść do środka
+      if (Math.abs(this.me.y - c.y) > 4) continue; // na moście nad autem albo w piwnicy pod nim
+      const q = pushFromCar(this.me.x, this.me.z, c, { hw: c.def.type.wid / 2, hl: c.def.type.len / 2 }); if (q) Object.assign(this.me, q);
     }
     const res = resolveCircle(this.map, this.me.x, this.me.z, 0.5, this.me.y + 0.5);
     this.me.x = res.x; this.me.z = res.z;
