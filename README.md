@@ -647,6 +647,12 @@ Host wybiera tryb w lobby przed startem (lista: `MODES` w `shared/config.js`):
 - **Bez dodatkowego obciążenia**: jedna osoba to nadal jedno rysowanie i podobna liczba trójkątów co wcześniej, z daleka działa uproszczona wersja (ok. 5 razy mniej trójkątów).
 - Model `client/models/civ.glb` buduje `tools/characters/real/civ.py` (dane MakeHuman, CC0), postać składa `client/js/people.js`. Podgląd: `/dev/postacie.html`. Testy: `tests/v66-przechodnie.test.js`.
 
+### Nowości v69 – auta stają za sobą
+
+- **Światła, skrzyżowania i przystanki**: gdy przed linią stoi już auto (gracza, rozbite albo radiowóz), auto NPC staje za nim i czeka. Wcześniej zjeżdżało na przeciwny pas i stawało obok. Gdy ma wolną drogę, nadal je omija (`leadBefore` w `shared/overtake.js`). Drugi autobus na przystanku staje za pierwszym.
+- **Radiowozy NPC** (tryb z ekipami): przy końcu pościgu hamują przed autem z przodu, także na zjeździe i na lewym pasie, a w zatorze nie przenikają przez auta po 3 s. Gdy cel jest blisko, policjanci wysiadają i biegną (`ahead`, `mind` w `server/systems/npcPolice.js`).
+- Testy: `tests/v69-stawanie.test.js`.
+
 ### Nowości v64 – auta, salon i roślinki
 
 - **Auta NPC omijają przeszkody** (`shared/overtake.js`, `shared/npcsim.js`): stojące auto objeżdżają drugim pasem, gdy nic nie jedzie z naprzeciwka. Przed pieszymi nadal hamują, a kolejki na światłach nie wyprzedzają. Po stłuczce ruszają po 0,6–2 s.

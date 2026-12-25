@@ -4,7 +4,7 @@
 // Zgłoszenia (alarm napadu, misja, fotoradar) dostają tak samo, jak dostaliby je gracze: przez g.notifyTeam('police', …).
 // Jazda: po pasach grafu ulic (shared/traffic.js), a w pościgu poza drogą – swobodnie, z omijaniem ścian i wody.
 import { trafficOf, laneOf, laneExits, turnOf, turnPose } from '../../shared/traffic.js';
-import { VEHICLE_BY_ID, vehicleRadius, canWindowShoot, windowSeat, windowPos, windowAimOk } from '../../shared/vehicles.js';
+import { VEHICLE_BY_ID, vehicleSize, canWindowShoot, windowSeat, windowPos, windowAimOk } from '../../shared/vehicles.js';
 import { heightAt, resolveCircle, DEEP_WATER } from '../../shared/map.js';
 import { WEAPON_BY_ID } from '../../shared/weapons.js';
 import { TEAMS } from '../../shared/config.js';
@@ -14,7 +14,7 @@ const CARS = ['p_sedan', 'p_compact', 'p_suv', 'p_sedan', 'p_coupe', 'p_compact'
 const NAMES = ['Kowalik', 'Mazur', 'Wrona', 'Dudek', 'Zając', 'Pawlik', 'Sikora', 'Baran', 'Lis', 'Kozioł', 'Gil', 'Kruk'];
 const GUN = 'glock';
 const RUN = 5.4, WALK = 1.6;          // m/s – bieg w pościgu, spokojny chód
-const SIREN = { street: 17, road: 31 }, ACC = 6.5, BRAKE = 9; // m/s, m/s²
+const SIREN = { street: 17, road: 31 }, ACC = 6.5, BRAKE = 9, BRAKE_MAX = 16; // m/s, m/s²
 const DISMOUNT = 32, REMOUNT = 60;    // m – kiedy policjanci wysiadają i kiedy wracają do auta
 const GIVE_UP = 15;                   // s bez kontaktu – patrol traci trop
 const AIM_ARC = 1.85;                 // policjant wychyla się z okna także w przód (gracz: WINDOW_ARC)
@@ -211,29 +211,40 @@ function setPose(g, v, x, z, yaw, speed, ease = 1) {
 // Najbliższa przeszkoda na torze jazdy: auta cywilne, pojazdy graczy i ludzie na jezdni.
 function ahead(g, v, reach, off = 0) {
   const sx = Math.sin(v.yaw), sz = Math.cos(v.yaw), ox = v.x - sz * off, oz = v.z + sx * off; let best = Infinity, sp = 0;
-  const test = (x, z, r, vx, vz) => {
-    const dx = x - ox, dz = z - oz, f = dx * sx + dz * sz, s = Math.abs(-dx * sz + dz * sx);
-    if (f > 0.5 && f - r < best && f < reach + r && s < r + 1.05) { best = f - r; sp = Math.max(0, vx * sx + vz * sz); }
+  // hl, hw – połowa długości i szerokości przeszkody (v69: prawdziwy obrys, bo autobus jest dużo dłuższy niż auto)
+  const test = (x, z, yaw, hl, hw, speed) => {
+    const dx = x - ox, dz = z - oz, f = dx * sx + dz * sz, s = Math.abs(-dx * sz + dz * sx), cos = Math.cos(yaw - v.yaw), a = Math.abs(cos), b = Math.sqrt(Math.max(0, 1 - a * a));
+    const al = a * hl + b * hw, bl = b * hl + a * hw;
+    if (f > 0.5 && f - al < best && f < reach + al && s < bl + 1.15) { best = f - al; sp = Math.max(0, speed * cos); }
   };
-  for (const c of g.npcs.cars) if (c.state !== 'gone' && Math.abs(c.x - v.x) < reach + 4 && Math.abs(c.z - v.z) < reach + 4) test(c.x, c.z, 1.6, Math.sin(c.yaw) * (c.speed || 0), Math.cos(c.yaw) * (c.speed || 0));
-  for (const o of g.vehicles.values()) if (o !== v && Math.abs(o.y - v.y) < 3) test(o.x, o.z, vehicleRadius(VEHICLE_BY_ID[o.def]) * 0.75, Math.sin(o.yaw) * o.speed, Math.cos(o.yaw) * o.speed);
-  for (const p of g.players.values()) if (!p.vehicleId && p.connected && p.state !== 'jailed' && Math.abs(p.y - v.y) < 2) test(p.x, p.z, 0.5, 0, 0);
+  for (const c of g.npcs.cars) if (!(c.wreckUntil > g.now) && Math.abs(c.x - v.x) < reach + 8 && Math.abs(c.z - v.z) < reach + 8) test(c.x, c.z, c.yaw, c.half, c.type.wid / 2, c.speed || 0);
+  for (const o of g.vehicles.values()) if (o !== v && Math.abs(o.y - v.y) < 3 + 0.2 * dist(o.x, o.z, v.x, v.z)) { // na zjeździe auto w oddali jest dużo niżej
+    const { hl, hw } = vehicleSize(VEHICLE_BY_ID[o.def]); test(o.x, o.z, o.yaw, hl, hw, o.speed || 0);
+  }
+  for (const p of g.players.values()) if (!p.vehicleId && p.connected && p.state !== 'jailed' && Math.abs(p.y - v.y) < 2) test(p.x, p.z, 0, 0.5, 0.5, 0);
   return { d: best - 2.3, sp };
 }
-function steerSpeed(u, want, dt) { u.speed = want > u.speed ? Math.min(want, u.speed + ACC * dt) : Math.max(want, u.speed - BRAKE * dt); }
+const reachOf = (u) => 8 + Math.max(u.speed * 1.4, u.speed * u.speed / 10); // jak daleko patrzy: co najmniej droga hamowania
+function steerSpeed(u, want, dt, brake = BRAKE) { u.speed = want > u.speed ? Math.min(want, u.speed + ACC * dt) : Math.max(want, u.speed - brake * dt); }
+// v69: najwyższa prędkość, przy której patrol zdąży stanąć za przeszkodą (a = ahead()), i jak mocno musi hamować, gdy jest już za blisko
+const safeSpeed = (a) => a.d < 1.2 ? 0 : Math.sqrt(a.sp * a.sp + 2 * 5 * Math.max(0, a.d - 1.5));
+const brakeFor = (u, a) => clamp((u.speed * u.speed - a.sp * a.sp) / (2 * Math.max(0.3, a.d - 0.5)), BRAKE, BRAKE_MAX);
+
 
 // Prędkość ze względu na ruch na drodze; na syrenie patrol omija stojących lewym pasem.
 function mind(g, u, v, want, dt, siren) {
-  const reach = 8 + u.speed * 1.4, a = u.ghostUntil > g.now ? { d: Infinity, sp: 0 } : ahead(g, v, reach);
-  let lat = 0;
+  const reach = reachOf(u), a = u.ghostUntil > g.now ? { d: Infinity, sp: 0 } : ahead(g, v, reach);
+  let lat = 0; u.brake = BRAKE;
   if (siren && !u.turn && a.d < reach && a.sp < want * 0.7) {
     const left = -u.lane.e.w / 2;
     if (u.lat < left / 2 || ahead(g, v, reach + 12, left - u.lat).d > reach) lat = left;
-  } else if (u.lat < -0.5 && ahead(g, v, 14, -u.lat).d < 8) lat = -u.lane.e.w / 2; // jeszcze mija
+  } else if (u.lat < -0.5 && ahead(g, v, reach, -u.lat).d < 8 + u.speed * u.speed / 12) lat = -u.lane.e.w / 2; // jeszcze mija
   if (u.lat !== lat) u.lat += clamp(lat - u.lat, -4.5 * dt, 4.5 * dt) * Math.min(1, u.speed / 4 + 0.15);
-  if (a.d < reach && !(lat < 0 && u.lat < lat * 0.6)) want = Math.min(want, a.d < 1.2 ? 0 : a.sp + Math.sqrt(2 * 5 * Math.max(0, a.d - 1.5)));
-  // zator nie może zatrzymać patrolu na zawsze
-  if (want < 0.5 && a.d < 3) { u.jam = (u.jam || 0) + dt; if (u.jam > (siren ? 3 : 9)) { u.ghostUntil = g.now + 2.5; u.jam = 0; } } else u.jam = 0;
+  // hamuje przed autem na swoim torze i przed tym, które stoi na pasie, na który zjeżdża (v69)
+  const b = a.d === Infinity || Math.abs(lat - u.lat) < 0.3 ? a : ahead(g, v, reach, lat - u.lat), past = lat < 0 && u.lat < lat * 0.6 && b !== a;
+  for (const o of past ? [b] : [a, b]) if (o.d < reach) { want = Math.min(want, safeSpeed(o)); u.brake = Math.max(u.brake, brakeFor(u, o)); }
+  // zator nie może zatrzymać patrolu na zawsze; przenika przez auta dopiero, gdy nikt tego nie widzi albo gdy stoi bardzo długo (v69)
+  if (want < 0.5 && a.d < 3) { u.jam = (u.jam || 0) + dt; if (u.jam > (nearestPlayer(g, v.x, v.z) < 130 ? 30 : siren ? 3 : 9)) { u.ghostUntil = g.now + 2.5; u.jam = 0; } } else u.jam = 0;
   return want;
 }
 
@@ -252,7 +263,7 @@ function driveLane(g, u, v, dt, want, siren) {
     if (!next) want = Math.min(want, Math.sqrt(2 * 5 * Math.max(0, u.stopS - u.s - 0.5)));
   }
   want = mind(g, u, v, want, dt, siren);
-  steerSpeed(u, want, dt);
+  steerSpeed(u, want, dt, u.brake);
   let m = u.speed * dt;
   for (let k = 0; k < 4 && m > 0; k++) {
     if (u.turn) {
@@ -285,7 +296,7 @@ function driveFree(g, u, v, dt, tx, tz, want, near, vt = 0) { // vt – prędko�
   const da = angle(yaw - v.yaw), d = dist(v.x, v.z, tx, tz);
   v.yaw = angle(v.yaw + clamp(da, -1, 1) * Math.min(1, 0.35 + sp / 8) * 2.6 * dt);
   want = Math.min(want, Math.abs(da) > 0.8 ? 5 : 40, d < near ? vt * 0.8 : vt + Math.sqrt(2 * 5 * (d - near)) + 1);
-  steerSpeed(u, mind(g, u, v, want, dt, true), dt); u.lat = 0;
+  want = mind(g, u, v, want, dt, true); steerSpeed(u, want, dt, u.brake); u.lat = 0;
   const nx = v.x + Math.sin(v.yaw) * u.speed * dt, nz = v.z + Math.cos(v.yaw) * u.speed * dt, h = heightAt(g.map, nx, nz), q = resolveCircle(g.map, nx, nz, 1.25, h + 0.4);
   const blocked = h < DEEP_WATER + 0.5 || dist(q.x, q.z, v.x, v.z) < u.speed * dt * 0.3;
   if (blocked) u.speed *= 0.5;
@@ -409,7 +420,8 @@ function chase(g, u, v, p, inside, dt) {
   const now = g.now, pv = p.vehicleId && g.vehicles.get(p.vehicleId), d = dist(v.x, v.z, p.x, p.z), ps = Math.abs((pv || p).speed || 0), slow = !pv || ps < 3;
   const flying = p.y - heightAt(g.map, p.x, p.z) > 6 || heightAt(g.map, p.x, p.z) < DEEP_WATER;
   if (now >= (u.offAt || 0)) { u.offAt = now + 0.5; u.off = laneAt(g, p.x, p.z).d; }
-  if (slow && d < DISMOUNT && (u.sight || d < 14)) { steerSpeed(u, 0, dt); if (u.speed < 1.5) return dismount(g, u, v); return coast(g, u, v, dt); }
+  if (slow && d < DISMOUNT && (u.sight || d < 14)) { steerSpeed(u, 0, dt, brakeFor(u, ahead(g, v, reachOf(u)))); if (u.speed < 1.5) return dismount(g, u, v); return coast(g, u, v, dt); }
+  if (slow && d < 70 && u.jam > 2) return dismount(g, u, v); // v69: stoi za innym autem blisko celu – dalej pieszo
   for (const c of inside) if (c.id !== v.driver && u.sight && d < 45) fire(g, c, p, v);
   const top = u.lane.e.street && !u.free ? SIREN.street + (d > 40 ? 5 : 0) : SIREN.road, want = d < 30 ? Math.min(top, ps + 5) : top;
   // cel zjechał z drogi i jest blisko → jedzie za nim na przełaj; wrócił na drogę daleko → też wraca na pas
