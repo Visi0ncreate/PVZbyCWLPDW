@@ -112,7 +112,7 @@ test('misja: oddanie busa przy latarni (v19: bez nagrody – dalej łódź i sam
   P('t0').x = 0; P('t0').z = 0;
   advance(game.cfg.missionSeaAbandonSec + 1, 0.5);
   assert.equal(game.mission.state, 'idle');
-  advance(198, 0.5);
+  advance(game.cfg.missionFailSec - 2, 0.5);
   assert.equal(startMission(ctx), null);
   advance(3, 0.5);
   assert.ok(startMission(ctx));
@@ -126,7 +126,7 @@ test('misja: zniszczony bus = porażka i przerwa', () => {
   advance(0.1);
   assert.equal(game.mission.state, 'idle');
   assert.equal(game.teamBank, 0);
-  assert.ok(game.mission.readyAt > game.now + 190);
+  assert.ok(game.mission.readyAt > game.now + game.cfg.missionFailSec - 10);
 });
 
 test('złodzieje startują w losowych kryjówkach (nie zawsze #1)', () => {

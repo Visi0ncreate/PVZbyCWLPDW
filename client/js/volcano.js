@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { heightAt } from '/shared/map.js';
 import { dist } from '/shared/geom.js';
+import { fmtWait } from '/shared/config.js';
 import { VEHICLE_BY_ID } from '/shared/vehicles.js';
 import { textSprite } from './world.js';
 import { buildCharacter, setCharacterWeapon, blobShadow, buildArtur, setTipperPose } from './models.js';
@@ -199,9 +200,9 @@ export class VolcanoClient {
     const g = this.g, vc = this.vc || {}, vm = this.vm || {}, S = g.setup, VM = this.VM;
     $('missionModal').querySelector('h2').textContent = 'Artur do wulkanu';
     let status, can = false;
-    if (vc.st === 2) status = 'Artur już nie wróci. Zniżka −20% działa do końca rundy!';
+    if (vc.st === 2) status = `Artur w wulkanie, zniżka działa do końca rundy. Następne zlecenie za ${fmtWait(vm.cd)}.`;
     else if (vc.st === 1) status = vm.by === g.myId ? 'Wywrotka jest twoja – stoi w garażu za właścicielem.' : 'Ktoś z twojej drużyny już prowadzi to zlecenie.';
-    else if (vm.cd > 0) status = `Właściciel szuka kluczyków – wróć za ${vm.cd} s.`;
+    else if (vm.cd > 0) status = `Właściciel szuka kluczyków – wróć za ${fmtWait(vm.cd)}.`;
     else { status = 'Wywrotka czeka. Bierzesz?'; can = true; }
     const km = ((VM.a.length + VM.b.length) / 1000).toFixed(1);
     $('missionBody').innerHTML = `<p class="mission-quote">„Artur z Bieździadki znowu mi zalazł za skórę. Weź moją wywrotkę, zgarnij go spod szopy, połóż na pace i zawieź w Tatry, nad sam krater. Stań tyłem do wulkanu i podnieś pakę – resztę załatwi grawitacja.”</p>

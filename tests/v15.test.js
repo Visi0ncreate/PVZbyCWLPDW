@@ -126,7 +126,7 @@ test('niosący powalony → Artur na ziemi; policjant go odbija = porażka, wywr
   assert.equal(P('c0').money - cop0, 15000, 'v24: nagroda za udaremnienie misji');
   assert.equal(game.volcano.mam.at, 'shed');
   assert.equal(game.volcano.truckId, null);
-  advance(game.cfg.volcanoCooldownSec + 1);
+  advance(game.cfg.missionFailSec + 1);
   const v = game.vehicles.get(game.volcano.truckId);
   assert.ok(v && v.locked, 'nowa zamknięta wywrotka w garażu');
 });

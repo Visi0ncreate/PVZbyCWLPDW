@@ -84,7 +84,7 @@ test('walka: rywala można trafić, swojego nie; dobicie daje 30% gotówki, powr
   advance(1.5); assert.equal(P('a0').state, 'alive'); assert.equal(g.homeOf(P('a0')), g.map.thiefBases[CREWS[0].base]); assert.ok(g.isInBase(P('a0')));
 });
 
-test('misje: zlecenie robi jedna ekipa naraz, misja „raz na rundę” wraca dla pozostałych', () => {
+test('misje: zlecenie robi jedna ekipa naraz, zrobiona misja wraca najpierw dla pozostałych', () => {
   const { game: g, place, P, evs, advance } = game();
   const n = g.map.lysy?.npc || g.map.lysyMission?.npc || Object.values(g.map).find((v) => v?.boards && v?.npc)?.npc; assert.ok(n);
   const go = (id) => { const p = place(id, n.x, n.z); if (n.y != null) p.y = n.y; };
@@ -97,7 +97,7 @@ test('misje: zlecenie robi jedna ekipa naraz, misja „raz na rundę” wraca dl
   assert.ok(g.banks[0] > 0); assert.equal(g.banks[1], 0);
   advance(g.cfg.crewMissionReopenSec + 1, 0.25); assert.equal(g.lysy.state, 'idle');
   go('a0'); go('b0');
-  g.handle('a0', { t: 'lysy', a: 'accept' }); assert.equal(g.lysy.state, 'idle', 'druga runda tej samej ekipy odpada');
+  g.handle('a0', { t: 'lysy', a: 'accept' }); assert.equal(g.lysy.state, 'idle', 'ta sama ekipa musi poczekać');
   g.handle('b0', { t: 'lysy', a: 'accept' }); assert.equal(g.lysy.state, 'active'); assert.equal(g.lysy.side, 1);
 });
 
