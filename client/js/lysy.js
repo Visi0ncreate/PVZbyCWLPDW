@@ -2,7 +2,7 @@
 // fontanna, baner „GŁOSUJ NA ŁYSEGO”), błotnista droga z tabliczkami i plakatami na drzewach, Łysy (NPC),
 // billboardy z drabiną i pomostem w 5 miastach (plakat pojawia się po zawieszeniu), okno zlecenia,
 // podpowiedzi [E], panel misji i pasek wieszania.
-import { tr } from './tr.js';
+import { trWorld } from './tr.js';
 import * as THREE from 'three';
 import { heightAt } from '/shared/map.js';
 import { dist } from '/shared/geom.js';
@@ -64,7 +64,7 @@ const signTex = (text) => canvasTex(512, 256, (x, w, h) => {
   for (let i = 0; i < 9; i++) { x.fillStyle = 'rgba(120,72,30,.18)'; x.fillRect(0, i * 29 + 6, w, 3); }
   x.strokeStyle = '#7c4a1e'; x.lineWidth = 12; x.strokeRect(6, 6, w - 12, h - 12);
   x.fillStyle = '#991b1b'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  const words = tr(text).split(' '), lines = []; let cur = '';
+  const words = trWorld(text).split(' '), lines = []; let cur = '';
   for (const wd of words) { const t = cur ? cur + ' ' + wd : wd; x.font = 'bold 54px system-ui, sans-serif'; if (x.measureText(t).width > w - 60 && cur) { lines.push(cur); cur = wd; } else cur = t; }
   lines.push(cur);
   const fs = lines.length > 2 ? 46 : 58; x.font = `bold ${fs}px system-ui, sans-serif`;
@@ -283,7 +283,7 @@ export class LysyClient {
       poster.position.set(0, Y0 + H / 2, 0.02); root.add(poster);
       const glue = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); // błysk przy zawieszeniu
       glue.position.set(0, Y0 + H / 2, 0.04); root.add(glue);
-      const tag = textSprite(`Billboard · ${b.town}`, { size: 34, color: '#fde68a', scale: 0.5 }); tag.position.set(0, Y0 + H + 1.6, 0); root.add(tag);
+      const tag = textSprite(`Billboard · ${b.town}`, { size: 34, color: '#fde68a', scale: 0.5, world: true }); tag.position.set(0, Y0 + H + 1.6, 0); root.add(tag);
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 120, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false }));
       beam.position.set(0, Y0 + H + 2 + 60, 0); beam.visible = false; root.add(beam);
       g.scene.add(root);

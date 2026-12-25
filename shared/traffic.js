@@ -8,7 +8,7 @@ import { hash01 } from './map.js';
 export const CIV_TYPES = [
   { id: 'hatch', body: 'hatch', len: 4.0, wid: 1.84, w: 3 },
   { id: 'sedan', body: 'sedan', len: 4.85, wid: 1.88, w: 3 },
-  { id: 'pgzk', body: 'pgzk', len: 8.8, wid: 2.46, w: 1, slow: 0.8, bus: true, paint: 0xf0f2f3 }, // v45: PGZK Jasiel (autokar)
+  { id: 'pgzk', body: 'pgzk', len: 8.8, wid: 2.46, w: 1, slow: 0.8, bus: true, paint: 0xf0f2f3 }, // v45: biały autokar
   { id: 'kombi', body: 'kombi', len: 4.8, wid: 1.88, w: 3 },
   { id: 'mikro', body: 'mikro', len: 3.5, wid: 1.72, w: 3 },
   { id: 'suv', body: 'suv', len: 4.9, wid: 2.0, w: 2 },
@@ -17,7 +17,7 @@ export const CIV_TYPES = [
   { id: 'van', body: 'van', len: 5.4, wid: 2.06, w: 2, slow: 0.95 },
   { id: 'taxi', body: 'sedan', len: 4.85, wid: 1.88, w: 2 },
   { id: 'kontener', body: 'kontener', len: 6.6, wid: 2.14, w: 2, slow: 0.85 },
-  { id: 'mks', body: 'mks', len: 8.8, wid: 2.46, w: 1, slow: 0.8, bus: true, paint: 0xc4141c }, // v45: MKS Jasło (miejski)
+  { id: 'mks', body: 'mks', len: 8.8, wid: 2.46, w: 1, slow: 0.8, bus: true, paint: 0xc4141c }, // v45: autobus miejski
   { id: 'muscle', body: 'muscle', len: 5.15, wid: 1.96, w: 1 },
 ];
 const DECK = (() => { // talia z powtórzeniami przetasowana tak, żeby kolejne auta były różne

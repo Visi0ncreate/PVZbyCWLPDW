@@ -1,5 +1,5 @@
-// v45: malowanie autobusów NPC – PGZK Jasiel (biały autokar) i MKS Jasło (czerwono-żółty autobus miejski).
-// Bryły i kolory pól robi generator tools/cars/buses.mjs; napisy, cienkie paski, tablice i wyświetlacz to jedno
+// v45: malowanie autobusów NPC – biały autokar (pgzk) i czerwono-żółty autobus miejski (mks). v72: bez nazw przewoźników.
+// Bryły i kolory pól robi generator tools/cars/buses.mjs; numery, cienkie paski, tablice i wyświetlacz to jedno
 // płótno na przewoźnika, rysowane tutaj i nakładane na siatkę „Livery” z pliku GLB.
 import * as THREE from 'three';
 
@@ -9,17 +9,10 @@ export const RECT = { right: [0, 0, 2048, 320], left: [0, 320, 2048, 320], displ
 // Pole boczne w metrach: od z0 (tył) do z1 (przód) i od y0 do y1 – 250 px na metr.
 export const SIDE = { z0: -4.2, z1: 3.992, y0: 0.6, y1: 1.88 };
 
-const NAVY = '#1d2f86', BLUE = '#1f4fae', YELLOW = '#f2b51d', RED = '#cf2a27';
+const BLUE = '#1f4fae', YELLOW = '#f2b51d', RED = '#cf2a27';
 const font = (px, w = 700, it = '') => `${it} ${w} ${px}px Rajdhani, system-ui, sans-serif`;
 const text = (x, t, a, b, f, c, align = 'left') => { x.font = f; x.fillStyle = c; x.textAlign = align; x.textBaseline = 'middle'; x.fillText(t, a, b); return x.measureText(t).width; };
 
-// Znak PGZK: trójkąt w lewo (niebieski z żółtym środkiem) i nazwa – gruby skrót, lekka kursywa.
-function pgzkLogo(x, a, b, s) {
-  const tri = (c, k, o) => { x.fillStyle = c; x.beginPath(); x.moveTo(a + o, b); x.lineTo(a + o + 0.62 * s * k, b - 0.42 * s * k); x.lineTo(a + o + 0.62 * s * k, b + 0.42 * s * k); x.closePath(); x.fill(); };
-  tri(BLUE, 1, 0); tri(YELLOW, 0.62, 0.22 * s);
-  let p = a + 0.85 * s; p += text(x, 'PGZK', p, b + s * 0.04, font(s * 1.12), NAVY) + s * 0.28;
-  return p + text(x, 'Jasiel', p, b + s * 0.04, font(s * 1.12, 500, 'italic'), NAVY) - a;
-}
 const SIDE_ART = {
   // s: 1 = prawy bok (przód po prawej), -1 = lewy (rysunek odbity, napis nie)
   pgzk(x, W, s) {
@@ -27,12 +20,10 @@ const SIDE_ART = {
     [[YELLOW, 0, 1500], [RED, 13, 1690], [BLUE, 26, 1790]].forEach(([c, o, end], k) => { // z tyłu wysoko, przy logo schodzą skosem w dół
       x.strokeStyle = c; x.lineWidth = 7; x.lineJoin = 'miter'; x.beginPath(); x.moveTo(X(330), 82 + o); x.lineTo(X(700 - k * 26), 82 + o); x.lineTo(X(752 - k * 26), 158 + o); x.lineTo(X(end), 158 + o); x.stroke();
     });
-    const w = pgzkLogo(document.createElement('canvas').getContext('2d'), 0, 0, 84);
-    pgzkLogo(x, s > 0 ? 800 : W - 800 - w, 92, 84);
   },
   mks(x, W, s) {
     const X = (q) => (s > 0 ? q : W - q), y = 178;
-    text(x, 'MKS Jasło', X(1100), y, font(74), '#17181a', 'center'); text(x, '161', X(1370), y, font(74), '#17181a', 'center');
+    text(x, '161', X(1370), y, font(74), '#17181a', 'center');
   },
 };
 const disc = (x, a, b, r) => { x.fillStyle = '#1c55a8'; x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); };
@@ -51,12 +42,11 @@ function draw(x, kind) {
   x.clearRect(0, 0, ATLAS.w, ATLAS.h);
   const at = (k, f) => { const [a, b, w, h] = RECT[k]; x.save(); x.translate(a, b); x.beginPath(); x.rect(0, 0, w, h); x.clip(); f(w, h); x.restore(); };
   at('right', (w) => SIDE_ART[kind](x, w, 1)); at('left', (w) => SIDE_ART[kind](x, w, -1));
-  at('display', (w, h) => { x.fillStyle = '#0a0b0d'; x.fillRect(0, 0, w, h); text(x, kind === 'mks' ? '3  JASTRZĘBIE MIASTO' : 'PGZK  JASIEL', w / 2, h / 2 + 5, font(kind === 'mks' ? 96 : 118), '#ffb52e', 'center'); });
-  at('rear', (w, h) => { if (kind === 'mks') text(x, 'MKS Jasło', w / 2, h / 2 + 4, font(140), '#17181a', 'center'); else { const q = pgzkLogo(document.createElement('canvas').getContext('2d'), 0, 0, 110); pgzkLogo(x, (w - q) / 2, h / 2, 110); } });
+  at('display', (w, h) => { x.fillStyle = '#0a0b0d'; x.fillRect(0, 0, w, h); text(x, kind === 'mks' ? '3  HAWK CITY' : '7  SUNNY VALLEY', w / 2, h / 2 + 5, font(110), '#ffb52e', 'center'); });
+  at('rear', (w, h) => { if (kind === 'mks') text(x, '161', w / 2, h / 2 + 4, font(110), '#17181a', 'center'); });
   at('front', (w, h) => {
-    if (kind === 'mks') { walker(x, 60, h / 2, 34); wheelchair(x, 175, h / 2, 34); return text(x, 'MKS Jasło', w / 2 + 120, h / 2 + 4, font(104), '#17181a', 'center'); }
-    const q = pgzkLogo(document.createElement('canvas').getContext('2d'), 0, 0, 92); pgzkLogo(x, (w - q) / 2, 70, 92);
-    [YELLOW, RED, BLUE].forEach((c, k) => { x.fillStyle = c; x.fillRect((w - q) / 2, 136 + k * 13, q, 7); });
+    if (kind === 'mks') { walker(x, 60, h / 2, 34); wheelchair(x, 175, h / 2, 34); return text(x, '161', w - 110, h / 2 + 4, font(84), '#17181a', 'center'); }
+    [YELLOW, RED, BLUE].forEach((c, k) => { x.fillStyle = c; x.fillRect(w * 0.2, 80 + k * 14, w * 0.6, 8); });
   });
   at('plate', (w, h) => { // numery zmyślone (jak przy innych autach w grze)
     x.fillStyle = '#111'; x.fillRect(0, 0, w, h); x.fillStyle = '#f4f4f0'; x.fillRect(4, 4, w - 8, h - 8); x.fillStyle = '#1d4aa8'; x.fillRect(4, 4, 38, h - 8);

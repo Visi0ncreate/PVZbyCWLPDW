@@ -697,6 +697,15 @@ Każdy złodziej ma własny pasek obławy 0–5 (fioletowy, pod minimapą). Pase
 - **Bez dodatkowego obciążenia**: jedna osoba to nadal jedno rysowanie i podobna liczba trójkątów co wcześniej, z daleka działa uproszczona wersja (ok. 5 razy mniej trójkątów).
 - Model `client/models/civ.glb` buduje `tools/characters/real/civ.py` (dane MakeHuman, CC0), postać składa `client/js/people.js`. Podgląd: `/dev/postacie.html`. Testy: `tests/v66-przechodnie.test.js`.
 
+### Nowości v72 – angielskie napisy i nowe ikony
+
+- **Napisy na modelach i w świecie gry są zawsze po angielsku**, także przy polskim języku gry: szyldy, znaki, plakaty, bazy, kamizelki. Menu, mapa, podpowiedzi i podpisy postaci zależą od języka gracza (`trWorld` w `client/js/tr.js`).
+- **Komenda**: „Industrial Street Police Department” na bramie i nad wejściem.
+- **Nowe ikony** jubilera, policji, salonu i sklepu z bronią (obrazki Patryka).
+- **Autobusy** bez nazw przewoźników; na wyświetlaczu jest numer linii i miasto.
+- **Jubiler**: dłuższy szyld, napis zawsze mieści się w ramce, a tablica nad wejściem nie chowa się w ścianie wieży.
+- Napis na kamizelce zmienia `tools/characters/real/label.py`, bez budowania całej postaci.
+
 ### Nowości v70 – auta NPC ruszają ze świateł
 
 - **Koniec zatorów na zawsze** (`shared/npcsim.js`): dwa skrzyżowania oddalone o kilkanaście metrów (`isLink` w `shared/traffic.js`) działają jak jedno. Auto wjeżdża dopiero, gdy może przejechać oba, więc dwa auta nie stają już naprzeciw siebie w środku. Na takim odcinku nie ma sygnalizatora ani znaków, są tylko na wjazdach.
