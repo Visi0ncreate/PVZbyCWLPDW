@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { ASSETS } from '../client/js/assets.js';
+import { WEAPON_GRIPS } from '../client/js/weapons.js';
 import { buildRigCharacter, animateRig, setRigWeapon } from '../client/js/rig.js';
 import { CIVIL_BONES, makeSkeleton, newGait, solveGait } from '../client/js/gait.js';
 
@@ -44,7 +45,7 @@ test('po 5 minutach chodzenia z celowaniem poza jest ta sama co na początku (ni
 test('przy celowaniu lufa patrzy tam gdzie kamera, także w biegu w bok i w tył', () => {
   for (const t of TEAMS) for (const gun of ['rifle', 'pistol']) for (const m of MOVES) {
     const c = make(t, gun);
-    for (let i = 0; i < 50; i++) { animateRig(c, 1 / 30, { ...base, ...m, aim: true, pitch: -0.3 }); if (i < 25) continue; c.updateMatrixWorld(true); const v = new THREE.Vector3(0, 0, 1).applyQuaternion(bone(c, 'Weapon_R').getWorldQuaternion(_q)); assert.ok(v.angleTo(new THREE.Vector3(0, Math.sin(0.3), Math.cos(0.3))) < 0.12, `${t} ${gun} ${JSON.stringify(m)} ${v.toArray()}`); }
+    for (let i = 0; i < 50; i++) { animateRig(c, 1 / 30, { ...base, ...m, aim: true, pitch: -0.3 }); if (i < 25) continue; c.updateMatrixWorld(true); const v = new THREE.Vector3(0, 0, 1).applyQuaternion(c.userData.weapon.getWorldQuaternion(_q)); assert.ok(v.angleTo(new THREE.Vector3(0, Math.sin(0.3), Math.cos(0.3))) < 0.12, `${t} ${gun} ${JSON.stringify(m)} ${v.toArray()}`); }
   }
 });
 
@@ -71,4 +72,29 @@ test('przechodnie używają tego samego chodu i też się nie kręcą', () => {
   const m = load('human').scene; new THREE.Group().add(m); const S = makeSkeleton(m, CIVIL_BONES), G = newGait(3);
   const r0 = new THREE.Quaternion(); m.updateMatrixWorld(true); const chest = m.getObjectByName('chest'); chest.getWorldQuaternion(r0);
   for (const speed of [0, 1.4, 4.6]) for (let i = 0; i < 200; i++) { solveGait(S, G, 1 / 30, { speed }, null, 0); m.updateMatrixWorld(true); assert.ok(chest.getWorldQuaternion(new THREE.Quaternion()).angleTo(r0) < 0.35); const f = m.getObjectByName('footL').getWorldPosition(new THREE.Vector3()); assert.ok(f.y > 0.02 && f.y < 0.9 && Math.abs(f.x) < 0.3, f.toArray().join()); }
+});
+
+test('v70: broń leży w dłoniach, lekka broń na wyciągniętej ręce, ciężka blisko ciała', () => {
+  const at = (o) => o.getWorldPosition(new THREE.Vector3());
+  for (const t of TEAMS) for (const gun of ['pistol', 'revolver', 'taser', 'rifle', 'shotgun', 'smg', 'sniper']) {
+    const c = make(t, gun); for (let i = 0; i < 60; i++) animateRig(c, 1 / 30, { ...base }); c.updateMatrixWorld(true);
+    const W = c.userData.weapon, d = at(bone(c, 'Hand_R')).sub(at(bone(c, 'UpperArm_R'))), small = ['pistol', 'revolver', 'taser'].includes(gun);
+    assert.ok(at(W).distanceTo(at(bone(c, 'Grip_Gun'))) < 0.2, `${t} ${gun}: broń przy prawej dłoni`);
+    assert.ok(small ? d.z > 0.45 : d.z < 0.45, `${t} ${gun}: dłoń ${d.z} m przed barkiem`);
+    if (!small) { const L = W.localToWorld(new THREE.Vector3(...WEAPON_GRIPS[gun].left)); assert.ok(L.distanceTo(at(bone(c, 'Grip_L'))) < 0.05, `${t} ${gun}: lewa dłoń ${L.distanceTo(at(bone(c, 'Grip_L')))}`); }
+  }
+});
+
+test('v70: powalony pada w stronę ciosu, nie wpada pod ziemię i leży nieruchomo', () => {
+  for (const t of TEAMS) for (const dir of [0, 0.8, 1.57, 2.4, 3.14, -1.57]) for (const shot of [true, false]) for (const seed of [0, 1, 6]) {
+    const c = make(t, 'rifle'); for (let i = 0; i < 20; i++) animateRig(c, 1 / 60, { ...base });
+    const w = `${t} ${dir} ${shot} ${seed}`; let pq = null;
+    for (let i = 0; i < 110; i++) {
+      animateRig(c, 1 / 60, { ...base, downed: true, fall: { t: i / 60, dir, shot, seed } }); c.updateMatrixWorld(true);
+      const B = c.userData.skel.bones; for (const b of B) { const y = b.getWorldPosition(new THREE.Vector3()).y; assert.ok(y > -0.01, `${w} ${b.name} ${y}`); }
+      const qs = B.map((b) => b.quaternion.clone()); if (pq && i > 8) qs.forEach((q, k) => assert.ok(q.angleTo(pq[k]) * 60 < 36, `${w} szarpnięcie ${B[k].name}`)); if (i > 90) qs.forEach((q, k) => assert.ok(q.angleTo(pq[k]) < 0.02, `${w} drga`)); pq = qs;
+    }
+    const h = bone(c, 'Head').getWorldPosition(new THREE.Vector3()); assert.ok(h.y < 0.35, `${w}: głowa ${h.y}`);
+    assert.ok(Math.cos(Math.atan2(h.x, h.z) - dir) > 0.9, `${w}: kierunek`);
+  }
 });

@@ -228,11 +228,21 @@ export const RIG_ARM_BONES = new Set(['UpperArm_L', 'LowerArm_L', 'Hand_L', 'Upp
 function prepareRig(g) {
   const lod = splitLods(g.scene), box = new THREE.Box3().setFromBufferAttribute(lod.levels[0].object.geometry.attributes.position);
   lod.name = 'RigBody';
+  // v70: dłonie zaciśnięte na broni – osobne wersje siatki (morph z pliku), podmieniane razem z bronią; w trakcie gry nic nie kosztują
+  const held = new Map(); // nazwa siatki (LOD0 / LOD1) → { melee, pistol, long }
+  for (const { object: o } of lod.levels) {
+    const all = held.set(o.name, {}).get(o.name), g0 = o.geometry, names = Object.keys(o.morphTargetDictionary || {}), M = g0.morphAttributes; g0.morphAttributes = {}; o.morphTargetInfluences = o.morphTargetDictionary = undefined;
+    names.forEach((n, i) => {
+      const v = all[n] = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g0.attributes)) v.setAttribute(k, a); v.setIndex(g0.index);
+      for (const k of ['position', 'normal']) { const a = g0.attributes[k], d = M[k][i], q = new Float32Array(a.count * 3); for (let j = 0; j < a.count; j++) { q[j * 3] = a.getX(j) + d.getX(j); q[j * 3 + 1] = a.getY(j) + d.getY(j); q[j * 3 + 2] = a.getZ(j) + d.getZ(j); } v.setAttribute(k, new THREE.BufferAttribute(q, 3)); }
+      v.boundingSphere = g0.boundingSphere; v.boundingBox = g0.boundingBox;
+    });
+  }
   const clips = {};
   for (const c of g.animations) {
     clips[c.name] = c;
     clips[c.name + ':lower'] = new THREE.AnimationClip(c.name + ':lower', c.duration, c.tracks.filter((t) => !RIG_ARM_BONES.has(boneOf(t))));
     clips[c.name + ':arms'] = new THREE.AnimationClip(c.name + ':arms', c.duration, c.tracks.filter((t) => RIG_ARM_BONES.has(boneOf(t))));
   }
-  return { scene: g.scene, clips, top: box.max.y };
+  return { scene: g.scene, clips, held, top: box.max.y };
 }

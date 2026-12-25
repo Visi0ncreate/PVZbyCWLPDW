@@ -480,6 +480,16 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v70 – broń w dłoni i powalanie
+
+- **Broń w dłoni:** łom, pałka, kajdanki i wszystkie bronie leżą w zaciśniętej pięści, a nie przechodzą przez otwartą dłoń. Zaciśnięte dłonie i miejsca chwytu (`Grip_R`, `Grip_Gun`, `Grip_L`) są w plikach postaci (`tools/characters/real/grip.py`), a punkty na broni w `WEAPON_GRIPS` i `TOOL_GRIPS` (`client/js/weapons.js`).
+- **Lekka broń** (Glock, rewolwer, taser): jedna ręka wyciągnięta prosto do przodu. Cięższa jak dotąd, oburącz przy ciele. Przeładowanie liczy `gait.js`, więc ręka naprawdę sięga do magazynka.
+- **Powalanie:** upadek liczy `solveFall` w `gait.js`. Ciało pada w stronę, w którą pchnął je cios, inaczej po kuli, a inaczej po łomie. Trafiony gracz na chwilę się kuli.
+- **Przechodnie:** łom i pałka przewracają na 9 s, taser na krótko; potem przechodzień wstaje i ucieka. Kula powala na dobre: ciało leży ok. 20 s, a nowy przechodzień pojawia się z dala od graczy. Ściana zasłania.
+- **Obława:** powalenie przechodnia 0,3 (jak potrącenie), zastrzelenie 0,6 (`pedHit`, `pedKill` w `shared/config.js`). Policjantom nic nie grozi.
+- **Policjant z tyłu:** mundur wchodzi pod pasek, więc nic nie prześwituje, a kamizelka ma u góry wycięcie przy szyi zamiast prostokątów.
+- Podgląd upadków: `/dev/ruch.html?a=fall`. Testy: `tests/v70-bron-powalanie.test.js`, `tests/v53-animacje.test.js`.
+
 ### Nowości v45 – fotoradary i monitoring miejski
 
 - **Fotoradary**: żółta obudowa na maszcie jak na polskich drogach (`client/js/speedcam.js`). Nie ma już pinezki na mapie ani napisu nad fotoradarem. Około 110 m przed każdym fotoradarem, z obu stron, stoi znak „Kontrola prędkości” z ograniczeniem do 80 km/h (`CAMERA_SIGN_DIST` w `shared/roadside.js`). Znaki przewracają się jak pozostałe.

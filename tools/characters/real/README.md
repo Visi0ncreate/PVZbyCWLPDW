@@ -30,6 +30,7 @@ python3 civ.py /tmp/mh/w_civ && node civ_simplify.mjs /tmp/mh/w_civ && python3 c
 
 - `mh.py` – czyta dane MakeHuman, `kit.py` – narzędzia (dopasowanie ubrań, wyposażenie, cieniowanie), `build.py` – postacie i tekstury (atlas 2048×2048),
   `simplify.mjs` – dwa poziomy szczegółów, `pack.py` + `glb.py` – plik GLB.
+- `grip.py` (v70) – zaciśnięte dłonie (pięść na trzonku, chwyt pistoletowy, chwyt od spodu) jako morph targety w GLB i węzły `Grip_*`; gra zamienia je na osobne siatki przy wczytaniu.
 - Ręce w pozach z bronią, przeładowaniu, kajdankach, salucie i siedzeniu są dopasowywane tak, żeby dłonie były tam, gdzie wcześniej.
 - Podgląd: `npm start` i strona `/dev/postacie.html`.
 - **Uwaga:** `tools/characters/export.mjs` zapisuje do tych samych plików stary wygląd (sam szkielet i animacje są wtedy dobre – można go użyć zamiast plików `*-anim.glb`).

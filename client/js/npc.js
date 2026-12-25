@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { heightAt } from '/shared/map.js';
 import { roadLift } from '/shared/surface.js';
 import { easeLift } from './drawnGround.js';
-import { PED } from '/shared/npcsim.js';
+import { PED, PED_RISE, unpackPed } from '/shared/npcsim.js';
+import { FALL_SEC } from './gait.js';
 import { civType } from '/shared/traffic.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, animateVehicle, blobShadow, vehicleDetail, personDetail } from './models.js';
 import { wrapAngle } from '/shared/geom.js';
@@ -53,7 +54,7 @@ export class Npcs {
       obj.add(blobShadow(0.9, 0.9));
       obj.visible = false;
       this.scene.add(obj);
-      p = { i, obj, x: 0, y: 0, z: 0, yaw: 0, tx: 0, ty: 0, tz: 0, tyaw: 0, st: 0, seen: -1, downAt: -9, localDown: 0, fresh: true };
+      p = { i, obj, x: 0, y: 0, z: 0, yaw: 0, tx: 0, ty: 0, tz: 0, tyaw: 0, st: 0, seen: -1, downAt: -9, localDown: 0, upAt: -9, fall: { t: 9, dir: 0, shot: false, seed: i }, car: false, thudAt: 0, fresh: true };
       this.peds.set(i, p);
     }
     return p;
@@ -79,10 +80,14 @@ export class Npcs {
     const P = n.p || [], C = n.c || [];
     for (let k = 0; k + 5 < P.length; k += 6) {
       const p = this.ped(P[k]);
-      const gone = p.seen < now - 1;
+      const gone = p.seen < now - 1 || Math.hypot(P[k + 1] / 10 - p.tx, P[k + 3] / 10 - p.tz) > 15; // także nowy przechodzień w innym miejscu
       p.tx = P[k + 1] / 10; p.ty = P[k + 2] / 10; p.tz = P[k + 3] / 10; p.tyaw = P[k + 4] / 100;
-      const st = P[k + 5];
-      if (st === PED.DOWN && p.st !== PED.DOWN && !gone) { p.downAt = now; this.onPedDown?.(p); }
+      const { st, dir, shot, car } = unpackPed(P[k + 5]);
+      if (st === PED.DOWN && !(p.localDown > now)) {
+        p.fall.dir = dir; p.fall.shot = shot; p.car = car;
+        if (gone || p.fresh) p.downAt = -9; else if (p.st !== PED.DOWN) { p.downAt = now; p.thudAt = now + (car ? 0.02 : 0.62); }
+      }
+      if (gone) p.lying = false;
       p.st = st;
       if (gone || p.fresh) { p.x = p.tx; p.y = p.ty; p.z = p.tz; p.yaw = p.tyaw; p.fresh = false; }
       p.seen = now;
@@ -102,7 +107,7 @@ export class Npcs {
   shoveLocal(c, dv, now) { c.kx = (c.kx || 0) + dv.vx; c.kz = (c.kz || 0) + dv.vz; c.kw = Math.max(-4, Math.min(4, (c.kw || 0) + dv.w)); c.shoveT = now + 0.22; }
 
   // Lokalna przepowiednia: przechodzień potrącony przeze mnie upada od razu (serwer potwierdzi).
-  knockLocal(p, now) { p.localDown = now + 1.2; p.downAt = now; }
+  knockLocal(p, now, vx, vz) { p.localDown = now + 1.2; p.downAt = now; p.fall.dir = wrapAngle(Math.atan2(vx, vz) - p.yaw); p.fall.shot = false; p.car = true; }
 
   update(dt, cam, now, me = null) { // me – postać gracza: przechodnie w pobliżu na nią spoglądają
     const a = 1 - Math.exp(-dt * 10);
@@ -110,21 +115,25 @@ export class Npcs {
       const live = p.seen > now - 0.6;
       p.x += (p.tx - p.x) * a; p.y += (p.ty - p.y) * a; p.z += (p.tz - p.z) * a;
       const down = p.st === PED.DOWN || p.localDown > now;
-      if (!down) p.yaw += wrapAngle(p.tyaw - p.yaw) * a;
+      if (down) p.lying = true; else if (p.lying) { p.lying = false; p.upAt = now; } // v70: podnosi się tą samą drogą, którą upadł
+      const rise = !down && now - p.upAt < PED_RISE ? 1 - (now - p.upAt) / PED_RISE : 0;
+      p.fall.t = rise ? FALL_SEC * rise : now - p.downAt;
+      if (p.thudAt && now >= p.thudAt) { p.thudAt = 0; this.onPedDown?.(p); }
+      if (!down && !rise) p.yaw += wrapAngle(p.tyaw - p.yaw) * a;
       const d = Math.hypot(p.x - cam.x, p.z - cam.z);
       const near = live && d < this.pedVis;
       p.obj.visible = near;
       if (!near) { p.acc = 0; continue; } // bardzo daleko: bez animacji i bez rysowania
       personDetail(p.obj, d);
       // krótki "lot" po potrąceniu
-      const fl = now - p.downAt, hop = down && fl < 0.55 ? Math.sin((fl / 0.55) * Math.PI) * 0.9 : 0;
+      const fl = now - p.downAt, hop = down && p.car && fl < 0.55 ? Math.sin((fl / 0.55) * Math.PI) * 0.9 : 0;
       const G = this.ground, gy = G && d < 80 ? heightAt(this.map, p.x, p.z) : 0, want = G && d < 80 ? gy + G.lift(p.x, gy, p.z) - p.y : 0; // v62: wysokość z serwera jest zaokrąglona i nie zna asfaltu ani placów
       p.obj.position.set(p.x, p.y + easeLift(p, Math.abs(want) < 0.3 ? want : 0, dt) + hop, p.z);
       p.obj.rotation.y = p.yaw;
-      const speed = down ? 0 : p.st === PED.RUN ? 4.6 : p.st === PED.WALK ? 1.4 : 0;
+      const speed = down || rise ? 0 : p.st === PED.RUN ? 4.6 : p.st === PED.WALK ? 1.4 : 0;
       p.acc = (p.acc || 0) + dt;
       if (p.acc < animStep(d)) continue; // dalej od kamery animacja rzadziej
-      animateCharacter(p.obj, p.acc, { speed, look: down || speed > 3 ? 0 : glance(p, me), recoil: 0, reload: -1, melee: 0, downed: down, seated: false, wave: p.st === PED.WAVE, noAim: true });
+      animateCharacter(p.obj, p.acc, { speed, look: down || rise || speed > 3 ? 0 : glance(p, me), recoil: 0, reload: -1, melee: 0, downed: down || rise > 0, fall: p.fall, seated: false, wave: p.st === PED.WAVE && !rise, noAim: true });
       p.acc = 0;
     }
     for (const c of this.cars.values()) {

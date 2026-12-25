@@ -9,7 +9,7 @@ import { glassWithout, ASSETS, carPaint } from './assets.js';
 import { isFar, VIEW } from './lod.js';
 import { busMaterial } from './buses.js';
 import { buildRigCharacter, animateRig, setRigWeapon } from './rig.js';
-import { CIVIL_BONES, makeSkeleton, newGait, solveGait, overlayClip, fadeFrom, applyFade } from './gait.js';
+import { CIVIL_BONES, makeSkeleton, newGait, solveGait, solveFall, overlayClip, fadeFrom, applyFade } from './gait.js';
 
 const matCache = new Map();
 export function mat(color, opts = {}) {
@@ -192,9 +192,10 @@ export function animateCharacter(ch, dt, a) {
   if (u.rig) return animateRig(ch, dt, a);
   if (!u.glb) return animateBox(ch, dt, a);
   // v53: przechodnie ruszają się tym samym chodem co gracze (gait.js); klipy z pliku: machanie, celowanie, przeładowanie, cios, siedzenie
-  const C = u.clips, S = u.skel, G = u.gait, down = !!a.downed;
-  fadeFrom(u, S, down ? 'down' : a.seated ? 'sit' : 'foot', a.snap ? 0 : down ? 0.4 : 0.3);
-  solveGait(S, G, dt, a.seated || down ? { speed: 0 } : a, null, a.seated || down ? null : ch.rotation.y);
+  const C = u.clips, S = u.skel, G = u.gait, down = !!a.downed, fall = down && a.fall;
+  fadeFrom(u, S, down ? 'down' : a.seated ? 'sit' : 'foot', a.snap ? 0 : down ? (fall ? 0.1 : 0.4) : 0.3);
+  if (fall) solveFall(S, G, dt, fall); // v70: przewraca się i podnosi; bez „fall” po prostu leży (domownik w łóżku)
+  else solveGait(S, G, dt, a.seated || down ? { speed: 0 } : a, null, a.seated || down ? null : ch.rotation.y);
   if (a.seated) overlayClip(u, C.sit, G.t, 1);
   const o = u.ov, arm = (n, on, time) => { o[n] = THREE.MathUtils.lerp(o[n] || 0, on ? 1 : 0, Math.min(1, dt * 12)); if (on) o[n + 'T'] = time; overlayClip(u, C[n + ':arms'], o[n + 'T'] || 0, o[n] > 0.98 ? 1 : o[n]); };
   const rel = a.reload >= 0, mel = a.melee > 0;
@@ -205,7 +206,7 @@ export function animateCharacter(ch, dt, a) {
     if (u.weapon.userData.flash) u.weapon.userData.flash.visible = (a.recoil || 0) > 0.7;
   }
   // powalony: leży na ziemi
-  if (a.downed) { u.model.rotation.x = -Math.PI / 2; u.model.position.y = 0.2; u.model.position.z = -0.9; }
+  if (down && !fall) { u.model.rotation.x = -Math.PI / 2; u.model.position.y = 0.2; u.model.position.z = -0.9; }
   else { u.model.rotation.x = 0; u.model.position.y = 0; u.model.position.z = 0; }
   applyFade(u, S, dt);
 }

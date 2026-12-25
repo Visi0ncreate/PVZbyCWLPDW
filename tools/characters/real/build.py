@@ -6,6 +6,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage as nd
 import mh, kit
 from kit import *
+from grip import grips
 
 N = 2048
 # rozkład atlasu 2048×2048 [x, y, szer., wys.]
@@ -108,9 +109,10 @@ def fix_winding(v, t, ref):
     return t if (n * (c - ref)).sum() > 0 else t[:, ::-1]
 
 
-def panel(cast, xs, ys, side, out, rect, edge, sm=1.0, thick=0.16):
+def panel(cast, xs, ys, side, out, rect, edge, sm=1.0, thick=0.16, top=None):
     """płyta kamizelki: rzut z przodu (side=1) lub z tyłu (-1) na ubranie + obrzeże; edge(y) = półszerokość"""
     u = np.linspace(-1, 1, xs); Y = np.linspace(ys[1], ys[0], ys[2]); hw = np.array([edge(y) for y in Y]); X = u[None] * hw[:, None]; YY = np.repeat(Y[:, None], xs, 1)
+    if top: YY = YY + (top(X) - ys[1]) * smooth(ys[1] - .85, ys[1], YY)  # v70: górna krawędź wycięta łukiem przy szyi
     h = cast.hit(np.stack([X, YY, np.full_like(X, side * 4.0)], -1), np.array([0, 0, -side])); z = fill(h[..., 2]) * side; z = np.maximum(nd.gaussian_filter(z, sm), z - 0.02) + out
     P = np.stack([X, YY, z * side], -1); uv = np.stack([np.repeat(u[None] * side * 0.5 + 0.5, len(Y), 0) * 0.94 + 0.03, np.repeat(np.linspace(0.03, 0.97, len(Y))[:, None], xs, 1)], -1)
     pad = np.pad(P, ((1, 1), (1, 1), (0, 0)), 'edge'); pad[[0, -1], :, 2] -= side * thick; pad[:, [0, -1], 2] -= side * thick; pu = np.pad(uv, ((1, 1), (1, 1), (0, 0)), 'edge'); pu[:, 0, 0] -= side * .02; pu[:, -1, 0] += side * .02; pu[0, :, 1] -= .02; pu[-1, :, 1] += .02
@@ -185,19 +187,24 @@ def police(A):
     base = Caster([upper]); both = Caster([upper, pants]); torso = ('spine', 'clavicle', 'root', 'pelvis')
     ny = mh.joint(p, 'neck01')[1]; sh = mh.joint(p, 'upperarm01.L'); print('bark', sh, 'szyja', ny)
     edge = lambda y: float(np.interp(y, [2.5, 3.6, 4.9, 5.5, 6.1, 6.75], [1.42, 1.5, 1.46, 1.34, 1.36, 1.38]))
-    fr = panel(base, 14, (2.62, 6.35, 15), 1, 0.17, G(*VF), edge); bk = panel(base, 14, (2.62, 6.55, 15), -1, 0.17, G(*VB), edge)
+    scoop = lambda y0, y1: lambda x: y0 + (y1 - y0) * smooth(.25, .80, np.abs(x))
+    fr = panel(base, 18, (2.62, 6.3, 17), 1, 0.17, G(*VF), edge, top=scoop(6.2, 6.62)); bk = panel(base, 18, (2.62, 6.6, 19), -1, 0.17, G(*VB), edge, top=scoop(6.55, 7.02))
     L = [gear('vestF', fr, base, torso, pbr=(0.9, 0)), gear('vestB', bk, base, torso, pbr=(0.9, 0))]
-    tc = upper.v[upper.t].mean(1); bs = Caster([Part('b', upper.v, upper.t[(tc[:, 1] < 6.95) | (np.abs(tc[:, 0]) > 1.25)], upper.uv, upper.w)])  # bez kołnierzyka
+    tc = upper.v[upper.t].mean(1); bs = Caster([Part('b', upper.v, upper.t[(tc[:, 1] < 6.95) | (np.abs(tc[:, 0]) > .86)], upper.uv, upper.w)])  # bez kołnierzyka
     for s in (1, -1):  # boki i szelki
         a = np.linspace(-0.95, 0.95, 12) + (0 if s > 0 else np.pi); sd = strap(base, 2.75, 4.75, 0.11, G(*SD), ang=a, rows=4); t = fix_winding(sd[0], sd[1], np.array([0, 3.7, 0.15])); L.append(gear('side', (sd[0], t, sd[2]), base, torso, pbr=(0.9, 0)))
         # szelka: od górnej krawędzi przodu, po barku, do tyłu
-        x = np.linspace(0.93, 1.36, 4) * s; zs = np.linspace(0, 1, 14); f0, b0 = fr[3][0], bk[3][0]; row = []
+        x = np.linspace(0.9, 1.365, 5) * s; zs = np.linspace(0, 1, 14); f0, b0 = fr[3][0], bk[3][0]; row = []
         for q in x:  # promienie z zewnątrz do punktu wewnątrz barku → gładki łuk nad koszulą
-            o = np.array([q, 5.3, .1]); ib = np.argsort(b0[:, 0]); a0 = np.array([q, f0[0, 1] - .08, np.interp(q, f0[:, 0], f0[:, 2]) + .015]); b1 = np.array([q, b0[0, 1] - .08, np.interp(q, b0[ib, 0], b0[ib, 2]) - .015])
+            o = np.array([q, 5.3, .1]); ib = np.argsort(b0[:, 0]); ia = np.argsort(f0[:, 0]); a0 = np.array([q, np.interp(q, f0[ia, 0], f0[ia, 1]) - .16, np.interp(q, f0[ia, 0], f0[ia, 2]) - .04]); b1 = np.array([q, np.interp(q, b0[ib, 0], b0[ib, 1]) - .16, np.interp(q, b0[ib, 0], b0[ib, 2]) + .04])
             g0, g1 = (np.arctan2(e[1] - o[1], e[2] - o[2]) for e in (a0, b1)); r0, r1 = (np.linalg.norm((e - o)[1:]) for e in (a0, b1)); an = g0 + (g1 - g0) * zs; d = np.stack([0 * an, np.sin(an), np.cos(an)], 1); h = bs.hit(o + d * 3.5, -d); rad = ((h - o) * d).sum(1); rad = np.where(rad > .5, rad, np.nan); k = np.isfinite(rad); rad = np.interp(zs, zs[k], rad[k]) + .15
-            rad = np.maximum(rad, nd.gaussian_filter1d(rad, 1.5, mode='nearest')); rad[0], rad[-1] = r0, r1; rad[1:-1] = nd.gaussian_filter1d(rad, .8, mode='nearest')[1:-1] + .02; row.append(o + d * rad[:, None])
-        R = np.array(row).transpose(1, 0, 2); R = np.pad(R, ((0, 0), (1, 1), (0, 0)), 'edge'); R[:, [0, -1], 1] -= 0.13; gg = grid(R, np.stack(np.meshgrid(np.linspace(0, .16, 6), zs), -1)); L.append(gear('strap', (gg[0], fix_winding(gg[0], gg[1], np.array([s * .85, 5.5, 0])), to_rect(gg[2], G(*SD))), base, torso, pbr=(0.9, 0)))
+            rad = np.maximum(rad, nd.gaussian_filter1d(rad, 1.5, mode='nearest')); rad[0], rad[-1] = r0, r1; rad[1:-1] = nd.gaussian_filter1d(rad, .8, mode='nearest')[1:-1] + .02; row.append(o + d * rad[:, None]); inn = o + d * (rad - .13)[:, None]; row = [inn] + row if len(row) == 1 else row + [inn] if len(row) == len(x) + 1 else row
+        R = np.array(row).transpose(1, 0, 2); gg = grid(R, np.stack(np.meshgrid(np.linspace(0, .16, 7), zs), -1)); L.append(gear('strap', (gg[0], fix_winding(gg[0], gg[1], np.array([s * .85, 5.5, 0])), to_rect(gg[2], G(*SD))), base, torso, pbr=(0.9, 0)))
     bt = strap(both, 1.92, 2.42, 0.07, G(*LE), n=40); L.append(gear('belt', (bt[0], fix_winding(bt[0], bt[1], np.array([0, 2.2, .15])), bt[2]), both, ('root', 'spine05', 'spine04', 'pelvis'), pbr=(0.45, 0)))
+    for q in (upper, pants):  # v70: koszula i spodnie wchodzą pod pas i ruszają się razem z nim – nic nie przebija przy schylaniu
+        d = q.v - [0, 0, .15]; an = np.arctan2(d[:, 2], d[:, 0]); rad = np.hypot(d[:, 0], d[:, 2]); row = bt[3][2] - [0, 0, .15]; ra = np.arctan2(row[:, 2], row[:, 0]); o = np.argsort(ra); lim = np.interp(an, ra[o], np.hypot(row[:, 0], row[:, 2])[o], period=TAU) - .1
+        on = (rad < lim + .45) & (np.abs(q.v[:, 0]) < 2.2); k = smooth(1.78, 1.94, q.v[:, 1]) * smooth(2.56, 2.40, q.v[:, 1]) * on; f = 1 - k * np.clip(1 - lim / np.maximum(rad, 1e-6), 0, 1); q.v[:, 0] = d[:, 0] * f; q.v[:, 2] = d[:, 2] * f + .15
+        k = (smooth(1.3, 1.85, q.v[:, 1]) * smooth(3.0, 2.5, q.v[:, 1]) * on)[:, None]; q.w = q.w * (1 - k) + bone_w(len(q.v), 'root') * k
     def box_on(R, a, size, rect, y=0, out=0.0, bone='root', name='box', pbr=(0.8, 0), tilt=0.0, r=0.07, up=(0, 1, 0)):
         q, o = on_ring(R, a); L.append(gear(name, place(rbox(*size, r), q + o * (size[2] / 2 + out - .03) + [0, y, 0], o, up, rect, tilt), both, bone=bone, pbr=pbr))
     B = bt[3]; dg = np.pi / 180
@@ -357,10 +364,15 @@ def finish(kind, out, parts, p, A, pose):
     A.save(out); ao = ambient(parts); ground = min(q.v[:, 1].min() for q in [parts[i] for i in range(len(parts)) if parts[i].name in ('shoes', 'sole')])
     meta = {'parts': [], 'joints': {k: ((v - [0, ground, 0]) * 0.1).tolist() for k, v in pose.J.items()}}; B = bytearray()
     groups = [rig_map(b) for b in mh.BONES]; bones = sorted({k for g in groups for k in g}); M = np.array([[g.get(b, 0) for b in bones] for g in groups]); meta['bones'] = bones; tot = 0
+    held, frame = grips(p, pose) if kind != 'artur' else ({}, {}); base = pose.A; meta['held'] = list(held); meta['frames'] = {k: ((c * .1).tolist(), R.tolist()) for k, (c, R) in frame.items()}  # v70: dłonie na chwycie
     for q, o in zip(parts, ao):
         v = (pose(q.v, q.w) - [0, ground, 0]) * 0.1; n = normals(v, q.t); a = np.clip(0.30 + 0.75 * o, 0, 1); w = q.w @ M; tot += len(q.t)
         e = {'name': q.name, 'keep': q.keep, 'skin': q.skin, 'rough': q.pbr[0], 'metal': q.pbr[1], 'nv': len(v), 'nt': len(q.t), 'off': len(B)}
         for arr in (v.astype('<f4'), n.astype('<f4'), q.uv.astype('<f4'), a.astype('<f4'), w.astype('<f4'), q.t.astype('<u4')): B += arr.tobytes()
+        if held and q.name in ('hands', 'gloves'):
+            e['held'] = {}
+            for k, HM in held.items(): pose.A = HM; hv = (pose(q.v, q.w) - [0, ground, 0]) * .1; e['held'][k] = len(B); B += hv.astype('<f4').tobytes() + normals(hv, q.t).astype('<f4').tobytes()
+            pose.A = base
         meta['parts'].append(e); print(f"{q.name:9} {len(v):6} w. {len(q.t):6} tr.")
     meta['alpha'] = kind == 'artur'
     meta['joints'].update({'Neck': ((mh.joint(p, 'neck01') - [0, ground, 0]) * .1).tolist(), 'Head': ((mh.joint(p, 'head') - [0, ground, 0]) * .1).tolist()})
