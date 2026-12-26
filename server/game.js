@@ -23,6 +23,7 @@ import * as inventory from './systems/inventory.js';
 import * as mission from './systems/mission.js';
 import * as volcano from './systems/volcano.js';
 import * as lysy from './systems/lysy.js';
+import * as turf from './systems/turf.js';
 import * as ladders from './systems/ladders.js';
 import * as boats from './systems/boats.js';
 import * as jeweler from './systems/jeweler.js';
@@ -93,6 +94,7 @@ export class Game {
     mission.initMission(this);
     volcano.initVolcano(this);
     lysy.initLysy(this);
+    if (this.cfg.crews) turf.init(this); // v82: wojna gangów na plakaty
     jeweler.initJeweler(this);
     kombajn.initKombajn(this); // v44: misja „Skok na domek”
     rotex.initRotex(this); // v29: misja „Dostawa z Rotexu”
@@ -208,7 +210,8 @@ export class Game {
       case 'cctv': return cctv.watch(this, p, msg.i); // v45: monitoring miejski w komendzie
       case 'door': return doors.use(this, p, msg.out); // v35: drzwi baz pod [E]
       case 'tip': return volcano.tip(this, p);
-      case 'lysy': return msg.a === 'accept' ? job('lysy', () => lysy.accept(this, p), true) : msg.a === 'hang' ? job('lysy', () => lysy.hang(this, p)) : undefined;
+      case 'lysy': if (this.cfg.crews) return msg.a === 'accept' ? turf.accept(this, p) : msg.a === 'hang' ? turf.hang(this, p) : msg.a === 'seen' ? turf.seen(this, p, msg.b) : undefined; // v82
+        return msg.a === 'accept' ? job('lysy', () => lysy.accept(this, p), true) : msg.a === 'hang' ? job('lysy', () => lysy.hang(this, p)) : undefined;
       case 'volcano': return msg.a === 'accept' ? job('volcano', () => volcano.accept(this, p), true) : msg.a === 'take' ? job('volcano', () => volcano.take(this, p)) : msg.a === 'load' ? job('volcano', () => volcano.load(this, p)) : undefined;
       default: return;
     }
@@ -327,7 +330,7 @@ export class Game {
     crews.step(this, 'volcano', () => volcano.update(this, now, dt));
     ladders.update(this);
     boats.update(this, now);
-    crews.step(this, 'lysy', () => lysy.update(this, now));
+    if (this.cfg.crews) turf.update(this, now); else lysy.update(this, now);
     jeweler.update(this, now);
     crews.step(this, 'kombajn', () => kombajn.update(this, now, dt));
     crews.step(this, 'rotex', () => rotex.update(this, now));
@@ -582,7 +585,7 @@ export class Game {
       })),
       h: [...this.heists.values()].map((h) => ({ tg: h.targetId, by: h.thiefId, d: Math.round(h.dur), pr: r2(Math.min(1, (now - h.startedAt) / h.dur)) })),
       vm: volcano.snapshotCommon(this),
-      ly: lysy.snapshotCommon(this),
+      ly: this.cfg.crews ? undefined : lysy.snapshotCommon(this), // v82: z ekipami każdy dostaje własny (snapshotFor)
       jw: jeweler.snapshotCommon(this),
       rx: rotex.snapshotCommon(this), // v29: ochroniarz, palety, stan dostawy z Rotexu
       kb: kombajn.snapshotCommon(this), // v44: Kombajn, pick-up z przyczepką, rzeczy z domku
@@ -602,7 +605,7 @@ export class Game {
       (p.crew != null ? this.players.get(q.own)?.crew === p.crew : VEHICLE_BY_ID[q.d]?.team === p.team) || q.id === ms?.vanId || q.id === ms?.boatId || q.id === ms?.planeId || q.id === tid || q.id === rvid || q.id === kvid);
     const near = this.cfg.crews ? common.p.filter((q) => !q.np || (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < R2) : common.p; // v48: policjanci NPC tylko w pobliżu
     return {
-      t: 's', ...common, v, p: near, loot: p.crew != null ? this.banks[p.crew] : common.loot, ern: p.crew != null ? common.bk[p.crew] : common.ern,
+      t: 's', ...common, ...(p.crew != null && !p.npc ? { ly: turf.snapshot(this, p) } : {}), v, p: near, loot: p.crew != null ? this.banks[p.crew] : common.loot, ern: p.crew != null ? common.bk[p.crew] : common.ern,
       n: this.npcs.snapshot(p.x, p.z, ((p._snapN = (p._snapN || 0) + 1) & 1) === 0),
       me: {
         money: p.money, stolen: p.stolen, hp: p.hp, ar: r2(p.armor || 0), st: p.state, cur: p.cur, w,
@@ -658,7 +661,7 @@ export class Game {
       missionReward: Math.round(c.lootThreshold * c.missionRewardShare), missionRewardShare: c.missionRewardShare, planeCrashShare: c.planeCrashShare, missionCooldownSec: c.missionCooldownSec, missionAlertShare: c.missionAlertShare,
       volcanoReward: Math.round(c.lootThreshold * c.volcanoRewardShare), volcanoDiscount: c.volcanoDiscount, tipSec: c.tipSec,
       rotexReward: Math.round(c.lootThreshold * c.rotexRewardShare), rotexSilentBonus: c.rotexSilentBonus, rotexUnpackSec: c.rotexUnpackSec, rotexCircleR: c.rotexCircleR, rotexCaptureSec: c.rotexCaptureSec, rotexCaptureReward: c.rotexCaptureReward, // v29
-      lysyReward: Math.round(c.lootThreshold * c.lysyRewardShare), missionStopReward: c.missionStopReward, lysyHangSec: c.lysyHangSec, lysyTearSec: c.lysyTearSec,
+      lysyReward: Math.round(c.lootThreshold * c.lysyRewardShare), missionStopReward: c.missionStopReward, lysyHangSec: c.lysyHangSec, lysyTearSec: c.lysyTearSec, turfPay: c.turfPay, turfPaySec: c.turfPaySec, turfShieldSec: c.turfShieldSec, turfBonus: c.turfBonus,
       jewelerCrateValue: c.jewelerCrateValue, jewelerCrateHits: c.jewelerCrateHits, jewelerLaserDamage: c.jewelerLaserDamage, jewelerRestockSec: c.jewelerRestockSec, fallDeathHeight: c.fallDeathHeight,
       squadMax: c.squadMax, squadLoot: c.squadLoot, squadRadius: c.squadRadius, squadMissionRadius: c.squadMissionRadius, squadReturnSec: c.squadReturnSec, heistLoot: { shop: c.lootShop, pawn: c.lootPawn, fuel: c.lootFuel, store: c.lootStore }, // v74
       kombajnLockSec: c.kombajnLockSec, // v44

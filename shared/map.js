@@ -768,8 +768,8 @@ function buildMap() {
     // błotnista droga: od północnej obwodnicy, kręto przez las, do bramy
     const mud = [...L.LYSY_MUD_ROAD.map((q) => L.px(...q)), [gate.x, gate.z + 6], [gate.x, gate.z - 4]];
     const mudLen = mud.reduce((a, q, i) => a + (i ? dist(mud[i - 1][0], mud[i - 1][1], q[0], q[1]) : 0), 0);
-    // tabliczki „Głosuj na Łysego” wbite przy drodze (co ok. 24 m, na przemian po obu stronach)
-    const SIGNS = ['GŁOSUJ NA ŁYSEGO!', 'ŁYSY – TWÓJ KANDYDAT', 'ŁYSY NA WÓJTA', 'ŁYSY = KONKRET', 'NIE MA WŁOSÓW, SĄ POMYSŁY', 'GŁOSUJ NA ŁYSEGO!', 'ŁYSY ZAŁATWI', 'TYLKO ŁYSY!'];
+    // tabliczki Łysego (emerytowany boss, v82) wbite przy drodze (co ok. 24 m, na przemian po obu stronach)
+    const SIGNS = ['DROGA PRYWATNA', 'ŁYSY – EMERYTOWANY BOSS', 'SZUKAM NASTĘPCY', 'UWAGA NA TRAKTOR', 'KIEDYŚ TO MIASTO BYŁO MOJE', 'ZWOLNIJ, SZEF ODPOCZYWA', 'TEREN ŁYSEGO', 'NIE DEPTAĆ RÓŻ!'];
     const signs = [];
     { let acc = 0, side = 1, next = 14, k = 0;
       for (let i = 0; i < mud.length - 2; i++) {
@@ -1102,7 +1102,7 @@ function buildMap() {
     for (const c of cands) {
       if (last && dist(c.t.x, c.t.z, last.x, last.z) < 5.5) continue;
       last = c.t;
-      LY.treePosters.push({ x: c.t.x, z: c.t.z, y: c.t.y, s: c.t.s, rot: c.rot, kind: hash01(Math.round(c.t.x), Math.round(c.t.z), 45) < 0.55 ? 'poster' : 'vote' });
+      LY.treePosters.push({ x: c.t.x, z: c.t.z, y: c.t.y, s: c.t.s, rot: c.rot, kind: hash01(Math.round(c.t.x), Math.round(c.t.z), 45) < 0.55 ? 'boss' : 'heir' });
     }
   }
   function addTree(x, z, type, s) {

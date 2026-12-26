@@ -75,16 +75,16 @@ test('Rybak: 7 min po porażce, 15 po sukcesie', () => {
   jump(c, BAD + 1); ask(); assert.equal(M.state, 'active');
 });
 
-test('ekipy: swoja czeka 15 min, inna 30 s, a porzucone zlecenie Łysego 7 min', () => {
-  const c = makeGame({ crews: [1, 1], config: { testMode: true, roundDurationSec: 7200 } }), g = c.game, n = g.map.lysy.npc;
-  const ask = (id) => { at(c, id, n); g.handle(id, { t: 'lysy', a: 'accept' }); };
-  const win = (id) => { ask(id); assert.equal(g.lysy.side, id === 'a0' ? 0 : 1); g.lysy.posted = g.lysy.posted.map(() => true); g.lysy.state = 'return'; ask(id); };
-  win('a0'); jump(c, 31); assert.equal(g.lysy.state, 'idle');
-  ask('a0'); assert.equal(g.lysy.state, 'idle'); assert.match(last(c, 'a0'), /Następne za 14 min/);
-  assert.ok(g.snapshotFor(g.players.get('a0'), g.snapshotCommon()).me.mb.lysy < -800);
+test('ekipy: swoja czeka 15 min, inna 30 s, a po porażce wszystkie 7 min', () => {
+  const c = makeGame({ crews: [1, 1], config: { testMode: true, roundDurationSec: 7200 } }), g = c.game, n = g.map.volcanoMission.owner;
+  const ask = (id) => { at(c, id, n); g.handle(id, { t: 'volcano', a: 'accept' }); };
+  const win = (id) => { ask(id); assert.equal(g.volcano.side, id === 'a0' ? 0 : 1); JOBS.volcano.win(g); c.advance(0.1); assert.equal(g.volcano.state, 'done'); };
+  win('a0'); jump(c, 31); assert.equal(g.volcano.state, 'idle');
+  ask('a0'); assert.equal(g.volcano.state, 'idle'); assert.match(last(c, 'a0'), /Następne za 14 min/);
+  assert.ok(g.snapshotFor(g.players.get('a0'), g.snapshotCommon()).me.mb.volcano < -800);
   win('b0'); jump(c, 840); // ekipa A już może, B jeszcze nie
-  ask('b0'); assert.equal(g.lysy.state, 'idle');
-  jump(c, 30); ask('a0'); assert.equal(g.lysy.state, 'active'); assert.equal(g.lysy.side, 0);
-  jump(c, g.cfg.crewLysyMaxSec + 1); assert.equal(g.lysy.state, 'idle');
-  ask('b0'); assert.equal(g.lysy.state, 'idle'); jump(c, BAD + 1); ask('b0'); assert.equal(g.lysy.state, 'active');
+  ask('b0'); assert.equal(g.volcano.state, 'idle');
+  jump(c, 30); ask('a0'); assert.equal(g.volcano.state, 'active'); assert.equal(g.volcano.side, 0);
+  JOBS.volcano.lose(g); c.advance(0.1); assert.equal(g.volcano.state, 'idle');
+  jump(c, 60); ask('b0'); assert.equal(g.volcano.state, 'idle'); jump(c, BAD + 1); ask('b0'); assert.equal(g.volcano.state, 'active');
 });

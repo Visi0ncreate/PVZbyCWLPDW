@@ -4,7 +4,7 @@
 // Zgłoszenia (alarm napadu, misja, fotoradar) dostają tak samo, jak dostaliby je gracze: przez g.notifyTeam('police', …).
 // Jazda: po pasach grafu ulic (shared/traffic.js), a w pościgu poza drogą – swobodnie, z omijaniem ścian i wody.
 import { trafficOf, laneOf, laneExits, turnOf, turnPose } from '../../shared/traffic.js';
-import { VEHICLE_BY_ID, vehicleSize, canWindowShoot, windowSeat, windowPos, windowAimOk } from '../../shared/vehicles.js';
+import { VEHICLE_BY_ID, vehicleSize, vehicleRadius, canWindowShoot, windowSeat, windowPos, windowAimOk } from '../../shared/vehicles.js';
 import { heightAt, resolveCircle, DEEP_WATER } from '../../shared/map.js';
 import { WEAPON_BY_ID } from '../../shared/weapons.js';
 import { TEAMS } from '../../shared/config.js';
