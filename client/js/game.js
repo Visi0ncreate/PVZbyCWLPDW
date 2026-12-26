@@ -220,7 +220,7 @@ export class GameClient {
     this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov); this.mood.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov);
   }
   // v36: deszcz wg czasu rundy – szare niebo, mgła bliżej, słabsze słońce (krople i plusk: updateRain)
-  // v84: i pora dnia (daytime.js), też z czasu rundy; w połowie meczu ze zmianą stron dzień zaczyna się od nowa, tak samo dla obu drużyn
+  // v85: i pora dnia (daytime.js), też z czasu rundy; w połowie meczu ze zmianą stron dzień zaczyna się od nowa, tak samo dla obu drużyn
   daySec() { return this.snap ? this.setup.roundDurationSec - this.snap.tl : 0; }
   applyWeather() {
     const k = RAIN.value = this.rainNow.k, D = setDaytime(nightAt(this.daySec()), k), [near, far] = this.fogBase;

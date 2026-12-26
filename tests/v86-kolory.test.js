@@ -11,7 +11,7 @@ function chroma(r, g, b) {
   return Math.hypot(1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s);
 }
 
-test('v84: interfejs nie ma neonowych kolorów', () => {
+test('v86: interfejs nie ma neonowych kolorów', () => {
   for (const f of ['client/style.css', 'client/menu.css', 'client/laptop.css', 'client/js/hud.js', 'client/js/laptop.js']) {
     const css = read(f).split('\n').filter((l) => !/heat/i.test(l)).join('\n'), cols = []; // obława ma zostać wyraźnie fioletowa
     for (const [, h] of css.matchAll(/(?<![&\w])#([0-9a-f]{6})\b/gi)) cols.push([1, 3, 5].map((i) => parseInt(h.slice(i - 1, i + 1), 16)));
@@ -21,7 +21,7 @@ test('v84: interfejs nie ma neonowych kolorów', () => {
   }
 });
 
-test('v84: morze poza mapą ma ten sam odcień co wyblakłe kafelki', () => {
+test('v86: morze poza mapą ma ten sam odcień co wyblakłe kafelki', () => {
   const [r, g, b] = SEA_COLOR.match(/\d+/g).map(Number), want = faded([28, 95, 147]).map(Math.round);
   assert.deepEqual([r, g, b], want);
   assert.ok(chroma(r, g, b) < chroma(28, 95, 147) * 0.7);

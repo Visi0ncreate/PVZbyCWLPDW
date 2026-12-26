@@ -117,7 +117,7 @@ export class MoodLights {
     const k = this.byId.get(id); if (k === undefined) return; this.lampMap.set(k, on, this.renderer);
     const i = this.at.get(k); if (i === undefined) return; const a = this.still.g.attributes.tint; a.setW(i, on ? 1 : 0); a.clearUpdateRanges(); a.addUpdateRange(i * 4, 4); a.needsUpdate = true;
   }
-  // v84: pora dnia – w dzień latarnie zgaszone, okna prawie ciemne, światła aut bledsze (wołać po update)
+  // v85: pora dnia – w dzień latarnie zgaszone, okna prawie ciemne, światła aut bledsze (wołać po update)
   daylight() {
     LIGHTS.uLampK.value.z = DAY.lamps; DUSK_WINDOWS.value = DAY.windows; this.still.mat.uniforms.uK.value = DAY.lampGlow; this.still.obj.visible = DAY.lampGlow > 0; this.cars.mat.uniforms.uK.value = DAY.cars;
     for (const a of LIGHTS.uBeamA.value) a.w *= DAY.cars;

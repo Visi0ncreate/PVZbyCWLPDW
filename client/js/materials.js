@@ -42,7 +42,7 @@ export function facadeMaterial(maps, { glass = true, cols = 1 } = {}) {
         float fold = 0.74 + 0.26 * sin(fr.x * 150.0 + 3.0 * sin(fr.x * 31.0)); vec3 g = tone * (0.24 + 0.50 * smoothstep(0.15, 0.8, fr.y));
         if (h3 < 0.55) g *= fold * mix(1.0, 0.55, smoothstep(0.075, 0.12, abs(fr.x - 0.5))); else if (fr.y > 0.45 + 0.2 * h4) g *= 0.42; // zasłony albo roleta do połowy
         g *= step(h1, ${cols > 2 ? '0.20' : '0.27'} * uDusk) * (0.55 + 0.6 * h4);`}
-        float on = min(uDusk, 1.0); diffuseColor.rgb *= 1.0 - 0.5 * on; totalEmissiveRadiance += g * 1.15 * on; // v84: wieczorem zapalają się kolejne okna
+        float on = min(uDusk, 1.0); diffuseColor.rgb *= 1.0 - 0.5 * on; totalEmissiveRadiance += g * 1.15 * on; // v85: wieczorem zapalają się kolejne okna
       }`);
   };
   m.customProgramCacheKey = () => 'facade' + glass + cols;

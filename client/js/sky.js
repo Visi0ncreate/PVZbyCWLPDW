@@ -37,7 +37,7 @@ void main() {
     cc += uBelly * dusk * (0.10 + 3.2 * max(-hang, 0.0) + 0.42 * (1.0 - thick));
     cc *= 1.0 + 1.6 * hang;
     if (uDisc > 0.0) { float sd = max(dot(d, uSun), 0.0); cc += vec3(0.62, 0.60, 0.54) * uDisc * (smoothstep(0.99955, 0.99985, sd) * (1.0 - 0.8 * thick) + 0.30 * pow(sd, 220.0) + 0.06 * pow(sd, 18.0)); } // dzień: blada tarcza słońca za chmurami
-    if (uMoon > 0.0) { // v84: noc – księżyc prześwituje przez chmury, w najrzadszych miejscach widać gwiazdy
+    if (uMoon > 0.0) { // v85: noc – księżyc prześwituje przez chmury, w najrzadszych miejscach widać gwiazdy
       float md = max(dot(d, uMoonD), 0.0), gap = 1.0 - smoothstep(0.34, 0.60, a);
       vec3 mx = normalize(cross(uMoonD, vec3(0.0, 1.0, 0.0))); vec2 mq = vec2(dot(d, mx), dot(d, cross(mx, uMoonD))) * 26.0;
       float face = 0.72 + 0.5 * texture2D(uNoise, mq * 0.16 + 0.4).b, disc = smoothstep(1.0, 0.93, length(mq)) * step(0.0, dot(d, uMoonD));

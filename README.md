@@ -484,11 +484,18 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
-### Nowości v84 – blade kolory interfejsu
+### Nowości v86 – blade kolory interfejsu
 
 - **Wyblakła paleta** w menu, lobby, ustawieniach, HUD, sklepach i laptopie: przygaszony niebieski i czerwony zamiast neonów, grafitowe tła zamiast granatu, kościana biel zamiast czystej. Znaczenia zostają: zdrowie czerwone, stamina żółta, obława fioletowa (najmniej wyblakła), policja niebieska, złodzieje czerwoni, ekipy zielona, bursztynowa i fioletowa (`CREWS` w `shared/config.js`).
 - **Mapa pod M i minimapa:** gotowy kafelek blaknie na końcu rysowania (`FADE`, `HAZE` w `client/js/mapBase.js`), więc kolory w tym pliku to barwy sprzed wyblaknięcia. Pinezki i ikony mają bledsze pliki w `client/img/map` i `client/img/icons`.
-- **Tło menu i portrety** blakną w CSS (`filter: saturate(...)`), pliki obrazów bez zmian. Lakiery aut też bez zmian. Test: `tests/v84-kolory.test.js`.
+- **Tło menu i portrety** blakną w CSS (`filter: saturate(...)`), pliki obrazów bez zmian. Lakiery aut też bez zmian. Test: `tests/v86-kolory.test.js`.
+
+### Nowości v85 – dzień i noc
+
+- **10 minut dnia, 10 minut nocy** i od nowa (`client/js/daytime.js`: `DAY_SEC`, `NIGHT_SEC`). Świt i zmierzch trwają po 80 s. Runda zaczyna się o świcie, a w trybie ze zmianą stron każda połowa od nowa, tak samo dla obu drużyn.
+- **Tylko wygląd:** klient liczy porę dnia z czasu rundy, więc wszyscy widzą to samo, a serwer nic o niej nie wie.
+- **Dzień:** jasny, ale dalej ponury, blada tarcza słońca za chmurami, latarnie zgaszone. **Zmierzch:** klimat z v83. **Noc:** księżyc i gwiazdy między chmurami, latarnie, coraz więcej zapalonych okien. Kolory i jasność trzech pór: tabele `KEYS` i `NUMS`.
+- Testy: `tests/v85-dzien-noc.test.js`.
 
 ### Nowości v84 – willa Łysego
 
@@ -496,13 +503,6 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Latarnie** na podwórku świecą jak miejskie (lista `lysy.villa.lamps` w `shared/map.js`, czyta ją `client/js/moodLight.js`).
 - **Kostka bez trawy:** `lysy.villa.bare` to miejsca, które pomija maska trawy w `client/js/nature.js`.
 - Wieżyczka, kolumny, cyprysy i latarnie są bryłami, przez które się nie przechodzi. Podgląd bez serwera gry: `/dev/swiat.html`. Testy: `tests/v84-willa.test.js`.
-
-### Nowości v84 – dzień i noc
-
-- **10 minut dnia, 10 minut nocy** i od nowa (`client/js/daytime.js`: `DAY_SEC`, `NIGHT_SEC`). Świt i zmierzch trwają po 80 s. Runda zaczyna się o świcie, a w trybie ze zmianą stron każda połowa od nowa, tak samo dla obu drużyn.
-- **Tylko wygląd:** klient liczy porę dnia z czasu rundy, więc wszyscy widzą to samo, a serwer nic o niej nie wie.
-- **Dzień:** jasny, ale dalej ponury, blada tarcza słońca za chmurami, latarnie zgaszone. **Zmierzch:** klimat z v83. **Noc:** księżyc i gwiazdy między chmurami, latarnie, coraz więcej zapalonych okien. Kolory i jasność trzech pór: tabele `KEYS` i `NUMS`.
-- Testy: `tests/v84-dzien-noc.test.js`.
 
 ### Nowości v83 – ponury klimat
 

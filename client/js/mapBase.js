@@ -9,7 +9,7 @@ const LEVELS = 4;                    // skale: poziom 0 = cała wyspa w 2048 px,
 const CACHE = 72;                    // ile kafelków dokładniejszych poziomów trzymać w pamięci
 const TAU = Math.PI * 2;
 const SEA_DEEP = [28, 95, 147];      // głębokie morze
-// v84: gotowy kafelek blaknie jednym ruchem, więc kolory niżej to barwy PRZED wyblaknięciem.
+// v86: gotowy kafelek blaknie jednym ruchem, więc kolory niżej to barwy PRZED wyblaknięciem.
 const FADE = 0.55, HAZE = [70, 76, 84], HAZE_A = 0.16; // ile barwy znika; chłodna mgła na wierzchu i jej siła
 export const faded = (c) => { const l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return c.map((v, i) => (v + (l - v) * FADE) * (1 - HAZE_A) + HAZE[i] * HAZE_A); };
 
@@ -342,7 +342,7 @@ export class MapBase {
     const L = m.pois.lighthouse;
     if (L && sees(L.x, L.z, 12)) for (const [r, c] of [[5, '#fff'], [3.6, '#d8372f'], [2.2, '#fff'], [1.2, '#ffd34d']]) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(L.x, L.z, r, 0, TAU); ctx.fill(); }
 
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); // v84: wyblakłe barwy całego kafelka
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); // v86: wyblakłe barwy całego kafelka
     ctx.globalCompositeOperation = 'saturation'; ctx.globalAlpha = FADE; ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, TILE, TILE);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = HAZE_A; ctx.fillStyle = rgb(HAZE); ctx.fillRect(0, 0, TILE, TILE); ctx.restore();
     ctx.clip(this.coast, 'evenodd'); ctx.setTransform(1, 0, 0, 1, 0, 0); // ziarno tylko na lądzie
