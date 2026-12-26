@@ -392,16 +392,16 @@ export class Hud {
     // HP
     const hp = Math.max(0, Math.min(1, mm.hp / 100)); this.css('hpFill', 'transform', `scaleX(${hp})`); this.css('hpGhost', 'transform', `scaleX(${hp})`); // v68: jasny ślad pokazuje, ile właśnie ubyło
     const ar = Math.ceil(mm.ar || 0); // v67: pancerz – wąski niebieski pasek nad zdrowiem
-    this.text('hpText', String(Math.round(mm.hp)));
-    this.cls('arBar', 'none', !ar); this.css('arFill', 'transform', `scaleX(${Math.min(1, ar / ITEM_BY_ID.vest.armor)})`);
-    this.cls('hpBox', 'low', mm.hp < 30);
+    const total = mm.hp + ar; this.text('hpText', String(Math.round(total))); // v78: liczba to zdrowie razem z pancerzem (do 200)
+    this.cls('arBar', 'none', !ar); this.css('arFill', 'transform', `scaleX(${Math.min(1, ar / ITEM_BY_ID.vest.maxArmor)})`);
+    this.cls('hpBox', 'low', total < 30);
     { // v68: stamina
       const M = g.me, k = (M.sta ?? STAMINA.max) / STAMINA.max, t = performance.now(); if (M.noSta) { M.noSta = false; this.noStaT = t + 700; }
       this.css('stFill', 'transform', `scaleX(${k.toFixed(3)})`); this.text('stText', String(Math.round(k * 100))); this.cls('stBar', 'tired', !!M.tired); this.cls('stBar', 'no', t < (this.noStaT || 0));
     }
     this.drawHeat(mm);
-    if (mm.hp + ar < this.lastHp - 0.5) { const v = $('vignette'); v.classList.add('on'); clearTimeout(this._vg); this._vg = setTimeout(() => v.classList.remove('on'), 60); }
-    this.lastHp = mm.hp + ar;
+    if (total < this.lastHp - 0.5) { const v = $('vignette'); v.classList.add('on'); clearTimeout(this._vg); this._vg = setTimeout(() => v.classList.remove('on'), 60); }
+    this.lastHp = total;
     const stun = mm.stun > 0 && mm.st === 'alive';
     this.cls('stunFx', 'hidden', !stun); this.cls('stunChip', 'hidden', !stun);
     if (stun) this.text('stunLeft', mm.stun.toFixed(1) + ' s');

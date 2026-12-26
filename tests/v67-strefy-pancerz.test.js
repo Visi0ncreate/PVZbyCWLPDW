@@ -1,4 +1,4 @@
-// v67: obrażenia zależne od miejsca trafienia i pancerz +50 HP w bazie
+// v67: obrażenia zależne od miejsca trafienia i pancerz +50 HP w bazie (v78: dwa naraz, głowa ×3)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -29,11 +29,11 @@ function hit(ctx, side, up, { w = 'glock', crouch = false, vt, from = 'c0', to =
 }
 const fresh = (cfg) => makeGame({ thieves: 1, police: 1, config: cfg });
 
-test('głowa ×2, tułów ×1, ręce i nogi ×0,5', () => {
+test('głowa ×3, tułów ×1, ręce i nogi ×0,5', () => {
   const g = () => fresh();
-  assert.equal(hit(g(), 0, 1.75), 36); assert.equal(hit(g(), 0, 1.2), 18);
+  assert.equal(hit(g(), 0, 1.75), 54); assert.equal(hit(g(), 0, 1.2), 18);
   for (const [x, y] of [[0.1, 0.5], [-0.12, 0.2], [0.3, 1.2], [-0.32, 1.0]]) assert.equal(hit(g(), x, y), 9, `${x},${y}`);
-  assert.equal(hit(g(), 0, 1.25, { crouch: true }), 36); assert.equal(hit(g(), 0, 0.75, { crouch: true }), 18);
+  assert.equal(hit(g(), 0, 1.25, { crouch: true }), 54); assert.equal(hit(g(), 0, 0.75, { crouch: true }), 18);
   const s = g(); s.P('c0').owned.add('sniper'); s.game._inventory.addItem(s.P('c0'), 'sniper');
   hit(s, 0, 1.75, { w: 'sniper' }); assert.equal(s.P('t0').state, 'downed', 'snajperka w głowę powala od razu');
   assert.deepEqual(s.msgs('c0', 'hit').at(-1).z, 'head');
@@ -48,7 +48,7 @@ test('cios łomem i pałką zawsze liczy się jak w tułów', () => {
 test('biegnący cel: liczy się miejsce, w którym widział go strzelający', () => {
   const c = fresh(), { game, P, clock } = c, s = c.spot = field(game.map), b = P('t0'), y = heightAt(game.map, s.x, s.z);
   let seen; for (let i = 0; i <= 6; i++) { Object.assign(b, { x: s.x + (i - 3) * 0.4, y, z: s.z, yaw: Math.PI / 2 }); clock.t += 1 / 15; if (i === 3) seen = clock.t; game.broadcastSnapshots(); }
-  assert.equal(hit(c, 0.09, 1.75, { vt: seen }), 36, 'głowa tam, gdzie była na ekranie');
+  assert.equal(hit(c, 0.09, 1.75, { vt: seen }), 54, 'głowa tam, gdzie była na ekranie');
   assert.equal(hit(c, 0, 1.2, { vt: null }), 0, 'bez czasu z klienta cel jest już 1,2 m dalej');
   assert.deepEqual(game.whereWas(b, null), b);
 });
@@ -70,20 +70,22 @@ test('strefy zgadzają się z modelami postaci', () => {
   }
 });
 
-test('pancerz: kupno u NPC w bazie, obie drużyny, +50 HP, uzupełnianie i utrata', () => {
+test('pancerz: kupno u NPC w bazie, obie drużyny, +50 HP, drugi do 100, dokupowanie i utrata', () => {
   const { game, P } = fresh(), V = ITEM_BY_ID.vest;
   for (const [id, base] of [['c0', game.map.bases.police], ['t0', game.map.thiefBases[P('t0').homeBase]]]) {
-    const p = P(id); p.money = 5000; Object.assign(p, { x: base.x + 60, z: base.z + 60 });
-    game.handle(id, { t: 'buyItem', id: 'vest' }); assert.deepEqual([p.armor, p.money], [0, 5000], 'z daleka się nie da');
+    const p = P(id); p.money = 9000; Object.assign(p, { x: base.x + 60, z: base.z + 60 });
+    game.handle(id, { t: 'buyItem', id: 'vest' }); assert.deepEqual([p.armor, p.money], [0, 9000], 'z daleka się nie da');
     Object.assign(p, { x: base.npc.x, z: base.npc.z, y: base.y });
-    game.handle(id, { t: 'buyItem', id: 'vest' }); assert.deepEqual([p.armor, p.money], [50, 5000 - V.price]);
-    game.handle(id, { t: 'buyItem', id: 'vest' }); assert.equal(p.money, 5000 - V.price, 'pełnego się nie dokupi');
+    game.handle(id, { t: 'buyItem', id: 'vest' }); assert.deepEqual([p.armor, p.money], [50, 9000 - V.price]);
+    game.handle(id, { t: 'buyItem', id: 'vest' }); assert.deepEqual([p.armor, p.money], [100, 9000 - 2 * V.price], 'drugi pancerz');
+    game.handle(id, { t: 'buyItem', id: 'vest' }); assert.deepEqual([p.armor, p.money], [100, 9000 - 2 * V.price], 'trzeciego się nie dokupi');
+    game._combat.applyDamage(game, p, 50, null);
     game._combat.applyDamage(game, p, 30, null); assert.deepEqual([p.hp, p.armor], [100, 20]);
     game._combat.applyDamage(game, p, 30, null); assert.deepEqual([p.hp, p.armor], [90, 0]);
-    game.handle(id, { t: 'buyItem', id: 'vest' }); assert.deepEqual([p.hp, p.armor, p.money], [90, 50, 5000 - 2 * V.price]);
+    game.handle(id, { t: 'buyItem', id: 'vest' }); assert.deepEqual([p.hp, p.armor, p.money], [90, 50, 9000 - 3 * V.price]);
     assert.equal(game.snapshotFor(p, game.snapshotCommon()).me.ar, 50);
   }
-  assert.equal(game.teamSpent, 2 * V.price, 'zakup złodzieja liczy się do zarobionych');
+  assert.equal(game.teamSpent, 3 * V.price, 'zakup złodzieja liczy się do zarobionych');
   game._combat.applyDamage(game, P('t0'), 200, 'c0'); assert.deepEqual([P('t0').state, P('t0').armor], ['downed', 0]);
   game._combat.respawnAtBase(game, P('c0')); assert.equal(P('c0').armor, 0);
   P('t0').money = 0;
