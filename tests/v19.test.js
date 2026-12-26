@@ -189,10 +189,10 @@ test('misja: samolot – 10 uderzeń łomem, zgłoszenie dla policji, lądowanie
   // v30: sam przelot nad dachem (60 m/s, 10 m wyżej) wystarcza – samolot parkuje automatycznie
   advance(0.1);
   assert.equal(game.mission.state, 'idle');
-  // v74: 35% celu jako gotówka szefa misji, sejf bez zmian
+  // v80: 30% celu jako gotówka szefa misji, sejf bez zmian
   assert.equal(game.teamBank, 0);
-  assert.equal(crew.reduce((a, q, i) => a + q.money - m0[i], 0), Math.round(game.cfg.lootThreshold * 0.35));
-  for (const [i, q] of crew.entries()) assert.equal(q.money - m0[i], q.id === 't0' ? 35000 : 0);
+  assert.equal(crew.reduce((a, q, i) => a + q.money - m0[i], 0), Math.round(game.cfg.lootThreshold * 0.3));
+  for (const [i, q] of crew.entries()) assert.equal(q.money - m0[i], q.id === 't0' ? 30000 : 0);
   assert.ok(!game.vehicles.has(plane.id));
   for (const id of ['t0', 't1']) {
     const p = P(id);
@@ -252,6 +252,6 @@ test('misja: pilot wysiadł na dachu, zanim samolot się zatrzymał – nagroda 
   game.handle('t0', { t: 'exit' });
   advance(0.2);
   assert.equal(game.mission.state, 'idle');
-  assert.equal(p.money - money0, 35000, 'v24: gotówka dla pilota');
+  assert.equal(p.money - money0, 30000, 'v24: gotówka dla pilota');
   assert.ok(p.inv.some((e) => e && e.id === 'paraglider'), 'paralotnia dla pilota, który już wysiadł');
 });

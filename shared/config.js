@@ -77,7 +77,7 @@ export const CONFIG = {
   breakoutRadius: 4,
 
   // --- Misja: robota dla Ślusarza (v11 przewóz busem + v19 łódź, samolot, lądowanie na wieżowcu) ---
-  missionRewardShare: 0.35,     // v19: nagroda za lądowanie na dachu wieżowca = 35% celu złodziei (lootThreshold) + paralotnia
+  missionRewardShare: 0.30,     // v19: nagroda za lądowanie na dachu wieżowca = 30% celu (v80: było 35%) złodziei (lootThreshold) + paralotnia
                                 //   v24: jako GOTÓWKA załogi samolotu (dzielona po równo), nie do sejfu – nie liczy się do celu
   missionStopReward: 15000,     // v24: policjant, który udaremnił misję złodziei (Ślusarz / Artur), dostaje tyle gotówki
   missionStopWindowSec: 120,    // v24: …jeśli w tym czasie przed porażką misji uderzył jej pojazd albo powalił złodzieja z misji

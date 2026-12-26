@@ -15,6 +15,7 @@ import { buildCharacter, setCharacterWeapon, animateCharacter, blobShadow, box }
 import { buildHomeRoom, buildDuvet, buildItem, buildCarton, buildTrailer, buildStall, buildZzz } from './kombajnHome.js';
 import * as sfx from './audio.js';
 import { pin, waypoint, MISSION_PIN } from './mapIcons.js';
+import { isHeld } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
 const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
@@ -104,6 +105,7 @@ export class KombajnClient {
   // ---------------------------------------------------------------- co klatkę
   update(dt, now) {
     if (!this.M) return;
+    if (this.hold && !isHeld(this.g.keys, 'interact')) { this.hold = false; this.send('stop'); } // v80: rzeczy w domku zabiera się, trzymając [E]
     const g = this.g, kc = this.kc || {}, m = this.me || {}, me = g.me, thief = g.team === 'thieves', cam = g.camera.position, H = this.home;
     const inside = this.inside();
     if (inside && !this.wasIn) { if (thief) g.crouched = true; g.camYaw = H.inside.yaw; } // w środku od razu na kucaka
@@ -287,7 +289,7 @@ export class KombajnClient {
     if (!thief) return this.copContext(H, inside, at, m, kc);
     const v = this.truck();
     const atDoor = H && this.active && at(inside ? H.inside : H.outside, inside ? 1.3 : undefined);
-    if (m.w) { const [k, i, pr] = m.w; return { text: `${k === 's' ? `Przeszukujesz ${SEARCH[i].name}` : `Zabierasz: ${ITEMS[i].name}`}… ${Math.round(pr * 100)}% · nie ruszaj się` }; }
+    if (m.w && this.hold) { const [k, i, pr] = m.w; return { text: `${k === 's' ? `Przeszukujesz ${SEARCH[i].name}` : `Zabierasz: ${ITEMS[i].name}`}… ${Math.round(pr * 100)}% · trzymaj [E] i nie ruszaj się` }; }
     const load = v && !inside && this.active && !g.rival('kombajn') && this.tr && K.atTruck(me, v, this.tr), mine = this.active ? this.myPocket().filter((i) => !ITEMS[i].cash) : [];
     const sellCtx = this.sellContext(v, mine);
     if (m.hl != null) {
@@ -309,7 +311,11 @@ export class KombajnClient {
       const it = ITEMS[t.i];
       if (inside && !me.crouch) return { text: 'Kucnij [C], inaczej obudzisz domownika!' };
       if (t.k === 'i' && !it.big && mine.length >= K.POCKET_MAX) return { text: `Kieszenie pełne (${K.POCKET_MAX}) – zanieś rzeczy na pick-upa` };
-      return { text: t.k === 's' ? `[E] Przeszukaj ${SEARCH[t.i].name}` : `[E] Zabierz: ${it.name} (${fmtM(it.v)})${it.big ? ' · w ręce' : ` · kieszeń ${mine.length}/${K.POCKET_MAX}`}`, action: () => this.send('take', { k: t.k, i: t.i }) };
+      const take = () => this.send('take', { k: t.k, i: t.i }), hold = () => { this.hold = true; take(); }; // v80
+      if (t.k === 's') return { text: `Przytrzymaj [E], żeby przeszukać ${SEARCH[t.i].name}`, action: hold };
+      const how = it.big ? ' · w ręce' : ` · kieszeń ${mine.length}/${K.POCKET_MAX}`;
+      if (!inside) return { text: `[E] Zabierz: ${it.name} (${fmtM(it.v)})${how}`, action: take }; // leży na dworze – od razu
+      return { text: `Przytrzymaj [E], żeby zabrać: ${it.name} (${fmtM(it.v)})${how}`, action: hold };
     }
     if (inside) return { text: kc.aw ? 'Domownik cię widzi! Wyjdź drzwiami, gdy się odblokują' : `Żółte kropki to rzeczy i schowki · kucaj [C] i podchodź blisko` };
     if (at(this.M.npc, K.NPC_R)) return { text: '[E] Włamywacz – zlecenie „Skok na domek”', action: () => this.open() };
@@ -352,6 +358,7 @@ export class KombajnClient {
       <ul class="mission-list"><li><b>Losowy domek</b> gdzieś na mapie: zielony znacznik i mapa [M]. <b>[E]</b> przy drzwiach – wejście</li>
       <li>W środku tylko <b>na kucaka [C]</b>. Hałasują: chodzenie i bieg, skok, zahaczenie niesioną rzeczą o ścianę lub mebel, cios, strzał. Pasek hałasu pełny = domownik się budzi</li>
       <li><b>${K.N_ITEMS} rzeczy za ${fmtM(K.TOTAL)}</b>: duże (telewizor, lodówka…) niesiesz w rękach po jednej, drobiazgi do kieszeni (${K.POCKET_MAX}), a gotówki poszukaj w szafkach</li>
+      <li>Rzeczy i szafki: <b>przytrzymaj [E]</b>, aż licznik dojdzie do 100%. Puścisz wcześniej i zaczynasz od nowa</li>
       <li><b>[E]</b> przy pace albo przyczepce – załadunek. Potem <b>dowolny lombard</b>: pick-up obok, <b>[E]</b> przy ladzie. Sprzedaż kończy zlecenie, całą kasę dostaje szef misji</li>
       <li>Obudzisz domownika: policja wie od razu, drzwi <b>zablokowane na ${lock} s</b> i nic więcej nie weźmiesz. Cicha robota: policja dostaje cynk dopiero po ${K.ALERT_AT} wyniesionych rzeczach, a dom zostaje otwarty</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;

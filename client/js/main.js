@@ -32,7 +32,7 @@ const TIPS = [
   'Motocykl: ‹sprint› + ‹fwd› stawia go na tylnym kole. Puszczaj ‹sprint› na chwilę, żeby złapać równowagę.',
   'Pick-up z przyczepką: przy cofaniu przyczepka skręca w drugą stronę. Złożyła się? Podjedź kawałek do przodu.',
   '‹aim› przybliża celownik i zmniejsza rozrzut.',
-  'Rybak w porcie ma robotę: bus, łódź, samolot i lądowanie na wieżowcu w Jastrzębim Mieście (35 000 $ + paralotnia).',
+  'Rybak w porcie ma robotę: bus, łódź, samolot i lądowanie na wieżowcu w Jastrzębim Mieście (30 000 $ + paralotnia).',
   'Koledzy mogą odbić cię z aresztu przy drzwiach w budynku Policji.',
   '‹map› otwiera dużą mapę, ‹inventory› ekwipunek, Esc – menu gry i ustawienia.',
   'Policja: w pokoju monitoringu na piętrze komendy [E] włącza kamery miejskie na żywo.',
