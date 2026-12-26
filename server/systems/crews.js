@@ -1,12 +1,11 @@
 // v48: tryb „Złodzieje kontra złodzieje” – 2 albo 3 ekipy złodziei, każda z własną bazą i własnym sejfem.
 // Wszyscy gracze są w drużynie „thieves”, a o tym, kto jest swój, decyduje p.crew (0, 1, 2; w innych trybach null).
 // Misje są wspólne: ten sam zestaw dla wszystkich ekip. Zlecenie należy do ekipy, która je wzięła (M.side) – reszta
-// czeka, aż skończy (albo jej w tym przeszkadza bronią). v67: Artura, Łysego i Rotex ekipa,
+// czeka, aż skończy (albo jej w tym przeszkadza bronią). v67: Artura i Rotex ekipa,
 // która je zrobiła, może wziąć znowu po missionCooldownSec, a pozostałe ekipy już po crewMissionReopenSec.
 import { CREWS, fmtWait } from '../../shared/config.js';
-import { expire } from './lysy.js';
 
-export const MISSION_KEYS = ['mission', 'volcano', 'lysy', 'rotex', 'kombajn'];
+export const MISSION_KEYS = ['mission', 'volcano', 'rotex', 'kombajn']; // v82: plakaty Łysego robią wszystkie ekipy naraz (turf.js)
 const busy = (M) => !!M && (M.state === 'active' || M.state === 'return');
 export const crewName = (i) => CREWS[i]?.name || 'inna ekipa';
 
@@ -27,7 +26,7 @@ export function act(g, p, key, fn, accept = false) {
 }
 function own(g, key, crew) {
   const M = g[key]; if (!M) return;
-  if (!busy(M)) { if (M.state === 'done' && M.side != null) finished(g, key, M.side); M.side = null; } else if (M.side == null) { M.side = crew; M.sideAt = g.now; }
+  if (!busy(M)) { if (M.state === 'done' && M.side != null) finished(g, key, M.side); M.side = null; } else if (M.side == null) { M.side = crew; }
 }
 function finished(g, key, crew) {
   g.crewDone[key].set(crew, g.now + g.cfg.missionCooldownSec); g[key].readyAt = g.now + g.cfg.crewMissionReopenSec;
@@ -40,12 +39,6 @@ export function step(g, key, fn) {
   g.withSide(M0?.side ?? null, () => {
     fn();
     own(g, key, null);
-    const M = g[key];
-    // plakaty Łysego nie mają limitu czasu – porzucone zlecenie nie może blokować reszty ekip
-    if (key === 'lysy' && busy(M) && g.now - M.sideAt > g.cfg.crewLysyMaxSec) {
-      g.notifyTeam('thieves', { kind: 'heistFail', text: 'Łysy stracił cierpliwość – zlecenie „W Cichej Kniei” przepadło i wróci za ' + fmtWait(g.cfg.missionFailSec) + '.' });
-      expire(g);
-    }
   });
 }
 

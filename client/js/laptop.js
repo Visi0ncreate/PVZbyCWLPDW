@@ -91,6 +91,7 @@ export class Laptop {
   reward(job) {
     const S = this.g.setup, $k = (a, b) => `${money(a)} – ${money(b)}`; if (job === 'jeweler') return `do ${money(this.g.map.jeweler.crates.length * S.jewelerCrateValue)}`;
     if (!isMission(job)) return $k(...S.heistLoot[targetOf(this.g.map, job).type]);
+    if (job === 'lysy' && this.g.lysy.war) return `${money(S.turfPay)} co ${S.turfPaySec / 60} min`; // v82
     return job === 'kombajn' ? `do ${money(TOTAL)}` : money({ mission: S.missionReward, volcano: S.volcanoReward, lysy: S.lysyReward, rotex: S.rotexReward }[job]);
   }
 
@@ -118,7 +119,7 @@ export class Laptop {
     if (!this.open || !this.me) return;
     const g = this.g, S = this.squad, mates = this.mates();
     const jobs = [...MISSIONS.map((q) => q.id), 'jeweler', ...g.map.targets.map((t) => 't' + t.id)];
-    const sig = JSON.stringify([this.app, this.sq, jobs.map((j) => this.state(j)[0]).join(''), mates.map((p) => [p.id, p.st, !!p.gone]), this.pref, this.night, Math.floor(this.me.ht || 0)]);
+    const sig = JSON.stringify([this.app, this.sq, jobs.map((j) => this.state(j)[0]).join(''), mates.map((p) => [p.id, p.st, !!p.gone]), this.pref, this.night, this.g.snap.ly?.st, Math.floor(this.me.ht || 0)]);
     if (sig !== this.sig) {
       this.sig = sig;
       for (const b of $('lpDock').children) b.classList.toggle('on', b.dataset.v === this.app);
@@ -132,6 +133,7 @@ export class Laptop {
   // przycisk albo powód, dla którego go nie ma
   button(job) {
     const st = this.state(job), S = this.squad;
+    if (job === 'lysy' && this.g.lysy.war && this.g.snap.ly.st) return '<span class="lp-tag mine">Trwa całą rundę</span>'; // v82
     if (st === 'mine') return `<span class="lp-tag mine">${S.on ? 'W toku' : 'Wasz cel'}</span>`;
     if (st === 'taken') return `<span class="lp-tag"><span>Zajęte:</span> <b translate="no">${this.holders(job).map((id) => esc(this.name(id))).join(', ')}</b></span>`;
     if (st === 'rival') return '<span class="lp-tag">Robi to konkurencja</span>';
@@ -141,7 +143,7 @@ export class Laptop {
     return `<button class="lp-b${S ? ' quiet' : ''}" data-a="plan" data-v="${job}">${S ? 'Zmień cel' : 'Wybierz'}</button>`;
   }
   missions() {
-    return `<header><h2>Misje</h2><p>Misję bierze się u zleceniodawcy. Od razu pojawia się tutaj i można zaprosić kolegów. Całą nagrodę dostaje szef misji.</p></header><div class="lp-cards">` + [...MISSIONS].sort((a, b) => (this.squad?.j === b.id) - (this.squad?.j === a.id)).map((q) => `<article class="${this.state(q.id)}"><div class="lp-top"><h3>${q.name}</h3><span class="lp-pay">${this.reward(q.id)}</span></div><p>${q.desc}</p><footer><button class="lp-loc" data-a="map" data-v="${q.id}" title="Pokaż na mapie">${PIN}<span>${q.where}</span><em data-live="d|${q.id}"></em></button>${this.button(q.id)}</footer></article>`).join('') + '</div>';
+    return `<header><h2>Misje</h2><p>Misję bierze się u zleceniodawcy. Od razu pojawia się tutaj i można zaprosić kolegów. Całą nagrodę dostaje szef misji.</p></header><div class="lp-cards">` + [...MISSIONS].sort((a, b) => (this.squad?.j === b.id) - (this.squad?.j === a.id)).map((q) => `<article class="${this.state(q.id)}"><div class="lp-top"><h3>${q.name}</h3><span class="lp-pay">${this.reward(q.id)}</span></div><p>${q.id === 'lysy' && this.g.lysy.war ? 'Plakaty wiesza cała ekipa. Za każdy wiszący każdy dostaje pieniądze.' : q.desc}</p><footer><button class="lp-loc" data-a="map" data-v="${q.id}" title="Pokaż na mapie">${PIN}<span>${q.where}</span><em data-live="d|${q.id}"></em></button>${this.button(q.id)}</footer></article>`).join('') + '</div>';
   }
   heists() {
     const g = this.g, S = this.squad, T = g.setup.squadLoot, n = S && !isMission(S.j) ? S.m.length : 1;

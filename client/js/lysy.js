@@ -6,13 +6,16 @@ import { trWorld } from './tr.js';
 import * as THREE from 'three';
 import { heightAt } from '/shared/map.js';
 import { dist } from '/shared/geom.js';
-import { fmtWait } from '/shared/config.js';
+import { fmtWait, CREWS } from '/shared/config.js';
 import * as SH from '/shared/lysy.js';
 import { TOWN_LOC } from '/shared/island.js';
 import { textSprite } from './world.js';
 import { buildCharacter, setCharacterWeapon, blobShadow, buildVehicle, box, cyl, mat, bake } from './models.js';
 import * as sfx from './audio.js';
 import { pin, MISSION_PIN } from './mapIcons.js';
+
+// v82: plakat każdej ekipy (kolejność jak CREWS); w zamianie stron złodzieje wieszają plakaty Kapturów
+const POSTERS = CREWS.map((c) => `/img/plakaty/${c.id}.jpg`);
 
 const $ = (id) => document.getElementById(id);
 const NPC_R = 3.2; // jak w server/systems/lysy.js
@@ -44,13 +47,13 @@ const voteTex = () => canvasTex(512, 724, (x, w, h) => {
   x.fillStyle = '#111827'; x.font = 'bold 110px system-ui, sans-serif'; x.fillText('ŁYSEGO', w / 2, 600);
   x.fillStyle = '#b91c1c'; x.font = 'bold 34px system-ui, sans-serif'; x.fillText('Nr 1 na liście · Cicha Knieja', w / 2, 660);
 });
-const blankTex = () => canvasTex(512, 724, (x, w, h) => {
+const blankTex = () => canvasTex(512, 683, (x, w, h) => {
   x.fillStyle = '#e7e5e4'; x.fillRect(0, 0, w, h);
   for (let i = 0; i < 26; i++) { x.fillStyle = `rgba(${120 + (i * 37) % 90},${110 + (i * 53) % 80},${100 + (i * 29) % 70},.18)`; x.fillRect((i * 97) % w, (i * 151) % h, 60 + (i * 31) % 120, 30 + (i * 17) % 80); } // stare, zdarte resztki
   x.strokeStyle = '#a8a29e'; x.setLineDash([18, 12]); x.lineWidth = 6; x.strokeRect(40, 40, w - 80, h - 80);
   x.fillStyle = '#78716c'; x.font = 'bold 52px system-ui, sans-serif'; x.textAlign = 'center';
   x.fillText('MIEJSCE', w / 2, h / 2 - 30); x.fillText('NA PLAKAT', w / 2, h / 2 + 34);
-  x.font = '30px system-ui, sans-serif'; x.fillText('format A4 · wynajem', w / 2, h / 2 + 90);
+  x.font = '30px system-ui, sans-serif'; x.fillText('wynajem', w / 2, h / 2 + 90);
 });
 const bannerTex = (text, w = 2048, h = 300) => canvasTex(w, h, (x) => {
   x.fillStyle = '#b91c1c'; x.fillRect(0, 0, w, h);
@@ -85,11 +88,14 @@ const paverTex = () => canvasTex(256, 256, (x, w, h) => {
 }, true);
 
 // ---------------------------------------------------------------- klient
+const QUOTE = '„Kiedyś to miasto było moje. Teraz jestem na emeryturze i szukam następcy. Oklej swoimi plakatami pięć miast, a dostaniesz moje błogosławieństwo, pieniądze i ukochany traktor. Słowo Łysego!”';
+
 export class LysyClient {
   constructor(g) {
     this.g = g; const LY = this.LY = g.map.lysy; if (!LY) return;
     const loader = new THREE.TextureLoader();
     this.posterTex = loader.load('/img/plakat-lysy.jpg'); this.posterTex.colorSpace = THREE.SRGBColorSpace; this.posterTex.anisotropy = 4;
+    this.crewTex = POSTERS.map((src) => { const t = loader.load(src); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; });
     this.voteTex = voteTex(); this.blankTex = blankTex();
     this.buildVilla();
     this.buildMud();
@@ -278,7 +284,7 @@ export class LysyClient {
       // posadzka placu (bruk)
       { const t = pav.clone(); t.needsUpdate = true; const w = pz.x1 - pz.x0 + 3, d = pz.z1 - pz.z0 + 3; t.repeat.set(w / 4, d / 4);
         const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -1 })); m.rotation.x = -Math.PI / 2; m.position.set((pz.x0 + pz.x1) / 2, b.y + 0.04, (pz.z0 + pz.z1) / 2); m.receiveShadow = true; g.scene.add(m); }
-      // plakat (A4) – pusty albo plakat Łysego
+      // plakat (3 : 4) – pusty albo plakat ekipy
       const poster = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshLambertMaterial({ map: this.blankTex }));
       poster.position.set(0, Y0 + H / 2, 0.02); root.add(poster);
       const glue = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); // błysk przy zawieszeniu
@@ -287,7 +293,7 @@ export class LysyClient {
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 120, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false }));
       beam.position.set(0, Y0 + H + 2 + 60, 0); beam.visible = false; root.add(beam);
       g.scene.add(root);
-      this.boards.push({ b, root, poster, glue, beam, tag, on: false, flash: 0 });
+      this.boards.push({ b, root, poster, glue, beam, tag, on: -1, flash: 0 });
     }
   }
 
@@ -306,23 +312,39 @@ export class LysyClient {
 
   get lc() { return this.g.snap?.ly; }        // wspólny stan: st, b (np. „01000”), hg (trwające wieszanie / zrywanie)
   posted(i) { const s = this.lc?.b; return !!s && s[i] === '1'; }
+  get war() { return !!this.lc?.w; }          // v82: tryb z ekipami – k: co wie moja ekipa, t: co wisi (null = daleko), −1 = pusto
+  shown(i) { const lc = this.lc; return this.war ? lc.t[i] ?? lc.k[i] : this.posted(i) ? 0 : -1; } // czyj plakat narysować
+  mineAt(i) { return this.lc.k[i] === this.g.crew; }
 
   // ---------------------------------------------------------------- co klatkę
   update(dt, now) {
     if (!this.LY) return;
     const g = this.g, lc = this.lc || {}, thief = g.team === 'thieves';
     for (const B of this.boards) {
-      const on = this.posted(B.b.i);
+      const on = this.shown(B.b.i), fresh = this.war && !B.near; // fresh: gracz dopiero podjechał, plakat mógł wisieć już dawno
+      B.near = this.war && lc.t[B.b.i] != null;
       if (on !== B.on) {
-        B.on = on; B.poster.material.map = on ? this.posterTex : this.blankTex; B.poster.material.needsUpdate = true;
-        if (B.init) { B.flash = 1; const d = dist(g.me.x, g.me.z, B.b.x, B.b.z); if (d < 120) { sfx.playCash(); g.effects.sparks(B.b.x + B.b.fx, B.b.y + SH.BOARD_BOTTOM + 3, B.b.z + B.b.fz, 30, 6); } }
+        B.on = on; B.poster.material.map = this.crewTex[on] || this.blankTex; B.poster.material.needsUpdate = true;
+        if (B.init && !fresh) { B.flash = 1; const d = dist(g.me.x, g.me.z, B.b.x, B.b.z); if (d < 120) { sfx.playCash(); g.effects.sparks(B.b.x + B.b.fx, B.b.y + SH.BOARD_BOTTOM + 3, B.b.z + B.b.fz, 30, 6); } }
       }
       B.init = true;
       if (B.flash > 0) { B.flash = Math.max(0, B.flash - dt * 1.5); B.glue.material.opacity = B.flash * 0.8; }
       const hg = (lc.hg || []).find((h) => h.b === B.b.i);
       // promień: złodzieje – billboardy do oklejenia; policja – trwające wieszanie
-      B.beam.visible = thief ? lc.st === 1 && !on && !g.rival('lysy') : !!hg && !hg.tr;
+      B.beam.visible = this.war ? lc.st === 1 && !this.mineAt(B.b.i) : thief ? lc.st === 1 && on < 0 : !!hg && !hg.tr;
       if (B.beam.visible) { B.beam.material.color.setHex(thief ? 0x22c55e : 0xef4444); B.beam.material.opacity = 0.22 + 0.12 * Math.sin(now * 4); }
+    }
+    if (this.war) this.look(now);
+  }
+
+  // v82: cudzy plakat, którego ekipa nie ma na mapie, jest w kadrze – powiedz serwerowi (on sprawdza ściany)
+  look(now) {
+    if (now < (this.lookAt || 0)) return; this.lookAt = now + 0.4;
+    const g = this.g, lc = this.lc, cam = g.camera;
+    for (const { b } of this.boards) {
+      const o = lc.t[b.i]; if (o == null || o < 0 || o === g.crew || o === lc.k[b.i] || dist(g.me.x, g.me.z, b.x, b.z) > SH.SEE_R) continue;
+      const v = new THREE.Vector3(b.x, b.y + SH.BOARD_BOTTOM + SH.BOARD_H / 2, b.z).project(cam);
+      if (v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95) g.net.send({ t: 'lysy', a: 'seen', b: b.i });
     }
   }
 
@@ -349,21 +371,24 @@ export class LysyClient {
       const b = me.perch;
       const hg = (lc.hg || []).find((h) => h.b === b.i);
       if (hg) return { text: hg.pid === g.myId ? (hg.tr ? 'Zrywasz plakat… nie schodź z pomostu!' : 'Wieszasz plakat… nie schodź z pomostu!') : 'Ktoś pracuje przy plakacie' };
+      if (this.war) return this.warBoard(b, lc);
       const on = this.posted(b.i);
       if (thief) {
-        if (on) return { text: `Plakat Łysego wisi (${b.town}) · zejście: wejdź na drabinę tyłem do tablicy` };
+        if (on) return { text: `Wasz plakat wisi (${b.town}) · zejście: wejdź na drabinę tyłem do tablicy` };
         if (lc.st !== 1) return { text: lc.st === 0 ? 'Najpierw weź plakaty od Łysego (willa w lesie Cicha Knieja)' : 'Plakat? Misja Łysego jest już zakończona' };
-        return { text: `[E] Powieś plakat Łysego (${g.setup.lysyHangSec ?? 10} s)`, action: () => g.net.send({ t: 'lysy', a: 'hang' }) };
+        return { text: `[E] Powieś plakat (${g.setup.lysyHangSec ?? 10} s)`, action: () => g.net.send({ t: 'lysy', a: 'hang' }) };
       }
-      if (on && lc.st !== 3) return { text: `[E] Zerwij plakat Łysego (${g.setup.lysyTearSec ?? 4} s)`, action: () => g.net.send({ t: 'lysy', a: 'hang' }) };
-      return { text: on ? 'Plakat Łysego – wybory już rozstrzygnięte' : 'Pusta tablica · zejście: wejdź na drabinę tyłem do tablicy' };
+      if (on && lc.st !== 3) return { text: `[E] Zerwij plakat (${g.setup.lysyTearSec ?? 4} s)`, action: () => g.net.send({ t: 'lysy', a: 'hang' }) };
+      return { text: on ? 'Za późno – złodzieje odebrali już nagrodę' : 'Pusta tablica · zejście: wejdź na drabinę tyłem do tablicy' };
     }
     const n = LY.npc;
     if (dist(me.x, me.z, n.x, n.z) < NPC_R) {
       if (!thief) return g.snap?.me?.lt ? { text: '[E] Łysy – odbierz traktor za powstrzymanie jego ludzi', action: () => g.net.send({ t: 'lysy', a: 'accept' }) } // v27
-        : { text: 'Łysy: „Panie władzo, ja tu tylko podpisy pod kandydaturą zbieram”.' };
-      if (lc.st === 2) return { text: '[E] Łysy – odbierz nagrodę i „furę marzeń”', action: () => g.net.send({ t: 'lysy', a: 'accept' }) };
-      if (lc.st === 3) return { text: `Łysy: „Jak tam traktorek? Następna kampania za ${fmtWait(lc.cd || 0)}”.` };
+        : { text: 'Łysy: „Panie władzo, ja już na emeryturze, tylko róże hoduję”.' };
+      if (this.war && lc.pz === 1) return { text: '[E] Łysy – odbierz pieniądze i traktor za 5 miast', action: () => g.net.send({ t: 'lysy', a: 'accept' }) };
+      if (this.war && lc.st) return { text: lc.pz === 2 ? 'Łysy: „Błogosławieństwo już macie. Teraz pilnujcie miast!”' : `Łysy: „Macie ${this.warCount()} z 5 miast. Wróćcie, gdy będą wasze wszystkie naraz.”` };
+      if (lc.st === 2) return { text: '[E] Łysy – odbierz pieniądze i ukochany traktor', action: () => g.net.send({ t: 'lysy', a: 'accept' }) };
+      if (lc.st === 3) return { text: `Łysy: „Jak tam traktorek? Następna robota za ${fmtWait(lc.cd || 0)}”.` };
       return { text: '[E] Łysy – zlecenie „W Cichej Kniei”', action: () => this.open() };
     }
     return null;
@@ -378,17 +403,18 @@ export class LysyClient {
   render() {
     const g = this.g, lc = this.lc || {}, S = g.setup;
     $('missionModal').querySelector('h2').textContent = 'W Cichej Kniei';
+    if (this.war) return this.renderWar(S);
     let status, can = false;
     if (lc.st === 3) status = `Plakaty wiszą, nagroda wydana. Następne zlecenie za ${fmtWait(lc.cd || 0)}.`;
     else if (lc.st === 2) status = 'Wszystko wisi! Zamknij okno i odbierz nagrodę [E].';
     else if (lc.st === 1) status = 'Ktoś z twojej drużyny już rozwiesza plakaty.';
     else if (lc.cd > 0) status = `Łysy czeka na nowe plakaty z drukarni – wróć za ${fmtWait(lc.cd)}.`;
     else { status = 'Łysy czeka na odpowiedź. Bierzesz?'; can = true; }
-    $('missionBody').innerHTML = `<p class="mission-quote">„Słuchaj, wybory za pasem, a ja potrzebuję, żeby cały powiat zobaczył moją łysinę. Rozwieś mi plakaty w pięciu miastach. Zrobisz to porządnie – dostaniesz furę, o jakiej ci się nie śniło. Czerwona jak Ferrari, 140 na liczniku, limitowana, a w całym powiecie drugiej takiej nie ma. Słowo Łysego!”</p>
+    $('missionBody').innerHTML = `<p class="mission-quote">${QUOTE}</p>
       <ul class="mission-list"><li>Billboardy: <b>Jastrzębie Miasto, Zielone Pola, Strefa Przemysłowa, Ciche Wzgórza, Słoneczna Dolina</b> – na placu w każdym mieście (zielone promienie, mapa [M])</li>
       <li>Idź prosto na drabinę – sam się po niej wspinasz, <b>[E]</b> przy tablicy – wieszanie plakatu (${S.lysyHangSec ?? 10} s, nie schodź z pomostu)</li>
       <li>Policja dostaje cynk, gdy wjedziesz do miasta z billboardem, i przy każdym wieszaniu – może wejść na pomost i zerwać plakat</li>
-      <li>Nagroda: <b>${fmtM(S.lysyReward ?? 25000)}</b> i <b>limitowana fura</b> dla szefa misji</li></ul>
+      <li>Nagroda: <b>${fmtM(S.lysyReward ?? 25000)}</b> i <b>traktor Łysego</b> dla szefa misji</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
     const btn = $('missionAccept'); btn.disabled = !can;
     btn.onclick = () => { g.net.send({ t: 'lysy', a: 'accept' }); g.closeMission(); };
@@ -397,13 +423,54 @@ export class LysyClient {
   // ---------------------------------------------------------------- HUD
   // panel misji: { title, pct, html } albo null
   panel() {
-    const g = this.g, lc = this.lc; if (!this.LY || !lc || (lc.st !== 1 && lc.st !== 2) || g.rival('lysy')) return null;
+    if (this.war) return this.warPanel();
+    const g = this.g, lc = this.lc; if (!this.LY || !lc || (lc.st !== 1 && lc.st !== 2)) return null;
     const n = [...(lc.b || '')].filter((c) => c === '1').length, pol = g.team === 'police';
     const list = this.LY.boards.map((b) => `${this.posted(b.i) ? '<b class="ok">✓</b>' : '–'} ${b.town}`).join(' · ');
-    if (pol) return { title: '{alarm} PLAKATY ŁYSEGO', pct: n / 5, html: `Ludzie Łysego oklejają billboardy (${n}/5 wisi). Cynki pokażą, gdzie są – wejdź na pomost i zerwij plakat [E].<br>${list}` };
+    if (pol) return { title: '{alarm} PLAKATY KAPTURÓW', pct: n / 5, html: `Ludzie Łysego oklejają billboardy (${n}/5 wisi). Cynki pokażą, gdzie są – wejdź na pomost i zerwij plakat [E].<br>${list}` };
     if (lc.st === 2) return { title: 'W CICHEJ KNIEI', pct: 1, html: 'Wszystkie plakaty wiszą! <b>Wracaj do Łysego</b> do willi w lesie Cicha Knieja po nagrodę.' };
     return { title: 'W CICHEJ KNIEI', pct: n / 5, html: `Plakaty: ${n}/5 · ${list}<br>Policja dostaje cynk po twoim wjeździe do miasta i przy wieszaniu.` };
   }
+  // ---------------------------------------------------------------- v82: wojna gangów
+  warCount() { return this.lc.k.filter((o) => o === this.g.crew).length; }
+  warBoard(b, lc) {
+    const g = this.g, o = lc.t[b.i] ?? -1, wait = lc.sh[b.i];
+    if (o === g.crew) return { text: `Wasz plakat wisi (${b.town}) · zejście: wejdź na drabinę tyłem do tablicy` };
+    if (!lc.st) return { text: 'Najpierw weź plakaty od Łysego (willa w lesie Cicha Knieja)' };
+    if (wait > 0) return { text: `Klej jeszcze nie wysechł. Ten plakat zakleisz za ${wait} s` };
+    const sec = g.setup.lysyHangSec ?? 10, action = () => g.net.send({ t: 'lysy', a: 'hang' });
+    return { text: o < 0 ? `[E] Powieś plakat (${sec} s)` : `[E] Zaklej plakat ekipy ${CREWS[o].name} (${sec} s)`, action };
+  }
+  renderWar(S) {
+    const lc = this.lc;
+    $('missionBody').innerHTML = `<p class="mission-quote">${QUOTE}</p>
+      <ul class="mission-list"><li>Billboardy: <b>Jastrzębie Miasto, Zielone Pola, Strefa Przemysłowa, Ciche Wzgórza, Słoneczna Dolina</b> – na placu w każdym mieście (zielone promienie, mapa [M])</li>
+      <li>Za każdy wasz plakat każdy z ekipy dostaje <b>${fmtM(lc.rate || S.turfPay)}</b> co ${S.turfPaySec / 60} min. Mniejsza ekipa dostaje na osobę więcej.</li>
+      <li>Plakat rywali zaklejasz swoim. Świeżego nie da się ruszyć przez ${S.turfShieldSec} s.</li>
+      <li>Plakatów rywali nie ma na mapie, dopóki ktoś z was ich nie zobaczy</li>
+      <li>Wszystkie 5 miast naraz: <b>${fmtM(S.turfBonus)}</b> do podziału i <b>traktor Łysego</b> dla każdego (raz na rundę)</li></ul>
+      <p class="mission-status ${lc.st ? '' : 'ok'}">${lc.st ? 'Twoja ekipa ma już plakaty.' : 'Łysy czeka na odpowiedź. Bierzesz?'}</p>`;
+    const btn = $('missionAccept'); btn.disabled = !!lc.st;
+    btn.onclick = () => { this.g.net.send({ t: 'lysy', a: 'accept' }); this.g.closeMission(); };
+  }
+  warPanel() {
+    const g = this.g, lc = this.lc; if (!lc.st) return null;
+    const n = this.warCount(), S = g.setup;
+    const list = this.LY.boards.map((b) => { const o = lc.k[b.i]; return `<b style="color:${CREWS[o]?.color || '#94a3b8'}">${o === g.crew ? '✓' : o < 0 ? '–' : '✗'}</b> ${b.town}${o >= 0 && o !== g.crew ? ` · <span style="color:${CREWS[o].color}">${CREWS[o].name}</span>` : ''}`; }).join('<br>');
+    const pay = n ? `Każdy z was: ${fmtM(lc.rate * n)} co ${S.turfPaySec / 60} min · następna wypłata za ${fmtWait(lc.nx ?? 0)}` : 'Powieś plakat, żeby zarabiać na mieście.';
+    return { title: 'STREFY WPŁYWÓW', pct: n / 5, html: `${list}<br>${lc.pz === 1 ? '<b>5 miast zdobyte! Jedźcie do Łysego</b> po pieniądze i traktor.' : pay}` };
+  }
+  // tablice na mapie: kolor ekipy, której plakat widziała moja ekipa; jasna = nic nie wiadomo
+  warMap(ctx, at, k, lc, full) {
+    for (const b of this.LY.boards) at(b.x, b.z, () => {
+      const o = lc.k[b.i], r = (o < 0 ? 4 : 6.5) * (full ? 1.25 : 1) * k; ctx.globalAlpha = o < 0 && !lc.st ? 0.55 : 1;
+      ctx.fillStyle = CREWS[o]?.color || '#e2e8f0'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2 * k;
+      ctx.fillRect(-r, -r, r * 2, r * 2); ctx.strokeRect(-r, -r, r * 2, r * 2);
+      if (o >= 0) { const w = r * 0.62; ctx.fillStyle = '#0b1220'; ctx.beginPath(); ctx.moveTo(-w, w * 0.7); ctx.lineTo(-w, -w * 0.5); ctx.lineTo(-w * 0.45, 0); ctx.lineTo(0, -w * 0.85); ctx.lineTo(w * 0.45, 0); ctx.lineTo(w, -w * 0.5); ctx.lineTo(w, w * 0.7); ctx.closePath(); ctx.fill(); } // korona z plakatów
+      ctx.globalAlpha = 1;
+    });
+  }
+
   // pasek wieszania / zrywania (moje): { title, pr, text } albo null
   bar() {
     const g = this.g, h = (this.lc?.hg || []).find((q) => q.pid === g.myId); if (!h) return null;
@@ -418,12 +485,13 @@ export class LysyClient {
     ctx.strokeStyle = '#6b4f36'; ctx.lineWidth = 3 * k; ctx.lineCap = 'round'; ctx.beginPath();
     LY.mud.forEach(([x, z], i) => { const q = P(x, z); if (i) ctx.lineTo(...q); else ctx.moveTo(...q); }); ctx.stroke();
     // v21: billboardy = małe kwadraty (zielony – plakat wisi), Łysy = ikona misji
-    const active = (lc.st === 1 || lc.st === 2) && !g.rival('lysy');
-    for (const b of LY.boards) at(b.x, b.z, () => {
+    if (this.war) this.warMap(ctx, at, k, lc, full);
+    const active = lc.st === 1 || lc.st === 2;
+    if (!this.war) for (const b of LY.boards) at(b.x, b.z, () => {
       const r = 3.2 * k; ctx.globalAlpha = active ? 1 : 0.55; ctx.fillStyle = this.posted(b.i) ? '#22c55e' : '#f59e0b'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2 * k;
       ctx.fillRect(-r, -r, r * 2, r * 2); ctx.strokeRect(-r, -r, r * 2, r * 2); ctx.globalAlpha = 1;
     });
-    if (g.team === 'thieves') at(LY.npc.x, LY.npc.z, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: (lc.st === 0 && !lc.cd) || lc.st === 2 ? 1 : 0.6 }));
+    if (g.team === 'thieves') at(LY.npc.x, LY.npc.z, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: (this.war ? !lc.st || lc.pz === 1 : (lc.st === 0 && !lc.cd) || lc.st === 2) ? 1 : 0.6 }));
     else if (g.snap?.me?.lt) at(LY.npc.x, LY.npc.z, () => pin(ctx, 'misja', PIN * MISSION_PIN)); // v27: policjant może odebrać traktor
   }
 }
