@@ -1,6 +1,7 @@
 // Proceduralne modele low-poly: postacie, bronie, pojazdy. Wszystko z prostych brył,
 // przodem w +Z, środek przy ziemi. Materiały są współdzielone (cache), żeby było lekko.
 import * as THREE from 'three';
+import { dress, surfOf, surfaceMaterial } from './surfaces.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { personMesh, civReady, bodyTop, HAIR_STYLES, OUTFITS } from './people.js';
 import { weaponMesh } from './weapons.js';
@@ -105,7 +106,9 @@ export const HUMAN_SIT_PELVIS = 0.62; // wysokość miednicy w pozie siedzącej 
 function castShadows(obj) { obj.traverse((o) => { if (o.isMesh && !o.material.transparent) o.castShadow = true; }); }
 
 // Scal proste bryły akcesorium w jedną siatkę z kolorami wierzchołków (1 wywołanie rysowania).
-const accMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+// v81: z fakturą (surfaces.js): dobraną z koloru albo podaną w userData.surf bryły.
+const accMat = surfaceMaterial({ flatShading: true }), _sc = new THREE.Vector3();
+const BAKED = new Set(['position', 'normal', 'duv', 'surf']);
 export function bake(group) {
   group.updateMatrixWorld(true);
   const parts = [], other = [], leaves = []; let leafMat = null;
@@ -113,10 +116,9 @@ export function bake(group) {
     if (!o.isMesh || o === group) return;
     if (o.userData.leaf) { leafMat = o.material; leaves.push(o.geometry.clone().applyMatrix4(o.matrixWorld)); return; } // v64: krzewy z liśćmi (shrubs.js) – jedna siatka
     if (o.material.map) { other.push(o); return; }
-    const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-    const geo = g.index ? g.toNonIndexed() : g;
-    const c = o.material.color, col = new Float32Array(geo.attributes.position.count * 3);
+    const c = o.material.color, geo = dress(o.geometry.clone(), o.userData.surf ?? surfOf(c), _sc.setFromMatrixScale(o.matrixWorld)).applyMatrix4(o.matrixWorld);
+    for (const k of Object.keys(geo.attributes)) if (!BAKED.has(k)) geo.deleteAttribute(k);
+    const col = new Float32Array(geo.attributes.position.count * 3);
     for (let i = 0; i < col.length; i += 3) { col[i] = c.r; col[i + 1] = c.g; col[i + 2] = c.b; }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     parts.push(geo);

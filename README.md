@@ -484,6 +484,12 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v81 – faktury dodatków na mapie
+
+- **Koniec jednokolorowych brył:** szafki elektryczne, przystanki, paczkomaty, hydranty, kosze, pojemniki na surowce, ławki, donice, słupy ogłoszeniowe, chorągwie, ogłoszenia i rekwizyty przy szosach mają drzwiczki, zamki, etykiety, plakaty i nowe kształty (`client/js/street.js`, nadruki: `client/js/streetDecals.js`). Wiata ma przezroczyste szyby.
+- **Drewno, blacha, beton, plastik:** pozostałe proste bryły świata (stacja paliw, otoczenie latarni, farma, bramy, ronda, lotnisko…) dostają fakturę dobraną z koloru, z lekką wypukłością (`client/js/surfaces.js`). Własną można podać w `userData.surf` bryły.
+- Wymiary i hitboxy bez zmian. Na ulicach miast ok. 1–4% więcej trójkątów i 2 wywołania rysowania więcej. Testy: `tests/v81-dodatki.test.js`.
+
 ### Nowości v78 – drugi pancerz i mocniejsze trafienia w głowę
 
 - **Drugi pancerz:** każdy zakup u kwatermistrza lub magazyniera (2000 $) dodaje 50, najwyżej do 100 (`armor` i `maxArmor` w `shared/items.js`). Razem ze zdrowiem to 200 HP. Zużyty pancerz dokupuje się tak samo; ponad 100 nic nie przechodzi.
