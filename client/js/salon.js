@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VEHICLE_BY_ID } from '/shared/vehicles.js';
 import { SHOW, SERV, BAYS, LIFT, PODIUM_H } from '/shared/salon.js';
 import { canvasTexture, FONT } from './interiorTextures.js';
+import { UNLIT_WHITE } from './signs.js';
 import { box, cyl, mat, bake, buildVehicle, vehicleDetail } from './models.js';
 import { shrub } from './shrubs.js';
 
@@ -16,7 +17,7 @@ const money = (n) => (n ? String(n).replace(/\B(?=(\d{3})+$)/g, ' ') + ' $' : 'G
 // napis jako osobna płaszczyzna (świeci też w nocy)
 function sign(key, w, h, x, y, z, draw, pw = 1024, o = {}) {
   const tex = canvasTexture('salon:' + key, pw, Math.round(pw * h / w), draw);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...o }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, color: UNLIT_WHITE, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...o }));
   m.position.set(x, y, z); return m;
 }
 const letters = (t, color, glow, ls = 0.06) => (x, w, h) => { // litery kasetonowe: jasna ściana litery, cieniutki obrys i poświata

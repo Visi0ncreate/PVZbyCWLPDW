@@ -13,6 +13,7 @@ export { QUALITY, QUALITY_PL, getQuality, getQualityMode, setQualityMode } from 
 import { presetFor, gfxFlags } from './perf.js';
 import { DAY } from './daytime.js';
 import { RAIN } from './rain.js';
+import { BLOOM_AT } from './atmosphere.js';
 
 // v52: scena (i mapa cieni) rysowana jest RAZ na klatkę. Cieniowanie otoczenia liczy się z głębi tej samej klatki, w połowie
 // rozdzielczości, a cieniowanie, poświata, mapowanie tonów i korekcja kolorów to jeden końcowy przebieg na ekran.
@@ -130,7 +131,7 @@ export class PostFX {
         defines.USE_RAYS = 1; this.raysT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
         this.rays = new THREE.ShaderMaterial({ ...RaysShader, uniforms: THREE.UniformsUtils.clone(RaysShader.uniforms), fragmentShader: CLEAN + RaysShader.fragmentShader, depthTest: false, depthWrite: false, toneMapped: false });
       }
-      if (P.bloom) { defines.USE_BLOOM = 1; this.bloom = new Bloom(new THREE.Vector2(1, 1), 0.46, 0.72, 0.80); } // poświata słońca, świateł i odblasków
+      if (P.bloom) { defines.USE_BLOOM = 1; this.bloom = new Bloom(new THREE.Vector2(1, 1), 0.46, 0.72, BLOOM_AT); } // poświata słońca, świateł i odblasków
     }
     this.resize();
   }

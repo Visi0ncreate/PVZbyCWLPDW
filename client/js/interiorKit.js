@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as IT from './interiorTextures.js';
+import { matte } from './atmosphere.js';
 
 const C = new THREE.Color(), V = new THREE.Vector3(), NM = new THREE.Matrix3();
 const geoCache = new Map();
@@ -117,7 +118,7 @@ export class Room {
   finish() {
     const group = new THREE.Group(), e = [0, 0, 0];
     const mesh = (b, m, lit, order) => {
-      if (lit) for (let i = 0; i < b.c.length; i += 3) { this.light(b.p, b.n, i, e); b.c[i] *= e[0]; b.c[i + 1] *= e[1]; b.c[i + 2] *= e[2]; }
+      if (lit) for (let i = 0; i < b.c.length; i += 3) { this.light(b.p, b.n, i, e); for (let k = 0; k < 3; k++) e[k] *= b.c[i + k]; matte(e); for (let k = 0; k < 3; k++) b.c[i + k] = e[k]; } // v91: suma kilku lamp nie wybiela ścian
       const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', b.p, 3], ['normal', b.n, 3], ['uv', b.u, 2], ['color', b.c, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s));
       const o = new THREE.Mesh(g, m); o.matrixAutoUpdate = false; o.renderOrder = order || 0; group.add(o);
     };
