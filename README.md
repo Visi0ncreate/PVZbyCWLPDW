@@ -484,6 +484,12 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v81 – faktury dodatków na mapie
+
+- **Koniec jednokolorowych brył:** szafki elektryczne, przystanki, paczkomaty, hydranty, kosze, pojemniki na surowce, ławki, donice, słupy ogłoszeniowe, chorągwie, ogłoszenia i rekwizyty przy szosach mają drzwiczki, zamki, etykiety, plakaty i nowe kształty (`client/js/street.js`, nadruki: `client/js/streetDecals.js`). Wiata ma przezroczyste szyby.
+- **Drewno, blacha, beton, plastik:** pozostałe proste bryły świata (stacja paliw, otoczenie latarni, farma, bramy, ronda, lotnisko…) dostają fakturę dobraną z koloru, z lekką wypukłością (`client/js/surfaces.js`). Własną można podać w `userData.surf` bryły.
+- Wymiary i hitboxy bez zmian. Na ulicach miast ok. 1–4% więcej trójkątów i 2 wywołania rysowania więcej. Testy: `tests/v81-dodatki.test.js`.
+
 ### Nowości v77 – obława tylko w trybie 2, większe koło ekipy
 
 - **Obława** działa tylko w trybie 2 (ekipy złodziei). W trybie 1 (Zamiana stron) nie ma paska ani kół obławy, a policja widzi złodzieja na mapie jak przed v69: z odległości do 60 m i gdy oświetli go reflektor helikoptera. Zgłoszenia o napadach, misjach i fotoradary działają jak dotąd.
