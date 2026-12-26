@@ -16,7 +16,8 @@ import { DAY, MIRROR, AMBIENT } from './daytime.js';
 import { buildBuildings } from './buildings.js';
 import { buildStreets } from './street.js';
 import { inTown as townHas, onBlock, insetPoly } from '/shared/townPlan.js';
-import { pavedAreas, roundedOutline, roadEnd } from './roadEnds.js';
+import { pavedAreas, roundedOutline, roadEnd, yardPatch } from './roadEnds.js';
+import { ROAD_CUT, PADS } from '/shared/bases.js';
 import { buildRoundabouts } from './roundabouts.js';
 import { buildFenceMeshes } from './fences.js';
 import { buildLightYardProps } from './lightyard.js';
@@ -598,6 +599,8 @@ function buildRoads(root, map, hAt) {
       if (dir < 0) lo = e.cut; else hi = e.cut;
       junctions.push(e.patch); map._roadEnds.push(e.patch.ring);
     }
+    // v91: na placu bazy drogę rysuje zaokrąglony kształt yardRoad, więc wstęga kończy się w bramie
+    for (const dir of [-1, 1]) { const P = path[dir < 0 ? 0 : path.length - 1]; if (!inBaseRect(P.x, P.z)) continue; if (dir < 0) lo = ROAD_CUT - 1.3; else hi = total - ROAD_CUT + 1.3; }
     if (hi - lo < 0.5) continue;
     // punkty ścieżki w [lo, hi] plus dokładne punkty cięcia na obu końcach
     const lerpP = (A, B, s0) => { const f = (s0 - A.s) / (B.s - A.s || 1); return { s: s0, x: A.x + (B.x - A.x) * f, z: A.z + (B.z - A.z) * f, nx: A.nx + (B.nx - A.nx) * f, nz: A.nz + (B.nz - A.nz) * f }; };
@@ -643,7 +646,8 @@ function buildRoads(root, map, hAt) {
   }
   // łaty skrzyżowań: wielokąt z krawędziami dróg połączonymi łukami (jak prawdziwe skrzyżowanie),
   // ten sam asfalt co na drogach, tylko bez pasów, odrobinę wyżej niż wstęgi; pobocze wokół łuków
-  const junc = new Geo(), edge = new Geo();
+  const junc = new Geo(), edge = new Geo(), kerbCol = new THREE.Color(0xb8b5ae);
+  for (const b of map.allBases) junctions.push(yardPatch(b));
   for (const j of junctions) {
     if (inTown(j.x, j.z, -2) || j.ring.length < 3) continue;
     const K = j.k || (() => 1); // v65: łata schodzi do poziomu placu, na którym się kończy
@@ -676,9 +680,14 @@ function buildRoads(root, map, hAt) {
         if (up) drape(geo, A, A2, B2, B, [[u0, 0], [u1, 0], [u1, len], [u0, len]], col, [l0, l1]); else drape(geo, A2, A, B, B2, [[u1, 0], [u0, 0], [u0, len], [u1, len]], col, [l1, l0]);
       };
       const kk = K((ax + bx) / 2, (az + bz) / 2);
-      strip(shoulder, 0, 1.8, 0.065 + 0.055 * kk, 0.06, 0.3, 0, shoulderCol);
-      strip(edge, -0.72, -0.54, 0.095 + 0.055 * kk, 0.095 + 0.055 * kk, 0.047, 0.057, WHITE);
+      if (j.yard) strip(curb, 0, 0.24, 0.17, 0.17, 0, 0, kerbCol); else strip(shoulder, 0, 1.8, 0.065 + 0.055 * kk, 0.06, 0.3, 0, shoulderCol);
+      if (!j.yard) strip(edge, -0.72, -0.54, 0.095 + 0.055 * kk, 0.095 + 0.055 * kk, 0.047, 0.057, WHITE);
     }
+  }
+  // v91: białe linie miejsc postojowych w bazach – tą samą siatką co linie dróg, żeby asfalt ich nie zasłaniał
+  for (const b of map.allBases) for (const [px, pz] of PADS) for (const [x, z, w, d] of [[-2.93, 0, 0.14, 6.6], [2.93, 0, 0.14, 6.6], [0, -3.3, 6, 0.14]]) {
+    const q = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([i, j]) => { const p = b.local(px + x + i * w / 2, pz + z + j * d / 2); return [p.x, hAt(p.x, p.z) + 0.15, p.z]; });
+    edge.quad(...q, [0, 1, 0], [[0.047, 0], [0.057, 0], [0.057, 0.1], [0.047, 0.1]], WHITE);
   }
   // Miasta: asfalt pod całą dzielnicą (ulice to przerwy między kwartałami), kwartały z krawężnikiem.
   const streetCol = new THREE.Color(0xf2f2f4);

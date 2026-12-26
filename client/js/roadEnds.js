@@ -82,3 +82,11 @@ export function roadEnd(path, half, dir, rects) {
   const dOut = (x, z) => Math.min(...rects.map((q) => (q.poly ? Math.max(0, -polyDist(x, z, q.poly)) : Math.hypot(Math.max(0, q.x0 - x, x - q.x1), Math.max(0, q.z0 - z, z - q.z1)))));
   return { cut, patch: { x: mid.x, z: mid.z, ring: [...edges[0], sides[0].inn, sides[1].inn, ...[...edges[1]].reverse()], arcs: edges.map((e) => normals(e, mid.x, mid.z)), k: (x, z) => Math.min(1, dOut(x, z) / 7) } };
 }
+
+// v91: asfalt na placu bazy (yardRoad) jako łata skrzyżowania; yard – zamiast żwirowego pobocza dostaje krawężnik.
+export function yardPatch(b) {
+  const P = b.yardRoad, n = P.length, side = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l]; };
+  let area = 0; P.forEach((p, i) => { const q = P[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }); const g = area > 0 ? 1 : -1; // normalna na zewnątrz
+  const arc = P.map((p, i) => { const a = i ? side(P[i - 1], p) : null, c = i < n - 1 ? side(p, P[i + 1]) : null, x = (a || c)[0] + (c || a)[0], z = (a || c)[1] + (c || a)[1], l = x * x + z * z; return [p[0], p[1], 2 * x / l * g, 2 * z / l * g]; }); // ukos w narożniku
+  return { x: P[0][0], z: P[0][1], ring: P, arcs: [arc], yard: true };
+}

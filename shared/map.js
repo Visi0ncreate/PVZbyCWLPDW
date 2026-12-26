@@ -188,6 +188,7 @@ function buildMap() {
       npc: { ...pv(...P.npc), yaw: th },
       main: box([0, P.D / 2, P.W, P.D]),
       pads: BS.PADS.map((p) => w(...p)),
+      yardRoad: BS.yardRoad(P).map((p) => { const q = w(...p); return [q.x, q.z]; }), // v91
       helipad: w(...BS.HELIPAD),
       gate: w(0, hz),
       gateOut: w(0, hz + 14),

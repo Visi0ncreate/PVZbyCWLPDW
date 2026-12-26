@@ -236,11 +236,10 @@ function yard(K, b, P, S) {
   const pol = b.team === 'police', [hw, hd] = YARD.half, g = YARD.gateHalf, zF = P.back + P.D, count = {};
   for (const q of b.yard) { const i = count[q.kind] = (count[q.kind] ?? -1) + 1; K.lampSide = q.lx > 0 && q.lx !== 12 ? -1 : 1; K.at(q.lx, 0.05, q.lz, 0, () => YARD_KIT[q.kind]?.(K, q.lw, q.ld, q.h, i, pol, S)); }
   // podjazdy przy drodze i garażu, dojście do drzwi, miejsca postojowe
-  const y = 0.07, lane = pol ? 0x5b616a : 0x5a5248; const flat = (w, d, c, x, z, yy = y) => K.box(w, 0.02, d, c, x, yy - 0.01, z);
-  flat(24.4, 14.8, lane, -19.5, 19.2, y + 0.002);
-  const gx = P.gates.map((q) => q.x), gw = [Math.min(...gx) - 3.4, Math.max(...gx) + 3.4]; flat(gw[1] - gw[0], 26 - 4, lane, (gw[0] + gw[1]) / 2, zF + 11, y + 0.004);
-  const pe = 0.9; flat(4.4, pe - zF, pol ? 0xe7e2d8 : 0x8f7f6b, P.door.x, (zF + pe) / 2, y + 0.006); for (const s of [-1, 1]) K.box(0.16, 0.12, pe - zF - 0.6, pol ? 0xbfc6ce : 0x6f6254, P.door.x + s * 2.28, 0.03, (zF + pe) / 2 + 0.3); // dojście od końca drogi do drzwi
-  for (const [px, pz] of PADS) { for (const s of [-1, 1]) flat(0.14, 6.6, 0xf4f4f0, px + s * 2.9, pz, y + 0.012); flat(5.9, 0.14, 0xf4f4f0, px, pz - 3.3, y + 0.012); K.box(2.2, 0.14, 0.22, 0xf2b41a, px, 0.06, pz - 2.9); }
+  const y = 0.07; const flat = (w, d, c, x, z, yy = y) => K.box(w, 0.02, d, c, x, yy - 0.01, z);
+  // v91: sam asfalt (droga, dojazd do garażu, parking) z zaokrągleniami i linie miejsc rysuje world.js według yardRoad (shared/bases.js)
+  const pe = 2.6; flat(4.4, pe - zF, pol ? 0xe7e2d8 : 0x8f7f6b, P.door.x, (zF + pe) / 2, y + 0.006); for (const s of [-1, 1]) K.box(0.16, 0.12, 0.7 - zF, pol ? 0xbfc6ce : 0x6f6254, P.door.x + s * 2.28, 0.03, (zF + 0.7) / 2); // dojście od końca drogi do drzwi
+  for (const [px, pz] of PADS) { K.box(2.2, 0.14, 0.22, 0xf2b41a, px, 0.12, pz - 2.9); }
   K.pic(helipadTex(), 14, 14, HELIPAD[0], 0.11, HELIPAD[1], { lit: true, alpha: true, rx: -PI / 2 }); for (let i = 0; i < 12; i++) K.ball(0.1, i % 2 ? 0x7dffb0 : 0xffffff, HELIPAD[0] + Math.sin(i * PI / 6) * 7.2, 0.14, HELIPAD[1] + Math.cos(i * PI / 6) * 7.2, 'glow');
   // zieleń przy ścianach ogrodzenia i budynku
   const hedge = (x0, x1, z0, z1) => { const alongX = x1 - x0 > z1 - z0, L = alongX ? x1 - x0 : z1 - z0; K.box(x1 - x0, 0.12, z1 - z0, 0x5a4a34, (x0 + x1) / 2, 0.02, (z0 + z1) / 2); if (pol) { K.box(x1 - x0 - 0.2, 0.75, z1 - z0 - 0.4, 0x3d5f2e, (x0 + x1) / 2, 0.1, (z0 + z1) / 2); for (let i = 0, n = Math.round(L / 0.95); i < n; i++) { const t = (i + 0.5) * L / n; K.bush(K.rnd(0.42, 0.5), i % 2 ? 0x5b8842 : 0x466f34, alongX ? x0 + t : (x0 + x1) / 2 + K.rnd(-0.1, 0.1), 0.8, alongX ? (z0 + z1) / 2 + K.rnd(-0.1, 0.1) : z0 + t, { sy: 0.8 }); } } else for (let i = 0; i < L * 1.4; i++) { const t = K.rnd(0.1, L - 0.1), h = K.rnd(0.25, 0.7); K.put(new THREE.ConeGeometry(0.12, h, 4), i % 3 ? 0x7d8a45 : 0x9a8f4e, alongX ? x0 + t : K.rnd(x0, x1), 0.1 + h / 2, alongX ? K.rnd(z0, z1) : z0 + t); } };
