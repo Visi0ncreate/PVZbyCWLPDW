@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), { chromium } = require('playwright');
 const OUT = path.join(__dirname, '../../client/img/menu'), ONLY = process.argv[2] || '';
 const JOBS = [
-  ...['poscig', 'lobby'].flatMap((s) => ['blue', 'red'].map((c) => [`${s}-${c}`, `shot('${s}', '${c}', 1920, 1080, 2)`, 1920, 1080, 0.84])),
+  ...['poscig', 'lobby'].flatMap((s) => ['blue', 'red'].map((c) => [`${s}-${c}`, `shot('${s}', '${c}', 2560, 1440, 1)`, 2560, 1440, 0.82])),
   ...[['police', "'police', 0x2f7bff, {}"], ['thieves', "'thieves', 0xff2d45, { yaw: -0.35, gun: 'crowbar' }"], ['skory', "'skory', 0xf0a236, { yaw: -0.3 }"], ['dresy', "'dresy', 0xb57bff, { yaw: -0.3 }"], ['kaptury', "'thieves', 0x4fc26b, { yaw: -0.3 }"]]
     .map(([n, a]) => [`p-${n}`, `portrait(${a})`, 420, 520, 0.88]),
 ].filter((j) => j[0].includes(ONLY));

@@ -245,7 +245,7 @@ export function signAtlas() {
     SIGNS.forEach((t, i) => {
       const px = (i % 2) * 512, py = Math.floor(i / 2) * 128;
       x.fillStyle = SIGN_BG[i]; x.fillRect(px, py, 512, 128); x.strokeStyle = 'rgba(255,240,210,0.75)'; x.lineWidth = 5; x.strokeRect(px + 10, py + 10, 492, 108);
-      x.fillStyle = '#fdf3dc'; x.font = `700 ${t.length > 10 ? 54 : 66}px Rajdhani, system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, px + 256, py + 68);
+      x.fillStyle = '#fdf3dc'; x.font = `700 ${t.length > 10 ? 54 : 66}px Rajdhani, system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, px + 256, py + 68, 470);
     });
     return toTex(c, { repeat: false });
   });
