@@ -329,25 +329,27 @@ input:focus, select:focus { outline: none; border-color: #60a5fa; box-shadow: 0 
 @keyframes kbdPulse { 50% { box-shadow: 0 2px 0 #64748b, 0 0 12px rgba(250,204,21,.8); } }
 kbd { font-family: var(--disp); font-size: 15px; border-radius: 4px; }
 
-/* lewy dół – zdrowie, pancerz i stamina (v68, układ z obrazka Patryka) */
-.hpBox { position: relative; isolation: isolate; width: 372px; padding: 11px 16px 11px 18px; }
-.hpBox::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: skewX(-4deg); border-radius: 12px; border: 2px solid rgba(148,163,184,.38);
+/* lewy dół – pancerz, zdrowie i stamina (v77, układ ze szkicu Patryka).
+   Pochylony jest cały panel (--sk), a ikony i liczby są odginane z powrotem: dzięki temu krawędzie panelu, pasków
+   i podziałek są równoległe, a końce wszystkich pasków leżą na jednej linii. Pasek: 10 odcinków po 25 px i 9 przerw po 2 px. */
+.hpBox { --sk: -8deg; display: grid; grid-template-columns: 30px 268px 48px; grid-template-rows: 8px 24px 20px; gap: 9px 12px; align-items: center; box-sizing: border-box; width: max-content;
+  margin-left: 7px; padding: 8px 14px 12px; transform: skewX(var(--sk)); border-radius: 10px; border: 2px solid rgba(148,163,184,.38);
   background: linear-gradient(180deg, rgba(20,24,38,.9), rgba(8,10,18,.92)); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 0 18px rgba(0,0,0,.6), 0 8px 24px rgba(0,0,0,.4); }
-.vit { --c: #f0283c; --c2: #ff5f6b; --c3: #a90f22; display: grid; grid-template-columns: 34px 1fr 54px; align-items: center; column-gap: 11px; height: 34px; }
+.vit { display: contents; --c: #f0283c; --c2: #ff5f6b; --c3: #a90f22; }
 .vit-ar { --c: #1b86f2; --c2: #58b4ff; --c3: #0b4fae; } .vit-st { --c: #f8c013; --c2: #ffe356; --c3: #b97a00; }
-.vit-ic { width: 32px; height: 32px; justify-self: center; overflow: visible; filter: drop-shadow(0 0 5px var(--c)); }
-.vit-ic .f { fill: var(--c); stroke: var(--c2); stroke-width: 1.3; stroke-linejoin: round; } .vit-ic .s { fill: var(--c3); opacity: .55; }
-.vit-ic .l { fill: none; stroke: var(--c3); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; } .vit-ar .l { stroke: #bfe1ff; stroke-width: 1.1; }
-.vit-bar { position: relative; height: 22px; transform: skewX(-12deg); overflow: hidden; border-radius: 4px; background: linear-gradient(180deg, #17181d, #26282f); box-shadow: 0 0 0 1.5px rgba(120,130,150,.38), inset 0 2px 5px rgba(0,0,0,.7); }
-.vit-st .vit-bar { height: 17px; }
+.vit-ic { grid-column: 1; width: 28px; height: 28px; place-self: center; overflow: visible; transform: skewX(calc(var(--sk) * -1)); filter: drop-shadow(0 0 4px var(--c)); }
+.vit-ic .f { fill: var(--c); stroke: var(--c2); stroke-width: 1.3; stroke-linejoin: round; }
+.vit-ic .l { fill: none; stroke: var(--c3); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.vit-bar { grid-column: 2; position: relative; height: 100%; overflow: hidden; border-radius: 3px; background: linear-gradient(180deg, #17181d, #26282f); box-shadow: 0 0 0 1.5px rgba(120,130,150,.38), inset 0 2px 5px rgba(0,0,0,.7); }
 .vit-bar i { position: absolute; inset: 0; transform-origin: 0 50%; transition: transform .18s ease-out;
   background: linear-gradient(180deg, var(--c2) 0, var(--c2) 9%, var(--c) 22%, var(--c) 58%, var(--c3) 100%); }
-.vit-bar b { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), rgba(10,6,14,.62) calc(10% - 2px) calc(10% - .5px), rgba(255,255,255,.13) calc(10% - .5px) 10%); }
+.vit-bar b { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 25px, rgba(10,6,14,.72) 25px 27px); }
 #hpGhost { background: #ffd9dc; transition: transform .7s ease-in .35s; } #stFill { transition: none; }
-.vit-n { font-family: var(--disp); font-size: 28px; font-weight: 700; font-style: italic; line-height: 1; text-align: center; color: #dfe4ee; text-shadow: 0 2px 3px rgba(0,0,0,.7); font-variant-numeric: tabular-nums; }
-.vit.none { opacity: .45; } .vit.none .vit-ic { filter: none; }
+.vit-n { grid-column: 3; transform: skewX(calc(var(--sk) * -1)); font-family: var(--disp); font-size: 28px; font-weight: 700; font-style: italic; line-height: 1; text-align: right; color: #dfe4ee; text-shadow: 0 2px 3px rgba(0,0,0,.7); font-variant-numeric: tabular-nums; }
+.vit-ar .vit-bar { top: 4px; } /* pancerz trzyma się bliżej zdrowia niż stamina */
+.vit.none .vit-bar { opacity: .55; }
 .hpBox.low #hpFill { animation: hpFlash .7s infinite; } .hpBox.low #hpText { color: #ff8d95; } .hpBox.low .vit-hp .vit-ic { animation: heartbeat .7s infinite; }
-@keyframes heartbeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.22); } 30% { transform: scale(1); } 45% { transform: scale(1.12); } }
+@keyframes heartbeat { 0%, 30%, 100% { transform: skewX(calc(var(--sk) * -1)); } 15% { transform: skewX(calc(var(--sk) * -1)) scale(1.22); } 45% { transform: skewX(calc(var(--sk) * -1)) scale(1.12); } }
 @keyframes hpFlash { 50% { filter: brightness(1.5); } }
 .vit-st.tired { --c: #ee7a12; --c2: #ffab57; --c3: #9a4304; } .vit-st.tired .vit-ic, .vit-st.no .vit-bar { animation: blink .35s infinite; }
 /* obława (v69) – pod minimapą, 5 odcinków w stylu paska zdrowia; powiadomienia zjeżdżają wtedy niżej */

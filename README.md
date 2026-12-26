@@ -484,6 +484,11 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v77 – równe paski zdrowia, pancerza i staminy
+
+- Układ w lewym dolnym rogu ze szkicu Patryka: wąski pasek pancerza nad zdrowiem (bez pancerza pusty), pod nimi stamina, liczby po prawej przy zdrowiu i staminie.
+- Pochylony jest cały panel (`--sk` w `.hpBox`, `client/style.css`), więc krawędzie są równoległe, a paski zaczynają i kończą się na jednej linii. Każdy ma 10 odcinków po 25 px; odcinek pancerza to 5 punktów.
+
 ### Nowości v76 – wypukłe okna i drzwi, okrągłe lampy
 
 - **Bez pokoi za szybami** (`client/js/materials.js`, `textures.js`): zwykłe budynki nie udają już wnętrz ani półek z towarem. Szyby są gładkie i odbijają niebo. Wnętrza, do których się wchodzi (sklepy, jubiler, bazy, salon, domki z misji), zostały.
