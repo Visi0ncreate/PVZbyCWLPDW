@@ -48,8 +48,9 @@ class Voice {
 
   // ---------------- lobby i ustawienia
   get lobby() { return this.app.lobby; }
+  get muted() { return !!this.lobby?.mute; } // publiczne lobby na serwerze bez TURN (server/voice.js)
   playerOf(id) { return this.lobby?.players.find((p) => p.id === id); }
-  onWelcome(m) { this.ice = m.ice || []; this.net.send({ t: 'voice', sid: this.on ? this.sid : null }); }
+  onWelcome(m) { this.ice = m.ice || []; this.relay = !!m.relay; this.net.send({ t: 'voice', sid: this.on ? this.sid : null }); }
   onSettings() {
     const s = settings();
     if (s.voiceOn !== this.on) {
@@ -73,7 +74,7 @@ class Voice {
       if (this.offers(p)) this.dial(p);
     }
     if (joined && this.micState === 'off') this.openMic();
-    if (!this.on || (!this.lobby && !this.testing)) this.closeMic();
+    if (!this.on || ((!this.lobby || this.muted) && !this.testing)) this.closeMic();
     this.sent = ''; // drużyny albo skład mogły się zmienić – powtórz, kto na czym nadaje
     this.tick(); this.onChange?.(false);
   }
@@ -112,7 +113,7 @@ class Voice {
   // Podgląd mikrofonu w ustawieniach, także poza lobby; zamknięcie okna w menu głównym wyłącza mikrofon
   testMic(on) {
     if (on) { this.testing = true; if (this.micState !== 'on') this.openMic(); return; }
-    if (this.testing && !this.lobby) { this.testing = false; this.closeMic(); }
+    if (this.testing && (!this.lobby || this.muted)) { this.testing = false; this.closeMic(); }
     this.testing = false;
   }
   async listMics() {
@@ -151,6 +152,10 @@ class Voice {
     }
     const el = e.target, typing = el?.tagName === 'SELECT' || el?.tagName === 'TEXTAREA' || (el?.tagName === 'INPUT' && el.type !== 'range' && el.type !== 'checkbox');
     if (e.repeat || typing || !this.on || !this.lobby) return;
+    if (this.muted) {
+      if (performance.now() - (this.mutedAt ?? -1e9) > 10000) { this.mutedAt = performance.now(); this.toast('W publicznych lobby czat głosowy jest wyłączony. Możesz pisać na czacie.', 5000); }
+      return;
+    }
     if (this.micState !== 'on') { // po odmowie pytamy ponownie dopiero, gdy ktoś naprawdę chce mówić
       if (this.micState !== 'off' && this.micState !== 'ask' && performance.now() - (this.askedAt ?? -1e9) > 10000) { this.askedAt = performance.now(); this.openMic(); }
       return;
@@ -159,7 +164,7 @@ class Voice {
     this.tick();
   }
   channel(now) {
-    if (!this.on || !this.lobby || !this.track) return null;
+    if (!this.on || !this.lobby || this.muted || !this.track) return null;
     if (this.held.length) return this.held.at(-1);
     if (this.tail && now < this.tail.until) return this.tail.ch;
     return settings().voiceMode === 'open' ? settings().voiceCh : null;
@@ -200,7 +205,7 @@ class Voice {
   }
   newPc(p, n) {
     this.closePc(p); p.n = n;
-    const pc = p.pc = new RTCPeerConnection({ iceServers: this.ice });
+    const pc = p.pc = new RTCPeerConnection({ iceServers: this.ice, iceTransportPolicy: this.relay ? 'relay' : 'all' });
     pc.onicecandidate = (e) => { if (e.candidate?.candidate) this.signal(p, { c: e.candidate.toJSON() }); };
     pc.ontrack = (e) => {
       const a = p.audio = new Audio(); a.autoplay = true; a.volume = 0; a.srcObject = new MediaStream([e.track]);
@@ -257,6 +262,7 @@ class Voice {
   // ---------------- co widać
   statusText() {
     if (!this.lobby) return 'Połączenia z graczami powstaną po wejściu do lobby.';
+    if (this.muted) return 'W publicznych lobby czat głosowy jest wyłączony, żeby obcy gracze nie poznali twojego adresu IP. Działa w prywatnych.';
     const n = this.peers.size, ok = [...this.peers.values()].filter((p) => p.ok).length;
     if (!n) return 'Nikt inny w lobby nie ma teraz włączonego czatu głosowego.';
     return `Połączono z graczami: ${ok} z ${n}.${ok < n ? ' Jeśli liczba nie rośnie, sieć któregoś gracza (np. internet mobilny) blokuje bezpośrednie połączenie.' : ''}`;

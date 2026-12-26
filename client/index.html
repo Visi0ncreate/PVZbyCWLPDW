@@ -174,14 +174,14 @@
     <div class="rail-menu">
       <label class="nick"><span>Twój pseudonim</span><span class="nick-in"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><input id="nameInput" maxlength="16" placeholder="np. Kowal" autocomplete="off" spellcheck="false"></span></label>
       <nav class="nav">
-        <button id="createBtn" class="nav-btn main"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span>Utwórz lobby</span></button>
+        <button id="createBtn" class="nav-btn main" data-nav="create" aria-expanded="false" aria-controls="createBox"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span>Utwórz lobby</span></button>
         <button id="joinOpen" class="nav-btn" data-nav="join" aria-expanded="false" aria-controls="joinBox"><svg class="ic" aria-hidden="true"><use href="#i-join"/></svg><span>Dołącz do gry</span></button>
         <button id="menuSettings" class="nav-btn" data-nav="settings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Ustawienia</span></button>
         <button id="menuKeys" class="nav-btn" data-nav="keys"><svg class="ic" aria-hidden="true"><use href="#i-keys"/></svg><span>Sterowanie</span></button>
       </nav>
     </div>
     <div class="rail-lobby">
-      <div class="code-box"><span class="cap">Kod lobby</span><div id="lobbyCode" class="lobby-code">-----</div>
+      <div class="code-box"><span class="cap">Kod lobby</span><span id="lobbyPub" class="pub-tag hidden">Publiczne</span><div id="lobbyCode" class="lobby-code">-----</div>
         <button id="copyCode" class="btn small ghost"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>Kopiuj link</button></div>
       <nav class="nav">
         <button id="lobbySettings" class="nav-btn" data-nav="settings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Ustawienia</span></button>
@@ -193,8 +193,17 @@
 
   <!-- ================= MENU ================= -->
   <section id="menu" class="screen active">
+    <div id="createBox" class="panel join-panel hidden">
+      <div class="win-head"><h2>Utwórz lobby</h2><button id="createClose" class="icon-btn" aria-label="Zamknij"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="kind-row">
+        <button id="createPub" class="mode-card"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg><b>Publiczne</b><span class="mode-desc">Widać je na liście gier i każdy może dołączyć. Gracze sami wybierają drużynę.</span></button>
+        <button id="createPriv" class="mode-card"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><b>Prywatne</b><span class="mode-desc">Dołączą tylko osoby, którym dasz kod albo link.</span></button>
+      </div>
+    </div>
     <div id="joinBox" class="panel join-panel hidden">
       <div class="win-head"><h2>Dołącz do gry</h2><button id="joinClose" class="icon-btn" aria-label="Zamknij"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <span class="cap">Publiczne lobby</span>
+      <div id="pubList" class="pub-list" aria-live="polite"></div>
       <label class="cap" for="codeInput">Kod od hosta</label>
       <div class="join-row">
         <input id="codeInput" maxlength="6" placeholder="KOD" class="code-input" autocomplete="off" spellcheck="false">

@@ -36,8 +36,8 @@ Testy `node:test` (v3: 33): stała mapa (determinizm, wszystkie lokacje z rysunk
 
 ## 2. Jak grać
 
-1. Host wpisuje pseudonim → **Utwórz lobby** → dostaje 5-znakowy kod (przycisk „Kopiuj kod” kopiuje link `/?code=XXXXX`).
-2. Pozostali wpisują kod → **Dołącz**.
+1. Host wpisuje pseudonim → **Utwórz lobby** → **Publiczne** (widać je na liście gier) albo **Prywatne** → dostaje 5-znakowy kod (przycisk „Kopiuj kod” kopiuje link `/?code=XXXXX`).
+2. Pozostali klikają **Dołącz do gry** i wybierają publiczne lobby z listy albo wpisują kod → **Dołącz**.
 3. Host przypisuje każdego do 🚓 POLICJI lub 💰 ZŁODZIEI (może zmieniać przed startem), ustawia tryb gry, czas rundy i przelewy. Mapa jest zawsze ta sama. **Start** jest aktywny, gdy w każdej drużynie jest ≥1 gracz i nikt nie jest nieprzypisany.
 4. Po rundzie: ekran podsumowania, host klika **Powrót do lobby** (drużyny zostają).
 
@@ -482,6 +482,14 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Przewrót [Q]:** 0,75 s w stronę ruchu (z miejsca do przodu, przy S w tył), z niską sylwetką. W trakcie nie da się strzelać, bić ani skakać. Nie działa w wodzie, w powietrzu, na drabinie ani z ładunkiem. W domku przy misji Kombajn hałasuje jak skok.
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
+
+### Nowości – publiczne lobby
+
+- **Utwórz lobby** pyta, czy gra ma być publiczna, czy prywatna. **Dołącz do gry** pokazuje listę publicznych lobby (host, tryb, czas, liczba graczy), odświeżaną co 3 s, a pod nią pole na kod.
+- **W publicznym lobby** gracz trafia od razu do mniejszej drużyny albo ekipy i sam może ją zmienić. Host nadal może przenosić, wyrzucać i startuje grę. Wyrzucony nie wróci do tego samego lobby.
+- Do trwającej rundy nie da się dołączyć; takie gry są na liście z opisem „Gra trwa”.
+- **Głos** w publicznych lobby: patrz „Czat głosowy”.
+- Kod: `publicList` i `autoAssign` w `server/lobby.js`, `renderList` w `client/js/main.js`. Testy: `tests/publiczne-lobby.test.js`.
 
 ### Nowości v91 – auta NPC tylko po asfalcie, zaokrąglone drogi w bazach
 
@@ -984,6 +992,7 @@ Każdy złodziej ma własny pasek obławy 0–5 (fioletowy, pod minimapą). Pase
 - **Jak to działa:** dźwięk idzie bezpośrednio między przeglądarkami (WebRTC, `client/js/voice.js`), serwer tylko pomaga się połączyć (`server/voice.js`). O odbiorcach decyduje nadawca, więc przeciwnik nie dostaje rozmów drużyny. Gracze połączeni bezpośrednio mogą technicznie poznać swoje adresy IP.
 - Mikrofon wymaga strony z `https://` albo `localhost`.
 - **Gdy ktoś nie może się połączyć** (np. internet mobilny), potrzebny jest serwer pośredniczący TURN. Wystarczy ustawić na serwerze zmienne `TURN_URL` (kilka adresów po przecinku), `TURN_USER` i `TURN_PASS`. Te dane trafiają do przeglądarek graczy.
+- **Publiczne lobby:** bez TURN czat głosowy jest w nich wyłączony, żeby obcy nie poznali swoich adresów IP. Z ustawionym `TURN_URL` włącza się sam i idzie wyłącznie przez pośrednika.
 - Testy: `tests/voice.test.js`.
 
 ### Nowości – rekwizyty z fakturą, pomost przy latarni, Spokojna Farma

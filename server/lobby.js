@@ -10,6 +10,7 @@ const CHAT_BURST = 4, CHAT_PER_SEC = 0.7; // v34: ochrona czatu przed zalewaniem
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // bez 0/O/1/I
 const NAME_MAX = 16;
+const LIST_MAX = 60; // tyle publicznych gier naraz widać w menu
 // Sekretne kody testowe: wpisane jako „kod gry” tworzą prywatne lobby, w którym można zagrać samemu
 // (wystarczy 1 gracz w dowolnej drużynie). TEST2 dodatkowo daje 1 mln $ gotówki na start i najdroższe auto w garażu.
 export const TEST_CODES = { TEST1: { level: 1, startMoney: 0 }, TEST2: { level: 2, startMoney: 1_000_000, topCar: true } };
@@ -39,7 +40,8 @@ export class LobbyManager {
   // conn: { send(obj), close() } – abstrakcja nad WebSocketem
   handle(conn, msg) {
     if (!cleanMsg(msg)) return;
-    if (msg.t === 'create') return this.create(conn, msg.name);
+    if (msg.t === 'create') return this.create(conn, msg.name, null, msg.pub === true);
+    if (msg.t === 'list') return conn.send({ t: 'list', lobbies: this.publicList() });
     if (msg.t === 'join' && TEST_CODES[String(msg.code || '').toUpperCase().trim()]) return this.create(conn, msg.name, String(msg.code).toUpperCase().trim());
     if (msg.t === 'join') return this.join(conn, msg.code, msg.name);
     if (msg.t === 'resume') return this.resume(conn, msg.token);
@@ -57,7 +59,7 @@ export class LobbyManager {
       case 'kick': return this.kick(lobby, me, msg.pid);
       case 'leave': return this.leave(conn);
       case 'chat': return this.chat(lobby, me, msg.text, !!msg.team);
-      case 'voice': return void (voice.join(me, msg.sid) && this.broadcastLobby(lobby));
+      case 'voice': return void (voice.join(me, voice.allowed(lobby) ? msg.sid : null) && this.broadcastLobby(lobby));
       case 'rtc': return voice.relay(lobby, me, msg);
       case 'vt': return voice.talk(lobby, me, msg);
       default:
@@ -65,14 +67,14 @@ export class LobbyManager {
     }
   }
 
-  create(conn, name, testCode = null) {
+  create(conn, name, testCode = null, pub = false) {
     if (conn.ctx) this.leave(conn);
     // v88: jeden komputer nie zapełni serwera pustymi grami
     if (this.lobbies.size >= LIMITS.lobbies) return void conn.send({ t: 'error', text: 'Serwer jest pełny. Spróbuj za chwilę.' });
     if (conn.ip && [...this.lobbies.values()].filter((l) => l.ip === conn.ip).length >= LIMITS.lobbiesPerIp) return void conn.send({ t: 'error', text: 'Z tego łącza otwarto już za dużo gier.' });
     let code; do code = makeCode(); while (this.lobbies.has(code) || TEST_CODES[code]);
     const lobby = {
-      code, ip: conn.ip || null, hostId: null, test: testCode ? TEST_CODES[testCode].level : 0, testMoney: testCode ? TEST_CODES[testCode].startMoney : 0, testCar: !!TEST_CODES[testCode]?.topCar, state: 'lobby', players: new Map(), game: null, loop: null, lastResult: null,
+      code, ip: conn.ip || null, pub: pub && !testCode, banned: new Set(), hostId: null, test: testCode ? TEST_CODES[testCode].level : 0, testMoney: testCode ? TEST_CODES[testCode].startMoney : 0, testCar: !!TEST_CODES[testCode]?.topCar, state: 'lobby', players: new Map(), game: null, loop: null, lastResult: null,
       match: null, settings: { mode: DEFAULT_MODE, crews: 2, roundMinutes: CONFIG.roundDurationSec / 60, allowMoneyTransfer: CONFIG.allowMoneyTransfer },
     };
     this.lobbies.set(code, lobby);
@@ -80,6 +82,18 @@ export class LobbyManager {
     lobby.hostId = p.id;
     this.broadcastLobby(lobby);
     return lobby;
+  }
+
+  // Publiczne gry do listy w menu: najpierw te, do których da się wejść, a wśród nich najpełniejsze.
+  publicList() {
+    const out = [];
+    for (const l of this.lobbies.values()) {
+      const n = [...l.players.values()].filter((p) => p.connected).length;
+      if (!l.pub || !n) continue;
+      const s = l.settings;
+      out.push({ code: l.code, host: l.players.get(l.hostId)?.name || '', n: l.players.size, max: CONFIG.maxPlayers, mode: s.mode, crews: s.crews, min: s.roundMinutes, open: l.state === 'lobby' && l.players.size < CONFIG.maxPlayers, on: l.state !== 'lobby' });
+    }
+    return out.sort((a, b) => b.open - a.open || b.n - a.n).slice(0, LIST_MAX);
   }
 
   join(conn, code, name) {
@@ -91,6 +105,7 @@ export class LobbyManager {
     if (!lobby) return conn.send({ t: 'error', text: `Nie ma lobby o kodzie ${code}.` });
     if (lobby.state !== 'lobby') return conn.send({ t: 'error', text: 'Gra w tym lobby już trwa. Poczekaj na koniec rundy.' });
     if (lobby.players.size >= CONFIG.maxPlayers) return conn.send({ t: 'error', text: 'Lobby jest pełne.' });
+    if (lobby.banned.has(conn) || (conn.ip && lobby.banned.has(conn.ip))) return conn.send({ t: 'error', text: 'Host usunął cię z lobby.' });
     if (conn.ctx?.code === code && lobby.players.has(conn.ctx.pid)) return lobby; // v34: już tu jest – wyjście zamknęłoby puste lobby
     if (conn.ctx) this.leave(conn);
     this.addPlayer(lobby, conn, name);
@@ -104,9 +119,10 @@ export class LobbyManager {
     for (let i = 2; names.has(n); i++) n = `${cleanName(name).slice(0, NAME_MAX - 2)}${i}`;
     const p = { id: randomUUID().slice(0, 8), name: n, team: null, crew: null, conn, token: randomUUID(), connected: true, dropTimer: null };
     lobby.players.set(p.id, p);
+    this.autoAssign(lobby);
     this.sessions.set(p.token, { code: lobby.code, pid: p.id });
     conn.ctx = { code: lobby.code, pid: p.id };
-    conn.send({ t: 'welcome', pid: p.id, token: p.token, code: lobby.code, ice: voice.iceServers() });
+    conn.send({ t: 'welcome', pid: p.id, token: p.token, code: lobby.code, ...voice.setup(lobby) });
     return p;
   }
 
@@ -119,7 +135,7 @@ export class LobbyManager {
     clearTimeout(p.dropTimer);
     p.conn = conn; p.connected = true;
     conn.ctx = { code: lobby.code, pid: p.id };
-    conn.send({ t: 'welcome', pid: p.id, token: p.token, code: lobby.code, resumed: true, ice: voice.iceServers() });
+    conn.send({ t: 'welcome', pid: p.id, token: p.token, code: lobby.code, resumed: true, ...voice.setup(lobby) });
     if (lobby.state === 'game' && lobby.game) {
       conn.send({ t: 'gameStart', setup: lobby.game.publicSetup(), you: p.id });
       lobby.game.setDisconnected(p.id, false);
@@ -180,7 +196,9 @@ export class LobbyManager {
 
   // v48: przydział do ekipy jest osobny od drużyny, więc zmiana trybu niczego nie kasuje
   assign(lobby, me, pid, team, crew) {
-    if (me.id !== lobby.hostId || lobby.state !== 'lobby') return;
+    // w publicznym lobby każdy sam wybiera stronę; wypisać (co blokuje start) może tylko host
+    const own = lobby.pub && pid === me.id && (lobby.settings.mode === 'crews' ? crew != null : !!team);
+    if ((me.id !== lobby.hostId && !own) || lobby.state !== 'lobby') return;
     const p = lobby.players.get(pid);
     if (!p) return;
     if (lobby.settings.mode === 'crews') p.crew = Number.isInteger(crew) && crew >= 0 && crew < lobby.settings.crews ? crew : null;
@@ -188,11 +206,21 @@ export class LobbyManager {
     this.broadcastLobby(lobby);
   }
 
+  // Publiczne lobby: obcy ludzie nie czekają, aż host ich przypisze – trafiają tam, gdzie jest najmniej osób.
+  autoAssign(lobby) {
+    if (!lobby.pub) return;
+    const crews = lobby.settings.mode === 'crews', key = crews ? 'crew' : 'team';
+    const sides = crews ? CREWS.slice(0, lobby.settings.crews).map((_, i) => i) : [TEAMS.THIEVES, TEAMS.POLICE];
+    const ps = [...lobby.players.values()], count = (s) => ps.filter((p) => p[key] === s).length;
+    for (const p of ps) if (p[key] == null) p[key] = sides.reduce((a, s) => (count(s) < count(a) ? s : a));
+  }
+
   settings(lobby, me, s) {
     if (me.id !== lobby.hostId || lobby.state !== 'lobby' || !s) return;
     const st = lobby.settings;
     if (MODES.some((m) => m.id === s.mode && m.ready)) st.mode = s.mode; // v47
     if (s.crews === 2 || s.crews === 3) { st.crews = s.crews; for (const p of lobby.players.values()) if (p.crew >= s.crews) p.crew = null; } // v48
+    if (s.mode || s.crews) this.autoAssign(lobby);
     if (s.roundMinutes != null) st.roundMinutes = Math.min(CONFIG.maxRoundMinutes, Math.max(1, Math.round(+s.roundMinutes) || CONFIG.roundDurationSec / 60));
     if (s.allowMoneyTransfer != null) st.allowMoneyTransfer = !!s.allowMoneyTransfer;
     this.broadcastLobby(lobby);
@@ -348,6 +376,8 @@ export class LobbyManager {
     if (me.id !== lobby.hostId || pid === me.id || lobby.state !== 'lobby') return;
     const p = lobby.players.get(pid);
     if (!p) return;
+    // do publicznego lobby wróciłby jednym kliknięciem; adresu hosta nie blokujemy (domownicy za tym samym łączem)
+    if (lobby.pub && p.conn) { lobby.banned.add(p.conn); if (p.conn.ip && p.conn.ip !== me.conn?.ip) lobby.banned.add(p.conn.ip); }
     p.conn?.send({ t: 'kicked' });
     this.removePlayer(lobby, pid);
   }
@@ -371,7 +401,7 @@ export class LobbyManager {
 
   broadcastLobby(lobby) {
     const base = {
-      t: 'lobby', code: lobby.code, test: lobby.test, hostId: lobby.hostId, state: lobby.state, settings: lobby.settings,
+      t: 'lobby', code: lobby.code, pub: lobby.pub, mute: !voice.allowed(lobby), test: lobby.test, hostId: lobby.hostId, state: lobby.state, settings: lobby.settings,
       players: [...lobby.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, crew: p.crew, connected: p.connected, vc: p.voice || undefined })),
       errors: this.validate(lobby),
     };
