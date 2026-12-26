@@ -109,7 +109,9 @@ function buildTraffic(map) {
       if (round) { n.round = round; for (const a of A) { a.T = Math.min(round.R + 6, a.e.len * 0.6); a.stop = a.T; } continue; } // v46: rondo – bez świateł, wjeżdżający ustępują
       const down = A.filter((a) => a.e.district === 'downtown').length, main = A.some((a) => !a.e.street);
       // światła: skrzyżowania szos, wjazdy szos do miast i skrzyżowania w centrach; reszta – znaki pierwszeństwa
-      if (main || down >= 3) n.sig = { off: Math.floor(hash01(Math.round(n.x), Math.round(n.z), 91) * SIGNAL_CYCLE) };
+      // v90: tuż za rondem świateł nie ma – auta z krótkiego łącznika czekałyby po dwie zmiany, więc obowiązuje pierwszeństwo
+      const byRound = A.some((a) => a.e.len < 45 && (map.roundabouts || []).some((q) => { const o = a.e.a === n ? a.e.b : a.e.a; return Math.hypot(q.x - o.x, q.z - o.z) < 3; }));
+      if (!byRound && (main || down >= 3)) n.sig = { off: Math.floor(hash01(Math.round(n.x), Math.round(n.z), 91) * SIGNAL_CYCLE) };
       else n.prio = true;
     }
   }

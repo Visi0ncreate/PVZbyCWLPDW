@@ -77,3 +77,8 @@ test('auta NPC przejeżdżają przez nowe skrzyżowania i nie korkują się na d
   while (t < 300) { t += 0.05; s.step(0.05, t, [], { time: t, viewers: s.cars.map((c) => ({ x: c.x + 15, z: c.z })) }); s.cars.forEach((c, i) => { wait[i] = c.speed < 0.1 ? wait[i] + 0.05 : 0; longest = Math.max(longest, wait[i]); }); }
   assert.ok(longest < 90, `najdłuższy postój ${longest.toFixed(0)} s`);
 });
+
+test('wjazd do Słonecznej Doliny od ronda nie ma świateł, tylko pierwszeństwo', () => {
+  const T = trafficOf(M), n = T.nodes.find((q) => Math.hypot(q.x + 208, q.z + 572) < 3), rounds = T.nodes.filter((q) => q.round);
+  assert.ok(n && !n.sig && n.prio); assert.ok(rounds.length >= 3 && rounds.every((q) => !q.sig));
+});

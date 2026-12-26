@@ -489,6 +489,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Jak zmienić miasto:** ulice to łamane w metrach. Skrzyżowania, kwartały (wielokąty) i obrys liczą się same (`planStreets`). Kwartały 52 × 52 m z salonem, parkingiem, wieżowcami, targiem i garażem wywrotki muszą zostać w tych samych miejscach.
 - **Domy przy skośnych ulicach** stoją obrócone (`b.ry`), a ich kolizja ma dokładny obrys `c.o` (kule, auta, kamera, kontrola ruchu na serwerze). Napady, sklepy, garaże i domki Kombajna są tylko w domach ustawionych prosto.
 - **Płoty** działek też mogą stać pod kątem, a w środku kwartałów w centrum są podwórza z trawą i drzewami (`s.yard`).
+- **Skrzyżowanie tuż za rondem** nie ma świateł, tylko pierwszeństwo, więc auta NPC krócej stoją przy wjeździe do Słonecznej Doliny.
 - **Billboard Łysego** w Słonecznej Dolinie stoi teraz w parku pośrodku miasta.
 - **Przy okazji:** mebel przy cienkiej ścianie nie wypycha już postaci na jej drugą stronę, a śmigłowiec siadający na niskim dachu nie przeskakuje przez sąsiedni dom (`shared/walls.js`).
 - Testy: `tests/v90-uklad-miast.test.js`.
