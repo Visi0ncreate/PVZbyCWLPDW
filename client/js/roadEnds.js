@@ -1,19 +1,35 @@
 // v65: zakończenia dróg. Szosa dochodząca do ulic miasta albo do utwardzonego placu rozszerza się łukami (jak na skrzyżowaniach),
 // a droga, która po prostu się kończy, ma półokrągły koniec. Do tego zaokrąglone narożniki asfaltu miast i placów.
+import { insetPoly, polyBox, polyDist, blockEdges } from '../../shared/townPlan.js';
+import { pointSegDist } from '../../shared/geom.js';
 const TOWN_M = 6; // o tyle asfalt miasta wystaje poza osie skrajnych ulic (jak w buildRoads)
 const RADIUS = 9, MAX_T = 14;
 
-export function pavedRects(map) {
-  const out = [];
-  for (const t of map.towns) for (const d of t.districts) out.push({ x0: d.cx - d.hw - TOWN_M, x1: d.cx + d.hw + TOWN_M, z0: d.cz - d.hd - TOWN_M, z1: d.cz + d.hd + TOWN_M, y: t.plateau + 0.04, r: 8 });
+// Utwardzone obszary: pudełko x0…z1, wysokość y, promień narożników r; miasta mają też obrys poly (v90: shared/townPlan.js).
+export function pavedAreas(map) {
+  const out = map.towns.map((t) => { const poly = insetPoly(t.outline, -TOWN_M); return { ...polyBox(poly), poly, y: t.plateau + 0.04, r: 12 }; });
   for (const f of map.flats) if (f.paved) out.push({ x0: f.x - f.hw, x1: f.x + f.hw, z0: f.z - f.hd, z1: f.z + f.hd, y: f.y + 0.06, r: 5 });
   return out;
 }
-const rectAt = (rects, x, z) => rects.find((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
+const rectAt = (rects, x, z) => rects.find((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && (!q.poly || polyDist(x, z, q.poly) > 0));
+// na zewnątrz od krawędzi placu najbliższej punktowi (x, z), który leży tuż za nią
+function outward(q, x, z) {
+  if (!q.poly) return x <= q.x0 ? [-1, 0] : x >= q.x1 ? [1, 0] : [0, z <= q.z0 ? -1 : 1];
+  let best = null; for (const e of blockEdges(q)) { const d = pointSegDist(x, z, e.x, e.z, e.x + e.dx * e.len, e.z + e.dz * e.len); if (!best || d < best[0]) best = [d, e.nx, e.nz]; }
+  return best.slice(1);
+}
 
 // Obrys prostokąta z zaokrąglonymi narożnikami; narożnik stykający się z innym placem zostaje ostry.
 export function roundedOutline(q, rects) {
   const pts = [], e = 0.4;
+  if (q.poly) { // v90: narożnik wielokąta to łuk styczny do obu krawędzi
+    q.poly.forEach((p, i) => {
+      const a = q.poly[(i + q.poly.length - 1) % q.poly.length], b = q.poly[(i + 1) % q.poly.length], la = Math.hypot(a[0] - p[0], a[1] - p[1]), lb = Math.hypot(b[0] - p[0], b[1] - p[1]);
+      const th = Math.acos(Math.max(-1, Math.min(1, ((a[0] - p[0]) * (b[0] - p[0]) + (a[1] - p[1]) * (b[1] - p[1])) / la / lb))), t = Math.min(q.r / Math.tan(th / 2), la * 0.45, lb * 0.45);
+      for (let k = 0; k <= 6; k++) { const w = k / 6, u = 1 - w; pts.push([0, 1].map((j) => u * u * (p[j] + (a[j] - p[j]) * t / la) + 2 * u * w * p[j] + w * w * (p[j] + (b[j] - p[j]) * t / lb))); }
+    });
+    return pts;
+  }
   for (const [sx, sz] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) {
     const cx = sx > 0 ? q.x1 : q.x0, cz = sz > 0 ? q.z1 : q.z0;
     if ([[1, 1], [1, -1], [-1, 1]].some(([a, b]) => rectAt(rects, cx + sx * e * a, cz + sz * e * b))) { pts.push([cx, cz]); continue; }
@@ -51,8 +67,8 @@ export function roadEnd(path, half, dir, rects) {
     while (d > -25 && !rectAt(rects, ex + ux * d, ez + uz * d)) d -= 0.1;
     if (d <= -25) return null;
     const C = [ex + ux * d, ez + uz * d], q = rectAt(rects, ...C), o = [C[0] + ux * 0.1, C[1] + uz * 0.1];
-    const fx = o[0] <= q.x0 ? -1 : o[0] >= q.x1 ? 1 : 0, fz = fx ? 0 : o[1] <= q.z0 ? -1 : 1; // która krawędź placu
-    let vx = fx ? 0 : 1, vz = fx ? 1 : 0; if ((vx * P.nx + vz * P.nz) * sg < 0) { vx = -vx; vz = -vz; }
+    const [fx, fz] = outward(q, ...o); // która krawędź placu
+    let vx = -fz, vz = fx; if ((vx * P.nx + vz * P.nz) * sg < 0) { vx = -vx; vz = -vz; }
     const th = Math.acos(Math.max(-1, Math.min(1, ux * vx + uz * vz)));
     let t = Math.min(MAX_T, RADIUS / Math.tan(th / 2)), tv = t;
     while (tv > 0 && !rectAt(rects, C[0] + vx * (tv + 0.5) - fx * 0.5, C[1] + vz * (tv + 0.5) - fz * 0.5)) tv -= 0.25; // plac kończy się wcześniej
@@ -63,6 +79,6 @@ export function roadEnd(path, half, dir, rects) {
   const s1 = Math.max(sides[0].along, sides[1].along) + 0.3, cut = b - dir * s1;
   if (cut < 2 || cut > total - 2) return null;
   const Q = at(path, cut), mid = at(path, b - dir * s1 * 0.5), edges = sides.map((q, i) => [[Q.x + Q.nx * half * (i ? 1 : -1), Q.z + Q.nz * half * (i ? 1 : -1)], ...q.arc]);
-  const dOut = (x, z) => Math.min(...rects.map((q) => Math.hypot(Math.max(0, q.x0 - x, x - q.x1), Math.max(0, q.z0 - z, z - q.z1))));
+  const dOut = (x, z) => Math.min(...rects.map((q) => (q.poly ? Math.max(0, -polyDist(x, z, q.poly)) : Math.hypot(Math.max(0, q.x0 - x, x - q.x1), Math.max(0, q.z0 - z, z - q.z1)))));
   return { cut, patch: { x: mid.x, z: mid.z, ring: [...edges[0], sides[0].inn, sides[1].inn, ...[...edges[1]].reverse()], arcs: edges.map((e) => normals(e, mid.x, mid.z)), k: (x, z) => Math.min(1, dOut(x, z) / 7) } };
 }

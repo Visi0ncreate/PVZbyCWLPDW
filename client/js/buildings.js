@@ -2,6 +2,7 @@
 // gzymsy, pilastry, balkony, markizy, szyldy, kominy, okna dachowe, panele słoneczne i urządzenia na dachach.
 // Bryły i kolizje są te same co wcześniej (dane z shared/map.js) – zmienia się tylko wygląd.
 import * as THREE from 'three';
+import { onBlock } from '/shared/townPlan.js';
 import { WALL_T, DOOR_H } from '/shared/map.js';
 import * as TX from './textures.js';
 import { Geo, WHITE, TILE, Z4, gbox, cbox, slab, hb } from './geo.js';
@@ -73,10 +74,21 @@ export function buildBuildings(root, map) {
   const relief = new Reliefs(); // v76: wypukłe okna i drzwi – każda ściana z oknami zgłasza swoje kafle
   const G = (key) => { if (!walls.has(key)) walls.set(key, reliefGeo(relief, key)); return walls.get(key); };
   const col = new THREE.Color(), rc = new THREE.Color(), enterables = [];
-  const districtOf = (b) => { const t = map.towns[b.townId]; const d = t?.districts.find((q) => Math.abs(b.x - q.cx) <= q.hw && Math.abs(b.z - q.cz) <= q.hd); return d?.type; };
-  for (const b of map.buildings) {
-    if (b.enter) { enterables.push(buildEnterable(root, map, b, relief)); continue; }
-    if (b.kind === 'cityGarage') { cityGarageShell(b, map.cityGarages.find((c) => c.buildingId === b.id), { G, deco, gloss, flatG }); continue; } // v68
+  const districtOf = (b) => map.sidewalks.find((s) => s.town === b.townId && onBlock(s, b.x, b.z))?.type;
+  // v90: budynek przy skośnej ulicy rysuje się prosto, a potem to, co dołożył do wspólnych siatek, obraca się wokół jego środka
+  const geos = () => [...walls.values(), ...gables.values(), tiles, sheet, flatG, doors, plinth, deco, gloss, signs, awn], fronts = (root.userData.shopFronts ||= []);
+  const turned = (b, draw) => {
+    const G0 = new Map(geos().map((g) => [g, g.p.length])), R0 = new Map([...relief.sets].map(([k, l]) => [k, l.length])), F0 = fronts.length; draw();
+    const c = Math.cos(b.ry), s = Math.sin(b.ry), M = new THREE.Matrix4().makeTranslation(b.x, 0, b.z).multiply(new THREE.Matrix4().makeRotationY(b.ry)).multiply(new THREE.Matrix4().makeTranslation(-b.x, 0, -b.z)), m = new THREE.Matrix4();
+    const at = (x, z) => [b.x + (x - b.x) * c + (z - b.z) * s, b.z - (x - b.x) * s + (z - b.z) * c];
+    for (const g of geos()) for (let i = G0.get(g) || 0; i < g.p.length; i += 3) { [g.p[i], g.p[i + 2]] = at(g.p[i], g.p[i + 2]); const nx = g.n[i], nz = g.n[i + 2]; g.n[i] = nx * c + nz * s; g.n[i + 2] = nz * c - nx * s; }
+    for (const [k, l] of relief.sets) for (let i = R0.get(k) || 0; i < l.length; i++) { const q = l[i]; [q.x, q.z] = at(q.x, q.z); m.fromArray(q.m).premultiply(M).toArray(q.m); }
+    for (let i = F0; i < fronts.length; i++) { const q = fronts[i]; [q.x, q.z] = at(q.x, q.z); [q.fx, q.fz] = [q.fx * c + q.fz * s, q.fz * c - q.fx * s]; }
+  };
+  for (const b of map.buildings) if (b.ry) turned(b, () => drawBuilding(b)); else drawBuilding(b);
+  function drawBuilding(b) {
+    if (b.enter) { enterables.push(buildEnterable(root, map, b, relief)); return; }
+    if (b.kind === 'cityGarage') { cityGarageShell(b, map.cityGarages.find((c) => c.buildingId === b.id), { G, deco, gloss, flatG }); return; } // v68
     const blok = isBlok(b), style = blok ? 'blok' : facadeStyle(b), R = (k) => hb(b.id, k), tc = new THREE.Color(TRIMS[Math.floor(R(2) * TRIMS.length)]);
     wallColor(b, style, col);
     const house = b.kind === 'house' || b.kind === 'farmhouse', flat = b.roof !== 'gable';
@@ -93,7 +105,7 @@ export function buildBuildings(root, map) {
       const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / TILE.w)), tile = { w: len / n, h: fh };
       const isFront = b.facing && fx === b.facing[0] && fz === b.facing[1];
       if (ground && isFront && len > 5) {
-        const ng = Math.max(1, Math.round(len / 8)); (root.userData.shopFronts ||= []).push({ x: (ax + bx) / 2, z: (az + bz) / 2, y: b.y0, fx, fz, len, hue: b.id }); // v83: światło witryn na chodniku
+        const ng = Math.max(1, Math.round(len / 8)); fronts.push({ x: (ax + bx) / 2, z: (az + bz) / 2, y: b.y0, fx, fz, len, hue: b.id }); // v83: światło witryn na chodniku
         G('g:' + ground).wall(ax, az, bx, bz, b.y0 - 0.05, b.y0 + fh, col, { vBase: b.y0, tile: { w: len / ng, h: fh } });
         if (floors > 1) if (paint) paint(ax, az, bx, bz, b.y0 + fh, yt, isFront, tile, n, floors); else W.wall(ax, az, bx, bz, b.y0 + fh, yt, col, { vBase: b.y0, tile });
         const ux = (bx - ax) / len, uz = (bz - az) / len, P = (a, o, y) => [ax + ux * a + fx * o, y, az + uz * a + fz * o];

@@ -1,10 +1,15 @@
 // Ramię kamery: jak daleko za postacią może stanąć kamera, żeby nie wejść w ścianę. Same obliczenia, bez DOM – da się je testować.
 // Wcześniej długość ramienia zmieniała się w jednej klatce nawet o 4 m (słupek, róg budynku, framuga), co wyglądało jak mignięcie obrazu.
+import { toBox } from '../../shared/geom.js';
 export const NEAR_WALL = 0.8;          // z tylu metrów od narożnika kamera zaczyna się już przysuwać
 const HARD = 0.25, POST = 0.7, IN = 14, OUT = 5; // zapas od ściany; cieńsze rzeczy (latarnia, znak) nie zatrzymują kamery; tempo przysuwania / oddalania na sekundę
 
 // Odległość od o wzdłuż d (jednostkowy) do pudełka powiększonego o m; Infinity – nie trafia albo o już jest w środku.
 export function rayBox(o, d, c, m) {
+  if (c.o) { // v90: budynek obrócony – promień w jego układzie
+    const q = c.o, [u, v] = toBox(q, o[0], o[2]);
+    return rayBox([u, o[1], v], [d[0] * q.c - d[2] * q.s, d[1], d[0] * q.s + d[2] * q.c], { minX: -q.hw, maxX: q.hw, minZ: -q.hd, maxZ: q.hd, y0: c.y0, h: c.h }, m);
+  }
   const mn = [c.minX - m, c.y0, c.minZ - m], mx = [c.maxX + m, c.y0 + c.h, c.maxZ + m];
   let t0 = 0, t1 = Infinity;
   for (let k = 0; k < 3; k++) {

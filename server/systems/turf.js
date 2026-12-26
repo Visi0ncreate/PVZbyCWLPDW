@@ -7,7 +7,7 @@
 //  – cudzych plakatów nie ma na mapie, dopóki ktoś z ekipy ich nie zobaczy: serwer nie wysyła prawdy o tablicach, które są daleko.
 import { TEAMS, CREWS } from '../../shared/config.js';
 import { LIMITED_TRACTOR } from '../../shared/vehicles.js';
-import { dist, rayAabb } from '../../shared/geom.js';
+import { dist, rayCollider } from '../../shared/geom.js';
 import { collidersInBox } from '../../shared/map.js';
 import { boardLocal, BOARD_BOTTOM, BOARD_H, SEE_R } from '../../shared/lysy.js';
 import { TOWN_LOC } from '../../shared/island.js';
@@ -122,7 +122,7 @@ export function canSee(g, p, b) {
   const L = Math.hypot(tx - ox, ty - oy, tz - oz) || 1, dx = (tx - ox) / L, dy = (ty - oy) / L, dz = (tz - oz) / L;
   for (const c of collidersInBox(g.map, Math.min(ox, tx), Math.min(oz, tz), Math.max(ox, tx), Math.max(oz, tz))) {
     if (c.fence || c.kind === 'plinth') continue;
-    const t = rayAabb(ox, oy, oz, dx, dy, dz, c.minX, c.y0, c.minZ, c.maxX, c.y0 + c.h, c.maxZ);
+    const t = rayCollider(ox, oy, oz, dx, dy, dz, c);
     if (t >= 0 && t < L - 0.5) return false;
   }
   return true;

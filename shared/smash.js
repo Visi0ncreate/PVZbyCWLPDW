@@ -21,7 +21,7 @@ function build(map) {
   const fence0 = items.length;
   for (const [k, p] of map.fencePanels.entries()) {
     const x = (p.x0 + p.x1) / 2, z = (p.z0 + p.z1) / 2;
-    items.push({ i: fence0 + k, kind: 'fence', x, y: p.y, z, yaw: p.z0 === p.z1 ? 0 : -Math.PI / 2, legs: [[p.x0, p.z0], [x, z], [p.x1, p.z1]], h: 1.3, panel: k, ...FENCE[p.style] });
+    items.push({ i: fence0 + k, kind: 'fence', x, y: p.y, z, yaw: Math.atan2(p.z0 - p.z1, p.x1 - p.x0), legs: [[p.x0, p.z0], [x, z], [p.x1, p.z1]], h: 1.3, panel: k, ...FENCE[p.style] });
   }
   return { items, fence0, base: P.base };
 }
@@ -52,6 +52,7 @@ export function smashThings(map, b, y, on) {
   }
   for (const c of collidersInBox(map, b.x - R, b.z - R, b.x + R, b.z + R)) {
     if (c.panel == null || map.panelDown?.(c.panel) || y > c.y0 + c.h || y + 1.4 < c.y0) continue;
+    if (c.o) { touch(items[fence0 + c.panel], obstacleBox(c.o, _b)); continue; }
     _b.x = (c.minX + c.maxX) / 2; _b.z = (c.minZ + c.maxZ) / 2; _b.yaw = 0; _b.hw = (c.maxX - c.minX) / 2; _b.hl = (c.maxZ - c.minZ) / 2;
     touch(items[fence0 + c.panel], _b);
   }

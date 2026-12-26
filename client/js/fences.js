@@ -17,6 +17,13 @@ const STYLE = [
 ];
 const BASE = C(0xa9a59b), CAP = C(0x6f6a62);
 
+// podmurówka albo deska przy ziemi wzdłuż odcinka o dowolnym kierunku
+function rail(geo, s, ux, uz, len, y, h, col) {
+  const i0 = geo.p.length; cbox(geo, 0, y, 0, len, h, 0.12, col);
+  const mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2, turn = (a, k, x, z) => { const u = a[k], v = a[k + 2]; a[k] = x + u * ux - v * uz; a[k + 2] = z + u * uz + v * ux; };
+  for (let k = i0; k < geo.p.length; k += 3) { turn(geo.p, k, mx, mz); turn(geo.n, k, 0, 0); }
+}
+
 export function buildFenceMeshes(root, map) {
   // v66: siatki w kawałkach mapy; ids = numer przęsła każdego czworokąta (breakables.js chowa wyłamane przęsła)
   const cells = [new Map(), new Map()], posts = new Set(), fence0 = smashOf(map).fence0;
@@ -38,7 +45,7 @@ export function buildFenceMeshes(root, map) {
       if (s.style === 3 || gate) cbox(solid, x, y + h, z, t + 0.08, 0.06, t + 0.08, CAP);
       own(solid, fence0 + s.panel0 + Math.min(k, n - 1));
     }
-    if (S.base) { const c = s.style === 1 ? S.col : BASE, solid = geo(1, s.x0, s.z0); cbox(solid, (s.x0 + s.x1) / 2, y - 0.1, (s.z0 + s.z1) / 2, ux ? len : 0.12, S.base + 0.1, ux ? 0.12 : len, c); own(solid, -1); }
+    if (S.base) { const c = s.style === 1 ? S.col : BASE, solid = geo(1, s.x0, s.z0); rail(solid, s, ux, uz, len, y - 0.1, S.base + 0.1, c); own(solid, -1); }
   }
   const mats = [lam({ map: fenceTexture(), alphaTest: 0.4, side: THREE.DoubleSide }), lam()];
   cells.forEach((M, i) => { for (const g of M.values()) { const o = new THREE.Mesh(g.build(), mats[i]); o.castShadow = o.receiveShadow = true; o.userData.cull = 'prop'; o.userData.quadIds = g.ids; root.add(o); } });

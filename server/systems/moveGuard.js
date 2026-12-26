@@ -3,7 +3,7 @@
 //    Po zacięciu łącza zaległe pozycje przychodzą naraz: zapas uzbierany w tym czasie wystarcza na wszystkie.
 //  • ściany: odcinek między dwiema pozycjami nie może przecinać muru.
 import { SPRINT_SPEED } from '../../shared/physics.js';
-import { collidersInBox } from '../../shared/map.js';
+import { throughWall } from '../../shared/walls.js';
 
 export const FOOT_RATE = SPRINT_SPEED * 1.1 + 0.3;
 const STALL = 15;       // s – z tak długiej przerwy w łączności liczy się cały zapas
@@ -27,29 +27,7 @@ export function moved(p, now) {
 // Wysokość podaje gracz, więc do sprawdzania ścian bierzemy ją tylko w pobliżu ostatniej znanej (inaczej „lecę 100 m nad ziemią” omijałoby mury).
 export const nearY = (y0, y, k) => (Number.isFinite(y) ? Math.max(y0 - k, Math.min(y0 + k, y)) : y0);
 
-// Czy odcinek a→b (na wysokości stóp ya, yb) przechodzi przez mur? Liczą się tylko wysokie, stałe bryły. Róg jest lekko
-// ścięty, a kto już stoi w środku bryły, może z niej wyjść, więc nikt nie utknie.
-export function throughWall(map, ax, az, ya, bx, bz, yb, car = false) {
-  if (ax === bx && az === bz) return false;
-  const top = Math.max(ya, yb), low = Math.min(ya, yb);
-  for (const c of collidersInBox(map, Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz))) {
-    if (c.tree || c.fence || c.lintel || c.panel != null || c.sign >= 0 || c.h < 2 || top + 1.5 > c.y0 + c.h || low + 1.4 < c.y0) continue;
-    const w = c.maxX - c.minX, d = c.maxZ - c.minZ, k = car ? 0.3 : 0.2, m = car ? 0.5 : 0.1, sx = Math.min(m, w * k), sz = Math.min(m, d * k);
-    if (crosses(ax, az, bx, bz, c.minX + sx, c.minZ + sz, c.maxX - sx, c.maxZ - sz)) return true;
-  }
-  return false;
-}
-function crosses(ax, az, bx, bz, x0, z0, x1, z1) {
-  if (ax > x0 && ax < x1 && az > z0 && az < z1) return false;
-  let t0 = 0, t1 = 1;
-  for (const [o, d, lo, hi] of [[ax, bx - ax, x0, x1], [az, bz - az, z0, z1]]) {
-    if (Math.abs(d) < 1e-9) { if (o <= lo || o >= hi) return false; continue; }
-    const a = (lo - o) / d, b = (hi - o) / d;
-    t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
-    if (t0 >= t1) return false;
-  }
-  return true;
-}
+export { throughWall }; // v90: ta sama reguła działa w kroku fizyki (shared/walls.js)
 
 // Prędkość pojazdu, w którą można wierzyć: podana przez kierowcę, ale nie dużo większa od tej, z jaką auto naprawdę jechało
 // w ostatnich 1,5 s (kto stoi, nie rozjedzie nikogo „na 200 km/h”).

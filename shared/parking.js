@@ -26,7 +26,7 @@ const TALL = { p_suv: 1.75, t_taran: 1.9 };
 
 export function buildParking(map, block, { addTree }) {
   const { t, bx, bz, size } = block, x = bx + size / 2, z = bz + size / 2, y = t.plateau;
-  map.sidewalks.push({ x0: x - WALK_EDGE, x1: x + WALK_EDGE, z0: z - WALK_EDGE, z1: z + WALK_EDGE, y, town: t.id, parking: true });
+  map.sidewalks.push({ x0: x - WALK_EDGE, x1: x + WALK_EDGE, z0: z - WALK_EDGE, z1: z + WALK_EDGE, poly: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + i * WALK_EDGE, z + j * WALK_EDGE]), rect: true, type: 'residential', y, town: t.id, parking: true });
   const col = (lx, lz, w, d, h, kind) => map.colliders.push({ minX: x + lx - w / 2, maxX: x + lx + w / 2, minZ: z + lz - d / 2, maxZ: z + lz + d / 2, y0: y, h: h + 0.18, id: -33, kind }); // plac leży 0,18 m nad terenem
   const cars = CARS.map(([r, i, vid, paint], k) => {
     const R = ROWS[r], back = k % 3 === 1 ? -1 : 1, lx = R.x0 + (i + 0.5) * BAY, H = TALL[vid] || 1.38, s = R.back * back; // s: kierunek przodu auta

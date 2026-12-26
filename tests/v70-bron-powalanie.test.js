@@ -3,11 +3,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeGame } from './helpers.js';
 import { CONFIG } from '../shared/config.js';
+import { insetPoly } from '../shared/townPlan.js';
+import { resolveCircle } from '../shared/map.js';
 import { PED, PED_RISE, packPed, unpackPed, rayPed } from '../shared/npcsim.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} ≈ ${b}`);
+function spot(map, q) { // v90: kwartały mają różne kształty – stawiamy przechodnia przy pierwszej krawędzi, która biegnie wzdłuż osi x i ma wolne miejsce od strony ulicy
+  const s = map.sidewalks.find((k) => k.rect && k.x1 - k.x0 > 30 && !resolveCircle(map, k.x0 + 7.4, k.z0, 0.6, k.y + 0.7).hit), P = insetPoly(s.poly, 1.4), cum = [0]; P.push(P.shift()); // teraz P[0] → P[1] to krawędź północna
+  P.forEach((a, i) => { const b = P[(i + 1) % P.length]; cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); });
+  q.rect = { P, cum, y: s.y + 0.17 }; q.per = cum[P.length]; return [P[0][0] + 6, P[0][1]];
+}
 function setup(id = 't0', cur = 'crowbar') { // gracz stoi 1,4 m przed przechodniem i patrzy na niego (+z)
-  const quiet = { npcPedestrians: 1, npcCars: 0 }, c = id === 'a0' ? makeGame({ crews: [1, 1], config: { ...quiet, npcPoliceUnits: { 2: 0 } } }) : makeGame({ thieves: 1, police: 1, config: quiet }), g = c.game, p = c.P(id), b = c.P({ a0: 'b0', t0: 'c0', c0: 't0' }[id]), q = g.npcs.peds[0], x = q.rect.x0 + 6, z = q.rect.z0;
+  const quiet = { npcPedestrians: 1, npcCars: 0 }, c = id === 'a0' ? makeGame({ crews: [1, 1], config: { ...quiet, npcPoliceUnits: { 2: 0 } } }) : makeGame({ thieves: 1, police: 1, config: quiet }), g = c.game, p = c.P(id), b = c.P({ a0: 'b0', t0: 'c0', c0: 't0' }[id]), q = g.npcs.peds[0], [x, z] = spot(g.map, q);
   b.x = b.z = 1300;
   Object.assign(q, { d: 6, dir: 1, x, z, yaw: 0, st: PED.STAND, vx: 0, vz: 0 });
   Object.assign(p, { x, z: z - 1.4, y: q.rect.y, cur });

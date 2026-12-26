@@ -142,7 +142,7 @@ export const mapTexture = (map, thief) => canvasTexture('map:' + thief, 1024, 10
   const poly = (pts, c) => { x.fillStyle = c; x.beginPath(); for (const p of pts) x.lineTo(...P(p[0], p[1])); x.closePath(); x.fill(); };
   poly(map.coast, thief ? '#e6d5ab' : '#dfe8cf'); poly(map.forest.area, thief ? '#c5b27c' : '#a9c795'); poly(map.mountains.area, thief ? '#c2a878' : '#c9c3b4');
   x.lineJoin = x.lineCap = 'round'; x.strokeStyle = thief ? '#93a08f' : '#7fb6d6'; x.lineWidth = 7; for (const r of map.rivers) { x.beginPath(); for (const p of r.pts) x.lineTo(...P(p[0], p[1])); x.stroke(); }
-  for (const t of map.towns) { const [a, b] = P(t.minX, t.minZ), [c, d] = P(t.maxX, t.maxZ); x.fillStyle = thief ? '#b9925d' : '#c8ccd2'; x.fillRect(a, b, c - a, d - b); }
+  for (const t of map.towns) poly(t.outline, thief ? '#b9925d' : '#c8ccd2');
   for (const [c, l] of [['#6b5a3c', 9], [thief ? '#f3e7c8' : '#ffffff', 5]]) { x.strokeStyle = c; x.lineWidth = l; for (const r of map.roads) if (r.kind === 'highway') { x.beginPath(); x.moveTo(...P(r.ax, r.az)); x.lineTo(...P(r.bx, r.bz)); x.stroke(); } }
   x.textAlign = 'center'; x.font = `700 34px ${FONT}`; for (const t of map.towns) { const [a, b] = P(t.x, t.minZ); x.lineWidth = 6; x.strokeStyle = 'rgba(255,255,255,.75)'; x.strokeText(t.name, a, b - 12); x.fillStyle = '#26221b'; x.fillText(t.name, a, b - 12); }
   if (thief) { x.strokeStyle = '#c1121f'; x.lineWidth = 6; const q = map.targets.filter((t) => t.type === 'pawn').map((t) => P(t.x, t.z)); x.beginPath(); for (const p of q) x.lineTo(...p); x.stroke(); for (const p of q) { x.beginPath(); x.arc(...p, 20, 0, 7); x.stroke(); } }

@@ -483,6 +483,16 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v90 – każde miasto ma własny układ
+
+- **Pięć różnych planów** w `shared/townPlan.js`: Słoneczna Dolina jest okrągła, z parkiem w środku i ulicami jak promienie, Jastrzębie Miasto ma siatkę przeciętą ukośną aleją i trójkątny skwer, Strefa Przemysłowa skośną trasę i wielkie działki pod hale, Ciche Wzgórza kręte ulice, a Zielone Pola wydłużony obrys z zielonym placem.
+- **Jak zmienić miasto:** ulice to łamane w metrach. Skrzyżowania, kwartały (wielokąty) i obrys liczą się same (`planStreets`). Kwartały 52 × 52 m z salonem, parkingiem, wieżowcami, targiem i garażem wywrotki muszą zostać w tych samych miejscach.
+- **Domy przy skośnych ulicach** stoją obrócone (`b.ry`), a ich kolizja ma dokładny obrys `c.o` (kule, auta, kamera, kontrola ruchu na serwerze). Napady, sklepy, garaże i domki Kombajna są tylko w domach ustawionych prosto.
+- **Płoty** działek też mogą stać pod kątem, a w środku kwartałów w centrum są podwórza z trawą i drzewami (`s.yard`).
+- **Billboard Łysego** w Słonecznej Dolinie stoi teraz w parku pośrodku miasta.
+- **Przy okazji:** mebel przy cienkiej ścianie nie wypycha już postaci na jej drugą stronę, a śmigłowiec siadający na niskim dachu nie przeskakuje przez sąsiedni dom (`shared/walls.js`).
+- Testy: `tests/v90-uklad-miast.test.js`.
+
 ### Nowości v89 – optymalizacja bez zmiany wyglądu
 
 - **Ziemia na końcu** (`groundLast` w `client/js/perf.js`): teren i drogi rysowane są po domach, autach i drzewach, więc światła i mgła nie liczą się dla ziemi, którą coś zasłania. Niebo idzie na koniec i liczy się tylko tam, gdzie je widać.

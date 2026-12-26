@@ -6,7 +6,8 @@
 // Układ: X = wschód, -Z = północ. Wysokość terenu: heightAt(map, x, z) (z mostami).
 // Poziom morza i rzek: y = 0. Teren poniżej DEEP_WATER jest nieprzejezdny (woda).
 
-import { clamp, lerp, dist, pointSegDist } from './geom.js';
+import { clamp, lerp, dist, pointSegDist, boxHit, buildingBox, toBox, fromBox } from './geom.js';
+import { TOWN_PLANS, planStreets, insetPoly, polyArea, polyBox, polyDist, inTown, onBlock, blockDist } from './townPlan.js';
 import * as JW from './jeweler.js';
 import * as L from './island.js';
 import { PLINTH } from './lysy.js';
@@ -30,7 +31,7 @@ export const BRIDGE_W = ROAD_WIDTH + 8.2, BRIDGE_RAIL = 0.35, WALK_LIFT = 0.17;
 export const MAP_HALF = 1450;
 export const WATER_LEVEL = 0;
 export const DEEP_WATER = -1.0;
-const BLOCK = 52; // rozstaw ulic w mieście
+const BLOCK = 52; // bok kwartałów specjalnych (salon, parking, wieżowce, garaż wywrotki)
 
 export const WALL_T = 0.35;   // grubość ścian budynków, do których można wejść
 export const DOOR_H = 2.8;    // wysokość otworu drzwi
@@ -127,7 +128,7 @@ function buildMap() {
 
   // ---------- 1. surowy teren: niziny, góry, wzgórze pod Szerzynami, bagna ----------
   const maple = L.TOWNS.find((t) => t.hill);
-  const mapleC = (() => { const r = maple.districts.map((d) => d.r); const x = (Math.min(...r.map((q) => q[0])) + Math.max(...r.map((q) => q[2]))) / 2, y = (Math.min(...r.map((q) => q[1])) + Math.max(...r.map((q) => q[3]))) / 2; return L.px(x, y); })();
+  const mapleC = L.px(...maple.hill); // środek wzgórza
   map.raw = (x, z) => {
     let h = 7 + noise(x / 520 + 11, z / 520 - 7, 3) * 6 + noise(x / 160, z / 160, 2) * 2.5;
     // Tatry
@@ -157,21 +158,12 @@ function buildMap() {
   };
 
   // ---------- 2. miasta ----------
-  const snap = (v) => Math.round(v / BLOCK) * BLOCK;
+  // v90: obrys i ulice każdego miasta są w shared/townPlan.js (dawniej prostokąty i siatka co 52 m)
   L.TOWNS.forEach((def, i) => {
     const t = { id: i, name: def.name, size: def.size, character: def.character, style: def.style, palette: def.palette, ground: def.ground, hMin: def.hMin, hMax: def.hMax,
-      treeDensity: def.trees, hill: !!def.hill, targets: [], districts: [], plateau: 0 };
-    for (const d of def.districts) {
-      const [ax, az] = L.px(d.r[0], d.r[1]), [bx, bz] = L.px(d.r[2], d.r[3]);
-      let x0 = snap(ax), x1 = snap(bx), z0 = snap(az), z1 = snap(bz);
-      if (x1 - x0 < BLOCK) x1 = x0 + BLOCK;
-      if (z1 - z0 < BLOCK) z1 = z0 + BLOCK;
-      // dzielnice nie mogą na siebie nachodzić
-      if (t.districts.some((o) => x0 < o.cx + o.hw && x1 > o.cx - o.hw && z0 < o.cz + o.hd && z1 > o.cz - o.hd)) continue;
-      t.districts.push({ type: d.type, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, hw: (x1 - x0) / 2, hd: (z1 - z0) / 2 });
-    }
-    t.minX = Math.min(...t.districts.map((d) => d.cx - d.hw)); t.maxX = Math.max(...t.districts.map((d) => d.cx + d.hw));
-    t.minZ = Math.min(...t.districts.map((d) => d.cz - d.hd)); t.maxZ = Math.max(...t.districts.map((d) => d.cz + d.hd));
+      treeDensity: def.trees, hill: !!def.hill, targets: [], plateau: 0 };
+    t.plan = planStreets(TOWN_PLANS[def.name]); t.outline = t.plan.outline;
+    { const q = polyBox(t.outline); t.minX = q.x0; t.maxX = q.x1; t.minZ = q.z0; t.maxZ = q.z1; }
     t.x = (t.minX + t.maxX) / 2; t.z = (t.minZ + t.maxZ) / 2;
     t.half = Math.max(t.maxX - t.minX, t.maxZ - t.minZ) / 2;
     t.plateau = Math.round(map.raw(t.x, t.z) * 0.85 + (t.hill ? 4 : 0));
@@ -270,20 +262,8 @@ function buildMap() {
     const yard = b.local(0, 1);
     map.roads.push({ id: map.roads.length, ax: yard.x, az: yard.z, bx: b.gateOut.x, bz: b.gateOut.z, w: 12, kind: 'base', from: b.name, to: b.name, main: false });
   }
-  // ulice w dzielnicach (siatka co BLOCK)
-  const streetKeys = new Set();
-  for (const t of map.towns) {
-    for (const d of t.districts) {
-      for (let x = d.cx - d.hw; x <= d.cx + d.hw + 0.1; x += BLOCK) for (let z = d.cz - d.hd; z < d.cz + d.hd - 0.1; z += BLOCK) {
-        const k = `v${Math.round(x)}:${Math.round(z)}`;
-        if (!streetKeys.has(k)) { streetKeys.add(k); addStreet(t, x, z, x, z + BLOCK); }
-      }
-      for (let z = d.cz - d.hd; z <= d.cz + d.hd + 0.1; z += BLOCK) for (let x = d.cx - d.hw; x < d.cx + d.hw - 0.1; x += BLOCK) {
-        const k = `h${Math.round(x)}:${Math.round(z)}`;
-        if (!streetKeys.has(k)) { streetKeys.add(k); addStreet(t, x, z, x + BLOCK, z); }
-      }
-    }
-  }
+  // ulice miast (v90: shared/townPlan.js)
+  for (const t of map.towns) for (const [a, b] of t.plan.edges) addStreet(t, ...a, ...b);
   function addStreet(t, ax, az, bx, bz) {
     map.roads.push({ id: map.roads.length, ax, az, bx, bz, w: STREET_WIDTH, kind: 'street', from: `${Math.round(ax)}:${Math.round(az)}`, to: `${Math.round(bx)}:${Math.round(bz)}`, town: t.id, main: false });
   }
@@ -294,7 +274,7 @@ function buildMap() {
   buildHeight(map);
 
   // ---------- 7. fotoradary (5 najdłuższych odcinków poza miastami) ----------
-  const inAnyTown = (x, z, m = 30) => map.towns.some((t) => x > t.minX - m && x < t.maxX + m && z > t.minZ - m && z < t.maxZ + m);
+  const inAnyTown = (x, z, m = 30) => map.towns.some((t) => inTown(t, x, z, m));
   const camCands = highways.map((r) => ({ r, len: dist(r.ax, r.az, r.bx, r.bz) }))
     .filter(({ r }) => !inAnyTown((r.ax + r.bx) / 2, (r.az + r.bz) / 2, 60) && !map.bridges.some((b) => pointSegDist((r.ax + r.bx) / 2, (r.az + r.bz) / 2, b.ax, b.az, b.bx, b.bz) < 40))
     .sort((a, b) => b.len - a.len);
@@ -308,16 +288,16 @@ function buildMap() {
 
   // ---------- 8. budynki w miastach ----------
   const hitsHighway = (x, z, rad) => highways.some((r) => pointSegDist(x, z, r.ax, r.az, r.bx, r.bz) < r.w / 2 + rad + 1.5);
-  const inStreet = (t, x, z, hw, hd) => map.roads.some((r) => r.town === t.id && segRectGap(r, x, z, hw, hd) < r.w / 2 + 1.2);
+  const inStreet = (t, x, z, hw, hd) => map.roads.some((r) => r.town === t.id && boxHit({ x, z, yaw: 0, hw: hw + 1.2, hl: hd + 1.2 }, { x: (r.ax + r.bx) / 2, z: (r.az + r.bz) / 2, yaw: Math.atan2(r.bx - r.ax, r.bz - r.az), hw: r.w / 2, hl: dist(r.ax, r.az, r.bx, r.bz) / 2 }));
   const occupied = [];
-  let gone = 0; // v50: ile domów ubyło pod salon – losowania według numeru (sid) zostają takie jak wcześniej, więc reszta mapy się nie zmienia
-  const overlaps = (x, z, hw, hd) => occupied.some((o) => Math.abs(o.x - x) < o.hw + hw + 0.2 && Math.abs(o.z - z) < o.hd + hd + 0.2);
+  const overlaps = (x, z, hw, hd, ry = 0, gap = 0.2) => { const R = Math.hypot(hw, hd) + gap; return occupied.some((o) => (o.ry || ry ? Math.abs(o.x - x) < R + o.hw + o.hd && Math.abs(o.z - z) < R + o.hw + o.hd && boxHit({ x, z, yaw: ry, hw: hw + gap, hl: hd + gap }, { x: o.x, z: o.z, yaw: o.ry || 0, hw: o.hw, hl: o.hd }) : Math.abs(o.x - x) < o.hw + hw + gap && Math.abs(o.z - z) < o.hd + hd + gap)); };
   function addBuilding(t, x, z, w, d, h, color, kind, extra = {}) {
-    const b = { id: map.buildings.length, sid: map.buildings.length + gone, x, z, w, d, h, color, kind, townId: t ? t.id : null, y0: t ? t.plateau : heightAt(map, x, z), style: t ? t.style : 'plaster', roof: 'flat', ...extra };
+    const b = { id: map.buildings.length, x, z, w, d, h, color, kind, townId: t ? t.id : null, y0: t ? t.plateau : heightAt(map, x, z), style: t ? t.style : 'plaster', roof: 'flat', ...extra };
     if (extra.y0 != null) b.y0 = extra.y0;
     map.buildings.push(b);
-    occupied.push({ x, z, hw: w / 2, hd: d / 2 });
-    map.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y0: b.y0, h: h + (b.roof === 'gable' ? Math.min(w, d) * 0.35 : 0), id: b.id });
+    occupied.push({ x, z, hw: w / 2, hd: d / 2, ry: b.ry });
+    const { hw, hd } = buildingBox(b);
+    map.colliders.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd, y0: b.y0, h: h + (b.roof === 'gable' ? Math.min(w, d) * 0.35 : 0), id: b.id, ...(b.ry ? { o: { x, z, hw: w / 2, hd: d / 2, c: Math.cos(b.ry), s: Math.sin(b.ry) } } : {}) });
     return b;
   }
   // Budynek, do którego można wejść: zamiast jednej bryły kolizji – ściany z otworami drzwi,
@@ -379,32 +359,32 @@ function buildMap() {
   for (const t of map.towns) {
     const cand = [];
     candidatesT.set(t.id, cand);
-    for (const d of t.districts) {
-      for (let bx = d.cx - d.hw; bx < d.cx + d.hw - 1; bx += BLOCK) for (let bz = d.cz - d.hd; bz < d.cz + d.hd - 1; bz += BLOCK) {
-        const m = STREET_WIDTH / 2 + 2.5;
-        const x0 = bx + m, x1 = bx + BLOCK - m, z0 = bz + m, z1 = bz + BLOCK - m;
-        if (t.name === PARKING_AT.town && Math.abs(bx + BLOCK / 2 - PARKING_AT.x) < 1 && Math.abs(bz + BLOCK / 2 - PARKING_AT.z) < 1) { parkingBlock = { t, bx, bz, size: BLOCK }; continue; } // v66
-        if (hitsHighway(bx + BLOCK / 2, bz + BLOCK / 2, BLOCK / 2 - 8)) continue; // kwartał przecięty drogą krajową
-        map.sidewalks.push({ x0: bx + STREET_WIDTH / 2, x1: bx + BLOCK - STREET_WIDTH / 2, z0: bz + STREET_WIDTH / 2, z1: bz + BLOCK - STREET_WIDTH / 2, y: t.plateau, town: t.id });
-        // v15: kwartał z garażem wywrotki (Święcany) zostaje pusty – plac i garaż budujemy niżej
-        if (truckGarageAt[0] >= bx && truckGarageAt[0] < bx + BLOCK && truckGarageAt[1] >= bz && truckGarageAt[1] < bz + BLOCK) { truckBlock = { t, bx, bz, x0, x1, z0, z1 }; continue; }
-        // v17: kwartał z billboardem na plakaty Łysego – mały plac zamiast domów
-        const lb = lysyBoardAt.findIndex(([px, pz]) => px >= bx && px < bx + BLOCK && pz >= bz && pz < bz + BLOCK);
-        if (lb >= 0 && L.LYSY_BOARDS[lb].town === t.name) { lysyBlocks[lb] = { t, bx, bz, x0, x1, z0, z1 }; continue; }
-        // v19: kwartały z dwoma największymi wieżowcami Jasła (budujemy je niżej)
-        const tw = t.name === 'Jastrzębie Miasto' ? towerAt.findIndex(([px, pz]) => px >= bx && px < bx + BLOCK && pz >= bz && pz < bz + BLOCK) : -1;
-        if (tw >= 0) { towerBlocks[tw] = { t, bx, bz, x0, x1, z0, z1 }; continue; }
-        const rand = seq(bx, bz, t.id);
-        if (t.name === SALON_AT.town && Math.abs(bx + BLOCK / 2 - SALON_AT.x) < 1 && Math.abs(bz + BLOCK / 2 - SALON_AT.z) < 1) { // v50: kwartał salonu samochodowego
-          const n = [map.buildings, map.colliders, occupied, map.trees].map((l) => l.length);
-          perimeterBlock(t, x0, x1, z0, z1, [], rand); gone += map.buildings.length - n[0];
-          [map.buildings, map.colliders, occupied, map.trees].forEach((l, i) => { l.length = n[i]; });
-          salonBlock = { t, bx, bz, size: BLOCK }; continue;
-        }
-        if (d.type === 'downtown') perimeterBlock(t, x0, x1, z0, z1, cand, rand);
-        else if (d.type === 'industrial') industrialBlock(t, x0, x1, z0, z1, rand);
-        else residentialBlock(t, x0, x1, z0, z1, cand, rand);
+    for (const k of t.plan.blocks) {
+      const curb = insetPoly(k.face, STREET_WIDTH / 2), q = polyBox(curb), G = STREET_WIDTH / 2, m = 2.5;
+      const cell = k.rect && Math.abs(q.x1 - q.x0 + 2 * G - BLOCK) < 1 && Math.abs(q.z1 - q.z0 + 2 * G - BLOCK) < 1, bx = q.x0 - G, bz = q.z0 - G; // zwykły kwartał 52 × 52
+      const x0 = q.x0 + m, x1 = q.x1 - m, z0 = q.z0 + m, z1 = q.z1 - m, holds = ([px, pz]) => polyDist(px, pz, k.face) > 0;
+      if (cell && t.name === PARKING_AT.town && holds([PARKING_AT.x, PARKING_AT.z])) { parkingBlock = { t, bx, bz, size: BLOCK }; continue; } // v66
+      const walk = { ...q, poly: curb, rect: k.rect, type: k.type, y: t.plateau, town: t.id }; map.sidewalks.push(walk);
+      // v15: kwartał z garażem wywrotki (Święcany) zostaje pusty – plac i garaż budujemy niżej
+      if (cell && holds(truckGarageAt)) { truckBlock = { t, bx, bz, x0, x1, z0, z1 }; continue; }
+      const rand = seq(Math.round(bx), Math.round(bz), t.id);
+      // v17: kwartał z billboardem na plakaty Łysego – plac zamiast domów; w skwerze billboard stoi pośrodku
+      const lb = L.LYSY_BOARDS.findIndex((o, i) => o.town === t.name && holds(lysyBoardAt[i]));
+      if (lb >= 0) {
+        const [px, pz] = cell ? [(x0 + x1) / 2, (z0 + z1) / 2] : lysyBoardAt[lb], H = BLOCK / 2 - G - m;
+        lysyBlocks[lb] = { t, x0: px - H, x1: px + H, z0: pz - H, z1: pz + H };
+        if (k.type === 'park') parkBlock(t, walk, rand, [px, pz]);
+        continue;
       }
+      if (k.type === 'park') { parkBlock(t, walk, rand); continue; }
+      // v19: kwartały z dwoma największymi wieżowcami Jasła (budujemy je niżej)
+      const tw = cell && t.name === 'Jastrzębie Miasto' ? towerAt.findIndex(holds) : -1;
+      if (tw >= 0) { towerBlocks[tw] = { t, x0, x1, z0, z1 }; continue; }
+      if (cell && t.name === SALON_AT.town && holds([SALON_AT.x, SALON_AT.z])) { salonBlock = { t, bx, bz, size: BLOCK }; continue; } // v50: salon samochodowy
+      if (!k.rect) { slantedBlock(t, insetPoly(curb, m), k.type, cand, rand, walk); continue; }
+      if (k.type === 'downtown') perimeterBlock(t, x0, x1, z0, z1, cand, rand);
+      else if (k.type === 'industrial') industrialBlock(t, x0, x1, z0, z1, rand);
+      else residentialBlock(t, x0, x1, z0, z1, cand, rand);
     }
   }
   if (!parkingBlock) throw new Error('Jastrzębie Miasto: brak kwartału na parking');
@@ -413,8 +393,9 @@ function buildMap() {
   // żeby nie stały jedno na drugim i żeby ich pinezki na mapie się nie nakładały. Próbujemy po kolei coraz mniejszych odstępów.
   const SPECIAL_SEP = [110, 90, 70, 55, 45];
   const specials = [];
-  lysyBlocks.forEach((B) => B && specials.push({ townId: B.t.id, x: B.bx + BLOCK / 2, z: B.bz + BLOCK / 2 }));
-  towerBlocks.forEach((B) => B && specials.push({ townId: B.t.id, x: B.bx + BLOCK / 2, z: B.bz + BLOCK / 2 }));
+  lysyBlocks.forEach((B) => B && specials.push({ townId: B.t.id, x: (B.x0 + B.x1) / 2, z: (B.z0 + B.z1) / 2 }));
+  if (salonBlock) specials.push({ townId: salonBlock.t.id, x: salonBlock.bx + salonBlock.size / 2, z: salonBlock.bz + salonBlock.size / 2 }); // v90: salon też liczy się od początku
+  towerBlocks.forEach((B) => B && specials.push({ townId: B.t.id, x: (B.x0 + B.x1) / 2, z: (B.z0 + B.z1) / 2 }));
   const spaced = (townId, x, z, sep) => specials.every((q) => q.townId !== townId || dist(q.x, q.z, x, z) >= sep);
   // v19: dwa najwyższe wieżowce Jasła – po jednym na kwartał, płaski dach z lądowiskiem (deck)
   map.towers = L.JASLO_TOWERS.map((def, i) => {
@@ -511,13 +492,95 @@ function buildMap() {
     }
   }
 
+  // v90: kwartał o dowolnym kształcie. Domy stoją wzdłuż krawędzi, przodem do ulicy, więc przy skośnej ulicy są obrócone (ry).
+  // Budynki przy ulicach biegnących w osiach świata są zwykłe – tylko w nich mogą powstać sklepy, napady i garaże (cand).
+  function slantedBlock(t, P, type, cand, rand, walk) {
+    const rr = (a, b) => lerp(a, b, rand()), tall = t.style === 'office', inside = (x, z, w, d, ry) => { const o = { x, z, c: Math.cos(ry), s: Math.sin(ry) }; return [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1]].every(([u, v]) => polyDist(...fromBox(o, u * w / 2, v * d / 2), P) > -0.06); };
+    // front długości w i głębokość d przy krawędzi e, środek frontu a metrów od jej początku, back metrów od linii zabudowy
+    const spot = (e, a, w, d, back = 0) => { const k = back + d / 2, x = e.x + e.dx * a - e.nx * k, z = e.z + e.dz * a - e.nz * k; return { x, z, w, d, ry: Math.atan2(e.nx, e.nz) }; };
+    const fits = (q, gap) => inside(q.x, q.z, q.w, q.d, q.ry) && !overlaps(q.x, q.z, q.w / 2, q.d / 2, q.ry, gap) && !hitsHighway(q.x, q.z, Math.max(q.w, q.d) / 2);
+    const build = (q, h, color, kind, extra) => {
+      const c = Math.cos(q.ry), s = Math.sin(q.ry), axis = Math.abs(c) < 1e-3 || Math.abs(s) < 1e-3;
+      if (!axis) return addBuilding(t, q.x, q.z, q.w, q.d, h, color, kind, { facing: [0, 1], ry: q.ry, ...extra, ...(extra.roof === 'gable' ? { roofAxis: q.w > q.d ? 'x' : 'z' } : {}) });
+      const f = [Math.round(s) + 0, Math.round(c) + 0], w = f[0] ? q.d : q.w, d = f[0] ? q.w : q.d;
+      return addBuilding(t, q.x, q.z, w, d, h, color, kind, { facing: f, ...extra, ...(extra.roof === 'gable' ? { roofAxis: w > d ? 'x' : 'z' } : {}) });
+    };
+    const straight = (b) => { if (!b.ry) cand.push(b); }, E = P.map((a, i) => { const b = P[(i + 1) % P.length], len = dist(...a, ...b), dx = (b[0] - a[0]) / len, dz = (b[1] - a[1]) / len; return { x: a[0], z: a[1], dx, dz, nx: dz, nz: -dx, len }; });
+    if (type === 'industrial') { // hale jak największe, wzdłuż najdłuższych ulic
+      for (const e of E.slice().sort((a, b) => b.len - a.len)) for (let a = 3; a < e.len - 14;) {
+        let done = null;
+        for (const w of [58, 46, 36, 28, 20]) { for (const d of [34, 26, 19, 14]) { const q = spot(e, a + w / 2, w, d, 3); if (a + w < e.len - 1 && fits(q, 7)) { done = q; break; } } if (done) break; }
+        if (!done) { a += 4; continue; }
+        const b = build(done, Math.round(rr(7, 12)), [0x8d99a6, 0x7b8794, 0xa3a3a3, 0x9c6b4f][Math.floor(rand() * 4)], 'hall', { style: 'industrial' });
+        if (rand() < 0.45) { const [x, z] = fromBox({ x: b.x, z: b.z, c: Math.cos(b.ry || 0), s: Math.sin(b.ry || 0) }, b.w / 2 - 2, -b.d / 2 + 2); map.props.push({ type: 'chimney', x, z, y: t.plateau, h: rr(18, 28) }); }
+        a += done.w + 7;
+      }
+      return;
+    }
+    if (type === 'downtown') {
+      const depth = rr(10, 13), yard = insetPoly(P, depth + 2.5); // środek kwartału: trawnik na podwórzu
+      if (polyArea(yard) > 120 && yard.every(([x, z]) => polyDist(x, z, P) > depth + 2)) walk.yard = yard;
+      for (const e of E) for (let a = 0; a < e.len - 6;) {
+        const len = rr(8, tall ? 20 : 14); let q = null;
+        for (const w of [e.len - a < len + 6 ? e.len - a : len, len, 10, 8]) { const o = spot(e, a + w / 2, w, depth); if (w >= 6 && a + w < e.len + 0.01 && fits(o, 0)) { q = o; break; } }
+        if (!q) { a += 1; continue; }
+        const h = Math.round(rr(t.hMin, t.hMax * (tall ? 1 : 1.25))), b = build({ ...q, w: q.w - 0.05, d: q.d - 0.05 }, h, t.palette[Math.floor(rand() * t.palette.length)], 'house', { attached: true });
+        if (q.w >= 9) straight(b);
+        a += q.w;
+      }
+    } else for (const e of E) {
+      const n = Math.max(1, Math.round(e.len / 18)), lot = e.len / n; e.lots = [];
+      for (let i = 0; i < n; i++) {
+        const w = rr(8, 12), d = rr(8, 12), skip = rand() < t.treeDensity * 0.3; if (lot < w + 1) continue;
+        const k = [0, -2, 2].find((o) => fits(spot(e, (i + 0.5) * lot + o, w, d, 2), 3)); if (k == null || skip) continue; const q = spot(e, (i + 0.5) * lot + k, w, d, 2);
+        const gable = t.style !== 'adobe' && t.style !== 'office';
+        const b = build(q, Math.round(rr(t.hMin * 0.6, Math.min(t.hMax, 9))), t.palette[Math.floor(rand() * t.palette.length)], 'house', { roof: gable ? 'gable' : 'flat' });
+        straight(b); e.lots.push({ i, b, q, a0: Math.max(i * lot, 0.75), a1: Math.min((i + 1) * lot, e.len - 0.75), off: k });
+      }
+    }
+    const lots = type === 'downtown' ? [] : gardens(t, P, E, spot);
+    // podwórza: drzewa w wolnym środku
+    greenery(polyBox(P), (x, z) => polyDist(x, z, P) > 3 && lots.every((l) => { const [u, v] = toBox(l, x, z), g = Math.max(Math.abs(u) - l.hw, Math.abs(v) - l.hd); return Math.abs(g) > 1.2; }), type === 'downtown' ? 13 : 12, 0.6, rand);
+  }
+  // Ogródki przy skośnych ulicach: działka przylega do ulicy i sięga w głąb, dokąd starczy miejsca. Sąsiedzi mają wspólny płot.
+  function gardens(t, P, E, spot) {
+    const E0 = 0.75, done = [], houses = E.flatMap((e) => e.lots).map((l) => ({ l, x: l.q.x, z: l.q.z, yaw: l.q.ry, hw: l.q.w / 2 + 1, hl: l.q.d / 2 + 1 }));
+    for (const e of E) {
+      let prev = null;
+      for (const l of e.lots) {
+        const w = l.a1 - l.a0, need = l.q.d + 3.4; let f = null; if (l.q.w / 2 + 1 > w / 2 - Math.abs(l.off)) { prev = null; continue; }
+        for (const deep of [19, 17, 15, 13.5, 12]) {
+          if (deep < need || f) continue;
+          const o = spot(e, (l.a0 + l.a1) / 2, w, deep - E0, E0), box = { x: o.x, z: o.z, yaw: o.ry, hw: w / 2 - 0.05, hl: o.d / 2 - 0.05, c: Math.cos(o.ry), s: Math.sin(o.ry) };
+          if ([[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([u, v]) => polyDist(...fromBox(box, u * w / 2, v * o.d / 2), P) > 0.3) && !done.some((q) => boxHit(q, box)) && !houses.some((h) => h.l !== l && boxHit(h, box))) f = { ...box, hd: o.d / 2, w, d: o.d, y: t.plateau, ry: o.ry, gapSide: [0, 1], b: l.b.id, i: l.i, sides: [o.d, o.d] };
+        }
+        if (f) {
+          if (prev && prev.i === l.i - 1) { f.sides[0] = 0; prev.sides[1] = Math.max(prev.d, f.d); } // wspólny płot stawia lewy sąsiad
+          done.push(f); map.fences.push(f);
+        }
+        prev = f;
+      }
+    }
+    return done;
+  }
+  function greenery(q, ok, step, dens, rand) {
+    for (let x = q.x0 + step / 2; x < q.x1; x += step) for (let z = q.z0 + step / 2; z < q.z1; z += step) {
+      const px = x + (rand() - 0.5) * step * 0.6, pz = z + (rand() - 0.5) * step * 0.6, s = lerp(0.65, 1.05, rand()), kind = rand() < 0.6 ? 'oak' : 'birch';
+      if (rand() < dens && ok(px, pz) && !overlaps(px, pz, 1.6, 1.6)) addTree(px, pz, kind, s);
+    }
+  }
+  // Skwer albo plac: trawnik z drzewami, dookoła chodnik; board – miejsce na billboard, które zostaje wolne.
+  function parkBlock(t, s, rand, board = null) {
+    greenery(s, (x, z) => blockDist(s, x, z) > 6 && !(board && Math.abs(x - board[0]) < 21 && Math.abs(z - board[1]) < 21), 10, 0.75, rand);
+  }
+
   // ---------- 9. cele napadów: lombard + sklepy w miastach, Orlen, Rotex ----------
   const SHOP_NAMES = ['Jubiler', 'Elektronika', 'Apteka', 'Kiosk', 'Butik', 'Sklep myśliwski', 'Monopolowy', 'Kantor', 'Sklep spożywczy', 'Zegarmistrz', 'Księgarnia', 'Salon gier'];
   const SHOP_THEMES = { Jubiler: 'jeweler', Elektronika: 'electronics', Apteka: 'pharmacy', Kiosk: 'kiosk', Butik: 'boutique', 'Sklep myśliwski': 'hunting', Monopolowy: 'liquor', Kantor: 'exchange', 'Sklep spożywczy': 'grocery', Zegarmistrz: 'watches', Księgarnia: 'books', 'Salon gier': 'electronics' }; // v35
   const heistR = (b) => Math.min(b.w, b.d) / 2 - WALL_T - 0.25; // v72: strefa napadu to największe koło, które mieści się w środku (dawniej 7 m, więc wychodziło na ulicę)
   let shopNameIdx = 0;
   for (const t of map.towns) {
-    const cand = candidatesT.get(t.id).slice().sort((a, b) => hash01(a.sid, 3) - hash01(b.sid, 3));
+    const cand = candidatesT.get(t.id).slice().sort((a, b) => hash01(a.id, 3) - hash01(b.id, 3));
     const want = t.size === 'city' ? 4 : 2;
     let placed = 0;
     const taken = new Set();
@@ -669,7 +732,8 @@ function buildMap() {
     const front = (b) => (b.facing[0] ? b.d : b.w);
     const spot = (b, k) => { const [fx, fz] = b.facing; return { x: b.x + fx * (b.w / 2 + k), z: b.z + fz * (b.d / 2 + k) }; };
     const clear = (b) => [3.2, 6.5].every((k) => { const q = spot(b, k); return !resolveCircleRaw(map.colliders, q.x, q.z, k > 4 ? 1.6 : 0.6) && !hitsHighway(q.x, q.z, -4); });
-    const all = candidatesT.get(t.id).filter((b) => b.kind === 'house' && !b.enter && !used(b) && front(b) >= 8 && clear(b));
+    const halls = map.buildings.filter((b) => b.townId === t.id && b.kind === 'hall' && !b.ry && Math.max(b.w, b.d) <= 22 && !map.props.some((p) => p.type === 'chimney' && dist(p.x, p.z, b.x, b.z) < 20)); // v90: mała hala też się nadaje
+    const all = [...candidatesT.get(t.id).filter((b) => b.kind === 'house'), ...halls].filter((b) => !b.enter && !used(b) && front(b) >= 8 && clear(b));
     // jak najbliżej środka miasta, żeby łatwo trafić – ale z odstępem od innych specjalnych miejsc (v27)
     let pick = null;
     for (const sep of SPECIAL_SEP) { pick = all.filter((b) => spaced(t.id, b.x, b.z, sep)).sort((a, b) => dist(a.x, a.z, t.x, t.z) - dist(b.x, b.z, t.x, t.z))[0]; if (pick) break; }
@@ -686,9 +750,9 @@ function buildMap() {
 
   // v68: garaż jest większy od domu, z którego powstał. Front zostaje przy chodniku; budynek rośnie w bok i do tyłu, tylko w wolne miejsce kwartału.
   function growGarage(b, fx, fz) {
-    const walk = map.sidewalks.find((s) => b.x > s.x0 && b.x < s.x1 && b.z > s.z0 && b.z < s.z1), coll = map.colliders.find((c) => c.id === b.id);
+    const walk = map.sidewalks.find((s) => onBlock(s, b.x, b.z)), coll = map.colliders.find((c) => c.id === b.id);
     const r = { minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2 }, GAP = 1.2, EDGE = 2.4, STEP = 0.25;
-    const free = (q) => q.minX >= walk.x0 + EDGE && q.maxX <= walk.x1 - EDGE && q.minZ >= walk.z0 + EDGE && q.maxZ <= walk.z1 - EDGE
+    const free = (q) => [[q.minX, q.minZ], [q.maxX, q.minZ], [q.maxX, q.maxZ], [q.minX, q.maxZ]].every(([x, z]) => blockDist(walk, x, z) >= EDGE)
       && !map.colliders.some((c) => c !== coll && c.maxX > q.minX - GAP && c.minX < q.maxX + GAP && c.maxZ > q.minZ - GAP && c.minZ < q.maxZ + GAP);
     const grow = (keys, max) => { let left = max; for (const [k, s] of keys) while (left > 0) { const q = { ...r, [k]: r[k] + s * STEP }; if (!free(q)) break; r[k] = q[k]; left -= STEP; } };
     if (walk) { grow([fx ? (fx > 0 ? ['minX', -1] : ['maxX', 1]) : (fz > 0 ? ['minZ', -1] : ['maxZ', 1])], 2); grow(fx ? [['minZ', -1], ['maxZ', 1]] : [['minX', -1], ['maxX', 1]], 3.5); }
@@ -1147,9 +1211,8 @@ function buildMap() {
 // skrzyni (model i hitbox: treeBox w street.js). Trawniki dzielnic mieszkaniowych i wysepka parkingu bez zmian.
 const LAWN_EDGE = 3.2, WALK_Y = 0.16; // szerokość chodnika wokół trawnika i jego wysokość (jak w client/js/world.js)
 export function pavedBlock(map, x, z) { // kwartał, na którego bruku leży punkt
-  const s = map.sidewalks.find((q) => x > q.x0 - 1 && x < q.x1 + 1 && z > q.z0 - 1 && z < q.z1 + 1); if (!s || s.parking) return null;
-  const mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2, d = map.towns[s.town].districts.find((q) => Math.abs(mx - q.cx) <= q.hw && Math.abs(mz - q.cz) <= q.hd);
-  const lawn = d && d.type === 'residential' && Math.min(x - s.x0, s.x1 - x, z - s.z0, s.z1 - z) > LAWN_EDGE;
+  const s = map.sidewalks.find((q) => onBlock(q, x, z, -1)); if (!s || s.parking) return null;
+  const lawn = s.yard ? polyDist(x, z, s.yard) > 1 : (s.type === 'residential' || s.type === 'park') && blockDist(s, x, z) > LAWN_EDGE;
   return lawn ? null : s;
 }
 function pavedTrees(map) {
@@ -1157,7 +1220,7 @@ function pavedTrees(map) {
   for (const t of map.trees) { const s = pavedBlock(map, t.x, t.z); if (s) { gone.add(t); if (!blocks.has(s)) blocks.set(s, []); blocks.get(s).push(t); } }
   for (const [s, list] of blocks) {
     if (hash01(Math.round(s.x0), Math.round(s.z0), 72) > 0.4) continue;
-    const t = list.find((q) => Math.min(q.x - s.x0, s.x1 - q.x, q.z - s.z0, s.z1 - q.z) > 3 && !resolveCircleRaw(solid, q.x, q.z, 2.6)); // z miejscem na przejście obok
+    const t = list.find((q) => blockDist(s, q.x, q.z) > 3 && !resolveCircleRaw(solid, q.x, q.z, 2.6)); // z miejscem na przejście obok
     if (t) { gone.delete(t); t.box = true; t.y = s.y + WALK_Y + TREE_BOX.soil; }
   }
   map.trees = map.trees.filter((t) => !gone.has(t));
@@ -1173,17 +1236,12 @@ function viaRounds(map, pts) {
   });
 }
 
-function segRectGap(r, x, z, hw, hd) {
-  const minX = Math.min(r.ax, r.bx), maxX = Math.max(r.ax, r.bx), minZ = Math.min(r.az, r.bz), maxZ = Math.max(r.az, r.bz);
-  const dx = Math.max(0, Math.max(minX - (x + hw), (x - hw) - maxX));
-  const dz = Math.max(0, Math.max(minZ - (z + hd), (z - hd) - maxZ));
-  return Math.hypot(dx, dz);
-}
-
 function resolveCircleRaw(cols, x, z, r) {
   for (const c of cols) {
     const px = clamp(x, c.minX, c.maxX), pz = clamp(z, c.minZ, c.maxZ);
-    if ((x - px) ** 2 + (z - pz) ** 2 < r * r) return true;
+    if ((x - px) ** 2 + (z - pz) ** 2 >= r * r) continue;
+    if (!c.o) return true;
+    const [u, v] = toBox(c.o, x, z); if (Math.hypot(Math.max(0, Math.abs(u) - c.o.hw), Math.max(0, Math.abs(v) - c.o.hd)) < r) return true;
   }
   return false;
 }
@@ -1720,8 +1778,9 @@ function buildGrid(map) {
   map.grid = { n, cols: new Map(), roads: new Map() };
   const key = (i, j) => i * 1000 + j;
   const cellOf = (v) => clamp(Math.floor((v + map.half) / CELL), 0, n - 1);
+  const PAD = 1; // v90: ściana tuż za granicą kratki też jest na liście, inaczej postać podchodziła do niej bliżej, niż powinna
   for (const c of map.colliders) {
-    for (let i = cellOf(c.minX); i <= cellOf(c.maxX); i++) for (let j = cellOf(c.minZ); j <= cellOf(c.maxZ); j++) {
+    for (let i = cellOf(c.minX - PAD); i <= cellOf(c.maxX + PAD); i++) for (let j = cellOf(c.minZ - PAD); j <= cellOf(c.maxZ + PAD); j++) {
       const k = key(i, j); if (!map.grid.cols.has(k)) map.grid.cols.set(k, []); map.grid.cols.get(k).push(c);
     }
   }
@@ -1761,7 +1820,7 @@ export function collidersInBox(map, minX, minZ, maxX, maxZ) {
 export function isOnRoad(map, x, z) {
   const list = map.grid.roads.get(map._cellKey(x, z));
   if (list) for (const r of list) if (pointSegDist(x, z, r.ax, r.az, r.bx, r.bz) <= r.w / 2 + 0.5) return true;
-  for (const t of map.towns) if (x > t.minX && x < t.maxX && z > t.minZ && z < t.maxZ) return true;
+  for (const t of map.towns) if (inTown(t, x, z)) return true;
   for (const b of map.allBases) if (Math.abs(x - b.x) < b.halfW && Math.abs(z - b.z) < b.halfD) return true;
   for (const f of map.flats) if ((f.paved || f.road) && Math.abs(x - f.x) < f.hw && Math.abs(z - f.z) < f.hd) return true;
   return false;
@@ -1802,6 +1861,13 @@ export function resolveCircle(map, x, z, r, y = null) {
       const dx = x - px, dz = z - pz;
       const d2 = dx * dx + dz * dz;
       if (d2 >= r * r) continue;
+      if (c.o) { // v90: budynek obrócony – to samo w jego układzie
+        const o = c.o, [u, v] = toBox(o, x, z), eu = u - clamp(u, -o.hw, o.hw), ev = v - clamp(v, -o.hd, o.hd), d = Math.hypot(eu, ev); if (d >= r) continue;
+        let lu, lv, m;
+        if (d > 1e-3) { lu = eu / d; lv = ev / d; m = r - d; }
+        else if (o.hw - Math.abs(u) < o.hd - Math.abs(v)) { lu = u < 0 ? -1 : 1; lv = 0; m = o.hw - Math.abs(u) + r; } else { lu = 0; lv = v < 0 ? -1 : 1; m = o.hd - Math.abs(v) + r; }
+        nx = lu * o.c + lv * o.s; nz = lv * o.c - lu * o.s; x += nx * m; z += nz * m; hit = true; continue;
+      }
       hit = true;
       if (d2 > 1e-6) {
         const d = Math.sqrt(d2), push = r - d;
@@ -1819,7 +1885,7 @@ export function resolveCircle(map, x, z, r, y = null) {
 }
 
 export function townAt(map, x, z) {
-  for (const t of map.towns) if (x > t.minX - 10 && x < t.maxX + 10 && z > t.minZ - 10 && z < t.maxZ + 10) return t;
+  for (const t of map.towns) if (inTown(t, x, z, 10)) return t;
   return null;
 }
 

@@ -56,22 +56,18 @@ export const PALMS = { area: [[1150, 470], [1290, 470], [1300, 640], [1240, 690]
 // ---------------------------------------------------------------- miasta (dzielnice w px)
 // v18: Jasło i Skołyszyn zamieniły się zabudową (wieżowce ↔ cegła), Szerzyny ↔ Skołyszyn – nazwy
 // type: downtown = zwarta zabudowa, residential = domy z ogrodami, industrial = hale
+// v90: obrys i ulice miast są w shared/townPlan.js
 export const TOWNS = [
   { name: 'Słoneczna Dolina', size: 'city', style: 'brick', palette: [0x9c4a3c, 0x8a4030, 0xb0624f, 0x7d5a4e, 0xa8705a], ground: 0x8a8274, hMin: 10, hMax: 28, trees: 0.12,
-    character: 'Duże miasto z cegły na północy wyspy',
-    districts: [{ type: 'downtown', r: [520, 52, 652, 180] }, { type: 'residential', r: [470, 78, 520, 180] }, { type: 'industrial', r: [652, 78, 702, 180] }] },
+    character: 'Duże miasto z cegły na północy wyspy' },
   { name: 'Jastrzębie Miasto', size: 'city', style: 'office', palette: [0x8d99ae, 0x6c7a90, 0xadb5bd, 0x5b6575, 0x9fb3c8], ground: 0x8e8e8e, hMin: 18, hMax: 46, trees: 0.06,
-    character: 'Wielkie miasto z wieżowcami w samym środku wyspy',
-    districts: [{ type: 'downtown', r: [606, 372, 760, 500] }, { type: 'residential', r: [580, 352, 606, 545] }, { type: 'residential', r: [606, 500, 760, 545] }, { type: 'downtown', r: [606, 352, 760, 372] }] },
+    character: 'Wielkie miasto z wieżowcami w samym środku wyspy' },
   { name: 'Strefa Przemysłowa', size: 'city', style: 'plaster', palette: [0xd8d2c4, 0xc9b79c, 0xe3d5b8, 0xb8c4cc], ground: 0x8f8c84, hMin: 8, hMax: 20, trees: 0.12,
-    character: 'Trzecia strefa miejska: dzielnica przy komendzie policji',
-    districts: [{ type: 'downtown', r: [1062, 462, 1162, 540] }, { type: 'industrial', r: [1162, 462, 1236, 540] }, { type: 'residential', r: [1062, 540, 1236, 592] }] },
-  { name: 'Ciche Wzgórza', size: 'town', style: 'wood', palette: [0x6f4e37, 0x8b5e3c, 0x5c4033, 0xa0785a, 0xb5651d], ground: 0x6d7f52, hMin: 5, hMax: 9, trees: 0.45, hill: true,
-    character: 'Drewniane miasteczko na wzgórzu pod górami',
-    districts: [{ type: 'residential', r: [286, 248, 440, 352] }, { type: 'downtown', r: [440, 270, 492, 352] }] },
+    character: 'Trzecia strefa miejska: dzielnica przy komendzie policji' },
+  { name: 'Ciche Wzgórza', size: 'town', style: 'wood', palette: [0x6f4e37, 0x8b5e3c, 0x5c4033, 0xa0785a, 0xb5651d], ground: 0x6d7f52, hMin: 5, hMax: 9, trees: 0.45, hill: [389, 300],
+    character: 'Drewniane miasteczko na wzgórzu pod górami' },
   { name: 'Zielone Pola', size: 'town', style: 'plaster', palette: [0xf2e3c6, 0x4f86c6, 0xe07a5f, 0xf2cc8f, 0x81b29a], ground: 0x9fbf7f, hMin: 5, hMax: 10, trees: 0.3,
-    character: 'Kolorowe miasteczko nad rzeką',
-    districts: [{ type: 'residential', r: [790, 598, 940, 690] }, { type: 'downtown', r: [940, 610, 990, 690] }] },
+    character: 'Kolorowe miasteczko nad rzeką' },
 ];
 
 // ---------------------------------------------------------------- bazy
@@ -202,7 +198,7 @@ export const LYSY_BOARDS = [
   { town: 'Zielone Pola', block: [847, 645], face: [0, -1] },
   { town: 'Strefa Przemysłowa', block: [1075, 493], face: [-1, 0] },
   { town: 'Ciche Wzgórza', block: [466, 315] },
-  { town: 'Słoneczna Dolina', block: [593, 163] },
+  { town: 'Słoneczna Dolina', block: [580.54, 112.56] },
 ];
 
 // v19: misja Ślusarza. Dwa największe i najwyższe wieżowce na zachodnim skraju śródmieścia Jasła

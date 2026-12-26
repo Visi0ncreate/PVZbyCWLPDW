@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Geo, WHITE, Z4 } from './geo.js';
 import { lam } from './materials.js';
-import { streetClearance } from '/shared/traffic.js';
+import { streetClearance, trafficOf, armAt } from '/shared/traffic.js';
 import { streetPropsOf, TREE_BOX } from '/shared/street.js';
 import { leafGeo, flowerGeo, leafMaterial } from './shrubs.js';
 import { buildRoadside } from './roadside.js';
@@ -135,20 +135,23 @@ const PANES = { stop: () => [...[-0.83, 0.83].map((x) => D('pane', 1.56, 1.72, x
 
 export function buildStreets(root, map) {
   const { put: placed, ads, ids: smashIds } = streetPropsOf(map), put = Object.fromEntries(Object.entries(placed).map(([k, a]) => [k, a.slice()])), ids = Object.fromEntries(Object.entries(smashIds).map(([k, a]) => [k, a.slice()])); const add = (k, x, y, z, yaw = 0, id = null) => { (put[k] ||= []).push(x, y, z, yaw); if (id != null) (ids[k] ||= []).push(id); };
-  const marks = new Geo(), blocks = map.sidewalks, W = C(0xe6e4dc);
-  const at = new Map(blocks.map((s) => [`${Math.round(s.x0)}:${Math.round(s.z0)}`, s])), nb = (s, dx, dz) => at.get(`${Math.round(s.x0 + dx * 52)}:${Math.round(s.z0 + dz * 52)}`);
-  const { nearHwy } = streetClearance(map);
-  const rect = (x0, x1, z0, z1, y) => marks.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], Z4, W);
-  blocks.forEach((s) => {
-    const y = s.y + 0.055, G = 11;
-    for (const ax of [0, 1]) { // ulica na prawo (oś X) i poniżej (oś Z) kwartału
-      const n = nb(s, ax ? 0 : 1, ax ? 1 : 0); if (!n) continue;
-      const a0 = ax ? s.x0 : s.z0, a1 = ax ? s.x1 : s.z1, c0 = ax ? s.z1 : s.x1, R = (p0, p1, q0, q1) => (ax ? rect(p0, p1, q0, q1, y) : rect(q0, q1, p0, p1, y)), clear = (p) => !nearHwy(ax ? p : c0 + G / 2, ax ? c0 + G / 2 : p);
-      for (let p = a0 + 7; p < a1 - 8; p += 6) if (clear(p + 1.5)) R(p, p + 3, c0 + G / 2 - 0.07, c0 + G / 2 + 0.07); // oś jezdni
-      for (const e of [a0 + 1.2, a1 - 4.2]) { if (!clear(e + 1.5)) continue; for (let q = c0 + 0.6; q < c0 + G - 0.5; q += 1.05) R(e, e + 3, q, q + 0.52); } // pasy
-      for (const [e, side] of [[a0 + 5.1, 0], [a1 - 5.5, 1]]) if (clear(e)) R(e, e + 0.35, side ? c0 + 0.4 : c0 + G / 2 + 0.2, side ? c0 + G / 2 - 0.2 : c0 + G - 0.4); // linia zatrzymania
-    }
-  });
+  // v90: oś jezdni, pasy i linie zatrzymania wzdłuż ulic pod dowolnym kątem. Skrzyżowanie to węzeł z trzema i więcej ulicami;
+  // na zakręcie ulicy oś biegnie dalej, bez pasów.
+  const marks = new Geo(), W = C(0xe6e4dc), T = trafficOf(map), { nearHwy } = streetClearance(map);
+  for (const e of T.edges) {
+    if (!e.street) continue;
+    const y = map.towns[e.town].plateau + 0.055, nx = -e.dz, nz = e.dx, at = (d, o) => [e.a.x + e.dx * d + nx * o, y, e.a.z + e.dz * d + nz * o];
+    const bar = (d0, d1, o0, o1) => marks.quad(at(d0, o0), at(d1, o0), at(d1, o1), at(d0, o1), [0, 1, 0], Z4, W), clear = (d) => { const [x, , z] = at(d, 0); return !nearHwy(x, z); };
+    const ends = [e.a, e.b].map((n) => { const arm = armAt(n, e); return n.arms.length >= 3 ? { zebra: Math.max(6.7, arm.T - 2.4) } : { zebra: 0 }; }), room = e.len - ends[0].zebra - ends[1].zebra;
+    const from = ends[0].zebra ? ends[0].zebra + 5.4 : 0, to = e.len - (ends[1].zebra ? ends[1].zebra + 5.4 : 0);
+    for (let d = from; d < to - 1.5; d += 6) if (clear(d + 1.5)) bar(d, Math.min(d + 3, to), 0.07, -0.07);
+    ends.forEach(({ zebra }, k) => {
+      if (!zebra || room < 14) return;
+      const D = (d) => (k ? e.len - d : d), strip = (a, b, o0, o1) => { const [p, q] = [D(a), D(b)].sort((u, v) => u - v); bar(p, q, o1, o0); }; if (!clear(D(zebra + 1.5))) return;
+      for (let o = -4.9; o < 4.9; o += 1.05) strip(zebra, zebra + 3, o, o + 0.52);
+      strip(zebra + 3.9, zebra + 4.25, ...(k ? [0.2, 5.1] : [-5.1, -0.2])); // linia zatrzymania na pasie dojeżdżających
+    });
+  }
   buildRoadside(root, map, add, ads);
   if (!marks.empty) { const mm = new THREE.Mesh(marks.build(), lam({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); mm.receiveShadow = true; mm.userData.noAO = true; root.add(mm); }
   MODELS.roadLamp = () => lampParts(7.6, 2.2);

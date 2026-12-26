@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateMap, heightAt, terrainAt, lakeDist, isSea, isDeepWater, pointInPoly } from '../shared/map.js';
 import { roadsideOf } from '../shared/roadside.js';
-import { pavedRects, roundedOutline, roadEnd } from '../client/js/roadEnds.js';
+import { pavedAreas, roundedOutline, roadEnd } from '../client/js/roadEnds.js';
 
 const map = generateMap();
 const along = (rl, s, o = 0) => { let i = 0; while (i < rl.segs.length - 1 && rl.cum[i + 1] < s) i++; const r = rl.segs[i], L = Math.hypot(r.bx - r.ax, r.bz - r.az), ux = (r.bx - r.ax) / L, uz = (r.bz - r.az) / L, d = s - rl.cum[i]; return [r.ax + ux * d - uz * o, r.az + uz * d + ux * o]; };
@@ -57,7 +57,7 @@ test('koniec drogi: łuki przy placu, półkole na ślepym końcu, znaki poza as
   assert.ok(e.cut > 80 && e.cut < 100); assert.ok(Math.max(...zs) > 14 && Math.min(...zs) < -14);
   for (const a of e.patch.arcs) for (const [x, z, nx, nz] of a) assert.ok(!pointInPoly(x + nx, z + nz, e.patch.ring)); // pobocze po zewnętrznej
   const d = roadEnd(road(-20), 6, 1, rects); assert.ok(Math.abs(Math.max(...d.patch.ring.map((p) => p[0])) + 20) < 0.1);
-  for (const q of pavedRects(map)) assert.ok(roundedOutline(q, [q]).length === 36);
+  for (const q of pavedAreas(map)) assert.ok(roundedOutline(q, [q]).length === (q.poly ? q.poly.length * 7 : 36));
   // sygnalizatory przy wjazdach nie stoją na jezdni szosy
   for (const q of roadsideOf(map).items) for (const [x, z] of q.legs) for (const r of map.roads) if (r.kind === 'highway') { const L2 = (r.bx - r.ax) ** 2 + (r.bz - r.az) ** 2, t = Math.max(0, Math.min(1, ((x - r.ax) * (r.bx - r.ax) + (z - r.az) * (r.bz - r.az)) / L2)); assert.ok(Math.hypot(x - r.ax - (r.bx - r.ax) * t, z - r.az - (r.bz - r.az) * t) > 6); }
 });

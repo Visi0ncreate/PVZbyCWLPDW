@@ -91,6 +91,7 @@ export function hitWorld(map, b, y, e = 0.15) {
   for (let it = 0; it < 2; it++) {
     for (const c of collidersInBox(map, b.x - R, b.z - R, b.x + R, b.z + R)) {
       if (c.maxX < b.x - R || c.minX > b.x + R || c.maxZ < b.z - R || c.minZ > b.z + R || c.lintel || y > c.y0 + c.h || (c.floating && y + 1.4 < c.y0) || (c.panel != null && map.panelDown?.(c.panel))) continue;
+      if (c.o) { obstacleBox(c.o, _box); hit(_box); continue; }
       _box.x = (c.minX + c.maxX) / 2; _box.z = (c.minZ + c.maxZ) / 2; _box.yaw = 0; _box.hw = (c.maxX - c.minX) / 2; _box.hl = (c.maxZ - c.minZ) / 2; hit(_box);
     }
     for (const o of nearObstacles(map, b, R)) if (o.car && y <= o.top && y + 1.4 >= o.y0) { obstacleBox(o, _box); hit(_box); }

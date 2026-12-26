@@ -21,7 +21,7 @@ import { VEHICLE_BY_ID, vehicleRadius, vehicleSize, isAir, MISSION_BOAT, MISSION
 import { tunedDef, unpackTune, tuneKey } from '/shared/tuning.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
-import { rayAabb, raySphere, rayCapsuleY, dist, wrapAngle, sameFloor } from '/shared/geom.js';
+import { rayCollider, toBox, raySphere, rayCapsuleY, dist, wrapAngle, sameFloor } from '/shared/geom.js';
 import { CONFIG, CREWS, fmtWait } from '/shared/config.js';
 import { setTrafficTime } from './roadside.js';
 import { slowK, brakeK } from '/shared/slowmo.js';
@@ -549,7 +549,10 @@ export class GameClient {
   solidAt(x, y, z) {
     if (y - heightAt(this.map, x, z) < 0.8) return true;
     // collidersInBox zwraca Set (nie tablicę) – .some() rzucało wyjątek przy każdym strzale w powietrze / w ścianę
-    for (const c of collidersInBox(this.map, x - 0.6, z - 0.6, x + 0.6, z + 0.6)) if (y >= c.y0 - 0.5 && y <= c.y0 + c.h + 0.5) return true;
+    for (const c of collidersInBox(this.map, x - 0.6, z - 0.6, x + 0.6, z + 0.6)) {
+      if (c.o) { const [u, v] = toBox(c.o, x, z); if (Math.abs(u) > c.o.hw + 0.6 || Math.abs(v) > c.o.hd + 0.6) continue; }
+      if (y >= c.y0 - 0.5 && y <= c.y0 + c.h + 0.5) return true;
+    }
     return false;
   }
 
@@ -1042,7 +1045,7 @@ export class GameClient {
     let aimed = -1; const ex = o.x + d.x * best, ez = o.z + d.z * best;
     for (const c of collidersInBox(this.map, Math.min(o.x, ex), Math.min(o.z, ez), Math.max(o.x, ex), Math.max(o.z, ez))) {
       if (c.fence) continue; // v45: jak na serwerze
-      const t = rayAabb(o.x, o.y, o.z, d.x, d.y, d.z, c.minX, c.y0, c.minZ, c.maxX, c.y0 + c.h, c.maxZ);
+      const t = rayCollider(o.x, o.y, o.z, d.x, d.y, d.z, c);
       if (t > start && t < best) best = t;
     }
     for (const p of this.players.values()) {
@@ -1519,7 +1522,7 @@ export class GameClient {
     // kroki i szum wiatru (wiatr głośniejszy wysoko i poza miastem)
     if (!this.myVehicle && this.snap.me.st === 'alive' && (this.me.speed || 0) > 1 && !((this.me.jh || 0) > 0) && !this.me.glide) {
       this.stepT = (this.stepT || 0) + dt * (0.9 + this.me.speed * 0.28);
-      if (this.stepT > 1) { this.stepT = 0; sfx.playStep(isOnRoad(this.map, this.me.x, this.me.z) || inBase(this.map, this.team, this.me.x, this.me.z) || this.map.towns.some((t) => this.me.x > t.minX && this.me.x < t.maxX && this.me.z > t.minZ && this.me.z < t.maxZ), this.me.crouch ? 0.35 : 1); }
+      if (this.stepT > 1) { this.stepT = 0; sfx.playStep(isOnRoad(this.map, this.me.x, this.me.z) || inBase(this.map, this.team, this.me.x, this.me.z), this.me.crouch ? 0.35 : 1); }
     }
     sfx.setAmbient(0.5 + Math.min(0.5, Math.max(0, this.me.y - 20) / 120) + (this.me.glide && !this.myVehicle ? (this.me.gv || 0) / 12 : 0)); // v43: szum powietrza w skrzydle
     const kind = this.driving ? VEHICLE_BY_ID[this.local.defId]?.kind : 'car';

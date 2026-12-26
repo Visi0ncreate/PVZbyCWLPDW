@@ -28,7 +28,7 @@ test('Włamywacz, stragany i pick-up z przyczepką mieszczą się na rynku w Cic
 
 test('każdy domek z puli: do wszystkich rzeczy i schowków da się dojść od drzwi, nic nie wystaje za ściany', () => {
   const ids = K.housesFor(M);
-  assert.ok(ids.length > 150); assert.equal(new Set(ids.map((id) => M.buildings.find((b) => b.id === id).townId)).size, 5, 'domki we wszystkich miejscowościach');
+  assert.ok(ids.length > 100); assert.equal(new Set(ids.map((id) => M.buildings.find((b) => b.id === id).townId)).size, 5, 'domki we wszystkich miejscowościach');
   for (const id of ids) {
     const H = M.home = K.buildHome(M.buildings.find((b) => b.id === id)), st = K.toLocal(H.F, H.inside.x, H.inside.z), S = 0.15, seen = new Map(), Q = [[0, 0]];
     const ok = (i, j) => { const q = K.toWorld(H.F, st.u + i * S, st.v + j * S); return !resolveCircle(M, q.x, q.z, 0.45, H.y + 0.5).hit && q; };
