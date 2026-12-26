@@ -493,7 +493,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 ### Nowości v91 – Crowbarons
 
 - **Nowa nazwa gry: Crowbarons** – w tytule strony, na billboardzie, lotniach i lotnisku. Adres gry, repozytorium i klucze zapisu ustawień (`pvz_*`) zostają stare, żeby nikt nie stracił ustawień.
-- **Nowe logo** (`client/img/logo.webp`) w menu, w lobby i na ekranie wczytywania oraz ikona karty przeglądarki (`client/img/favicon.png`).
+- **Nowe logo** (`client/img/logo.webp`) w menu i w lobby, sam napis (`client/img/logo-napis.webp`) na ekranie wczytywania oraz ikona karty przeglądarki (`client/img/favicon.png`).
 - **Nazwy miast** nie unoszą się już nad miastami. Zostają na mapie pod M, na minimapie i na znakach drogowych.
 - Testy: `tests/v91-crowbarons.test.js`.
 
