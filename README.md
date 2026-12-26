@@ -488,7 +488,8 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 
 - **Obrazy od nowa** (`client/dev/menu-tlo.html`, render: `tools/menu/render.cjs`, 2560 × 1440): ta sama scena pościgu, ale w oknach palą się światła (zasłony, rolety), witryny i szyldy świecą, a mokra jezdnia odbija ulicę: w kałużach prawie jak lustro, poza nimi miękkimi smugami.
 - **Światło:** otoczenie odbijane w lakierze i szybach jest zdjęte z tej samej ulicy, każda postać ma światło z przodu i czerwono-niebieski kontur, dochodzi cień w zakamarkach (GTAO), snopy latarni i reflektorów, lekko nieostra dal i korekcja kolorów.
-- **Złodziej** niesie torbę z łupem i gubi banknoty, spod butów pryska woda, policjanci biegną w różnych pozach.
+- **Więcej się dzieje:** dwóch złodziei, policjanci w różnych pozach (jeden celuje oburącz), policyjny motocykl, kolejne radiowozy, przechodnie, pachołki, dym spod kół, para ze studzienki, krople i kręgi na wodzie. Przedmioty są w zaciśniętych dłoniach, tym samym chwytem co w grze.
+- **Cienie i faktury:** długie cienie w stronę kamery od świateł zza radiowozów, osobne cienie od syren i reflektorów; splot tkanin na ubraniach i ziarno asfaltu liczone w shaderze (tylko na tych obrazach, gra bez zmian).
 - **Szyldy sklepów w grze:** dłuższe angielskie napisy (np. „HOME ELECTRONICS”) mieszczą się na tablicy.
 
 ### Nowości v77 – obława tylko w trybie 2, większe koło ekipy

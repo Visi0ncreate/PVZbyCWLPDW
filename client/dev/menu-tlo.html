@@ -21,7 +21,7 @@ import { makeEnvironment } from '/js/sky.js';
 import { noiseTexture, signAtlas } from '/js/textures.js';
 import { setTrLang } from '/js/tr.js';
 import '/js/i18n.js';
-import { buildCharacter, animateCharacter, setCharacterWeapon, buildVehicle } from '/js/models.js';
+import { buildCharacter, animateCharacter, setCharacterWeapon, buildVehicle, HUMAN_SIT_PELVIS } from '/js/models.js';
 
 const Q = new URLSearchParams(location.search);
 setTrLang('en'); // napisy w świecie gry są po angielsku
@@ -65,11 +65,13 @@ const WET = { name: 'Wet', uniforms: { color: { value: null }, tDiffuse: { value
     float n3 = texture2D(uNoise, vW.xz / 5.0).g, near = 1.0 / (1.0 + dist * 0.12);
     uv.x += ((n3 - 0.5) * 0.010 + (n1 - 0.5) * 0.004) * (1.2 - pud); // w kałużach prawie lustro, na mokrym asfalcie długie miękkie smugi
     uv.y += (n1 - 0.5) * 0.010 * (1.0 - 0.6 * pud);
+    for (int L = 0; L < 2; L++) { vec2 g = vW.xz * (L == 0 ? 2.3 : 3.7) + float(L) * 5.3, id = floor(g), o = fract(sin(vec2(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)))) * 43758.5453); // kręgi po kroplach
+      vec2 d = fract(g) - 0.3 - 0.4 * o; float l = length(d), ph = fract(o.x * 7.7 + o.y * 3.1), ring = sin((l - ph * 0.28) * 70.0) * exp(-pow((l - ph * 0.28) * 16.0, 2.0)) * step(0.45, o.y); uv += d / max(l, 0.01) * ring * 0.010 * near * (0.3 + 0.7 * pud); }
     float sp = mix(0.20, 0.016, pud), sx = mix(0.012, 0.0012, pud) * (0.4 + near); vec3 c = vec3(0.0); float w = 0.0;
     float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
-    for (int i = 0; i < 72; i++) { float t = (float(i) + j) / 72.0 * 2.0 - 1.0, k = exp(-t * t * 3.0), a = (float(i) + j) * 2.39996; c += min(texture2D(tDiffuse, uv + vec2(cos(a) * sx, t * sp)).rgb, vec3(7.0)) * k; w += k; }
+    for (int i = 0; i < 72; i++) { float t = (float(i) + j) / 72.0 * 2.0 - 1.0, k = exp(-t * t * 3.0), a = (float(i) + j) * 2.39996; c += min(texture2D(tDiffuse, uv + vec2(cos(a) * sx, t * sp)).rgb, vec3(1.8)) * k; w += k; }
     c /= w; float f = pow(1.0 - clamp(normalize(cameraPosition - vW).y, 0.0, 1.0), 3.0);
-    gl_FragColor = vec4(c * uK * (0.12 + 0.95 * f) * (0.50 + 0.75 * pud) * (0.80 + 0.40 * n2), 1.0);
+    gl_FragColor = vec4(c * uK * (0.12 + 0.95 * f) * (0.36 + 0.80 * pud) * (0.80 + 0.40 * n2), 1.0);
   }` };
 // Okna nocą (v79): w części mieszkań pali się światło – zasłony, rolety, lampa pod sufitem; witryny sklepów świecą całą szybą.
 const ROOM = `{ vec4 nM = texture2D(roughnessMap, vRoughnessMapUv); if (nM.b > 0.5) {
@@ -97,12 +99,50 @@ const ROOM = `{ vec4 nM = texture2D(roughnessMap, vRoughnessMapUv); if (nM.b > 0
   diffuseColor.rgb *= 0.35; totalEmissiveRadiance += g;
 } }`;
 function nightFacade(m) {
-  const old = m.onBeforeCompile, key = m.customProgramCacheKey(); if (key.startsWith('wn') && key.includes(':true')) { m.color.multiplyScalar(0.34); return; } // mokry asfalt i chodnik są ciemne
+  const old = m.onBeforeCompile, key = m.customProgramCacheKey(); if (key.startsWith('wn') && key.includes(':true')) { m.color.multiplyScalar(0.34); roadDetail(m); return; } // mokry asfalt i chodnik są ciemne
   if (m.map && m.map === signAtlas()) { m.emissive = C(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = 1.15; m.needsUpdate = true; return; } // podświetlone szyldy
   if (!key.startsWith('facadetrue')) return;
   const shop = m.map?.image?.width === 1024, cols = key.slice(10) || '1';
   m.onBeforeCompile = (sh, r) => { old.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + ROOM.replace('NCOLS', (+cols).toFixed(1)).replace('#if SHOP', shop ? '#if 1' : '#if 0').replace('LIT', '0.30')); };
   m.customProgramCacheKey = () => key + ':noc' + shop; m.needsUpdate = true;
+}
+// Faktury z bliska (v79): ziarno kruszywa i łaty na asfalcie, fugi mokrego chodnika, splot tkanin na ubraniach. Wypukłości liczone z wysokości h w shaderze.
+const BUMP = `
+float tH(vec3 p) { p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float tN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(tH(i), tH(i + vec3(1, 0, 0)), f.x), mix(tH(i + vec3(0, 1, 0)), tH(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(tH(i + vec3(0, 0, 1)), tH(i + vec3(1, 0, 1)), f.x), mix(tH(i + vec3(0, 1, 1)), tH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+vec3 tBump(vec3 pos, vec3 n, float h) { vec3 sx = dFdx(pos), sy = dFdy(pos), r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1); return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); }`;
+function roadDetail(m) {
+  const old = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (sh, r) => { old.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + BUMP).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { float px = length(fwidth(vNp)), k1 = 1.0 - smoothstep(0.004, 0.016, px), k2 = 1.0 - smoothstep(0.02, 0.09, px); vec3 q = vec3(vNp, 0.0);
+        float g = tN(q * 95.0), g2 = tN(q * 41.0 + 7.0), w = tN(q * 6.0); normal = tBump(-vViewPosition, normal, (g * 0.0035 * k1 + g2 * 0.006 * k2 + w * 0.008));
+        float st = smoothstep(0.66, 0.86, tN(q * 60.0 + 3.0)) * k1; diffuseColor.rgb *= (0.72 + 0.56 * mix(0.5, g2, k2)) * (1.0 + 0.6 * st); }`); };
+  m.customProgramCacheKey = () => key + ':ziarno'; m.needsUpdate = true;
+}
+const clothed = new WeakSet();
+function cloth(m) { // ubrania: splot i meszek zamiast gładkiego „woskowego” materiału; skóra (_skin = 1) bez zmian
+  if (clothed.has(m)) return; clothed.add(m); m.normalScale.multiplyScalar(0.75); const old = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => { old?.call(m, sh, r);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float _skin; varying float vSk; varying vec3 vBp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSk = _skin; vBp = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSk; varying vec3 vBp;\n' + BUMP).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      float tK = (1.0 - vSk) * (1.0 - smoothstep(0.0012, 0.0042, length(fwidth(vBp)))), tR = smoothstep(0.35, 0.6, roughnessFactor);
+      { float a = atan(vBp.x, vBp.z) * 0.16, tw = 0.5 + 0.5 * sin((a + vBp.y) * 1150.0), fz = tN(vBp * 420.0), cr = tN(vBp * vec3(38.0, 14.0, 38.0));
+        normal = tBump(-vViewPosition, normal, (tw * 0.0006 + fz * 0.0010) * tK * tR + cr * 0.0032 * (1.0 - vSk));
+        diffuseColor.rgb *= 1.0 + (1.0 - vSk) * tR * ((tw - 0.5) * 0.22 * tK + (fz - 0.5) * 0.35 * tK + (cr - 0.5) * 0.22);
+        roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.82), (1.0 - vSk) * tR); }`); };
+  m.customProgramCacheKey = () => 'tkanina'; m.needsUpdate = true;
+}
+let PUFF = null; // kłąb dymu / pary: poszarpane, miękkie brzegi
+function puffTex() {
+  if (PUFF) return PUFF; const c = document.createElement('canvas'), R0 = rnd(5); c.width = c.height = 256; const x = c.getContext('2d');
+  for (let i = 0; i < 90; i++) { const a = R0() * 6.283, d = R0() ** 0.8 * 70, q = 18 + R0() * 40, X = 128 + Math.cos(a) * d, Y = 128 + Math.sin(a) * d, g = x.createRadialGradient(X, Y, 0, X, Y, q); g.addColorStop(0, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); }
+  return (PUFF = new THREE.CanvasTexture(c));
+}
+const smoke = (p, size, color, k, rot) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex(), color: C(color), opacity: k, transparent: true, depthWrite: false, rotation: rot, fog: false })); s.position.copy(p); s.scale.setScalar(size); return s; };
+function cone() { // pachołek drogowy
+  const g = new THREE.Group(), or = new THREE.MeshStandardMaterial({ color: 0xff5a14, roughness: 0.55 }), wh = new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.35 }), rAt = (y) => 0.145 - (y - 0.03) * 0.235;
+  const add = (geo, m, y) => { const q = new THREE.Mesh(geo, m); q.position.y = y; q.castShadow = q.receiveShadow = true; g.add(q); }; add(new THREE.BoxGeometry(0.38, 0.035, 0.38), or, 0.018);
+  for (const [a, b, m] of [[0.03, 0.2, or], [0.2, 0.31, wh], [0.31, 0.4, or], [0.4, 0.47, wh], [0.47, 0.56, or]]) add(new THREE.CylinderGeometry(rAt(b), rAt(a), b - a, 32), m, (a + b) / 2); return g;
 }
 // Czego nie liczyć w cieniowaniu otoczenia: poświaty, smugi, krople.
 const isGlow = (o) => o.isSprite || o.userData.glow || o.isPoints || o.isLine;
@@ -115,20 +155,6 @@ function beam(a, b, r0, r1, color, k, soft, fall) {
 }
 // losowość stała, żeby klatka niebieska i czerwona różniły się tylko światłem
 const rnd = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-function billTexture() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 112; const x = c.getContext('2d');
-  x.fillStyle = '#b9cfa4'; x.fillRect(0, 0, 256, 112); x.strokeStyle = '#4c7a4e'; x.lineWidth = 6; x.strokeRect(9, 9, 238, 94); x.lineWidth = 2; x.strokeRect(17, 17, 222, 78);
-  x.fillStyle = '#6f9a6c'; x.beginPath(); x.ellipse(128, 56, 30, 36, 0, 0, 7); x.fill(); x.fillStyle = '#dbe6c8'; x.font = '700 50px Rajdhani, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('$', 128, 59);
-  x.fillStyle = '#3f6b43'; x.font = '700 26px Rajdhani, sans-serif'; for (const [a, b] of [[42, 34], [214, 34], [42, 80], [214, 80]]) x.fillText('100', a, b);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
-let BILL = null;
-function bills(list) { // banknoty: lekko wygięte kartki
-  BILL ||= new THREE.MeshStandardMaterial({ map: billTexture(), side: THREE.DoubleSide, roughness: 0.75 }); const g = new THREE.Group();
-  for (const q of list) { const p = new THREE.PlaneGeometry(0.17, 0.075, 8, 1), a = p.attributes.position; for (let i = 0; i < a.count; i++) a.setZ(i, Math.sin(a.getX(i) * 18 + q.b) * 0.014 + a.getX(i) ** 2 * q.k); p.computeVertexNormals(); const m = new THREE.Mesh(p, BILL); m.position.copy(q.p); m.rotation.set(...q.r); m.castShadow = true; g.add(m); }
-  return g;
-}
-
 let W = null;
 function world() {
   if (W) return W;
@@ -151,15 +177,21 @@ window.SHOTS = {
   // śródmieście: złodziej ucieka z torbą łupu w stronę kamery, za nim policja i śmigłowiec
   poscig: { at: [-156, -606], cam: [0.1, 0.62, 0], look: [0.35, 2.12, -14], fov: 45, moon: [-0.035, 0.40, -1], env: [0.6, 1.6, -8],
     chars: [
-      { m: 'thieves', x: 1.85, z: -3.9, yaw: 0.5, t: 0.42, lean: 0.14, gun: 'crowbar', key: 1.5, bag: 1 },
-      { m: 'police', x: -0.55, z: -6.2, yaw: 0.42, t: 0.4, lean: 0.14, key: 1 },
-      { m: 'police', x: -2.0, z: -10.6, yaw: 0.25, t: 0.16, gun: 'baton', key: 0.8 }, { m: 'police', x: 4.6, z: -15, yaw: -0.1, t: 0.55, key: 0.6 } ],
-    cars: [{ v: 'p_sedan', x: 1.6, z: -11.8, yaw: -0.42, steer: 0.3, siren: 1 }, { v: 'p_suv', x: -3.6, z: -20, yaw: 0.12, siren: 2 }, { v: 't_getaway', x: 4.2, z: -34, yaw: Math.PI }],
+      { m: 'thieves', x: 1.85, z: -3.9, yaw: 0.5, t: 0.42, lean: 0.14, gun: 'crowbar', key: 1.5 },
+      { m: 'skory', x: 2.6, z: -8.3, yaw: 0.55, t: 0.2, lean: 0.16, key: 0.9 },
+      { m: 'police', x: -0.75, z: -6.4, yaw: 0.42, t: 0.4, lean: 0.14, key: 1 },
+      { m: 'police', x: -1.75, z: -9.6, yaw: 0.3, t: 0.16, gun: 'baton', key: 0.8 }, { m: 'police', x: 0.05, z: -12.0, yaw: 0.25, act: 'aim', gun: 'pistol', key: 0.8 },
+      { m: 'civ', seed: 8919, x: -6.6, z: -11.2, yaw: -1.0, t: 0.3, speed: 5 }, { m: 'civ', seed: 24757, x: -5.7, z: -12.2, yaw: 1.2, act: 'stand' }, { m: 'civ', seed: 40595, x: 5.7, z: -11.4, yaw: 1.3, t: 0.5, speed: 5 } ],
+    cars: [{ v: 'p_sedan', x: 1.7, z: -12.6, yaw: -0.5, steer: 0.45, siren: 1, drift: 1 }, { v: 'p_suv', x: -1.2, z: -21, yaw: 0.05, siren: 2 }, { v: 'p_van', x: 2.2, z: -30, yaw: 0, siren: 1, far: 1 }],
+    motos: [{ v: 'p_hawk', m: 'police', x: -3.0, z: -9.4, yaw: 0.42, roll: -0.2 }],
+    cones: [[-2.5, -7.4, 1.45, 0.5], [0.75, -8.3, 0, 0.3]], back: [-19, 17, -34, 0.9, -5.8], steam: [-1.5, -13.5],
     heli: { x: 3.4, y: 11.2, z: -27, yaw: -0.95, to: [7.2, 0, -10] } },
   // druga ulica: środek zostaje spokojny, bo stoi na nim okno lobby
   lobby: { at: [-104, -658], cam: [0, 0.8, 0], look: [0, 2.6, -14], fov: 52, moon: [-0.09, 0.47, -1], env: [0, 1.6, -9],
-    chars: [{ m: 'thieves', x: 3.2, z: -5.6, yaw: 0.7, t: 0.56, key: 1.4, bag: 1 }, { m: 'skory', x: 1.4, z: -8.6, yaw: 0.5, t: 0.24, gun: 'crowbar', key: 1 }, { m: 'police', x: -1.9, z: -8.2, yaw: 0.35, t: 0.42, key: 1 }],
-    cars: [{ v: 'p_sedan', x: -2.5, z: -12.5, yaw: 0.42, steer: -0.25, siren: 1 }, { v: 'p_fiesta', x: 2.6, z: -18, yaw: -0.25, siren: 2 }],
+    chars: [{ m: 'thieves', x: 3.2, z: -5.6, yaw: 0.7, t: 0.56, key: 1.4 }, { m: 'skory', x: 1.4, z: -8.6, yaw: 0.5, t: 0.24, gun: 'crowbar', key: 1 }, { m: 'police', x: -1.9, z: -8.2, yaw: 0.35, t: 0.42, key: 1 }, { m: 'police', x: -3.6, z: -9.6, yaw: 0.4, t: 0.18, gun: 'baton', key: 0.8 },
+      { m: 'civ', seed: 8919, x: -6.4, z: -12.6, yaw: 1.1, act: 'stand' }, { m: 'civ', seed: 40595, x: 6.2, z: -12.2, yaw: 1.4, t: 0.5, speed: 5 }],
+    cars: [{ v: 'p_sedan', x: -2.5, z: -12.5, yaw: 0.42, steer: -0.25, siren: 1, drift: 1 }, { v: 'p_fiesta', x: 2.6, z: -18, yaw: -0.25, siren: 2 }, { v: 'p_van', x: -0.4, z: -29, yaw: 0, siren: 2, far: 1 }],
+    motos: [{ v: 'p_hawk', m: 'police', x: 0.2, z: -13.5, yaw: 0.15, roll: -0.12 }], cones: [[-1.1, -7.0, 1.45, 0.5], [0.7, -8.2, 0, 0.2]], back: [17, 17, -36, 0.4, -6.2], steam: [2.2, -13],
     heli: { x: 5, y: 12.2, z: -27, yaw: -0.8, to: [7, 0, -11] } },
 };
 // Ostatni szlif: tło lekko miękkie, chłodne cienie i ciepłe światła, winieta, drobne ziarno.
@@ -167,8 +199,8 @@ const DOF = { uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uN
   fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform vec2 uNF; uniform float uAsp; varying vec2 vUv;
   float z(vec2 p) { float d = texture2D(tDepth, p).x; return uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)); }
   float coc(float d) { return 0.0016 * smoothstep(13.0, 45.0, d); }
-  void main() { float r = coc(z(vUv)); vec3 c = texture2D(tDiffuse, vUv).rgb; float w = 1.0;
-    if (r > 0.0001) for (int i = 1; i < 40; i++) { float a = float(i) * 2.39996, q = sqrt(float(i) / 40.0); vec2 p = vUv + vec2(cos(a), sin(a) * uAsp) * q * r; float k = step(q * r, coc(z(p)) + 0.0001); c += min(texture2D(tDiffuse, p).rgb, vec3(12.0)) * k; w += k; }
+  void main() { float r = coc(z(vUv)); vec3 c = min(texture2D(tDiffuse, vUv).rgb, vec3(5.0)); float w = 1.0;
+    if (r > 0.0001) for (int i = 1; i < 40; i++) { float a = float(i) * 2.39996, q = sqrt(float(i) / 40.0); vec2 p = vUv + vec2(cos(a), sin(a) * uAsp) * q * r; float k = step(q * r, coc(z(p)) + 0.0001); c += min(texture2D(tDiffuse, p).rgb, vec3(5.0)) * k; w += k; }
     gl_FragColor = vec4(c / w, 1.0); }` };
 const GRADE = { uniforms: { tDiffuse: { value: null } }, vertexShader: DOF.vertexShader,
   fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
@@ -179,8 +211,9 @@ const GRADE = { uniforms: { tDiffuse: { value: null } }, vertexShader: DOF.verte
     c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.014; gl_FragColor = vec4(c, 1.0); }` };
 
 let extra = null, comp = null, wet = null;
-window.shot = (name = 'poscig', siren = 'blue', w = innerWidth, h = innerHeight, dpr = devicePixelRatio) => {
-  const S = SHOTS[name], { scene, map, w: wd, sky, lamps, env } = world();
+window.shot = (name = 'poscig', siren = 'blue', w = innerWidth, h = innerHeight, dpr = devicePixelRatio, over = {}) => {
+  const S = { ...SHOTS[name], ...over }, { scene, map, w: wd, sky, lamps, env } = world();
+  Math.random = rnd(4242); // te same pozy przechodniów na klatce niebieskiej i czerwonej
   if (extra) scene.remove(extra); if (wet) { scene.remove(wet); wet.dispose(); }
   extra = new THREE.Group(); scene.add(extra);
   const [ox, oz] = S.at, oy = S.y ?? map.towns[0].plateau, P = (x, y, z) => new THREE.Vector3(ox + x, oy + y, oz + z);
@@ -195,9 +228,12 @@ window.shot = (name = 'poscig', siren = 'blue', w = innerWidth, h = innerHeight,
   const near = lamps.filter((l) => l.z < cam.position.z + 6).sort((a, b) => a.distanceTo(cam.position) - b.distanceTo(cam.position));
   near.slice(0, 40).forEach((l, i) => { const g = sprite(0xff9a40, 3.4, 0.55); g.position.copy(l); extra.add(g); const g2 = sprite(0xffe0ac, 0.8, 3); g2.position.copy(l); extra.add(g2);
     if (l.distanceTo(cam.position) > 9) extra.add(beam(l, l.clone().setY(oy), 0.2, 3.6, 0xffa45a, 0.05, 1.6, 1.3));
-    if (i < 12) { const p = new THREE.SpotLight(0xffa556, 80, 26, 1.12, 0.9, 1.7); p.position.copy(l); p.target.position.copy(l).setY(0); extra.add(p, p.target); } });
+    if (i < 12) { const p = new THREE.SpotLight(0xffa556, 32, 26, 1.12, 0.9, 1.7); p.position.copy(l); p.target.position.copy(l).setY(0); extra.add(p, p.target); } });
+  const soft = (l, size = 1024, radius = 5, near = 0.25) => { l.castShadow = true; l.shadow.mapSize.set(size, size); l.shadow.radius = radius; l.shadow.normalBias = 0.03; l.shadow.bias = -0.0006; l.shadow.camera.near = near; return l; };
+  near.slice(0, 2).forEach((l) => { const p = extra.children.find((q) => q.isSpotLight && q.position.equals(l)); if (p) soft(p, 1024, 5, 0.8); });
   // pojazdy
   const BLUE = 0x1f5bff, RED = 0xff2036, flip = siren !== 'blue'; // drugi radiowóz błyska na przemian z pierwszym
+  const RS = rnd(311);
   for (const c of S.cars) {
     const def = VEHICLE_BY_ID[c.v], o = buildVehicle(def); o.position.copy(P(c.x, 0, c.z)); o.rotation.y = c.yaw; for (const f of o.userData.frontWheels) f.rotation.y = c.steer || 0; extra.add(o); o.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(o.userData.body), top = box.max.y - oy, L = def.size?.l || 4.4, loc = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(o.matrixWorld);
@@ -205,41 +241,48 @@ window.shot = (name = 'poscig', siren = 'blue', w = innerWidth, h = innerHeight,
       const hp = loc(s * 0.68, 0.72, L / 2 + 0.02); for (const [z, k] of [[1.5, 0.5], [0.4, 3]]) { const g = sprite(0xdfeaff, z, k); g.position.copy(hp); extra.add(g); }
       const fl = sprite(0xa8c4ff, 1, 0.55); fl.scale.set(3.4, 0.09, 1); fl.position.copy(hp); extra.add(fl);
       extra.add(beam(hp, loc(s * 1.3, 0.05, L / 2 + 7), 0.08, 1.0, 0xcfdcff, 0.10, 1.6, 1.8));
-      const sl = new THREE.SpotLight(0xdbe7ff, 26, 30, 0.42, 0.75, 1.6); sl.position.copy(hp); sl.target.position.copy(loc(s * 0.9, 0.0, L / 2 + 9)); extra.add(sl, sl.target);
+      const sl = new THREE.SpotLight(0xdbe7ff, 26, 30, 0.42, 0.75, 1.6); sl.position.copy(hp); sl.target.position.copy(loc(s * 0.9, 0.0, L / 2 + 9)); if (c === S.cars[0] && s === 1) { soft(sl, 2048, 4); sl.intensity *= 1.5; } extra.add(sl, sl.target);
     }
+    if (c.drift) for (const s of [-1, 1]) for (let i = 0; i < 26; i++) { const q = RS(), z = -L * 0.34 - q * 3.4; const p = loc(s * 0.8 + (RS() - 0.5) * (0.3 + q * 1.4) + q * 1.1, 0.16 + RS() * (0.15 + q * 0.9), z); extra.add(smoke(p, 0.5 + q * 1.7, 0x8c93ad, 0.20 * (1 - q * 0.6), RS() * 6.28)); } // dym spod tylnych kół
     if (c.siren) {
       const isRed = flip !== (c.siren === 2), on = isRed ? RED : BLUE;
       for (const q of o.userData.lights) q.m.emissiveIntensity = q.red === isRed ? 6 : 0.2;
       const s = isRed ? -1 : 1, lp = loc(s * 0.36, top - 0.02, 0); for (const [z, k] of [[5.5, 0.32], [1.4, 0.9], [0.45, 3]]) { const g = sprite(on, z, k); g.position.copy(lp); extra.add(g); }
       const fl = sprite(on, 1, 1.1); fl.scale.set(6.5, 0.12, 1); fl.position.copy(lp); extra.add(fl);
-      const pl = new THREE.PointLight(on, isRed ? 34 : 60, 36, 1.7); pl.position.copy(lp).add(new THREE.Vector3(0, 1.3, 0)); extra.add(pl);
+      const pl = new THREE.PointLight(on, (isRed ? 34 : 60) * (c.far ? 0.5 : 1), 36, 1.7); if (c === S.cars[0]) soft(pl, 1024, 5, 1.1); pl.position.copy(lp).add(new THREE.Vector3(0, 1.3, 0)); extra.add(pl);
     }
   }
   // postacie w biegu; światło z przodu i kolorowy kontur od strony syren
   const R1 = rnd(77), wp = new THREE.Vector3(), drops = [];
   for (const c of S.chars) {
     const o = buildCharacter(c.m, { seed: c.seed ?? 0 }); if (c.gun) setCharacterWeapon(o, c.gun);
-    for (let i = 0; i < 40; i++) animateCharacter(o, 0.05, { speed: 6.6, reload: -1 }); animateCharacter(o, c.t, { speed: 6.6, reload: -1 });
-    o.position.copy(P(c.x, 0.06, c.z)); o.rotation.y = c.yaw; o.rotation.x = c.lean ?? 0.1; o.rotation.order = 'YXZ'; extra.add(o); o.updateMatrixWorld(true);
+    const st = c.act === 'aim' ? { speed: 0, reload: -1, aim: true, pitch: 0 } : c.act ? { speed: 0, reload: -1 } : { speed: c.speed ?? 6.6, reload: -1 };
+    if (o.userData.melee && o.userData.weapon) o.userData.weapon.scale.set(0.84, 0.84, 1); // trzonek mieści się w zaciśniętych palcach, zamiast przez nie przechodzić
+    for (let i = 0; i < 40; i++) animateCharacter(o, 0.05, st); animateCharacter(o, c.t || 0.05, st);
+    o.traverse((q) => { if (q.isMesh && q.geometry.attributes._skin) cloth(q.material); });
+    o.position.copy(P(c.x, 0.06, c.z)); o.rotation.y = c.yaw; o.rotation.x = c.act ? 0 : c.lean ?? 0.1; o.rotation.order = 'YXZ'; extra.add(o); o.updateMatrixWorld(true);
     o.traverse((q) => { if (q.isMesh) q.castShadow = true; });
-    if (c.key) {
-      const k = new THREE.SpotLight(0xcfdcff, 30 * c.key, 9, 0.5, 1, 1.6); k.position.copy(P(c.x - 2.2, 2.9, c.z + 3.8)); k.target.position.copy(P(c.x, 1.15, c.z)); extra.add(k, k.target);
-      for (const [sx, red] of [[-1, !flip], [1, flip]]) { const rl = new THREE.SpotLight(red ? 0xff3350 : 0x3d74ff, 38 * c.key, 7, 0.55, 1, 1.5); rl.position.copy(P(c.x + sx * 2.3, 2.7, c.z - 2.6)); rl.target.position.copy(P(c.x, 1.2, c.z)); extra.add(rl, rl.target); }
+    if (c.key) { const main = S.chars.indexOf(c) < 3;
+      const k = new THREE.SpotLight(0xcfdcff, 15 * c.key, 9, 0.5, 1, 1.6); k.position.copy(P(c.x - 2.2, 2.9, c.z + 3.8)); k.target.position.copy(P(c.x, 1.15, c.z)); if (main) soft(k, 1024, 5, 1.5); extra.add(k, k.target);
+      for (const [sx, red] of [[-1, !flip], [1, flip]]) { const rl = new THREE.SpotLight(red ? 0xff3350 : 0x3d74ff, 30 * c.key, 7, 0.55, 1, 1.5); rl.position.copy(P(c.x + sx * 2.3, 2.7, c.z - 2.6)); rl.target.position.copy(P(c.x, 1.2, c.z)); extra.add(rl, rl.target); }
     }
     for (const f of ['L', 'R']) { const n = o.getObjectByName('Foot_' + f) || o.getObjectByName('foot' + f); if (!n) continue; n.getWorldPosition(wp); if (wp.y - oy > 0.32) continue; // rozbryzgi spod buta, który jest na ziemi
       for (let i = 0; i < 240; i++) { const a = R1() * 6.283, v = R1(); drops.push([wp.x + Math.cos(a) * (0.08 + v * 0.42), oy + 0.08 + Math.sin(R1() * 3.14) * 0.26 * (1 - v * 0.5), wp.z + Math.sin(a) * (0.08 + v * 0.42), 0.0018 + 0.0045 * R1() ** 2]); } }
-    if (c.bag) { // sportowa torba z łupem i gubione banknoty
-      const hand = o.getObjectByName('Hand_L'); hand.getWorldPosition(wp); const g = new THREE.Group(), cloth = new THREE.MeshStandardMaterial({ color: 0x23272f, roughness: 0.9 }), strap = new THREE.MeshStandardMaterial({ color: 0x9a7a3c, roughness: 0.8 });
-      const body = new THREE.CapsuleGeometry(0.14, 0.42, 10, 28).rotateX(Math.PI / 2), pa = body.attributes.position; for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), q = 1 + 0.05 * Math.sin(z * 34 + y * 9) + 0.03 * Math.sin(x * 41 + z * 13); pa.setXYZ(i, x * q * 1.05, Math.max(y * q, -0.125), z); } body.computeVertexNormals();
-      g.add(new THREE.Mesh(body, cloth)); for (const z of [-0.12, 0.12]) g.add(new THREE.Mesh(new THREE.TorusGeometry(0.152, 0.012, 8, 40).scale(1.02, 0.97, 2.2).translate(0, 0, z), strap));
-      for (const x of [-0.05, 0.05]) { const t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[x * 2.2, 0.12, -0.12], [x, 0.25, -0.07], [0, 0.3, 0], [x, 0.25, 0.07], [x * 2.2, 0.12, 0.12]].map((q) => new THREE.Vector3(...q))), 24, 0.011, 8); g.add(new THREE.Mesh(t, strap)); }
-      const inBag = []; for (let i = 0; i < 9; i++) inBag.push({ p: new THREE.Vector3((R1() - 0.5) * 0.1, 0.15 + R1() * 0.05, (R1() - 0.5) * 0.3), r: [R1() * 1.2 - 0.6, R1() * 3, 1.1 + R1() * 0.8], b: R1() * 6, k: 1 }); g.add(bills(inBag));
-      g.traverse((q) => { q.castShadow = true; }); g.position.copy(wp).add(new THREE.Vector3(0, -0.27, 0)); g.rotation.set(0.1, c.yaw + 1.0, 0.1); g.scale.setScalar(0.85); extra.add(g);
-      const fly = [], back = new THREE.Vector3(-Math.sin(c.yaw), 0, -Math.cos(c.yaw)); for (let i = 0; i < 26; i++) { const d = 0.3 + 3.6 * R1() ** 1.2; fly.push({ p: wp.clone().addScaledVector(back, d).add(new THREE.Vector3((R1() - 0.5) * (0.3 + d * 0.35), -0.25 + (R1() - 0.35) * (0.35 + d * 0.32), (R1() - 0.5) * 0.4)), r: [R1() * 6.28, R1() * 6.28, R1() * 6.28], b: R1() * 6, k: 1.5 * (R1() - 0.5) }); }
-      extra.add(bills(fly.filter((q) => q.p.y > oy + 0.1)));
-    }
   }
-  const dg = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 5), new THREE.MeshBasicMaterial({ color: C(0xaebfe6), transparent: true, opacity: 0.6, depthWrite: false }), drops.length || 1), dm = new THREE.Matrix4(); drops.forEach(([x, y, z, r], i) => dg.setMatrixAt(i, dm.makeScale(r * 0.7, r * 1.4, r * 0.7).setPosition(x, y, z))); dg.count = drops.length; dg.userData.glow = true; dg.frustumCulled = false; extra.add(dg);
+  for (const c of S.motos || []) { // policjant na motocyklu
+    const o = buildVehicle(VEHICLE_BY_ID[c.v]), u = o.userData, d = buildCharacter(c.m, { seed: 2 }); for (let i = 0; i < 30; i++) animateCharacter(d, 0.05, { speed: 0, reload: -1, seated: true, driver: true });
+    d.position.set(0, (u.seatY || 0.6) - HUMAN_SIT_PELVIS, u.seatZ ?? -0.1); u.shadow.visible = false; o.add(d); o.rotation.order = 'YXZ'; o.rotation.set(0, c.yaw, c.roll || 0); o.position.copy(P(c.x, 0.02, c.z)); extra.add(o); o.updateMatrixWorld(true);
+    d.traverse((q) => { if (q.isMesh) { q.castShadow = true; if (q.geometry.attributes._skin) cloth(q.material); } });
+    const hp = new THREE.Vector3(0, 0.95, 0.85).applyMatrix4(o.matrixWorld); for (const [z, k] of [[1.0, 0.45], [0.26, 3]]) { const g = sprite(0xdfeaff, z, k); g.position.copy(hp); extra.add(g); }
+    const on = flip ? RED : BLUE; for (const q of u.lights) q.m.emissiveIntensity = q.red === flip ? 6 : 0.2; const lp = new THREE.Vector3(0, 1.0, -0.75).applyMatrix4(o.matrixWorld); for (const [z, k] of [[2.4, 0.4], [0.5, 2]]) { const g = sprite(on, z, k); g.position.copy(lp); extra.add(g); }
+    const rl = new THREE.SpotLight(0xcfdcff, 30, 9, 0.5, 1, 1.6); rl.position.copy(P(c.x - 1.5, 3, c.z + 4)); rl.target.position.copy(P(c.x, 1, c.z)); extra.add(rl, rl.target);
+  }
+  for (const [x, z, tilt, yaw] of S.cones || []) { const g = cone(); g.rotation.order = 'YXZ'; g.rotation.set(0, yaw, tilt); g.position.copy(P(x, 0.075 + (tilt ? 0.14 : 0), z)); g.scale.setScalar(0.85); extra.add(g); }
+  if (S.back) { // światło od strony radiowozów: długie, miękkie cienie w stronę kamery
+const b = soft(new THREE.SpotLight(0xb9ccff, 6.5, 0, 0.23, 0.5, 0), 4096, 3, 30.5); b.position.copy(P(...S.back.slice(0, 3))); b.target.position.copy(P(S.back[3], 0, S.back[4])); b.shadow.camera.far = 70; extra.add(b, b.target); // z daleka i bez zaniku: równe światło, cienie rzucają tylko rzeczy na skrzyżowaniu
+  }
+  if (S.steam) for (let i = 0; i < 34; i++) { const q = i / 34; extra.add(smoke(P(S.steam[0] + (RS() - 0.4) * (0.3 + q * 1.8), 0.2 + q * 4.2, S.steam[1] + (RS() - 0.5) * 0.6), 0.7 + q * 2.4, 0x7f8bb0, 0.13 * (1 - q * 0.85), RS() * 6.28)); } // para ze studzienki
+  const dg = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 5), new THREE.MeshBasicMaterial({ color: C(0xaebfe6), transparent: true, opacity: 0.6, depthWrite: false }), drops.length || 1), dm = new THREE.Matrix4(); drops.forEach(([x, y, z, r], i) => dg.setMatrixAt(i, dm.makeScale(r * 0.7, r * 1.4, r * 0.7).setPosition(x, y, z))); dg.count = drops.length; dg.userData.glow = true; dg.layers.set(1); cam.layers.enable(1); /* bez odbicia: drobne krople dają w nim szum */ dg.frustumCulled = false; extra.add(dg);
   // śmigłowiec z reflektorem
   if (S.heli) {
     const o = buildVehicle(VEHICLE_BY_ID.p_heli); o.position.copy(P(S.heli.x, S.heli.y, S.heli.z)); o.rotation.set(0.12, S.heli.yaw, 0.1); o.userData.shadow.visible = false; if (o.userData.rotor) o.userData.rotor.rotation.y = 0.7; extra.add(o); o.updateMatrixWorld(true);
@@ -255,7 +298,7 @@ window.shot = (name = 'poscig', siren = 'blue', w = innerWidth, h = innerHeight,
   cc.update(R, scene); const pm = new THREE.PMREMGenerator(R), er = pm.fromCubemap(cube.texture); scene.environment = er.texture; scene.environmentIntensity = S.envK ?? 0.5;
   // odbicia w mokrej jezdni
   wet = new Reflector(new THREE.PlaneGeometry(420, 420), { textureWidth: Math.round(w * dpr), textureHeight: Math.round(h * dpr), clipBias: 0.02, shader: WET, multisample: 4 });
-  wet.material.uniforms.uNoise.value = noiseTexture(); wet.material.uniforms.uK.value = S.wet ?? 1.25; wet.material.transparent = true; wet.material.blending = THREE.AdditiveBlending; wet.material.depthWrite = false; wet.material.toneMapped = false; wet.userData.glow = true;
+  wet.material.uniforms.uNoise.value = noiseTexture(); wet.material.uniforms.uK.value = S.wet ?? 1.1; wet.material.transparent = true; wet.material.blending = THREE.AdditiveBlending; wet.material.depthWrite = false; wet.material.toneMapped = false; wet.userData.glow = true;
   wet.rotation.x = -Math.PI / 2; wet.position.set(ox, oy + 0.07, oz); scene.add(wet);
   comp?.dispose(); const W2 = w * dpr, H2 = h * dpr; comp = new EffectComposer(R, new THREE.WebGLRenderTarget(W2, H2, { type: THREE.HalfFloatType, samples: 4 })); comp.setPixelRatio(1); comp.setSize(W2, H2);
   comp.addPass(new RenderPass(scene, cam));
@@ -263,6 +306,7 @@ window.shot = (name = 'poscig', siren = 'blue', w = innerWidth, h = innerHeight,
   ao._overrideVisibility = function () { scene.traverse((o) => { if (isGlow(o) && o.visible) { o.visible = false; this._visibilityCache.push(o); } }); }; comp.addPass(ao);
   const dof = new ShaderPass(DOF); dof.uniforms.tDepth.value = ao.normalRenderTarget.depthTexture; dof.uniforms.uNF.value.set(cam.near, cam.far); dof.uniforms.uAsp.value = w / h; comp.addPass(dof);
   comp.addPass(new UnrealBloomPass(new THREE.Vector2(W2, H2), S.bloom ?? 0.28, 0.7, 0.95)); comp.addPass(new OutputPass()); comp.addPass(new ShaderPass(GRADE)); comp.render();
+  window.last = { R, scene, cam, extra, wet };
   ao.dispose(); cube.dispose(); er.dispose(); pm.dispose();
   return { lamps: lamps.length, tris: R.info.render.triangles };
 };
