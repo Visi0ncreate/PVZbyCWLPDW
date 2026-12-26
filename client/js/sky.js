@@ -53,13 +53,13 @@ void main() {
 function skyMaterial(clouds, studio = false) {
   return new THREE.ShaderMaterial({
     uniforms: { uSun: { value: SUN_DIR }, uHorizon: { value: new THREE.Color(HORIZON) }, uNoise: { value: noiseTexture() }, uTime: SKY_TIME, uClouds: { value: clouds ? 1 : 0 }, uStudio: { value: studio ? 1 : 0 }, uRain: clouds ? RAIN : { value: 0 }, uRainCol: { value: new THREE.Color(RAIN_HORIZON) } },
-    vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w; }',
     fragmentShader: FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
   });
 }
 export function buildSky() {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), skyMaterial(true));
-  sky.renderOrder = -10; sky.frustumCulled = false; sky.userData.noAO = true;
+  sky.renderOrder = 20; /* v85: po wszystkim, co nieprzezroczyste – liczy się tylko tam, gdzie niebo naprawdę widać */ sky.frustumCulled = false; sky.userData.noAO = true;
   return sky;
 }
 // Mapa odbić (PMREM). Osobna dla każdego renderera (gra, ikonki sklepu, podgląd 3D) – tekstury GPU nie są współdzielone.

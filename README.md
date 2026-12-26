@@ -484,6 +484,16 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v85 – optymalizacja bez zmiany wyglądu
+
+- **Rysowanie od najbliższych** (`frontToBack` w `client/js/perf.js`): three.js układał rzeczy wg materiału, więc światła i mgła liczyły się też dla domów i terenu, które zaraz coś zasłaniało. Niebo idzie na koniec i liczy się tylko tam, gdzie je widać.
+- **Drzewa** (`TreeField`): karta dostaje tylko pełne korony z kadru i osobno te, których cień w niego wpada, a nie całe kawałki lasu.
+- **Cienie** (`cullShadowCasters`): do mapy cieni trafia tylko to, czego cień może znaleźć się na ekranie.
+- **Trawa** (`grassTiles` w `client/js/nature.js`): łąka wokół kamery podzielona na 16 pól; pola za plecami, w mieście, na drodze i wodzie odpadają.
+- **Drobiazgi w oddali:** nieświecący przedmiot dalej niż 450 swoich promieni nie jest rysowany (`TINY`); luneta odsuwa tę granicę.
+- **Start gry:** szukanie miejsca na maszty kamer miejskich (`shared/cctv.js`) przegląda tylko okolicę drzwi. Wynik jest ten sam, a trwa ok. 0,04 s zamiast 2,4 s, na serwerze i w przeglądarce.
+- Testy: `tests/v85-optymalizacja.test.js`.
+
 ### Nowości v83 – ponury klimat
 
 - **Listopadowy zmierzch:** ciężkie chmury, rdzawa łuna nisko nad horyzontem, zimna mgła przy ziemi, wyblakłe kolory. Barwy zostają tam, gdzie coś świeci albo ostrzega. Kolory nieba i mgły: `client/js/sky.js`, `client/js/atmosphere.js`; korekcja, winieta i ziarno: `client/js/postfx.js`.

@@ -5,7 +5,7 @@ import { raw } from './tr.js';
 import * as THREE from 'three';
 import { PostFX } from './postfx.js';
 import { VIEW } from './lod.js';
-import { QUALITY, QUALITY_PL, getQuality, getQualityMode, setQualityMode, setAutoLevel, presetFor, gfxFlags, PerfMeter } from './perf.js';
+import { QUALITY, QUALITY_PL, getQuality, getQualityMode, setQualityMode, setAutoLevel, presetFor, gfxFlags, PerfMeter, frontToBack, cullShadowCasters } from './perf.js';
 import { ServerClock, Track, INTERP_DELAY } from './interp.js';
 import { settings } from './settings.js';
 import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
@@ -150,7 +150,7 @@ export class GameClient {
     r.setSize(window.innerWidth, window.innerHeight);
     // neutralne mapowanie tonów – płaskie kolory low-poly zostają nasycone (ACES je szarzył)
     r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.0;
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setOpaqueSort(frontToBack);
     $('view').innerHTML = ''; $('view').appendChild(r.domElement);
     const scene = this.scene = new THREE.Scene();
     scene.background = new THREE.Color(HORIZON);
@@ -166,6 +166,7 @@ export class GameClient {
     sun.shadow.intensity = 0.7; sun.shadow.radius = 2.5; // pod chmurami cień jest słaby i rozmyty
     scene.add(sun, sun.target);
     this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 2600);
+    cullShadowCasters(sun, this.camera);
     const w = buildWorld(this.map, this.team);
     scene.add(w.root); this.world = w;
     this.npcs = new Npcs(scene, this.map);

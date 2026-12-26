@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noiseTexture } from './textures.js';
 import { SUN_DIR } from './atmosphere.js';
+import { tileSpans } from './perf.js';
 
 export const SWAY_TIME = { value: 0 }, TREE_LOD = { value: 160 }, CAM_POS = { value: new THREE.Vector3() };
 const FADE_VERT = '\nuniform float uLod; uniform vec3 uCamPos;';
@@ -179,6 +180,37 @@ export function buildTrees(root, map) {
 }
 
 // ------------------------------------------------------------------ trawa wokół kamery
+// v85: kwadrat łąki podzielony na pola, żeby karta nie liczyła kępek za plecami ani tam, gdzie nic nie rośnie (miasto, droga, woda).
+// Gdzie na mapie w ogóle rośnie trawa: siatka co ~8 m z maski, z zapasem jednego oczka.
+const MEADOW = 360;
+function meadowGrid(ctx, S, H) {
+  const d = ctx.getImageData(0, 0, S, S).data, raw = new Uint8Array(MEADOW * MEADOW), grid = new Uint8Array(MEADOW * MEADOW);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (d[(y * S + x) * 4] > 100) raw[Math.floor(y * MEADOW / S) * MEADOW + Math.floor(x * MEADOW / S)] = 1;
+  for (let y = 0; y < MEADOW; y++) for (let x = 0; x < MEADOW; x++) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (raw[(y + a) * MEADOW + x + b] && x + b >= 0 && x + b < MEADOW) grid[y * MEADOW + x] = 1;
+  const c = (v) => Math.max(0, Math.min(MEADOW - 1, Math.floor((v + H) / (2 * H) * MEADOW)));
+  return (x0, x1, z0, z1) => { for (let z = c(z0); z <= c(z1); z++) for (let x = c(x0); x <= c(x1); x++) if (grid[z * MEADOW + x]) return true; return false; };
+}
+const TBOX = new THREE.Box3();
+function grassTiles(root, geo, mat, off, RANGE, grows, K = 4) {
+  const size = RANGE / K, list = Array.from({ length: K * K }, () => []), out = [];
+  for (let i = 0; i < off.length; i += 4) list[Math.min(K - 1, Math.floor(off[i + 1] / size)) * K + Math.min(K - 1, Math.floor(off[i] / size))].push(off[i], off[i + 1], off[i + 2], off[i + 3]);
+  list.forEach((L, k) => {
+    const g = new THREE.InstancedBufferGeometry(); for (const n of ['position', 'normal', 'color']) g.setAttribute(n, geo.attributes[n]);
+    g.setAttribute('aOff', new THREE.InstancedBufferAttribute(new Float32Array(L), 4)); g.instanceCount = L.length / 4; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), RANGE);
+    const m = new THREE.Mesh(g, mat), ax = (k % K) * size, az = Math.floor(k / K) * size; m.receiveShadow = true; Object.assign(m.userData, { noCull: true, noAO: true, dynamic: true, n: L.length / 4 });
+    // three.js pyta o widoczność przed każdym rysowaniem, z kamerą tego rysowania (gra, monitoring)
+    m.intersectsFrustum = (f) => {
+      const c = CAM_POS.value, r2 = RANGE * RANGE / 4;
+      for (const [x0, x1] of tileSpans(ax, size, RANGE, c.x)) for (const [z0, z1] of tileSpans(az, size, RANGE, c.z)) {
+        const dx = Math.max(x0 - c.x, 0, c.x - x1), dz = Math.max(z0 - c.z, 0, c.z - z1); if (dx * dx + dz * dz > r2 || !grows(x0, x1, z0, z1)) continue; // rogi kwadratu: kępki mają tam zerową wysokość
+        TBOX.min.set(x0 - 1, -20, z0 - 1); TBOX.max.set(x1 + 1, 125, z1 + 1); if (f.intersectsBox(TBOX)) return true;
+      }
+      return false;
+    };
+    root.add(m); out.push(m);
+  });
+  out.grid = grows; return out;
+}
 // Jedna siatka kępek „jeździ” za kamerą: pozycja kępki zawija się w kwadracie (modulo), wysokość terenu
 // i maska (bez dróg, miast, pól, piasku, skał) pochodzą z tekstur – zero pracy procesora na klatkę.
 export function buildGrass(root, map) {
@@ -209,7 +241,6 @@ export function buildGrass(root, map) {
   for (let i = 0; i < 6; i++) { const a = i * 1.047 + R(-0.3, 0.3), w = R(0.03, 0.05), h = R(0.3, 0.62), l = R(0.1, 0.24), ox = Math.cos(a) * 0.12, oz = Math.sin(a) * 0.12, dx = -Math.sin(a) * w, dz = Math.cos(a) * w; pos.push(ox - dx, -0.06, oz - dz, ox + dx, -0.06, oz + dz, ox + Math.cos(a) * l, h, oz + Math.sin(a) * l); col.push(0.60, 0.62, 0.62, 0.60, 0.62, 0.62, 1.32, 1.26, 1.05); for (let q = 0; q < 3; q++) nor.push(0, 1, 0); }
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const off = new Float32Array(N * 4); seed = 31337; for (let i = 0; i < N; i++) { off[i * 4] = rnd() * RANGE; off[i * 4 + 1] = rnd() * RANGE; off[i * 4 + 2] = rnd(); off[i * 4 + 3] = rnd(); }
-  g.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 4)); g.instanceCount = N;
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uSway: SWAY_TIME, uCamPos: CAM_POS, uH: { value: ht }, uMask: { value: mask }, uNoise: { value: noiseTexture() } });
@@ -235,8 +266,7 @@ export function buildGrass(root, map) {
       transformed += vec3(wp.x, gy + (texture2D(uMask, vec2(0.0)).r * 0.0), wp.y);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
-  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; Object.assign(mesh.userData, { noCull: true, noAO: true, dynamic: true });
-  root.add(mesh);
+  const tiles = grassTiles(root, g, mat, off, RANGE, meadowGrid(x, S, H));
   // v75: polne kwiaty między kępkami – ten sam shader i maska; rosną łatami, w czterech kolorach
   const FN = 2600, fp = [], fc = [], fn = [], tri = (a, b, c, q) => { fp.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) { fc.push(...q); fn.push(0, 1, 0); } };
   tri([-0.012, 0, 0], [0.012, 0, 0], [0, 0.42, 0], [-1, 0, 0]); tri([0, 0, -0.012], [0, 0, 0.012], [0, 0.42, 0], [-1, 0, 0]); // -1 = łodyga (zielona)
@@ -244,13 +274,12 @@ export function buildGrass(root, map) {
   { const P = (q) => [Math.cos(q) * 0.026, 0.449, Math.sin(q) * 0.026]; tri(P(0), P(2.09), P(4.19), [-2, 0, 0]); } // środek (żółty)
   const fg = new THREE.InstancedBufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('normal', new THREE.Float32BufferAttribute(fn, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3));
   const fo = new Float32Array(FN * 4); seed = 777; for (let i = 0; i < FN; i++) { fo[i * 4] = rnd() * RANGE; fo[i * 4 + 1] = rnd() * RANGE; fo[i * 4 + 2] = rnd(); fo[i * 4 + 3] = rnd(); }
-  fg.setAttribute('aOff', new THREE.InstancedBufferAttribute(fo, 4)); fg.instanceCount = FN;
   const fm = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   fm.onBeforeCompile = (sh) => { mat.onBeforeCompile(sh); const v = sh.vertexShader, i = v.indexOf('vColor.rgb *= mix(vec3(0.125'), j = v.indexOf(';', i);
     sh.vertexShader = (v.slice(0, i) + `vec3 pet = aOff.z < 0.35 ? vec3(0.86, 0.86, 0.82) : aOff.z < 0.65 ? vec3(0.86, 0.62, 0.05) : aOff.z < 0.85 ? vec3(0.42, 0.24, 0.72) : vec3(0.78, 0.10, 0.06);
         vColor.rgb = vColor.r < -1.5 ? vec3(0.75, 0.50, 0.04) : vColor.r < 0.0 ? vec3(0.10, 0.17, 0.05) : pet` + v.slice(j))
       .replace('float an = aOff.z', 'keep *= step(0.56, texture2D(uNoise, wp / 23.0 + aOff.z * 0.02).r); float an = aOff.z'); };
   fm.customProgramCacheKey = () => 'meadow';
-  const flowers = new THREE.Mesh(fg, fm); flowers.frustumCulled = false; flowers.receiveShadow = true; Object.assign(flowers.userData, { noCull: true, noAO: true, dynamic: true }); root.add(flowers);
-  return { mesh, setCount(f = 1) { g.instanceCount = Math.round(N * f); fg.instanceCount = Math.round(FN * f); flowers.visible = mesh.visible = f > 0; } };
+  tiles.push(...grassTiles(root, fg, fm, fo, RANGE, tiles.grid, 2));
+  return { setCount(f = 1) { for (const t of tiles) { t.geometry.instanceCount = Math.round(t.userData.n * f); t.visible = t.geometry.instanceCount > 0; } } };
 }
