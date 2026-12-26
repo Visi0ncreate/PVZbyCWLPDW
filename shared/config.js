@@ -55,7 +55,7 @@ export const CONFIG = {
 
   // --- Walka / zdrowie ---
   playerHp: 100,
-  hitZones: { head: 2, torso: 1, limb: 0.5 }, // v67: mnożnik obrażeń broni palnej zależnie od miejsca trafienia (limb = ręce i nogi)
+  hitZones: { head: 3, torso: 1, limb: 0.5 }, // v67 (głowa ×3 od v78): mnożnik obrażeń broni palnej zależnie od miejsca trafienia (limb = ręce i nogi)
   viewLagMax: 0.5,        // v67: o tyle sekund najwyżej serwer cofa pieszego do miejsca, w którym widział go strzelający
   thiefDownedSec: 25,     // tyle czasu powalony złodziej czeka na skucie; potem wraca do bazy
   policeDownedSec: 10,    // powalony policjant odradza się w bazie po tym czasie
@@ -77,7 +77,7 @@ export const CONFIG = {
   breakoutRadius: 4,
 
   // --- Misja: robota dla Ślusarza (v11 przewóz busem + v19 łódź, samolot, lądowanie na wieżowcu) ---
-  missionRewardShare: 0.35,     // v19: nagroda za lądowanie na dachu wieżowca = 35% celu złodziei (lootThreshold) + paralotnia
+  missionRewardShare: 0.30,     // v19: nagroda za lądowanie na dachu wieżowca = 30% celu (v80: było 35%) złodziei (lootThreshold) + paralotnia
                                 //   v24: jako GOTÓWKA załogi samolotu (dzielona po równo), nie do sejfu – nie liczy się do celu
   missionStopReward: 15000,     // v24: policjant, który udaremnił misję złodziei (Ślusarz / Artur), dostaje tyle gotówki
   missionStopWindowSec: 120,    // v24: …jeśli w tym czasie przed porażką misji uderzył jej pojazd albo powalił złodzieja z misji

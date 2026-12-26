@@ -186,9 +186,9 @@ export class Hud {
       if (ms.sg === 2 && !pol) { const [bx, by] = P(MS.boat.x, MS.boat.z); if (inView(bx, by)) upright(bx, by, () => waypoint(ctx, k, '#f59e0b', now)); const [cx, cy] = P(MS.dock.x, MS.dock.z); if (inView(cx, cy)) upright(cx, cy, () => waypoint(ctx, k, '#22c55e', now)); }
       for (const id of [ms.bid, ms.pid]) { const vv = id != null ? g.vehicles.get(id) : null; if (!vv) continue; const [vx, vy] = P(vv.x, vv.z); if (inView(vx, vy)) { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
-    // v19b: cel lądowania – wyższy wieżowiec (Wieża Zachodnia), zawsze zaznaczony dla złodziei
-    if (MS && MS.towers && team === 'thieves') {
-      const T = MS.towers[MS.target ?? 0], hot = !!(ms && ms.st && ms.sg === 3);
+    // v19b: cel lądowania – wyższy wieżowiec (Wieża Zachodnia); v80: tylko w trakcie misji z samolotem
+    if (MS && MS.towers && team === 'thieves' && ms && ms.st) {
+      const T = MS.towers[MS.target ?? 0], hot = ms.sg === 3;
       const [tx, ty] = P(T.x, T.z);
       if (inView(tx, ty)) upright(tx, ty, () => {
         const r = (full ? 11 : 8) * k * (hot ? 1 + 0.18 * Math.sin(now * 5) : 1);
@@ -392,16 +392,16 @@ export class Hud {
     // HP
     const hp = Math.max(0, Math.min(1, mm.hp / 100)); this.css('hpFill', 'transform', `scaleX(${hp})`); this.css('hpGhost', 'transform', `scaleX(${hp})`); // v68: jasny ślad pokazuje, ile właśnie ubyło
     const ar = Math.ceil(mm.ar || 0); // v67: pancerz – wąski niebieski pasek nad zdrowiem
-    this.text('hpText', String(Math.round(mm.hp)));
-    this.cls('arBar', 'none', !ar); this.css('arFill', 'transform', `scaleX(${Math.min(1, ar / ITEM_BY_ID.vest.armor)})`);
-    this.cls('hpBox', 'low', mm.hp < 30);
+    const total = mm.hp + ar; this.text('hpText', String(Math.round(total))); // v78: liczba to zdrowie razem z pancerzem (do 200)
+    this.cls('arBar', 'none', !ar); this.css('arFill', 'transform', `scaleX(${Math.min(1, ar / ITEM_BY_ID.vest.maxArmor)})`);
+    this.cls('hpBox', 'low', total < 30);
     { // v68: stamina
       const M = g.me, k = (M.sta ?? STAMINA.max) / STAMINA.max, t = performance.now(); if (M.noSta) { M.noSta = false; this.noStaT = t + 700; }
       this.css('stFill', 'transform', `scaleX(${k.toFixed(3)})`); this.text('stText', String(Math.round(k * 100))); this.cls('stBar', 'tired', !!M.tired); this.cls('stBar', 'no', t < (this.noStaT || 0));
     }
     this.drawHeat(mm);
-    if (mm.hp + ar < this.lastHp - 0.5) { const v = $('vignette'); v.classList.add('on'); clearTimeout(this._vg); this._vg = setTimeout(() => v.classList.remove('on'), 60); }
-    this.lastHp = mm.hp + ar;
+    if (total < this.lastHp - 0.5) { const v = $('vignette'); v.classList.add('on'); clearTimeout(this._vg); this._vg = setTimeout(() => v.classList.remove('on'), 60); }
+    this.lastHp = total;
     const stun = mm.stun > 0 && mm.st === 'alive';
     this.cls('stunFx', 'hidden', !stun); this.cls('stunChip', 'hidden', !stun);
     if (stun) this.text('stunLeft', mm.stun.toFixed(1) + ' s');

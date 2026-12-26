@@ -357,7 +357,7 @@ export class GameClient {
     const ms = this.snap?.me?.ms || {}, S = this.setup, M = this.map.mission;
     const fmtM = (v) => '$' + Math.round(v).toLocaleString('pl-PL');
     const km = (M.length / 1000).toFixed(1);
-    const reward = S.missionReward ?? Math.round((S.lootThreshold || 100000) * (S.missionRewardShare ?? 0.35));
+    const reward = S.missionReward ?? Math.round((S.lootThreshold || 100000) * (S.missionRewardShare ?? 0.3));
     let status, can = false;
     if (ms.st) status = ms.by === this.myId ? 'To zlecenie już prowadzisz.' : 'Ktoś z twojej drużyny właśnie robi tę robotę – pomóż mu!';
     else if (ms.cd > 0) status = `Następna robota będzie gotowa za ${fmtWait(ms.cd)}.`;
