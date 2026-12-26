@@ -2,6 +2,8 @@
 // materiały przez atmosphere.js), poświaty lamp i aut (dwa obiekty Points) oraz wybór reflektorów i kogutów, które świecą na świat.
 import * as THREE from 'three';
 import { streetPropsOf } from '/shared/street.js';
+import { DAY } from './daytime.js';
+import { DUSK_WINDOWS } from './materials.js';
 import { LIGHTS, BEAMS, LAMP_Y0, LAMP_YK, setLampMap } from './atmosphere.js';
 
 const N = 2048, SODIUM = [1.0, 0.50, 0.17], COLD = [0.62, 0.86, 1.0], WHITE = [1.0, 0.86, 0.66];
@@ -66,11 +68,11 @@ export class LampMap {
 
 // ------------------------------------------------------------------ poświaty
 const VERT = `
-attribute vec4 tint; attribute float size; uniform float uScale; varying vec4 vC; varying float vK;
+attribute vec4 tint; attribute float size; uniform float uScale, uK; varying vec4 vC; varying float vK;
 void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = length(mv.xyz);
   mv.xyz *= 1.0 - min(0.45 / max(d, 0.5), 0.5); // bliżej o 45 cm: klosz nie zasłania własnego światła
-  vC = tint; vK = exp(-d / 420.0) * smoothstep(0.6, 3.0, d) * (1.0 - smoothstep(700.0, 900.0, d));
+  vC = tint; vK = uK * exp(-d / 420.0) * smoothstep(0.6, 3.0, d) * (1.0 - smoothstep(700.0, 900.0, d));
   gl_PointSize = tint.a * vK > 0.002 ? min(size * (1.0 + d * 0.006) * uScale / max(0.5, -mv.z), 420.0) : 0.0; // z daleka szersza – światło rozlewa się we mgle
   gl_Position = projectionMatrix * mv;
 }`;
@@ -88,7 +90,7 @@ class Glow {
     const g = this.g = new THREE.BufferGeometry(), A = (n) => new THREE.BufferAttribute(new Float32Array(max * n), n).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('position', A(3)); g.setAttribute('tint', A(4)); g.setAttribute('size', A(1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
     this.max = max; this.n = 0; this.scene = scene;
-    this.mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { uScale: { value: 600 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { uScale: { value: 600 }, uK: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     this.obj = new THREE.Points(g, this.mat); this.obj.frustumCulled = false; this.obj.renderOrder = 9; this.obj.userData.noAO = true; scene.add(this.obj);
   }
   put(i, x, y, z, c, a, s) { const A = this.g.attributes; A.position.setXYZ(i, x, y, z); A.tint.setXYZW(i, c[0], c[1], c[2], a); A.size.setX(i, s); }
@@ -112,6 +114,11 @@ export class MoodLights {
   lamp(id, on) {
     const k = this.byId.get(id); if (k === undefined) return; this.lampMap.set(k, on, this.renderer);
     const i = this.at.get(k); if (i === undefined) return; const a = this.still.g.attributes.tint; a.setW(i, on ? 1 : 0); a.clearUpdateRanges(); a.addUpdateRange(i * 4, 4); a.needsUpdate = true;
+  }
+  // v84: pora dnia – w dzień latarnie zgaszone, okna prawie ciemne, światła aut bledsze (wołać po update)
+  daylight() {
+    LIGHTS.uLampK.value.z = DAY.lamps; DUSK_WINDOWS.value = DAY.windows; this.still.mat.uniforms.uK.value = DAY.lampGlow; this.still.obj.visible = DAY.lampGlow > 0; this.cars.mat.uniforms.uK.value = DAY.cars;
+    for (const a of LIGHTS.uBeamA.value) a.w *= DAY.cars;
   }
   // list – pojazdy na drodze: { obj, def, on (ktoś jedzie), siren, mine, braking }; t – czas do migania kogutów
   update(cam, t, list) {

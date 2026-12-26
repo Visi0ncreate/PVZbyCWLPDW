@@ -11,17 +11,17 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 
 export { QUALITY, QUALITY_PL, getQuality, getQualityMode, setQualityMode } from './perf.js';
 import { presetFor, gfxFlags } from './perf.js';
-import { SUN_DIR } from './atmosphere.js';
+import { DAY } from './daytime.js';
 import { RAIN } from './rain.js';
 
 // v52: scena (i mapa cieni) rysowana jest RAZ na klatkę. Cieniowanie otoczenia liczy się z głębi tej samej klatki, w połowie
 // rozdzielczości, a cieniowanie, poświata, mapowanie tonów i korekcja kolorów to jeden końcowy przebieg na ekran.
 // Korekcja: trochę więcej nasycenia i kontrastu + delikatna winieta.
 const FinalShader = {
-  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, tAO: { value: null }, tBloom: { value: null }, tRays: { value: null }, texel: { value: new THREE.Vector2(1, 1) }, rays: { value: 0 }, aoSize: { value: new THREE.Vector2(1, 1) }, near: { value: 0.1 }, far: { value: 1000 },
+  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, tAO: { value: null }, tBloom: { value: null }, tRays: { value: null }, texel: { value: new THREE.Vector2(1, 1) }, rays: { value: 0 }, raysCol: { value: new THREE.Color(1, 0.56, 0.3) }, aoSize: { value: new THREE.Vector2(1, 1) }, near: { value: 0.1 }, far: { value: 1000 },
     toneMappingExposure: { value: 1 }, aoIntensity: { value: 0.85 }, saturation: { value: 0.80 }, contrast: { value: 1.10 }, vignette: { value: 0.40 }, grain: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse, tAO, tBloom, tRays; uniform vec2 texel; uniform float rays; uniform highp sampler2D tDepth; uniform vec2 aoSize; uniform float near, far, aoIntensity, saturation, contrast, vignette, grain; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse, tAO, tBloom, tRays; uniform vec2 texel; uniform float rays; uniform vec3 raysCol; uniform highp sampler2D tDepth; uniform vec2 aoSize; uniform float near, far, aoIntensity, saturation, contrast, vignette, grain; varying vec2 vUv;
     #include <tonemapping_pars_fragment>
     #ifdef USE_AO
     float viewDepth(vec2 uv){ return near * far / (far - texture2D(tDepth, uv).x * (far - near)); }
@@ -44,7 +44,7 @@ const FinalShader = {
       c += texture2D(tBloom, vUv).rgb;
       #endif
       #ifdef USE_RAYS
-      c += vec3(1.0, 0.56, 0.30) * texture2D(tRays, vUv).r * rays * (1.0 - 0.5 * min(1.0, dot(c, vec3(0.33))));
+      c += raysCol * texture2D(tRays, vUv).r * rays * (1.0 - 0.5 * min(1.0, dot(c, vec3(0.33))));
       #endif
       c = sRGBTransferOETF(vec4(NeutralToneMapping(c), 1.0)).rgb;
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -154,9 +154,9 @@ export class PostFX {
     if (this.ao) { this.ao.render(r, null, this.target); u.tAO.value = this.ao.gtaoMap; u.tDepth.value = this.target.depthTexture; u.near.value = this.camera.near; u.far.value = this.camera.far; }
     if (this.bloom) u.tBloom.value = this.bloom.run(r, this.target.texture);
     if (this.rays) { // tylko gdy słońce jest na ekranie albo tuż za brzegiem; siła zmienia się płynnie
-      const c = this.camera, p = SUN_P.copy(SUN_DIR).multiplyScalar(1000).add(c.position).project(c), front = c.getWorldDirection(SUN_F).dot(SUN_DIR);
+      const c = this.camera, p = SUN_P.copy(DAY.dir).multiplyScalar(1000).add(c.position).project(c), front = c.getWorldDirection(SUN_F).dot(DAY.dir);
       const k = front <= 0 ? 0 : THREE.MathUtils.smoothstep(front, 0.35, 0.75) * (1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(p.x), Math.abs(p.y)), 1, 1.6)) * (1 - RAIN.value);
-      u.rays.value = k * 0.24;
+      u.rays.value = k * 0.24; u.raysCol.value.copy(DAY.rays);
       if (k > 0.001) { const q = this.rays.uniforms; q.tDiffuse.value = this.target.texture; q.tDepth.value = this.target.depthTexture; q.sun.value.set(p.x / 2 + 0.5, p.y / 2 + 0.5); q.aspect.value = c.aspect; this.quad.material = this.rays; r.setRenderTarget(this.raysT); this.quad.render(r); }
       u.tRays.value = this.raysT.texture;
     }
