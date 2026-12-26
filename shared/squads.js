@@ -13,5 +13,7 @@ export const targetOf = (map, job) => (/^t\d+$/.test(job) ? map.targets[+job.sli
 export const jobOk = (map, job) => typeof job === 'string' && (Object.hasOwn(BY_ID, job) ? !!BY_ID[job].at(map) : job === 'jeweler' ? !!map.jeweler : !!targetOf(map, job));
 export const jobName = (map, job) => (BY_ID[job]?.name || (job === 'jeweler' ? 'Jubiler' : targetOf(map, job)?.name) || '?');
 export const jobSpot = (map, job) => (BY_ID[job] ? BY_ID[job].at(map) : job === 'jeweler' ? map.jeweler : targetOf(map, job)) || null;
+// Promień koła wokół szefa: w misji większy niż przy napadzie (v77). cfg – CONFIG albo setup u klienta.
+export const circleR = (cfg, job) => (isMission(job) ? cfg.squadMissionRadius : cfg.squadRadius);
 // Ile razy większy jest łup z napadu, gdy robi go n osób.
 export const lootMul = (table, n) => table[Math.max(1, Math.min(table.length - 1, n))] || 1;

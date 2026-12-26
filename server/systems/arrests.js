@@ -201,7 +201,7 @@ export function update(g, now) {
     for (const q of g.players.values()) {
       if (q.team !== TEAMS.THIEVES || q.state === 'jailed' || !q.connected) continue;
       if (dist(q.x, q.z, v.x, v.z) <= g.cfg.spotlightRadius + va * 0.15) {
-        if (q.spottedUntil < now) g.notifyTeam(TEAMS.POLICE, { kind: 'spot', text: `Reflektor: widać ${q.name}!`, ...(heat.level(q) ? { x: q.x, z: q.z } : null), pid: q.id, ttl: 6 });
+        if (q.spottedUntil < now) g.notifyTeam(TEAMS.POLICE, { kind: 'spot', text: `Reflektor: widać ${q.name}!`, x: q.x, z: q.z, pid: q.id, ttl: 6 });
         q.spottedUntil = now + 4;
       }
     }

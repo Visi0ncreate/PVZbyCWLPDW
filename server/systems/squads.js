@@ -7,7 +7,7 @@
 // S = { id, side, boss, m: Set graczy, job, on: trwa, at, no: numer misji, inv: gracz → do kiedy ważne, out: gracz → do kiedy ma wrócić, life }
 import { TEAMS } from '../../shared/config.js';
 import { dist } from '../../shared/geom.js';
-import { isMission, jobOk, jobName, lootMul } from '../../shared/squads.js';
+import { isMission, jobOk, jobName, lootMul, circleR } from '../../shared/squads.js';
 
 export function init(g) { g.squads = new Map(); g.squadNo = 0; }
 const busy = (M) => !!M && (M.state === 'active' || M.state === 'return');
@@ -65,7 +65,7 @@ function begin(g, S) {
   for (const id of S.m) if (id !== S.boss) gather(g, S, id);
 }
 // Kto zaczyna daleko od szefa, ma więcej czasu na dojazd niż ktoś, kto z koła wyszedł.
-function gather(g, S, id) { const q = g.players.get(id); if (!inCircle(g, S, q)) S.out.set(id, g.now + g.cfg.squadGatherSec); }
+function gather(g, S, id) { const q = g.players.get(id); if (!q || inCircle(g, S, q)) return; S.out.set(id, g.now + g.cfg.squadGatherSec); if (circleOn(g, S)) say(g, q, `Szef jest daleko. Masz ${g.cfg.squadGatherSec} s na dojazd do białego koła, inaczej wypadasz z ekipy.`, 'warn', 20); }
 
 // ---------------------------------------------------------------- nagroda za misję
 // Całą nagrodę dostaje szef misji, w gotówce. by = kto właśnie kończy zlecenie (gdy misja nie ma już ekipy).
@@ -161,14 +161,14 @@ function heir(g, S, force = false) {
 
 // ---------------------------------------------------------------- koło wokół szefa
 export function circleOn(g, S) { return S.on && S.m.size > 1 && !(S.job === 'mission' && g.mission.stage === 'plane'); } // samolot ma dwa miejsca – reszta i tak nie nadąży
-function inCircle(g, S, q) { const b = g.players.get(S.boss); return !!q && !!b && dist(q.x, q.z, b.x, b.z) <= g.cfg.squadRadius; }
+function inCircle(g, S, q) { const b = g.players.get(S.boss); return !!q && !!b && dist(q.x, q.z, b.x, b.z) <= circleR(g.cfg, S.job); }
 function watch(g, S, now, dt) {
   if (!circleOn(g, S)) { S.out.clear(); return; }
   for (const id of [...S.m]) {
     const q = g.players.get(id); if (!q || id === S.boss || !S.m.has(id)) continue;
     if (inCircle(g, S, q)) { if (S.out.delete(id)) say(g, q, 'Jesteś z powrotem w kole ekipy.'); continue; }
     const until = S.out.get(id);
-    if (until == null) { S.out.set(id, now + g.cfg.squadReturnSec); say(g, q, `Jesteś poza kołem szefa! Wróć w ${g.cfg.squadReturnSec} s, inaczej wypadasz z ekipy.`, 'warn'); } else if (q.state === 'downed') S.out.set(id, until + dt); // powalony nie ma jak wrócić
+    if (until == null) { S.out.set(id, now + g.cfg.squadReturnSec); say(g, q, `Jesteś poza kołem szefa! Wróć w ${g.cfg.squadReturnSec} s, inaczej wypadasz z ekipy.`, 'warn', g.cfg.squadReturnSec); } else if (q.state === 'downed') S.out.set(id, until + dt); // powalony nie ma jak wrócić
     else if (now >= until) {
       say(g, q, 'Za długo poza kołem. Wypadasz z ekipy.', 'heistFail');
       remove(g, S, id); all(g, S, `${q.name} wypada z ekipy (za daleko od szefa).`, 'warn');

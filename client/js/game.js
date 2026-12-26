@@ -63,7 +63,6 @@ import { Wrecks } from './wreck.js';
 import { RotexClient } from './rotex.js';
 import { KombajnClient } from './kombajn.js';
 import { Laptop } from './laptop.js'; // v74
-import { SquadRing } from './squadRing.js';
 
 const SEND_HZ = 20;
 const $ = (id) => document.getElementById(id);
@@ -71,7 +70,7 @@ const $ = (id) => document.getElementById(id);
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _s = { x: 0, y: 0, z: 0, yaw: 0 };
 const _s3 = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(); // v27: wychylenie przez okno
 const TRACERS = 24;
-const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'], DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb', 'wl', 'sq']; // jak w server/game.js
+const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'], DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb', 'sq']; // jak w server/game.js
 // Animacja postaci i pojazdów rzadziej z daleka: [odległość, odstęp między aktualizacjami w s]
 const ANIM_LOD = [[30, 0], [70, 1 / 30], [120, 1 / 15], [Infinity, 1 / 8]];
 const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; return 1 / 8; };
@@ -111,7 +110,7 @@ export class GameClient {
     this.shop = new Shop(this);
     this.inv = new Inventory(this);
     this.inv.sendSavedLayout();
-    this.laptop = new Laptop(this); this.squadRing = new SquadRing(this.scene, this.surfaceY); // v74
+    this.laptop = new Laptop(this); // v74
     this.bindInput();
     this.lastFrame = performance.now();
     this.loop = this.loop.bind(this);
@@ -1485,7 +1484,6 @@ export class GameClient {
       const want = d0 < 14 ? Math.atan2(this.me.x - n.obj.position.x, this.me.z - n.obj.position.z) : n.b.npc.yaw; n.obj.rotation.y += wrapAngle(want - n.obj.rotation.y) * Math.min(1, dt * 4); }
 
     this.updateMissionMarkers(now);
-    this.squadRing.update(this.laptop.circle(), now, this.snap.me.so != null); // v74
     this.volcano.update(dt, now);
     this.lysy.update(dt, now);
     this.jeweler.update(dt, now);

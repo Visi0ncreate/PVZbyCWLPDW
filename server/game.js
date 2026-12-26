@@ -144,7 +144,7 @@ export class Game {
       tuning: {}, tuneSpent: 0, activeVehicle: null, vehicleReadyAt: 0,
       lastMoveAt: this.now, tpSeq: 0,
       chaseUntil: 0, spottedUntil: 0, flaggedUntil: 0,
-      heat: 0, heatIn: 0, heatAt: -99, ping: null, // v69: obława
+      heat: 0, heatIn: 0, heatAt: -99, // v69: obława
       lastRam: new Map(),
     };
     for (const it of STARTER_ITEMS[team] || []) { inventory.addItem(p, it); if (WEAPON_BY_ID[it]) p.issued.add(it); }
@@ -593,7 +593,6 @@ export class Game {
   }
 
   snapshotFor(p, common) {
-    const cop = p.team === TEAMS.POLICE && !this.cfg.crews;
     const w = {}, rival = crews.snapshot(this, p) || {}; // v48: misje, które robi teraz inna ekipa
     for (const [id, a] of Object.entries(p.weapons)) w[id] = [a.mag, WEAPON_BY_ID[id].infiniteReserve ? -1 : a.reserve];
     const team = [...this.players.values()].filter((q) => this.same(q, p));
@@ -615,7 +614,7 @@ export class Game {
         eb: this.enemyBaseAccess(p), ms: rival.mission >= 0 ? { st: 0, cd: 0 } : mission.snapshot(this, p), vm: rival.volcano >= 0 ? { cd: 0 } : volcano.snapshot(this, p), rx: rival.rotex >= 0 ? { cd: 0 } : rotex.snapshot(this, p), kb: rival.kombajn >= 0 ? {} : kombajn.snapshot(this, p), mb: this.cfg.crews ? rival : undefined, lt: lysy.copCanClaim(this, p) ? 1 : undefined,
         disc: p.team === TEAMS.THIEVES && this.discounts[p.crew ?? 0] ? this.discounts[p.crew ?? 0] : undefined,
         sq: squads.snapshot(this, p), so: squads.outLeft(this, p), // v74: moja ekipa, zaproszenia, zajęte zlecenia; sekundy na powrót do koła
-        ht: p.team === TEAMS.THIEVES ? r2(p.heat) : undefined, wl: cop ? heat.wantedList(this) : undefined, // v69: obława – mój pasek / dla policji lista poszukiwanych
+        ht: this.cfg.crews && p.team === TEAMS.THIEVES ? r2(p.heat) : undefined, // v69: obława – mój pasek (tylko tryb 2)
         seq: p.tpSeq, salaryIn: p.team === TEAMS.POLICE ? Math.max(0, Math.ceil(this.nextSalaryAt - this.now)) : undefined,
         bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q), left: q.jailUntil ? Math.max(0, Math.ceil(q.jailUntil - this.now)) : -1 })) : undefined,
       },
@@ -661,7 +660,7 @@ export class Game {
       rotexReward: Math.round(c.lootThreshold * c.rotexRewardShare), rotexSilentBonus: c.rotexSilentBonus, rotexUnpackSec: c.rotexUnpackSec, rotexCircleR: c.rotexCircleR, rotexCaptureSec: c.rotexCaptureSec, rotexCaptureReward: c.rotexCaptureReward, // v29
       lysyReward: Math.round(c.lootThreshold * c.lysyRewardShare), missionStopReward: c.missionStopReward, lysyHangSec: c.lysyHangSec, lysyTearSec: c.lysyTearSec,
       jewelerCrateValue: c.jewelerCrateValue, jewelerCrateHits: c.jewelerCrateHits, jewelerLaserDamage: c.jewelerLaserDamage, jewelerRestockSec: c.jewelerRestockSec, fallDeathHeight: c.fallDeathHeight,
-      squadMax: c.squadMax, squadLoot: c.squadLoot, squadRadius: c.squadRadius, squadReturnSec: c.squadReturnSec, heistLoot: { shop: c.lootShop, pawn: c.lootPawn, fuel: c.lootFuel, store: c.lootStore }, // v74
+      squadMax: c.squadMax, squadLoot: c.squadLoot, squadRadius: c.squadRadius, squadMissionRadius: c.squadMissionRadius, squadReturnSec: c.squadReturnSec, heistLoot: { shop: c.lootShop, pawn: c.lootPawn, fuel: c.lootFuel, store: c.lootStore }, // v74
       kombajnLockSec: c.kombajnLockSec, // v44
       breakoutSec: c.breakoutSec, breakoutRadius: c.breakoutRadius, lockpickFactor: c.lockpickFactor,
       players: [...this.players.values()].filter((p) => !p.npc).map((p) => ({ id: p.id, name: p.name, team: p.team, crew: p.crew ?? undefined })),
@@ -676,7 +675,7 @@ export const VEHICLE_SEND_RANGE = 700;
 // v50: miejsca zostają na swoich numerach (pusty fotel = null), bez pustych na końcu
 const trimSeats = (o) => { let n = o.length; while (n && !o[n - 1]) n--; return o.slice(0, n); };
 const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'];
-const DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb', 'wl', 'sq'];
+const DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb', 'sq'];
 function omitSame(obj, k, last) {
   const j = JSON.stringify(obj[k]) ?? 'u';
   if (last[k] === j) { delete obj[k]; return; }

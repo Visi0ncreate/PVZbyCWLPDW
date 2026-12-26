@@ -484,6 +484,12 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v77 – obława tylko w trybie 2, większe koło ekipy
+
+- **Obława** działa tylko w trybie 2 (ekipy złodziei). W trybie 1 (Zamiana stron) nie ma paska ani kół obławy, a policja widzi złodzieja na mapie jak przed v69: z odległości do 60 m i gdy oświetli go reflektor helikoptera. Zgłoszenia o napadach, misjach i fotoradary działają jak dotąd.
+- **Białe koło ekipy** ma w misji 250 m (`squadMissionRadius`), przy napadzie nadal 120 m (`squadRadius`). Widać je tylko na minimapie i na mapie, na ziemi już nie.
+- **Wyjście z obszaru:** wpis pod minimapą, widoczny przez cały czas na powrót (15 s). Taki sam dostaje ktoś, kto dołącza z daleka i ma 60 s na dojazd.
+
 ### Nowości v77 – równe paski zdrowia, pancerza i staminy
 
 - Układ w lewym dolnym rogu ze szkicu Patryka: wąski pasek pancerza nad zdrowiem (bez pancerza pusty), pod nimi stamina, liczby po prawej przy zdrowiu i staminie.
@@ -512,7 +518,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Ekipa:** misję bierze się tylko u zleceniodawcy (NPC). Od razu pojawia się w laptopie, a kto ją wziął, zostaje szefem i może zaprosić kolegów także w trakcie (do 5 osób, zaproszenie ważne 60 s). Napad szef wybiera w laptopie. Reszta drużyny nie zacznie tego zlecenia ani nie wsiądzie do jego pojazdów. W trybie 2 zlecenie blokuje się tylko dla własnej ekipy, konkurencja ściga się jak dawniej.
 - **Napady:** 2 / 3 / 4 / 5 osób = łup ×1,15 / ×1,25 / ×1,40 / ×1,50, dzielony po równo. Liczą się osoby w kole w chwili zakończenia napadu, a ekipę zbiera się przed nim. U jubilera premię wypłaca lombard. Misje nie mają mnożnika.
 - **Nagroda za misję:** całość dostaje szef misji, w gotówce, którą trzeba donieść do sejfu (`payBoss` w `server/systems/squads.js`). To także pieniądze i traktor od Łysego (szef odbiera je sam) oraz cały łup z domku. Paralotnie u Rybaka dostaje załoga, a zniżka za Artura działa dla całej drużyny. Gdy szefem zostaje ktoś inny, nagroda należy do niego.
-- **Białe koło:** 120 m wokół szefa, gdy w trwającym zleceniu są co najmniej 2 osoby; widać sam brzeg w świecie (`squadRing.js`), na minimapie i na mapie. Kto wyjdzie, ma 15 s na powrót (60 s na pierwszy dojazd), potem wypada z ekipy. Gdy szef zginie, trafi do aresztu albo się rozłączy, dowodzi następna osoba. Koło nie działa w locie samolotem u Rybaka (2 miejsca).
+- **Białe koło:** (rozmiar i widoczność zmienia v77) 120 m wokół szefa, gdy w trwającym zleceniu są co najmniej 2 osoby; widać sam brzeg na minimapie i na mapie. Kto wyjdzie, ma 15 s na powrót (60 s na pierwszy dojazd), potem wypada z ekipy. Gdy szef zginie, trafi do aresztu albo się rozłączy, dowodzi następna osoba. Koło nie działa w locie samolotem u Rybaka (2 miejsca).
 - **Koniec:** po skończonym zleceniu ekipa się rozpada. Przerwany napad można powtórzyć tą samą ekipą. Liczby: `squad*` w `shared/config.js`, zasady: `server/systems/squads.js`, testy: `tests/v74-laptop-ekipy.test.js`.
 
 ### Nowości v73 – realistyczne dźwięki
@@ -629,7 +635,7 @@ Każdy złodziej ma własny pasek obławy 0–5 (fioletowy, pod minimapą). Pase
 
 - **Co podnosi:** mały napad 1 (alarm 0,6 + ucieczka z łupem 0,4), lombard i stacja 1,5, jubiler 1 za alarm i 0,2 za gablotę, misja 1 przy zgłoszeniu i 1 za sukces, plakat Łysego 0,4, powalenie policjanta 1,5 (plus do 0,5 za rany), rywala z innej ekipy 0,75, potrącenie przechodnia 0,3, odbicie z aresztu 1.
 - **Kiedy maleje:** poza pościgiem, 8 s po ostatnim przestępstwie, jeden poziom na 40 s. W trakcie zgłoszonego napadu i w zgłoszonym pojeździe z misji stoi. Areszt i eliminacja zerują pasek.
-- **Tryb 1:** na poziomie 0 policja nie widzi złodzieja na mapie wcale (także z bliska i w reflektorze). Na poziomach 1–4 dostaje koło, w którym jest złodziej: co 45 / 30 / 18 / 8 s, promień 180 / 120 / 70 / 30 m. Na poziomie 5 widzi go cały czas. Zgłoszenia o napadach, misjach i fotoradary działają jak dotąd.
+- **Tryb 1:** od v77 bez obławy.
 - **Tryb 2:** policja NPC nie rusza złodzieja z poziomem 0. Wyżej ściga go najwyżej 1 / 2 / 3 / 4 / 6 patroli, które coraz później odpuszczają (8–30 s bez kontaktu) i celniej strzelają. Na poziomach 4 i 5 centrala sama wysyła patrole tam, gdzie jest złodziej.
 - Pod minimapą nie ma już nazwy miejsca i wysokości n.p.m. (miejsca są podpisane na samej mapie).
 - Testy: `tests/v69-oblawa.test.js`.
