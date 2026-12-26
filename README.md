@@ -490,6 +490,14 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Drewno, blacha, beton, plastik:** pozostałe proste bryły świata (stacja paliw, otoczenie latarni, farma, bramy, ronda, lotnisko…) dostają fakturę dobraną z koloru, z lekką wypukłością (`client/js/surfaces.js`). Własną można podać w `userData.surf` bryły.
 - Wymiary i hitboxy bez zmian. Na ulicach miast ok. 1–4% więcej trójkątów i 2 wywołania rysowania więcej. Testy: `tests/v81-dodatki.test.js`.
 
+### Nowości v79 – ładniejsze tło menu i lobby
+
+- **Obrazy od nowa** (`client/dev/menu-tlo.html`, render: `tools/menu/render.cjs`, 2560 × 1440): ta sama scena pościgu, ale w oknach palą się światła (zasłony, rolety), witryny i szyldy świecą, a mokra jezdnia odbija ulicę: w kałużach prawie jak lustro, poza nimi miękkimi smugami.
+- **Światło:** otoczenie odbijane w lakierze i szybach jest zdjęte z tej samej ulicy, każda postać ma światło z przodu i czerwono-niebieski kontur, dochodzi cień w zakamarkach (GTAO), snopy latarni i reflektorów, lekko nieostra dal i korekcja kolorów.
+- **Więcej się dzieje:** dwóch złodziei, policjanci w różnych pozach (jeden celuje oburącz), policyjny motocykl, kolejne radiowozy, przechodnie, pachołki, dym spod kół, para ze studzienki, krople i kręgi na wodzie. Przedmioty są w zaciśniętych dłoniach, tym samym chwytem co w grze.
+- **Cienie i faktury:** długie cienie w stronę kamery od świateł zza radiowozów, osobne cienie od syren i reflektorów; splot tkanin na ubraniach i ziarno asfaltu liczone w shaderze (tylko na tych obrazach, gra bez zmian).
+- **Szyldy sklepów w grze:** dłuższe angielskie napisy (np. „HOME ELECTRONICS”) mieszczą się na tablicy.
+
 ### Nowości v78 – drugi pancerz i mocniejsze trafienia w głowę
 
 - **Drugi pancerz:** każdy zakup u kwatermistrza lub magazyniera (2000 $) dodaje 50, najwyżej do 100 (`armor` i `maxArmor` w `shared/items.js`). Razem ze zdrowiem to 200 HP. Zużyty pancerz dokupuje się tak samo; ponad 100 nic nie przechodzi.
