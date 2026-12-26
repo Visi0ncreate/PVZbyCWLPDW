@@ -494,6 +494,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 
 - **Listopadowy zmierzch:** ciężkie chmury, rdzawa łuna nisko nad horyzontem, zimna mgła przy ziemi, wyblakłe kolory. Barwy zostają tam, gdzie coś świeci albo ostrzega. Kolory nieba i mgły: `client/js/sky.js`, `client/js/atmosphere.js`; korekcja, winieta i ziarno: `client/js/postfx.js`.
 - **Światła ludzi** (`client/js/moodLight.js`): latarnie, reflektory, tylne światła i koguty naprawdę oświetlają otoczenie. Latarnie są zapisane w jednej teksturze dla całej wyspy, ruchome światła (do 5 naraz) to wspólne uniformy, więc nie ma setek lamp three.js. Przewrócona latarnia gaśnie. W części okien i witryn świeci się zza zasłon (bez pokoi w środku).
+- **Światła aut:** świecą same klosze lamp (`lampMaterial` w `client/js/assets.js`), a snopy wychodzą osobno z lewego i prawego reflektora; miejsce lamp czytane jest z modelu. Poświaty w powietrzu widać tylko z daleka (od 55 m).
 - **Mokre ulice:** kałuże odbijają latarnie także bez deszczu (`DAMP` w `client/js/rain.js`). To tylko wygląd, przyczepność bez zmian.
 - **Kruki i liście** (`client/js/gloomLife.js`): stada krążą nad miastami, pojedyncze siedzą na latarniach i zrywają się, gdy ktoś podejdzie; wiatr niesie zeschłe liście.
 - Tło menu zostaje ze swoją nocą (`clearAir()` w `client/dev/menu-tlo.html`). Testy: `tests/v83-klimat.test.js`.
