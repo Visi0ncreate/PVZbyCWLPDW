@@ -1,34 +1,34 @@
 /* v74: laptop złodzieja [X] i pasek ekipy na ekranie gry. Kolory zależą od pory dnia (data-theme), tapety i wybranego koloru (--ac). */
-#laptop { --ac: #ffb02e; position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(4, 6, 12, .58); font-family: var(--body); color: var(--ink); perspective: 1800px;
-  --ink: #eef0fa; --dim: #a3a8c6; --pane: rgba(20, 19, 38, .95); --card: rgba(255, 255, 255, .055); --card2: rgba(255, 255, 255, .1); --edge: rgba(255, 255, 255, .11); --acText: var(--ac); --onAc: #17131f; --bad: #ff7a86; --good: #5fdd9d;
-  --sky: #171433; --glow: #4a2a5e; --far: #241d45; --near: #110e26; --win: #ffc766; --orb: #f4efdc; }
-#laptop[data-theme="dzien"] { --ink: #1c2236; --dim: #57607c; --pane: rgba(249, 250, 253, .96); --card: rgba(28, 40, 78, .055); --card2: rgba(28, 40, 78, .11); --edge: rgba(28, 40, 78, .15); --acText: color-mix(in srgb, var(--ac) 50%, #14182b); --bad: #b3203a; --good: #0f7a48;
-  --sky: #8fc7f2; --glow: #fbe7c6; --far: #8fa9cb; --near: #57729c; --win: #dcecfb; --orb: #fff6cf; }
+#laptop { --ac: #e0bb8a; position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(5, 6, 8, .58); font-family: var(--body); color: var(--ink); perspective: 1800px;
+  --ink: #ececf0; --dim: #a7a9b5; --pane: rgba(21, 21, 29, .95); --card: rgba(255, 255, 255, .055); --card2: rgba(255, 255, 255, .1); --edge: rgba(255, 255, 255, .11); --acText: var(--ac); --onAc: #16141a; --bad: #df9195; --good: #9bcfb0;
+  --sky: #181824; --glow: #41354a; --far: #242233; --near: #11111b; --win: #e8cda3; --orb: #efede4; }
+#laptop[data-theme="dzien"] { --ink: #20232b; --dim: #5d616b; --pane: rgba(236, 237, 238, .96); --card: rgba(36, 42, 58, .055); --card2: rgba(36, 42, 58, .11); --edge: rgba(36, 42, 58, .15); --acText: color-mix(in srgb, var(--ac) 50%, #171921); --bad: #96484c; --good: #4b7159;
+  --sky: #afc3d3; --glow: #f2e8d9; --far: #9ea8b5; --near: #677282; --win: #e4ebf0; --orb: #f1eddb; }
 #laptop h2, #laptop h3 { font: italic 700 26px/1 var(--head); margin: 0; letter-spacing: .2px; text-transform: none; } #laptop h3 { font-size: 19px; }
 #laptop p { margin: 0; } #laptop button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
 #laptop svg { width: 1.2em; height: 1.2em; flex: none; } #laptop svg path { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- obudowa ---------- */
 .lp-case { --w: min(1260px, 95vw, calc((100vh - 74px) * 1.62)); width: var(--w); animation: lpUp .32s cubic-bezier(.2, .8, .3, 1) both; }
-.lp-lid { position: relative; padding: 20px 14px 14px; border-radius: 22px 22px 6px 6px; background: linear-gradient(180deg, #2c2f38, #15171d); box-shadow: inset 0 0 0 1.5px #474c59, 0 30px 80px rgba(0, 0, 0, .6); transform-origin: 50% 100%; animation: lpLid .38s cubic-bezier(.2, .8, .3, 1) both; }
-.lp-cam { position: absolute; top: 7px; left: 50%; width: 7px; height: 7px; margin-left: -3px; border-radius: 50%; background: #0a0b10; box-shadow: inset 0 0 0 1.5px #3b4356; }
+.lp-lid { position: relative; padding: 20px 14px 14px; border-radius: 22px 22px 6px 6px; background: linear-gradient(180deg, #2e2f33, #16171a); box-shadow: inset 0 0 0 1.5px #4a4c51, 0 30px 80px rgba(0, 0, 0, .6); transform-origin: 50% 100%; animation: lpLid .38s cubic-bezier(.2, .8, .3, 1) both; }
+.lp-cam { position: absolute; top: 7px; left: 50%; width: 7px; height: 7px; margin-left: -3px; border-radius: 50%; background: #0b0b0d; box-shadow: inset 0 0 0 1.5px #40434a; }
 .lp-screen { position: relative; aspect-ratio: 1.68; border-radius: 7px; overflow: hidden; display: flex; flex-direction: column; background: var(--sky); }
-.lp-base { position: relative; height: 18px; margin: 0 -3.2%; border-radius: 3px 3px 16px 16px; background: linear-gradient(180deg, #5b606d, #2a2d36 45%, #16181d); } .lp-base i { position: absolute; left: 50%; top: 0; width: 15%; height: 7px; margin-left: -7.5%; border-radius: 0 0 9px 9px; background: #1a1c22; }
+.lp-base { position: relative; height: 18px; margin: 0 -3.2%; border-radius: 3px 3px 16px 16px; background: linear-gradient(180deg, #5e6065, #2c2d31 45%, #17181a); } .lp-base i { position: absolute; left: 50%; top: 0; width: 15%; height: 7px; margin-left: -7.5%; border-radius: 0 0 9px 9px; background: #1b1c1f; }
 @keyframes lpUp { from { opacity: 0; transform: translateY(40px); } } @keyframes lpLid { from { transform: rotateX(-62deg); } }
 
 /* ---------- tapeta ---------- */
 #laptop .lp-wall { position: absolute; inset: 0; width: 100%; height: 100%; }
 #laptop svg [class^="w-"] { transition: fill .6s, transform .8s, opacity .6s; stroke: none; }
 #laptop svg .w-sky { fill: var(--sky); } .w-g0 { stop-color: var(--glow); stop-opacity: 0; } .w-g1 { stop-color: var(--glow); } #laptop svg .w-orb { fill: var(--orb); } #laptop svg .w-far { fill: var(--far); } #laptop svg .w-near { fill: var(--near); } #laptop svg .w-win { fill: var(--win); }
-.w-stars { fill: #fff; opacity: .8; } #laptop[data-theme="dzien"] .w-stars { opacity: 0; } #laptop[data-theme="noc"] .w-orb { transform: translate(-30px, -34px); }
-#laptop svg .w-lava { fill: #ff6a3d; } #laptop svg .w-shine { fill: var(--orb); opacity: .55; } #laptop svg .w-boat { fill: var(--far); }
+.w-stars { fill: #eeece6; opacity: .8; } #laptop[data-theme="dzien"] .w-stars { opacity: 0; } #laptop[data-theme="noc"] .w-orb { transform: translate(-30px, -34px); }
+#laptop svg .w-lava { fill: #db866d; } #laptop svg .w-shine { fill: var(--orb); opacity: .55; } #laptop svg .w-boat { fill: var(--far); }
 #laptop svg .w-miasto, #laptop svg .w-wulkan, #laptop svg .w-morze { display: none; }
 #laptop[data-wall="miasto"] .lp-wall .w-miasto, #laptop svg[data-w="miasto"] .w-miasto, #laptop[data-wall="wulkan"] .lp-wall .w-wulkan, #laptop svg[data-w="wulkan"] .w-wulkan, #laptop[data-wall="morze"] .lp-wall .w-morze, #laptop svg[data-w="morze"] .w-morze { display: inline; }
 
 /* ---------- pasek i pulpit ---------- */
 .lp-bar { position: relative; display: flex; align-items: center; gap: 18px; height: 40px; padding: 0 8px 0 16px; background: var(--pane); border-bottom: 1px solid var(--edge); font-size: 14px; font-variant-numeric: tabular-nums; }
 .lp-os { font: italic 700 19px/1 var(--head); color: var(--acText); margin-right: auto; } .lp-time { color: var(--dim); } .lp-time b { color: var(--ink); } .lp-cash { font-weight: 700; }
-.lp-bar button { display: grid; place-items: center; width: 34px; height: 30px; border-radius: 7px; font-size: 17px !important; } .lp-bar button:hover { background: var(--card2); } .lp-x-btn:hover { background: #d8344b !important; color: #fff !important; }
+.lp-bar button { display: grid; place-items: center; width: 34px; height: 30px; border-radius: 7px; font-size: 17px !important; } .lp-bar button:hover { background: var(--card2); } .lp-x-btn:hover { background: #b65d61 !important; color: #eeece6 !important; }
 .lp-desk { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 84px minmax(0, 1fr) clamp(236px, 26%, 316px); gap: 12px; padding: 12px; }
 #lpDock { align-self: start; display: grid; gap: 4px; padding: 6px; border-radius: 14px; background: var(--pane); border: 1px solid var(--edge); }
 #lpDock button { display: grid; justify-items: center; gap: 4px; padding: 9px 2px 7px; border-radius: 9px; font-size: 13px; color: var(--dim); } #lpDock svg { font-size: 21px; } #lpDock button:hover { background: var(--card); color: var(--ink); } #laptop #lpDock button.on { background: var(--ac); color: var(--onAc); }
@@ -70,7 +70,7 @@
 
 /* ---------- portfel i wygląd ---------- */
 .lp-money { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .lp-money div { padding: 16px; border-radius: 10px; background: var(--card); } .lp-money span { color: var(--dim); font-size: 14px; } .lp-money b { display: block; font: italic 700 38px/1.1 var(--head); font-variant-numeric: tabular-nums; }
-.lp-heat, .lp-rules { margin-top: 20px; } .lp-heat p { color: var(--dim); } .lp-bars { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 9px 0; } .lp-bars i { height: 13px; background: var(--card2); transform: skewX(-18deg); } .lp-bars .on { background: #a24bff; }
+.lp-heat, .lp-rules { margin-top: 20px; } .lp-heat p { color: var(--dim); } .lp-bars { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 9px 0; } .lp-bars i { height: 13px; background: var(--card2); transform: skewX(-18deg); } .lp-bars .on { background: #9866d9; }
 .lp-rules ul { margin: 8px 0 0; padding-left: 18px; color: var(--dim); line-height: 1.6; font-size: 14.5px; }
 #laptop .lp-look h3 { margin: 20px 0 9px; } #laptop .lp-look h3:first-child { margin-top: 0; }
 .lp-seg { display: inline-flex; padding: 4px; border-radius: 10px; background: var(--card); } .lp-seg button { padding: 8px 18px; border-radius: 7px; } #laptop .lp-seg .on { background: var(--ac); color: var(--onAc); font-weight: 700; }
@@ -78,12 +78,12 @@
 .lp-acc { display: flex; gap: 12px; } .lp-acc button { width: 38px; height: 38px; border-radius: 50%; background: var(--c) !important; } .lp-acc .on { box-shadow: 0 0 0 3px var(--pane), 0 0 0 6px var(--c); }
 
 /* ---------- pierwszy start ---------- */
-.lp-boot { display: none; position: absolute; inset: 0; place-content: center; justify-items: center; gap: 20px; background: #0d0c18; color: #fff; } #laptop.boot .lp-boot { display: grid; animation: lpGone .3s 1s forwards; } .lp-boot b { font: italic 700 46px/1 var(--head); color: var(--ac); } .lp-boot i { width: 190px; height: 4px; border-radius: 2px; background: linear-gradient(var(--ac), var(--ac)) 0 0 / 0 100% no-repeat rgba(255, 255, 255, .14); animation: lpLoad .95s ease-in-out forwards; }
+.lp-boot { display: none; position: absolute; inset: 0; place-content: center; justify-items: center; gap: 20px; background: #0d0d12; color: #eeece6; } #laptop.boot .lp-boot { display: grid; animation: lpGone .3s 1s forwards; } .lp-boot b { font: italic 700 46px/1 var(--head); color: var(--ac); } .lp-boot i { width: 190px; height: 4px; border-radius: 2px; background: linear-gradient(var(--ac), var(--ac)) 0 0 / 0 100% no-repeat rgba(255, 255, 255, .14); animation: lpLoad .95s ease-in-out forwards; }
 @keyframes lpGone { to { opacity: 0; } } @keyframes lpLoad { to { background-size: 100% 100%, auto; } }
 
 /* ---------- pasek na ekranie gry ---------- */
-#squadChip { position: absolute; left: 50%; top: 142px; transform: translateX(-50%); display: grid; justify-items: center; gap: 1px; padding: 6px 20px; color: #fff; font: 700 18px/1.2 'Rajdhani', system-ui, sans-serif; background: rgba(10, 14, 24, .74); border-radius: 8px; text-align: center; } #squadChip small { font-size: 15px; color: #cdd5e6; font-weight: 600; }
-.fe.squad, .fe.squadInvite { border-color: #fff; box-shadow: inset 4px 0 0 #fff; }
+#squadChip { position: absolute; left: 50%; top: 142px; transform: translateX(-50%); display: grid; justify-items: center; gap: 1px; padding: 6px 20px; color: #eeece6; font: 700 18px/1.2 'Rajdhani', system-ui, sans-serif; background: rgba(12, 14, 18, .74); border-radius: 8px; text-align: center; } #squadChip small { font-size: 15px; color: #d2d5db; font-weight: 600; }
+.fe.squad, .fe.squadInvite { border-color: #eeece6; box-shadow: inset 4px 0 0 #eeece6; }
 
 @media (max-width: 980px), (max-height: 600px) { .lp-desk { grid-template-columns: 62px minmax(0, 1fr) 220px; gap: 8px; padding: 8px; } #lpDock span { font-size: 11px; } #lpMain, #lpSide { padding: 12px; } .lp-list li { grid-template-columns: 28px minmax(80px, 1fr) auto auto; } .lp-list .lp-loc { display: none; } .lp-time > span { display: none; } }
 @media (prefers-reduced-motion: reduce) { .lp-case, .lp-lid, .lp-inv, .lp-inv i { animation: none; } #laptop svg [class^="w-"] { transition: none; } }

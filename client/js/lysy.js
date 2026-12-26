@@ -255,8 +255,8 @@ export class LysyClient {
     setCharacterWeapon(o, null); o.add(blobShadow(1, 1));
     o.scale.setScalar(0.935); // pół głowy niższy od zwykłej postaci
     o.position.set(n.x, n.y ?? heightAt(g.map, n.x, n.z), n.z); o.rotation.y = n.yaw;
-    const t1 = textSprite('Łysy', { size: 34, color: '#fca5a5', scale: 0.32 }); t1.position.y = 2.65; o.add(t1);
-    if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.23 }); t2.position.y = 2.1; o.add(t2); }
+    const t1 = textSprite('Łysy', { size: 34, color: '#e5b1b0', scale: 0.32 }); t1.position.y = 2.65; o.add(t1);
+    if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#f1e7bd', scale: 0.23 }); t2.position.y = 2.1; o.add(t2); }
     g.scene.add(o); g.baseNpcs.push({ obj: o, b: { team: 'civ', npc: n } });
     this.npc = o;
   }
@@ -408,7 +408,7 @@ export class LysyClient {
   warPanel() {
     const g = this.g, lc = this.lc; if (!lc.st) return null;
     const n = this.warCount(), S = g.setup;
-    const list = this.LY.boards.map((b) => { const o = lc.k[b.i]; return `<b style="color:${CREWS[o]?.color || '#94a3b8'}">${o === g.crew ? '✓' : o < 0 ? '–' : '✗'}</b> ${b.town}${o >= 0 && o !== g.crew ? ` · <span style="color:${CREWS[o].color}">${CREWS[o].name}</span>` : ''}`; }).join('<br>');
+    const list = this.LY.boards.map((b) => { const o = lc.k[b.i]; return `<b style="color:${CREWS[o]?.pale || '#9ca2aa'}">${o === g.crew ? '✓' : o < 0 ? '–' : '✗'}</b> ${b.town}${o >= 0 && o !== g.crew ? ` · <span style="color:${CREWS[o].color}">${CREWS[o].name}</span>` : ''}`; }).join('<br>');
     const pay = n ? `Każdy z was: ${fmtM(lc.rate * n)} co ${S.turfPaySec / 60} min · następna wypłata za ${fmtWait(lc.nx ?? 0)}` : 'Powieś plakat, żeby zarabiać na mieście.';
     return { title: 'STREFY WPŁYWÓW', pct: n / 5, html: `${list}<br>${lc.pz === 1 ? '<b>5 miast zdobyte! Jedźcie do Łysego</b> po pieniądze i traktor.' : pay}` };
   }

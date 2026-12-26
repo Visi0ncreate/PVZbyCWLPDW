@@ -484,6 +484,12 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v86 – blade kolory interfejsu w grze
+
+- **Tylko w trakcie gry** kolory są wyblakłe: panel pieniędzy, zegar, paski, broń, komunikaty, prędkościomierz, laptop, okna sklepów i menu pod Esc. Zdrowie dalej jest czerwone, stamina żółta, obława fioletowa (najmniej wyblakła).
+- **Bez zmian** zostają menu, lobby, podsumowanie, mapa pod M, minimapa i ikony.
+- **Gdzie co jest:** HUD w `client/style.css`, laptop w `client/laptop.css`, okna i przyciski w `client/gra.css` (reguły `body.in-game`, ładowane po `menu.css`; ramka `ramka-gra.svg`). Ekipy mają dwa kolory w `CREWS`: `color` (lobby, mapa) i `pale` (HUD). Test: `tests/v86-kolory.test.js`.
+
 ### Nowości v85 – dzień i noc
 
 - **10 minut dnia, 10 minut nocy** i od nowa (`client/js/daytime.js`: `DAY_SEC`, `NIGHT_SEC`). Świt i zmierzch trwają po 80 s. Runda zaczyna się o świcie, a w trybie ze zmianą stron każda połowa od nowa, tak samo dla obu drużyn.
