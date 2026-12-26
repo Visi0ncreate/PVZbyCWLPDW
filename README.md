@@ -497,6 +497,13 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Kostka bez trawy:** `lysy.villa.bare` to miejsca, które pomija maska trawy w `client/js/nature.js`.
 - Wieżyczka, kolumny, cyprysy i latarnie są bryłami, przez które się nie przechodzi. Podgląd bez serwera gry: `/dev/swiat.html`. Testy: `tests/v84-willa.test.js`.
 
+### Nowości v84 – dzień i noc
+
+- **10 minut dnia, 10 minut nocy** i od nowa (`client/js/daytime.js`: `DAY_SEC`, `NIGHT_SEC`). Świt i zmierzch trwają po 80 s. Runda zaczyna się o świcie, a w trybie ze zmianą stron każda połowa od nowa, tak samo dla obu drużyn.
+- **Tylko wygląd:** klient liczy porę dnia z czasu rundy, więc wszyscy widzą to samo, a serwer nic o niej nie wie.
+- **Dzień:** jasny, ale dalej ponury, blada tarcza słońca za chmurami, latarnie zgaszone. **Zmierzch:** klimat z v83. **Noc:** księżyc i gwiazdy między chmurami, latarnie, coraz więcej zapalonych okien. Kolory i jasność trzech pór: tabele `KEYS` i `NUMS`.
+- Testy: `tests/v84-dzien-noc.test.js`.
+
 ### Nowości v83 – ponury klimat
 
 - **Listopadowy zmierzch:** ciężkie chmury, rdzawa łuna nisko nad horyzontem, zimna mgła przy ziemi, wyblakłe kolory. Barwy zostają tam, gdzie coś świeci albo ostrzega. Kolory nieba i mgły: `client/js/sky.js`, `client/js/atmosphere.js`; korekcja, winieta i ziarno: `client/js/postfx.js`.

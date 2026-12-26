@@ -3,14 +3,16 @@
 // nisko nad horyzontem (tam, gdzie zaszło słońce) i światła ludzi: latarnie, okna, reflektory i koguty (moodLight.js).
 // Mgłę i światła dostają naraz wszystkie materiały, w kawałkach shaderów three.js – import tego pliku wystarcza.
 import * as THREE from 'three';
+import { SUN_DIR, AIR } from './daytime.js';
 
-export const SUN_DIR = new THREE.Vector3(0.64, 0.54, 0.49).normalize();
-// d – kierunek patrzenia (świat), base – kolor mgły (liniowy). W deszczu mgła jest ciemniejsza, więc łuna (od strony słońca) gaśnie.
+export { SUN_DIR };
+// d – kierunek patrzenia (świat), base – kolor mgły (liniowy). uAir – kolor i siła łuny od strony słońca (daytime.js): w deszczu i nocą gaśnie.
 export const AIR_GLSL = `
+uniform vec4 uAir;
 vec3 airLight(vec3 d, vec3 base) {
-  float s = max(dot(d, normalize(vec3(${SUN_DIR.x.toFixed(5)}, 0.0, ${SUN_DIR.z.toFixed(5)}))), 0.0), dry = smoothstep(0.09, 0.15, base.g);
+  float s = max(dot(d, normalize(vec3(${SUN_DIR.x.toFixed(5)}, 0.0, ${SUN_DIR.z.toFixed(5)}))), 0.0);
   float low = exp(-max(d.y, 0.0) * 7.0);
-  return mix(base, vec3(0.62, 0.335, 0.165), dry * low * (0.16 * s * s + 0.52 * pow(s, 9.0)));
+  return mix(base, uAir.rgb, uAir.a * low * (0.16 * s * s + 0.52 * pow(s, 9.0)));
 }`;
 
 // ------------------------------------------------------------------ światła w zmierzchu
@@ -28,6 +30,9 @@ export const LIGHTS = {
 };
 export function setLampMap(tex, half) { LIGHTS.uLampMap.value = tex ? shared(tex) : dark; LIGHTS.uLampK.value.x = half; LIGHTS.uLampK.value.y = half * 2; for (const u of libs) u.uLampMap.value = LIGHTS.uLampMap.value; }
 const libs = ['lambert', 'phong', 'standard', 'physical', 'toon'].map((k) => Object.assign(THREE.ShaderLib[k].uniforms, { uLampMap: { value: dark }, uLampK: LIGHTS.uLampK, uBeamA: LIGHTS.uBeamA, uBeamB: LIGHTS.uBeamB }));
+
+// łuna jest we mgle każdego materiału, także bez oświetlenia
+for (const s of Object.values(THREE.ShaderLib)) if (s.uniforms.fogColor) s.uniforms.uAir = AIR;
 
 const LIT = '#if defined( USE_FOG ) && ( defined( LAMBERT ) || defined( STANDARD ) || defined( PHONG ) || defined( TOON ) )';
 const LIGHT_PARS = `
@@ -88,4 +93,4 @@ const fog = (start, density, flat, low, height) => `
 `;
 C.fog_fragment = fog(12, 3.1, 0.42, 0.44, 38);
 // Tło menu (dev/menu-tlo.html) ma własną noc – bierze zwykłe, przejrzyste powietrze. Wołać przed pierwszym rysowaniem.
-export function clearAir() { C.fog_fragment = fog(0, 0.36, 0.30, 0.34, 55); C.opaque_fragment = OPAQUE; }
+export function clearAir() { C.fog_fragment = fog(0, 0.36, 0.30, 0.34, 55); C.opaque_fragment = OPAQUE; AIR.value.w = 0; }
