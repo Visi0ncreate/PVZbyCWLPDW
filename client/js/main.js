@@ -85,7 +85,7 @@ function show(screen) {
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === screen);
   document.body.classList.toggle('in-game', screen === 'game'); // tło menu (ujęcie mapy) tylko poza grą
   document.body.dataset.screen = screen; // v49: pasek boczny i scena w tle
-  if (screen !== 'menu') openJoin(false);
+  if (screen !== 'menu') openBox(null);
   if (screen !== 'game') setMusicMood(0);
 }
 function toast(text, ms = 3500) {
@@ -96,17 +96,39 @@ function toast(text, ms = 3500) {
 // ---------------- menu
 $('nameInput').value = localStorage.getItem('pvz_name') || '';
 const icon = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
-function openJoin(on) {
-  $('joinBox').classList.toggle('hidden', !on); document.body.classList.toggle('join-open', on); $('joinOpen').setAttribute('aria-expanded', on);
-  if (on) { closeSettings(); $('codeInput').focus(); } else $('menuError').textContent = '';
+// okna przy pasku: 'create' (publiczne czy prywatne), 'join' (lista i kod) albo null
+let listTimer = null;
+function openBox(box) {
+  for (const b of ['create', 'join']) {
+    $(`${b}Box`).classList.toggle('hidden', b !== box); document.body.classList.toggle(`${b}-open`, b === box);
+    $(b === 'join' ? 'joinOpen' : 'createBtn').setAttribute('aria-expanded', b === box);
+  }
+  clearInterval(listTimer); listTimer = null;
+  if (box) closeSettings();
+  if (box === 'join') { $('codeInput').focus(); askList(); listTimer = setInterval(askList, 3000); } else $('menuError').textContent = '';
+}
+const askList = () => net.send({ t: 'list' });
+const toggleBox = (box) => openBox($(`${box}Box`).classList.contains('hidden') ? box : null);
+// Publiczne gry. Lista odświeża się co 3 s, więc przebudowujemy ją tylko po zmianie (nie gubi kliknięcia ani fokusu).
+let listKey = '';
+function renderList(list) {
+  const key = JSON.stringify(list); if (key === listKey) return; listKey = key;
+  const focus = document.activeElement?.dataset?.join;
+  $('pubList').innerHTML = list.map((l) => `<div class="pub-row${l.open ? '' : ' shut'}"><div class="pub-main"><b translate="no">${esc(l.host)}</b><span>${MODES.find((m) => m.id === l.mode)?.name || ''}</span></div>
+    <span class="pub-min">${l.min} min</span><span class="pub-n">${l.n}/${l.max}</span>
+    ${l.open ? `<button class="btn" data-join="${esc(l.code)}">Dołącz</button>` : `<span class="pub-state">${l.on ? 'Gra trwa' : 'Pełne'}</span>`}</div>`).join('')
+    || '<div class="pub-empty"><span>Nikt teraz nie czeka na graczy. Utwórz publiczne lobby, a inni zobaczą je tutaj.</span><button class="btn" data-newpub>Utwórz publiczne</button></div>';
+  for (const b of $('pubList').querySelectorAll('[data-join]')) { b.onclick = () => net.send({ t: 'join', code: b.dataset.join, name: name() }); if (b.dataset.join === focus) b.focus(); }
+  const n = $('pubList').querySelector('[data-newpub]'); if (n) n.onclick = () => create(true);
 }
 // drugie kliknięcie tej samej pozycji zamyka okno
-const toggleSettings = (tab) => { if (settingsOpen() && (tab === 'keys') === (document.body.dataset.set === 'keys')) closeSettings(); else { openJoin(false); openSettings(tab); } };
-$('joinOpen').onclick = () => openJoin($('joinBox').classList.contains('hidden'));
-$('joinClose').onclick = () => openJoin(false);
+const toggleSettings = (tab) => { if (settingsOpen() && (tab === 'keys') === (document.body.dataset.set === 'keys')) closeSettings(); else { openBox(null); openSettings(tab); } };
+$('joinOpen').onclick = () => toggleBox('join');
+$('createBtn').onclick = () => toggleBox('create');
+for (const id of ['joinClose', 'createClose']) $(id).onclick = () => openBox(null);
 for (const id of ['menuSettings', 'lobbySettings']) $(id).onclick = () => toggleSettings('audio');
 for (const id of ['menuKeys', 'lobbyKeys']) $(id).onclick = () => toggleSettings('keys');
-document.addEventListener('keydown', (e) => { if (e.code === 'Escape' && !settingsOpen()) openJoin(false); });
+document.addEventListener('keydown', (e) => { if (e.code === 'Escape' && !settingsOpen()) openBox(null); });
 $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
 // ze schowka: sam kod albo cały link od hosta
 $('pasteCode').onclick = async () => {
@@ -119,7 +141,9 @@ $('pasteCode').onclick = async () => {
 };
 startMenuFx();
 const name = () => { const n = $('nameInput').value.trim(); localStorage.setItem('pvz_name', n); return n; };
-$('createBtn').onclick = () => { closeSettings(); openJoin(false); net.send({ t: 'create', name: name() }); };
+const create = (pub) => { openBox(null); net.send({ t: 'create', name: name(), pub }); };
+$('createPub').onclick = () => create(true);
+$('createPriv').onclick = () => create(false);
 $('joinBtn').onclick = () => {
   const code = $('codeInput').value.trim().toUpperCase();
   if (code.length < 4) { $('menuError').textContent = 'Wpisz kod lobby.'; return; }
@@ -127,7 +151,7 @@ $('joinBtn').onclick = () => {
 };
 $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
 const urlCode = new URLSearchParams(location.search).get('code');
-if (urlCode) { $('codeInput').value = urlCode.toUpperCase(); openJoin(true); }
+if (urlCode) { $('codeInput').value = urlCode.toUpperCase(); openBox('join'); }
 
 // ---------------- lobby
 $('copyCode').onclick = () => {
@@ -193,8 +217,8 @@ function renderLobby(l) {
   const isHost = l.hostId === app.pid, crews = l.settings.mode === 'crews'; // v48: ekipy zamiast drużyn
   const cols = crews ? [...CREWS.slice(0, l.settings.crews).map((c, i) => ({ key: i, name: c.name, icon: c.name[0], art: c.model === 'thieves' ? 'kaptury' : c.model, title: `Do ekipy ${c.name}`, color: c.color, where: c.where })), { key: null, name: 'Nieprzypisani' }]
     : [{ key: 'police', name: 'Policja', icon: icon('shield'), art: 'police', title: 'Do policji', cls: 'pol' }, { key: null, name: 'Nieprzypisani' }, { key: 'thieves', name: 'Złodzieje', icon: icon('mask'), art: 'thieves', title: 'Do złodziei', cls: 'thf', btn: 'red' }];
-  $('lobbyCode').textContent = l.code;
-  $('lobbyInfo').innerHTML = `${isHost ? `<b>Jesteś hostem.</b> Przypisz graczy do ${crews ? 'ekip' : 'drużyn'} i kliknij Rozpocznij grę.` : `Czekaj, aż host przypisze ${crews ? 'ekipy' : 'drużyny'} i rozpocznie grę.`} <span class="count">Graczy: ${l.players.length}</span>${l.test ? `<br><b class="test-mode">Tryb testowy ${l.test === 2 ? '(1 000 000 $ na start)' : ''} – możesz grać sam w dowolnej ${crews ? 'ekipie' : 'drużynie'}.</b>` : ''}`;
+  $('lobbyCode').textContent = l.code; $('lobbyPub').classList.toggle('hidden', !l.pub);
+  $('lobbyInfo').innerHTML = `${isHost ? `<b>Jesteś hostem.</b> ${l.pub ? 'Lobby widać na liście gier. Gdy zbiorą się gracze, kliknij Rozpocznij grę.' : `Przypisz graczy do ${crews ? 'ekip' : 'drużyn'} i kliknij Rozpocznij grę.`}` : l.pub ? (crews ? 'Wybierz ekipę i czekaj, aż host rozpocznie grę.' : 'Wybierz drużynę i czekaj, aż host rozpocznie grę.') : `Czekaj, aż host przypisze ${crews ? 'ekipy' : 'drużyny'} i rozpocznie grę.`} <span class="count">Graczy: ${l.players.length}</span>${l.test ? `<br><b class="test-mode">Tryb testowy ${l.test === 2 ? '(1 000 000 $ na start)' : ''} – możesz grać sam w dowolnej ${crews ? 'ekipie' : 'drużynie'}.</b>` : ''}`;
   const sideOf = (p) => (crews ? p.crew ?? null : p.team || null);
   $('teams').style.setProperty('--n', cols.length); $('teams').classList.toggle('n4', cols.length === 4);
   $('teams').innerHTML = cols.map((c) => `<div class="team-col" data-team="${crews ? '' : c.key || ''}"${c.color ? ` style="--crew:${c.color}" data-crew="${c.key}"` : ''}><div class="col-head"><h3 class="${c.cls || ''}">${c.name}</h3>${c.where ? `<div class="muted col-where">${c.where}</div>` : ''}${c.art ? `<img src="img/menu/p-${c.art}.webp" alt="">` : ''}</div><ul>${l.players.filter((p) => sideOf(p) === c.key).map((p) => `
@@ -202,10 +226,10 @@ function renderLobby(l) {
         <span class="nm" translate="no">${esc(p.name)}</span>
         ${p.id === l.hostId ? `<span class="host" title="Host">${icon('crown')}</span>` : ''}
         ${!p.connected ? '<span class="tag">rozłączony</span>' : ''}
-        ${isHost && l.state === 'lobby' ? `<span class="acts">
-          ${cols.filter((o) => o.key !== c.key).map((o) => (o.key === null ? `<button class="btn small ghost" data-as="" data-pid="${p.id}" title="Wypisz" aria-label="Wypisz">${icon('undo')}</button>`
+        ${(isHost || (l.pub && p.id === app.pid)) && l.state === 'lobby' ? `<span class="acts">
+          ${cols.filter((o) => o.key !== c.key && (isHost || o.key !== null)).map((o) => (o.key === null ? `<button class="btn small ghost" data-as="" data-pid="${p.id}" title="Wypisz" aria-label="Wypisz">${icon('undo')}</button>`
             : `<button class="btn small ${o.btn || ''}" data-as="${o.key}" data-pid="${p.id}" title="${o.title}" aria-label="${o.title}"${o.color ? ` style="--crew:${o.color}"` : ''}>${o.icon}</button>`)).join('')}
-          ${p.id !== app.pid ? `<button class="btn small ghost" data-kick="${p.id}" title="Wyrzuć z lobby" aria-label="Wyrzuć z lobby">${icon('x')}</button>` : ''}</span>` : ''}
+          ${isHost && p.id !== app.pid ? `<button class="btn small ghost" data-kick="${p.id}" title="Wyrzuć z lobby" aria-label="Wyrzuć z lobby">${icon('x')}</button>` : ''}</span>` : ''}
       </li>`).join('') || '<li class="empty">Nikogo tu nie ma</li>'}</ul></div>`).join('');
   document.querySelectorAll('[data-as]').forEach((b) => b.onclick = () => net.send({ t: 'assign', pid: b.dataset.pid, ...(crews ? { crew: b.dataset.as === '' ? null : +b.dataset.as } : { team: b.dataset.as || null }) }));
   document.querySelectorAll('[data-kick]').forEach((b) => b.onclick = () => net.send({ t: 'kick', pid: b.dataset.kick }));
@@ -310,7 +334,8 @@ function mvpLine(p) {
 $('backLobbyBtn').onclick = () => net.send({ t: 'backToLobby' });
 
 // ---------------- sieć
-net.on('_open', () => $('conn').classList.add('hidden'));
+net.on('_open', () => { $('conn').classList.add('hidden'); if (listTimer) askList(); });
+net.on('list', (m) => renderList(m.lobbies));
 net.on('_close', () => $('conn').classList.remove('hidden'));
 net.on('welcome', (m) => { app.pid = m.pid; app.code = m.code; voice.onWelcome(m); $('menuError').textContent = ''; if (!m.resumed) show('lobby'); });
 net.on('resumeFailed', () => toMenu(app.code ? 'Tej gry już nie ma na serwerze. Utwórz nowe lobby albo dołącz do innego.' : ''));

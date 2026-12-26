@@ -13,6 +13,17 @@ export function iceServers(env = process.env) {
   return list;
 }
 
+// Publiczne lobby: grają obcy, a połączenie bezpośrednie zdradza adres IP. Głos działa tam tylko przez TURN, a bez niego wcale.
+export const allowed = (lobby, env = process.env) => !lobby.pub || !!env.TURN_URL;
+export function setup(lobby, env = process.env) {
+  if (!lobby.pub) return { ice: iceServers(env) };
+  return { ice: env.TURN_URL ? iceServers(env).slice(1) : [], relay: 1 };
+}
+// Druga linia obrony po stronie serwera: z opisu połączenia znikają adresy inne niż adres pośrednika.
+const viaRelay = (c) => / typ relay\b/.test(c);
+const hideAddr = (c) => c.replace(/ raddr \S+ rport \d+/g, ' raddr 0.0.0.0 rport 0');
+const relayOnly = (sdp) => sdp.split(/\r?\n/).filter((l) => !l.startsWith('a=candidate:') || viaRelay(l)).map(hideAddr).join('\r\n');
+
 // Włączenie / wyłączenie czatu głosowego. sid = numer uruchomienia strony: po odświeżeniu jest nowy i inni łączą się od zera.
 // Zwraca true, gdy coś się zmieniło (trzeba rozesłać lobby).
 export function join(me, sid) {
@@ -30,12 +41,12 @@ export function relay(lobby, me, m) {
   if (m.again) out.again = 1;
   else if (m.d) {
     if ((m.d.type !== 'offer' && m.d.type !== 'answer') || typeof m.d.sdp !== 'string' || m.d.sdp.length > SDP_MAX) return;
-    out.d = { type: m.d.type, sdp: m.d.sdp };
+    out.d = { type: m.d.type, sdp: lobby.pub ? relayOnly(m.d.sdp) : m.d.sdp };
   } else if (m.c) {
     const { candidate, sdpMid, sdpMLineIndex, usernameFragment } = m.c;
-    if (typeof candidate !== 'string' || candidate.length > CAND_MAX) return;
+    if (typeof candidate !== 'string' || candidate.length > CAND_MAX || (lobby.pub && !viaRelay(candidate))) return;
     const s = (v) => (typeof v === 'string' && v.length <= 64 ? v : null);
-    out.c = { candidate, sdpMid: s(sdpMid), sdpMLineIndex: Number.isInteger(sdpMLineIndex) ? sdpMLineIndex : null };
+    out.c = { candidate: lobby.pub ? hideAddr(candidate) : candidate, sdpMid: s(sdpMid), sdpMLineIndex: Number.isInteger(sdpMLineIndex) ? sdpMLineIndex : null };
     if (s(usernameFragment)) out.c.usernameFragment = usernameFragment;
   } else return;
   to.conn?.send(out);

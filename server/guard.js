@@ -24,7 +24,7 @@ export class Bucket {
 
 // Limity cięższych wiadomości na jedno połączenie: [na sekundę, zapas]. Reszta ma tylko limit ogólny.
 const TYPE = {
-  create: [1, 10], join: [1, 10], resume: [1, 10], start: [2, 10],
+  list: [1, 10], create: [1, 10], join: [1, 10], resume: [1, 10], start: [2, 10],
   settings: [20, 60], assign: [20, 60], voice: [2, 20], vt: [20, 60],
   rtc: [60, 900], // wejście do pełnego lobby to kilkaset opisów połączeń naraz
   resync: [2, 10], interact: [15, 40], enter: [15, 40], spawnVehicle: [5, 20], cityCar: [5, 20], sq: [10, 40],
