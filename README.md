@@ -347,7 +347,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Ranking na koniec rundy**: MVP rundy, MVP każdej drużyny, „Twoje miejsce”, wyróżnienia (Król łupu, Skarbnik, Mistrz skoku, Fachowiec, Wyzwoliciel, Szeryf, Łowca nagród, Psuj zabawy, Snajper, Mechanik) i tabela z miejscami 🥇🥈🥉. Punkty liczą teraz też zlecenia złodziei (+40) oraz eliminacje (+50) i udaremnione misje (+60) policji.
 
 ### Nowości v27 – traktor dla policji, strzelanie przez okno, czytelniejsza mapa
-- **Policyjny Ursus C-330** – policjant, który powstrzyma ludzi Łysego w misji z plakatami (zerwie plakat albo powali / skuje złodzieja, który ją robi), jedzie do willi w Kopaninach i odbiera u Łysego [E] traktor (raz na rundę). Traktor trafia do garażu: wyjeżdża się nim z garażu komendy i można go tuningować jak każde auto. Willa pokazuje się wtedy policjantowi na mapie.
+- **Policyjny Traktor Łysego** – policjant, który powstrzyma ludzi Łysego w misji z plakatami (zerwie plakat albo powali / skuje złodzieja, który ją robi), jedzie do willi w Kopaninach i odbiera u Łysego [E] traktor (raz na rundę). Traktor trafia do garażu: wyjeżdża się nim z garażu komendy i można go tuningować jak każde auto. Willa pokazuje się wtedy policjantowi na mapie.
 - **Strzelanie przez okno** – pasażer zamkniętego pojazdu (auto, helikopter, łódź) strzela przez okno swojej strony (miejsca: 2 = prawy przód, 3 = lewy tył, 4 = prawy tył…). PPM = celowanie z kamerą nad ramieniem. Wychylony pasażer jest widoczny dla innych i można go trafić (`windowOutSec` w `shared/config.js`). Kierowca nadal nie strzela.
 - **Mapa** – większe pinezki na minimapie, trochę większe ikony małych i średnich napadów na dużej mapie.
 - **Specjalne miejsca w miastach** (napady, sklepy, garaże miejskie, billboardy Łysego, wieżowce) są teraz rozstawione co najmniej ~90 m od siebie, więc nie stoją jedno na drugim i ich ikony się nie nakładają.
@@ -489,6 +489,12 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Tylko w trakcie gry** kolory są wyblakłe: panel pieniędzy, zegar, paski, broń, komunikaty, prędkościomierz, laptop, okna sklepów i menu pod Esc. Zdrowie dalej jest czerwone, stamina żółta, obława fioletowa (najmniej wyblakła).
 - **Bez zmian** zostają menu, lobby, podsumowanie, mapa pod M, minimapa i ikony.
 - **Gdzie co jest:** HUD w `client/style.css`, laptop w `client/laptop.css`, okna i przyciski w `client/gra.css` (reguły `body.in-game`, ładowane po `menu.css`; ramka `ramka-gra.svg`). Ekipy mają dwa kolory w `CREWS`: `color` (lobby, mapa) i `pale` (HUD). Test: `tests/v86-kolory.test.js`.
+
+### Nowości v87 – mniej podobieństw do znanych marek
+- **Wicher:** zamiast dwóch wysokich „nerek” ma niski grill między lampami i osobny wlot w zderzaku. **Iskra:** zamiast dużego sześciokątnego grilla ma wąski, a pod nim większy wlot. Reszta nadwozi, osiągi i ceny bez zmian (`tools/cars/cars.mjs`).
+- **Ursus C-330** nazywa się teraz **Traktor Łysego** (po angielsku i na masce: Baldy's Tractor). Id w kodzie zostały (`l_ursus`).
+- **Dresy** mają dwa paski zamiast trzech: na rękawach, nogawkach i butach, w portrecie w lobby i na plakacie The Tracksuits. Z podeszwy butów zniknął znak producenta.
+- **Nowy Traktor Łysego:** prawdziwy model 3D zamiast brył: obła maska z chromowaną atrapą, odkryty silnik, błotniki wokół dużych kół, skórzany fotel na sprężynie i korona bossa na masce. Kierowca trzyma ręce na kierownicy, wersja policyjna ma pas i koguty na błotnikach. Statystyki i hitbox bez zmian. Model: `node tools/cars/tractor.mjs` → `client/models/car_traktor.glb`.
 
 ### Nowości v85 – dzień i noc
 

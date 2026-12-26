@@ -799,7 +799,7 @@ function buildMap() {
       villa: { x: V.x, z: V.z, y, hw: V.hw, hd: V.hd, wx: WX, wz: WZ, wallT: T, wallH: WH, gateW: GATE, body: villa, garage, fountain, pool: { ...at(0, -30.5), w: 13, d: 5.5 }, turret, columns, cypresses, lamps, paved, bare },
       walls, cars, gate, mud, mudLen, signs, treePosters: [],
       npc: { ...at(-6, 1), yaw: 0, y },                                   // Łysy przed willą, twarzą do bramy
-      tractor: { ...at(11, 19), yaw: Math.PI / 2 },                        // tu staje nagroda – Ursus C-330
+      tractor: { ...at(11, 19), yaw: Math.PI / 2 },                        // tu staje nagroda – Traktor Łysego
       boards: [],
     };
     // billboardy w miastach (place w zarezerwowanych kwartałach)

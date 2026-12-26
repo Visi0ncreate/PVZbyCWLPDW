@@ -106,6 +106,15 @@ def skory(A):
 
 
 # ================================================================ DRESY: ortalionowy dres z lat 90., białe adidasy, kominiarka z otworami na oczy
+def two_bars(c):
+    """adidasy: na zdjęciu buta są po trzy ciemne paski z każdej strony – najniższy (od czubka) zamalowany bielą, zostają dwa"""
+    from PIL import Image, ImageDraw
+    im = Image.new('L', c.shape[1::-1]); d = ImageDraw.Draw(im)
+    for q in (((266, 710), (328, 688), (380, 684), (388, 710), (330, 722), (280, 736)), ((604, 682), (702, 696), (758, 680), (762, 702), (704, 722), (602, 708))): d.polygon(q, fill=255)
+    c = c.copy(); c[156:222, 274:322] = c[190:222, 262:274].mean((0, 1))  # znak producenta na podeszwie
+    m = nd.gaussian_filter(np.asarray(im) / 255., 1.5)[..., None]; return c * (1 - m) + np.array([.80, .77, .75]) * m
+
+
 def dresy(A):
     p = mh.shape({**mh.macro(age='young', muscle=0.55, weight=0.42, height=0.62, ideal=0.75), 'eyes/l-eye-height2-decr': 0.2, 'eyes/r-eye-height2-decr': 0.2})
     face = head_skin(p, 'skin_young_caucasian_male.jpg', 'eyebrow011', brow_color=0x3a2718); A.put(HEAD, crop_of(face, C_HEAD), rough=.52)
@@ -118,8 +127,8 @@ def dresy(A):
         chev = 4.75 + .42 * ax; arm = ax > 2.05 + .10 * (6.6 - Y); body = ~arm & ~pants
         put = lambda m, c, a=.30: np.where(m[..., None], col(c, a), out)
         out = put(body & (Y > chev + .28), TE); out = put(body & (np.abs(Y - chev - .14) < .14), WH, .16)
-        # trzy białe paski na rękawach (grzbiet ramienia) i nogawkach (bok)
-        t = np.clip((ax - S0[0]) / (E0[0] - S0[0]), 0, 1); t2 = np.clip((ax - E0[0]) / (W0[0] - E0[0]), 0, 1); zc = S0[2] + (E0[2] - S0[2]) * t + (W0[2] - E0[2]) * t2; stripe = lambda d: np.min([np.abs(d - k * .20) for k in (-1, 0, 1)], 0) < .058
+        # dwa białe paski na rękawach (grzbiet ramienia) i nogawkach (bok); nie trzy – to znak znanej marki
+        t = np.clip((ax - S0[0]) / (E0[0] - S0[0]), 0, 1); t2 = np.clip((ax - E0[0]) / (W0[0] - E0[0]), 0, 1); zc = S0[2] + (E0[2] - S0[2]) * t + (W0[2] - E0[2]) * t2; stripe = lambda d: np.abs(np.abs(d) - .14) < .07
         out = put(~pants & ((ax > .95) & (Y > 6) | arm) & stripe(Z - zc) & (ny > .15), WH, .14)
         zl = np.interp(Y, [-7.4, -2.8, 1.75], [.17, .28, .02]); out = put(pants & (nx * np.sign(X) > .15) & stripe(Z - zl), WH, .14); return out
     P, low, lab = outfit_tex(A, 'outfit_male_casualsuit02', paint, nk=.8); T0, _ = mh.tris(P.f, P.fu); isl = lambda c, f: np.array([lab[q] in low for q in f[:, 0]])
@@ -127,7 +136,7 @@ def dresy(A):
     def puff(v):  # szeroki ortalion: luźne rękawy i nogawki, ściągnięte przy mankietach
         n = normals(v, T0); up = ~np.isin(lab, list(low)); y, ax = v[:, 1], np.abs(v[:, 0]); k = np.where(up, .13 * smooth(7.7, 7.0, y) * smooth(5.5, 5.0, ax) + .03, .04 + .15 * smooth(1.6, -1.0, y) * smooth(-7.35, -6.2, y)); return laplace(v + n * k[:, None], T0, 3, .45)
     upper = proxy_part('jacket', P, p, FULL, OUT, move=puff, faces=lambda c, f: ~isl(c, f), pbr=(.5, 0), keep=.8); pants = proxy_part('pants', P, p, FULL, OUT, move=puff, faces=isl, pbr=(.5, 0), keep=.8)
-    S, boots = shoes(A, p, 'shoes_shoes05', 'outfit_shoes05.jpg', lambda c: np.clip(np.where((c.max(-1) - c.min(-1) > .12)[..., None], c.mean(-1, keepdims=True) * np.array([.9, .55, 1.5]), c * 1.25 + .16), 0, 1), keep=.4)
+    S, boots = shoes(A, p, 'shoes_shoes05', 'outfit_shoes05.jpg', lambda c: np.clip((lambda c: np.where((c.max(-1) - c.min(-1) > .12)[..., None], c.mean(-1, keepdims=True) * np.array([.9, .55, 1.5]), c * 1.25 + .16))(two_bars(c)), 0, 1), keep=.4)
     ey, et = eyes(p, 'eyes_blue.png'); A.put(EYE, et[..., :3], rough=.12); el = mh.joint(p, 'eye.L'); yc = el[1]; ex = el[0] + .03
     one = lambda v, s: ((v[:, 0] - s * ex) / .245) ** 2 + ((v[:, 1] - yc - .01) / .185) ** 2; hole = lambda v: np.minimum(one(v, 1), one(v, -1))
     head = body_part('face', p, lambda c, uv: in_crop(uv, C_HEAD) & (hole(c) < 3.2) & (c[:, 2] > .5), C_HEAD, HEAD, pbr=(.5, 0))

@@ -6,10 +6,10 @@
 //      Policja dostaje cynk, gdy złodziej wjedzie do miasta z niewywieszonym plakatem, i przy każdym wieszaniu.
 //      Policjant może wejść na pomost i zerwać plakat (4 s) – trzeba go powiesić jeszcze raz.
 //   (v82: w trybie z ekipami zamiast tego pliku działa turf.js.)
-//   3. Po 5 plakatach – powrót do Łysego: $25 000 dla szefa misji i „fura marzeń”, czyli traktor Ursus C-330
+//   3. Po 5 plakatach – powrót do Łysego: $25 000 dla szefa misji i „fura marzeń”, czyli Traktor Łysego
 //      (140 km/h, w terenie 130) do garażu szefa misji, który sam odbiera nagrodę (stoi od razu przed willą).
 //   v27: policjant, który powstrzymał złodziei w tej misji (zerwał plakat albo powalił / skuł złodzieja, który ją robił),
-//   może pójść do Łysego [E] i dostaje policyjnego Ursusa do swojego garażu (raz na rundę, każdy taki policjant).
+//   może pójść do Łysego [E] i dostaje policyjny Traktor Łysego do swojego garażu (raz na rundę, każdy taki policjant).
 import { TEAMS, fmtWait } from '../../shared/config.js';
 import { LIMITED_TRACTOR, LIMITED_TRACTOR_POLICE } from '../../shared/vehicles.js';
 import { dist } from '../../shared/geom.js';
@@ -64,7 +64,7 @@ function finish(g, p) {
   g.stats.lysy = (g.stats.lysy || 0) + 1;
   p.missions = (p.missions || 0) + 1;
   giveTractor(g, p, LIMITED_TRACTOR);
-  g.notifyPlayer(p, { kind: 'missionDone', text: `Łysy: „Masz moje błogosławieństwo. I mój ukochany traktor: Ursus C-330, podrasowany. Dbaj o niego!” ${fmt(reward)} jest twoje, traktor stoi przed willą i czeka w twoim garażu.`, ttl: 18 });
+  g.notifyPlayer(p, { kind: 'missionDone', text: `Łysy: „Masz moje błogosławieństwo. I mój ukochany traktor, podrasowany. Dbaj o niego!” ${fmt(reward)} jest twoje, traktor stoi przed willą i czeka w twoim garażu.`, ttl: 18 });
   g.notifyTeam(TEAMS.THIEVES, { kind: 'missionDone', text: `Misja „W Cichej Kniei” zaliczona! ${p.name} dostaje ${fmt(reward)} i od Łysego… traktor.`, ttl: 12 });
   g.notifyTeam(TEAMS.POLICE, { kind: 'missionEnd', end: 'lysy', text: 'Plakaty Kapturów wiszą w całym powiecie – złodzieje zgarnęli nagrodę od Łysego.' });
   return true;
@@ -90,7 +90,7 @@ function giveTractor(g, p, def) {
   return v;
 }
 
-// v27: policjant u Łysego – jeśli powstrzymał złodziei w misji z plakatami, dostaje policyjnego Ursusa
+// v27: policjant u Łysego – jeśli powstrzymał złodziei w misji z plakatami, dostaje policyjny traktor
 export const copCanClaim = (g, p) => !!g.lysy && p.team === TEAMS.POLICE && g.lysy.stoppers.has(p.id) && !g.lysy.copGift.has(p.id);
 function copReward(g, p) {
   const M = g.lysy;
@@ -99,7 +99,7 @@ function copReward(g, p) {
   M.copGift.add(p.id);
   p.lysyStops = (p.lysyStops || 0) + 1;
   giveTractor(g, p, LIMITED_TRACTOR_POLICE);
-  g.notifyPlayer(p, { kind: 'missionDone', text: 'Łysy: „Panie władzo, to ja się z tymi chuliganami nie znam! A w ramach dobrej współpracy… proszę, Ursus C-330. Legenda polskich pól, 120 po ulicy, a po polu 160 na godzinę.” Traktor stoi przed willą i czeka w twoim garażu (możesz go też tuningować w komendzie).', ttl: 18 });
+  g.notifyPlayer(p, { kind: 'missionDone', text: 'Łysy: „Panie władzo, to ja się z tymi chuliganami nie znam! A w ramach dobrej współpracy… proszę, mój traktor. Legenda polskich pól, 120 po ulicy, a po polu 160 na godzinę.” Traktor stoi przed willą i czeka w twoim garażu (możesz go też tuningować w komendzie).', ttl: 18 });
   g.notifyTeam(TEAMS.POLICE, { kind: 'info', text: `${p.name} powstrzymał ludzi Łysego i odebrał od niego policyjny traktor.` });
   return true;
 }
