@@ -418,9 +418,9 @@ export class Hud {
       `<div class="${p.st === 'jailed' ? 'jail' : p.st === 'downed' ? 'down' : p.stn ? 'stun' : ''}"><span translate="no">${esc(g.names.get(p.id) || '?')}</span>${p.id === g.myId ? ' (ty)' : ''}${p.st === 'jailed' ? ` – ARESZT ${left.get(p.id) > 0 ? left.get(p.id) + ' s' : ''}` : p.st === 'downed' ? ' – powalony' : p.stn ? ' – taser' : ''}</div>`).join(''));
     // HP
     const hp = Math.max(0, Math.min(1, mm.hp / 100)); this.css('hpFill', 'transform', `scaleX(${hp})`); this.css('hpGhost', 'transform', `scaleX(${hp})`); // v68: jasny ślad pokazuje, ile właśnie ubyło
-    const ar = Math.ceil(mm.ar || 0); // v67: pancerz – niebieski pasek i dopisek przy zdrowiu
+    const ar = Math.ceil(mm.ar || 0); // v67: pancerz – wąski niebieski pasek nad zdrowiem
     this.text('hpText', String(Math.round(mm.hp)));
-    this.cls('arBar', 'none', !ar); this.css('arFill', 'transform', `scaleX(${Math.min(1, ar / ITEM_BY_ID.vest.armor)})`); this.text('arText', String(ar));
+    this.cls('arBar', 'none', !ar); this.css('arFill', 'transform', `scaleX(${Math.min(1, ar / ITEM_BY_ID.vest.armor)})`);
     this.cls('hpBox', 'low', mm.hp < 30);
     { // v68: stamina
       const M = g.me, k = (M.sta ?? STAMINA.max) / STAMINA.max, t = performance.now(); if (M.noSta) { M.noSta = false; this.noStaT = t + 700; }
