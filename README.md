@@ -490,6 +490,11 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Białe koło ekipy** ma w misji 250 m (`squadMissionRadius`), przy napadzie nadal 120 m (`squadRadius`). Widać je tylko na minimapie i na mapie, na ziemi już nie.
 - **Wyjście z obszaru:** wpis pod minimapą, widoczny przez cały czas na powrót (15 s). Taki sam dostaje ktoś, kto dołącza z daleka i ma 60 s na dojazd.
 
+### Nowości v77 – równe paski zdrowia, pancerza i staminy
+
+- Układ w lewym dolnym rogu ze szkicu Patryka: wąski pasek pancerza nad zdrowiem (bez pancerza pusty), pod nimi stamina, liczby po prawej przy zdrowiu i staminie.
+- Pochylony jest cały panel (`--sk` w `.hpBox`, `client/style.css`), więc krawędzie są równoległe, a paski zaczynają i kończą się na jednej linii. Każdy ma 10 odcinków po 25 px; odcinek pancerza to 5 punktów.
+
 ### Nowości v76 – wypukłe okna i drzwi, okrągłe lampy
 
 - **Bez pokoi za szybami** (`client/js/materials.js`, `textures.js`): zwykłe budynki nie udają już wnętrz ani półek z towarem. Szyby są gładkie i odbijają niebo. Wnętrza, do których się wchodzi (sklepy, jubiler, bazy, salon, domki z misji), zostały.
