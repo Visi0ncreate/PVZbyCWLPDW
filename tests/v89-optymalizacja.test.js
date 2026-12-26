@@ -4,15 +4,15 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { makeGame } from './helpers.js';
 import { cctvOf } from '../shared/cctv.js';
-import { frontToBack, shadowReaches, tileSpans, cullShadowCasters, optimizeWorld } from '../client/js/perf.js';
+import { groundLast, shadowReaches, tileSpans, cullShadowCasters, optimizeWorld } from '../client/js/perf.js';
 
 const camera = (yaw = 0) => { const c = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 2600); c.position.set(0, 2, 0); c.lookAt(Math.sin(yaw) * 10, 2, Math.cos(yaw) * 10); c.updateMatrixWorld(); return c; };
 const frustum = (c) => new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
 
-test('kolejność: grupy i renderOrder jak dotąd, potem od najbliższych', () => {
-  const o = (groupOrder, renderOrder, z, id) => ({ groupOrder, renderOrder, z, id });
-  const L = [o(0, 0, 0.9, 1), o(0, 20, 0.1, 2), o(0, 0, 0.2, 3), o(-1, 0, 0.99, 4), o(0, 0, 0.2, 5)].sort(frontToBack);
-  assert.deepEqual(L.map((q) => q.id), [4, 3, 5, 1, 2]);
+test('kolejność: grupy i renderOrder jak dotąd, potem ziemia po wszystkim, reszta wg materiału i od najbliższych', () => {
+  const o = (id, renderOrder, mat, z, drawLast) => ({ groupOrder: 0, renderOrder, z, id, material: { id: mat }, object: { drawLast } });
+  const L = [o(1, 0, 1, 0.1, 2), o(2, 20, 1, 0.1), o(3, 0, 5, 0.9), o(4, 0, 5, 0.2), o(5, 0, 1, 0.1, 1), o(6, 0, 3, 0.99, 0)].sort(groundLast);
+  assert.deepEqual(L.map((q) => q.id), [6, 4, 3, 5, 1, 2]);
 });
 
 test('cień: liczy się to, co widać, i to, czego cień dochodzi do kadru; reszta odpada', () => {

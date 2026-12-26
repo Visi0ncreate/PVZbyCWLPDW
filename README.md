@@ -485,7 +485,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 
 ### Nowości v89 – optymalizacja bez zmiany wyglądu
 
-- **Rysowanie od najbliższych** (`frontToBack` w `client/js/perf.js`): three.js układał rzeczy wg materiału, więc światła i mgła liczyły się też dla domów i terenu, które zaraz coś zasłaniało. Niebo idzie na koniec i liczy się tylko tam, gdzie je widać.
+- **Ziemia na końcu** (`groundLast` w `client/js/perf.js`): teren i drogi rysowane są po domach, autach i drzewach, więc światła i mgła nie liczą się dla ziemi, którą coś zasłania. Niebo idzie na koniec i liczy się tylko tam, gdzie je widać.
 - **Drzewa** (`TreeField`): karta dostaje tylko pełne korony z kadru i osobno te, których cień w niego wpada, a nie całe kawałki lasu.
 - **Cienie** (`cullShadowCasters`): do mapy cieni trafia tylko to, czego cień może znaleźć się na ekranie.
 - **Trawa** (`grassTiles` w `client/js/nature.js`): łąka wokół kamery podzielona na 16 pól; pola za plecami, w mieście, na drodze i wodzie odpadają.

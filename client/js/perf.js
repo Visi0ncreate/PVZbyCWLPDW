@@ -55,9 +55,11 @@ export function setGfxFlag(k, v) { const f = gfxFlags(); f[k] = v; localStorage.
 export function presetFor(q) { return PRESETS[q] || PRESETS.high; }
 
 // ------------------------------------------------------------------ mniej pracy karty graficznej (v89, obraz bez zmian)
-// Od najbliższych do najdalszych: to, co zasłonięte, odpada przed liczeniem świateł i mgły. three.js układa najpierw wg materiału,
-// więc daleki teren i domy były liczone w całości, a potem zamalowywane.
-export const frontToBack = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id;
+// Teren i siatki wielkości całej wyspy (drogi, chodniki) na końcu: to, co zasłaniają domy, auta i drzewa, odpada przed liczeniem
+// świateł i mgły. Reszta jak w three.js wg materiału – układanie wszystkiego od najbliższych daje karcie tyle samo, a kosztuje
+// procesor (ciągła zmiana materiału).
+export const groundLast = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (a.object.drawLast || 0) - (b.object.drawLast || 0) || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
+const markGround = (root) => root.traverse((o) => { if (!o.isMesh) return; const s = o.boundingSphere || o.geometry.boundingSphere; o.drawLast = o.userData.terrain ? 2 : s?.radius > 700 ? 1 : 0; });
 
 // Do mapy cieni trafia tylko to, czego cień może wpaść w kadr. Kulę obiektu przesuwamy wzdłuż promieni słońca;
 // jeżeli cała droga leży za którąś ścianą kadru, cienia nie widać.
@@ -341,6 +343,7 @@ export function optimizeWorld(root, { skip = new Set(), zones = [], keep = new S
   for (const g of splitCache.keys()) void g;
   // pierwotne geometrie podzielonych siatek nie są już potrzebne
   for (const o of meshes) if (!o.parent && o.geometry && splitCache.get(o.geometry.uuid)) o.geometry.dispose();
+  markGround(root);
   // obiekty statyczne: macierze liczone raz
   root.traverse((o) => { if (!o.userData.dynamic) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
   return culler;
