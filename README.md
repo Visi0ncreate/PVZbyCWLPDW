@@ -484,6 +484,13 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v85 – dzień i noc
+
+- **10 minut dnia, 10 minut nocy** i od nowa (`client/js/daytime.js`: `DAY_SEC`, `NIGHT_SEC`). Świt i zmierzch trwają po 80 s. Runda zaczyna się o świcie, a w trybie ze zmianą stron każda połowa od nowa, tak samo dla obu drużyn.
+- **Tylko wygląd:** klient liczy porę dnia z czasu rundy, więc wszyscy widzą to samo, a serwer nic o niej nie wie.
+- **Dzień:** jasny, ale dalej ponury, blada tarcza słońca za chmurami, latarnie zgaszone. **Zmierzch:** klimat z v83. **Noc:** księżyc i gwiazdy między chmurami, latarnie, coraz więcej zapalonych okien. Kolory i jasność trzech pór: tabele `KEYS` i `NUMS`.
+- Testy: `tests/v85-dzien-noc.test.js`.
+
 ### Nowości v84 – willa Łysego
 
 - **Dwór emerytowanego bossa** (`client/js/lysyVilla.js`): ceglane ściany z kamiennymi narożnikami, wieżyczka, łupkowy dach z lukarnami, portyk z kolumnami i balkonem, okna z opaskami. Część okien świeci (`DUSK_WINDOWS`), w jednym widać cień gospodarza na zasłonie. Garaże, mur, brama, fontanna z popiersiem i basen są w tym samym stylu.
