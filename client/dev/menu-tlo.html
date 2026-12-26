@@ -213,7 +213,6 @@ const GRADE = { uniforms: { tDiffuse: { value: null } }, vertexShader: DOF.verte
 let extra = null, comp = null, wet = null;
 window.shot = (name = 'poscig', siren = 'blue', w = innerWidth, h = innerHeight, dpr = devicePixelRatio, over = {}) => {
   const S = { ...SHOTS[name], ...over }, { scene, map, w: wd, sky, lamps, env } = world();
-  Math.random = rnd(4242); // te same pozy przechodniów na klatce niebieskiej i czerwonej
   if (extra) scene.remove(extra); if (wet) { scene.remove(wet); wet.dispose(); }
   extra = new THREE.Group(); scene.add(extra);
   const [ox, oz] = S.at, oy = S.y ?? map.towns[0].plateau, P = (x, y, z) => new THREE.Vector3(ox + x, oy + y, oz + z);
@@ -255,7 +254,7 @@ window.shot = (name = 'poscig', siren = 'blue', w = innerWidth, h = innerHeight,
   // postacie w biegu; światło z przodu i kolorowy kontur od strony syren
   const R1 = rnd(77), wp = new THREE.Vector3(), drops = [];
   for (const c of S.chars) {
-    const o = buildCharacter(c.m, { seed: c.seed ?? 0 }); if (c.gun) setCharacterWeapon(o, c.gun);
+    const o = buildCharacter(c.m, { seed: c.seed ?? 0 }); if (c.m === 'civ') Object.assign(o.userData.gait, { t: 3, ph: 0.3 }); /* stały krok: klatki syren muszą się pokrywać */ if (c.gun) setCharacterWeapon(o, c.gun);
     const st = c.act === 'aim' ? { speed: 0, reload: -1, aim: true, pitch: 0 } : c.act ? { speed: 0, reload: -1 } : { speed: c.speed ?? 6.6, reload: -1 };
     if (o.userData.melee && o.userData.weapon) o.userData.weapon.scale.set(0.84, 0.84, 1); // trzonek mieści się w zaciśniętych palcach, zamiast przez nie przechodzić
     for (let i = 0; i < 40; i++) animateCharacter(o, 0.05, st); animateCharacter(o, c.t || 0.05, st);

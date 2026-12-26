@@ -73,14 +73,14 @@ export function buyItem(g, p, id) {
   g.notifyPlayer(p, { kind: 'buy', text: `Kupiono: ${def.name}${price ? ` (−${fmt(price)})` : ''}` });
   return true;
 }
-// v67: pancerz (+50 HP) – obie drużyny, u NPC w swojej bazie; zakłada się od razu, a zużyty uzupełnia do pełna.
+// v67: pancerz (+50 HP) – obie drużyny, u NPC w swojej bazie; zakłada się od razu. v78: każdy zakup dodaje 50, najwyżej do 100.
 function buyArmor(g, p, def) {
   if (!nearNpc(g, p)) return g.notifyPlayer(p, { kind: 'error', text: `Pancerz kupisz ${HOME_NPC(p)}.` });
-  if (p.armor >= def.armor) return g.notifyPlayer(p, { kind: 'error', text: 'Masz już pełny pancerz.' });
+  if (p.armor >= def.maxArmor) return g.notifyPlayer(p, { kind: 'error', text: 'Masz już pełny pancerz.' });
   const price = priceFor(g, p, def.price);
   if (!pay(g, p, price)) return g.notifyPlayer(p, { kind: 'error', text: `Za mało gotówki (${fmt(price)}).${p.team === TEAMS.THIEVES ? ' Wypłać pieniądze z sejfu drużyny.' : ''}` });
-  p.armor = def.armor;
-  g.notifyPlayer(p, { kind: 'buy', text: `Pancerz założony: +${def.armor} HP (−${fmt(price)}).` });
+  const had = p.armor; p.armor = Math.min(def.maxArmor, had + def.armor);
+  g.notifyPlayer(p, { kind: 'buy', text: `Pancerz założony: +${Math.round(p.armor - had)} HP (−${fmt(price)}).` });
   return true;
 }
 // zgodność wsteczna: stara wiadomość 'buyWeapon'

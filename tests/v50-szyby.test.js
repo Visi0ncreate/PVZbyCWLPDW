@@ -62,10 +62,10 @@ function duel(id = 'p_sedan') {
 }
 
 test('strzał przez szybę: pierwszy ją wybija i rani połowę, następny rani w pełni', () => {
-  const { game, v, cop, th, fire, msgs } = duel(), max = cop.hp, car = v.hp;
-  fire(); const first = max - cop.hp; assert.ok(first > 0, 'trafiony'); assert.equal(v.gb, 1 << PANE.FL, 'wybita lewa przednia szyba'); assert.equal(v.hp, car, 'auto całe');
+  const { game, v, cop, th, fire, msgs } = duel(), max = cop.hp + 100, car = v.hp, left = () => cop.hp + cop.armor; cop.armor = 100; // z pancerzem, bo rewolwer w głowę powala od razu (v78)
+  fire(); const first = max - left(); assert.ok(first > 0, 'trafiony'); assert.equal(v.gb, 1 << PANE.FL, 'wybita lewa przednia szyba'); assert.equal(v.hp, car, 'auto całe');
   const fx = msgs('t0', 'fx').find((m) => m.k === 'pane'); assert.ok(fx && fx.vid === v.id && fx.pane === PANE.FL);
-  cop.hp = max; fire(); assert.ok(Math.abs((max - cop.hp) - first * 2) < 1e-6, 'przez wybitą szybę pełne obrażenia');
+  Object.assign(cop, { hp: 100, armor: 100 }); fire(); assert.ok(Math.abs((max - left()) - first * 2) < 1e-6, 'przez wybitą szybę pełne obrażenia');
   assert.equal(msgs('t0', 'fx').filter((m) => m.k === 'pane').length, 1);
   const s = game.snapshotFor(th, game.snapshotCommon()).v.find((q) => q.id === v.id); assert.equal(s.gb, 1 << PANE.FL); assert.equal(s.occ[0], 'c0');
 });

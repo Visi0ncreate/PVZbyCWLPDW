@@ -492,6 +492,12 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Cienie i faktury:** długie cienie w stronę kamery od świateł zza radiowozów, osobne cienie od syren i reflektorów; splot tkanin na ubraniach i ziarno asfaltu liczone w shaderze (tylko na tych obrazach, gra bez zmian).
 - **Szyldy sklepów w grze:** dłuższe angielskie napisy (np. „HOME ELECTRONICS”) mieszczą się na tablicy.
 
+### Nowości v78 – drugi pancerz i mocniejsze trafienia w głowę
+
+- **Drugi pancerz:** każdy zakup u kwatermistrza lub magazyniera (2000 $) dodaje 50, najwyżej do 100 (`armor` i `maxArmor` w `shared/items.js`). Razem ze zdrowiem to 200 HP. Zużyty pancerz dokupuje się tak samo; ponad 100 nic nie przechodzi.
+- **Liczba przy pasku zdrowia** to zdrowie razem z pancerzem. Odcinek paska pancerza to teraz 10 punktów, a ostrzeżenie (pulsowanie) włącza się, gdy razem zostaje poniżej 30.
+- **Trafienie w głowę ×3** (było ×2). Tułów ×1 oraz ręce i nogi ×0,5 bez zmian (`hitZones` w `shared/config.js`).
+
 ### Nowości v77 – obława tylko w trybie 2, większe koło ekipy
 
 - **Obława** działa tylko w trybie 2 (ekipy złodziei). W trybie 1 (Zamiana stron) nie ma paska ani kół obławy, a policja widzi złodzieja na mapie jak przed v69: z odległości do 60 m i gdy oświetli go reflektor helikoptera. Zgłoszenia o napadach, misjach i fotoradary działają jak dotąd.
@@ -501,7 +507,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 ### Nowości v77 – równe paski zdrowia, pancerza i staminy
 
 - Układ w lewym dolnym rogu ze szkicu Patryka: wąski pasek pancerza nad zdrowiem (bez pancerza pusty), pod nimi stamina, liczby po prawej przy zdrowiu i staminie.
-- Pochylony jest cały panel (`--sk` w `.hpBox`, `client/style.css`), więc krawędzie są równoległe, a paski zaczynają i kończą się na jednej linii. Każdy ma 10 odcinków po 25 px; odcinek pancerza to 5 punktów.
+- Pochylony jest cały panel (`--sk` w `.hpBox`, `client/style.css`), więc krawędzie są równoległe, a paski zaczynają i kończą się na jednej linii. Każdy ma 10 odcinków po 25 px; odcinek pancerza to 10 punktów (do v78: 5).
 
 ### Nowości v76 – wypukłe okna i drzwi, okrągłe lampy
 
@@ -732,11 +738,11 @@ Każdy złodziej ma własny pasek obławy 0–5 (fioletowy, pod minimapą). Pase
 
 ### Nowości v67 – strefy trafień i pancerz
 
-- **Obrażenia zależą od miejsca trafienia:** głowa ×2, tułów ×1, ręce i nogi ×0,5 (`hitZones` w `shared/config.js`). Dotyczy wszystkich strzałów, także policji NPC i ludzi za szybą auta. Strzelba i obrzyn liczą każdą śrucinę osobno. Pałka i łom zadają zawsze tyle co w tułów, bo cios sam szuka celu.
+- **Obrażenia zależą od miejsca trafienia:** głowa ×3 (do v78 ×2), tułów ×1, ręce i nogi ×0,5 (`hitZones` w `shared/config.js`). Dotyczy wszystkich strzałów, także policji NPC i ludzi za szybą auta. Strzelba i obrzyn liczą każdą śrucinę osobno. Pałka i łom zadają zawsze tyle co w tułów, bo cios sam szuka celu.
 - Duży hitbox zostaje: pocisk, który przeszedł tuż obok ciała, liczy się jak trafienie w rękę lub nogę. Położenie głowy i tułowia w każdej pozie jest w `shared/hitzones.js`, a test porównuje je z modelami.
 - **Trafiasz w to, co widzisz:** klient wysyła chwilę, z której rysuje postacie (`vt`), a serwer cofa pieszych do tego miejsca, najwyżej o `viewLagMax` 0,5 s. Pojazdy liczą się jak dotąd.
 - Znacznik trafienia: głowa – większy i czerwony z wyższym dźwiękiem, ręka lub noga – mniejszy i blady.
-- **Pancerz (+50 HP)** za 2000 $ u kwatermistrza i magazyniera, dla obu drużyn. Zakłada się od razu, nie zajmuje miejsca w ekwipunku, a obrażenia zabierają najpierw jego. Zużyty można uzupełnić za pełną cenę. Przepada po powaleniu, śmierci, wybuchu auta i w areszcie. Na ekranie to niebieski pasek pod zdrowiem.
+- **Pancerz (+50 HP)** za 2000 $ u kwatermistrza i magazyniera, dla obu drużyn. Zakłada się od razu, nie zajmuje miejsca w ekwipunku, a obrażenia zabierają najpierw jego. Od v78 można mieć dwa (100 HP). Przepada po powaleniu, śmierci, wybuchu auta i w areszcie. Na ekranie to niebieski pasek pod zdrowiem.
 - Testy: `tests/v67-strefy-pancerz.test.js`.
 
 ### Nowości v68 – łódki

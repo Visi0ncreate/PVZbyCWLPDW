@@ -76,7 +76,7 @@ export class Shop {
         const it = ITEM_BY_ID[id], n = this.count(me, id), free = police && POLICE_FREE_GEAR[id], weapon = it.kind === 'weapon', own = weapon && this.owns(me, id);
         const vest = it.kind === 'armor', ar = vest ? Math.ceil(me.ar || 0) : 0;
         const pr = vest ? money(this.pr(it.price)) : shop ? (own ? 'kupiona' : money(this.pr(it.price))) : free ? 'przydział' : weapon ? (own ? (n ? 'przy sobie' : 'do odbioru') : 'nie kupiona') : '';
-        const tag = ar ? `✓ ${ar}/${it.armor}` : n ? `✓ masz${n > 1 ? ' ×' + n : ''}` : own ? (shop ? '✓ w bazie' : 'odbierz') : '';
+        const tag = ar ? `✓ ${ar}/${it.maxArmor}` : n ? `✓ masz${n > 1 ? ' ×' + n : ''}` : own ? (shop ? '✓ w bazie' : 'odbierz') : '';
         return `<div class="card ${id === this.sel ? 'sel' : ''} ${n || own || ar ? 'owned' : ''} ${!shop && weapon && !own ? 'locked' : ''}" data-id="${id}">
         <img src="${itemIcon(id)}" alt=""><div class="nm">${esc(it.name)}</div>
         <div class="pr">${pr}</div>${tag ? `<div class="own">${tag}</div>` : ''}</div>`;
@@ -107,9 +107,9 @@ export class Shop {
     if (w) return this.renderWeapon(w, me);
     this.preview.show('weapon', { id: it.id, model: it.model });
     if (it.kind === 'armor') { // v67
-      const ar = Math.ceil(me.ar || 0), full = ar >= it.armor, pr = this.pr(it.price);
-      $('shopInfo').innerHTML = `<h3>${esc(it.name)}</h3><p class="muted">${esc(it.desc)}</p><p>Masz: <b>${ar}</b> / ${it.armor}</p>
-        <div class="row"><button class="btn green" id="buyBtn" ${full || me.money < pr ? 'disabled' : ''}>${full ? 'Pancerz pełny' : `${ar ? 'Uzupełnij' : 'Kup'} za ${money(pr)}`}</button></div>`;
+      const ar = Math.ceil(me.ar || 0), full = (me.ar || 0) >= it.maxArmor, pr = this.pr(it.price);
+      $('shopInfo').innerHTML = `<h3>${esc(it.name)}</h3><p class="muted">${esc(it.desc)}</p><p>Masz: <b>${ar}</b> / ${it.maxArmor}</p>
+        <div class="row"><button class="btn green" id="buyBtn" ${full || me.money < pr ? 'disabled' : ''}>${full ? 'Pancerz pełny' : `${ar ? 'Dokup' : 'Kup'} za ${money(pr)}`}</button></div>`;
       $('buyBtn').onclick = () => this.g.net.send({ t: 'buyItem', id: it.id });
       return;
     }
