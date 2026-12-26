@@ -40,7 +40,7 @@ function build(map) {
 // Maszt na chodniku po drugiej stronie ulicy albo obok wejścia, z niezasłoniętym widokiem na drzwi.
 function mastFor(map, t, door, fx, fz, k) {
   const { nearHwy } = streetClearance(map), sx = -fz, sz = fx; let best = null, bs = Infinity;
-  // v85: sprawdzane punkty leżą najwyżej ok. 50 m od drzwi, więc reszta wyspy odpada od razu (przeglądanie całej trwało ponad sekundę)
+  // v89: sprawdzane punkty leżą najwyżej ok. 50 m od drzwi, więc reszta wyspy odpada od razu (przeglądanie całej trwało ponad sekundę)
   const R = 70, near = (x0, x1, z0, z1) => x1 > door.x - R && x0 < door.x + R && z1 > door.z - R && z0 < door.z + R;
   const M = {
     sidewalks: map.sidewalks.filter((s) => near(s.x0, s.x1, s.z0, s.z1)), buildings: map.buildings.filter((b) => near(b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2)), trees: map.trees.filter((q) => near(q.x, q.x, q.z, q.z)),

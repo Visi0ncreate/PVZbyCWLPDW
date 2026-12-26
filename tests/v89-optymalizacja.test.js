@@ -1,4 +1,4 @@
-// v85: optymalizacja – karta graficzna nie liczy tego, czego nie widać, a obraz zostaje ten sam.
+// v89: optymalizacja – karta graficzna nie liczy tego, czego nie widać, a obraz zostaje ten sam.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';

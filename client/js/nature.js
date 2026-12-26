@@ -180,7 +180,7 @@ export function buildTrees(root, map) {
 }
 
 // ------------------------------------------------------------------ trawa wokół kamery
-// v85: kwadrat łąki podzielony na pola, żeby karta nie liczyła kępek za plecami ani tam, gdzie nic nie rośnie (miasto, droga, woda).
+// v89: kwadrat łąki podzielony na pola, żeby karta nie liczyła kępek za plecami ani tam, gdzie nic nie rośnie (miasto, droga, woda).
 // Gdzie na mapie w ogóle rośnie trawa: siatka co ~8 m z maski, z zapasem jednego oczka.
 const MEADOW = 360;
 function meadowGrid(ctx, S, H) {
@@ -231,6 +231,7 @@ export function buildGrass(root, map) {
   x.lineCap = 'butt'; for (const b of map.bridges) if (b.walk) { x.lineWidth = (b.w + 1) * k; x.beginPath(); x.moveTo(P(b.ax), P(b.az)); x.lineTo(P(b.bx), P(b.bz)); x.stroke(); } // v45: trawa nie przebija chodników na mostach
   x.lineCap = 'round'; { const L = map.pois.lighthouse; for (const line of LIGHT_PATHS) { x.lineWidth = 3.4 * k; x.beginPath(); line.forEach(([a, c], i) => (i ? x.lineTo(P(L.x + a), P(L.z + c)) : x.moveTo(P(L.x + a), P(L.z + c)))); x.stroke(); } }
   if (map.lysy) { x.lineWidth = 9 * k; x.beginPath(); map.lysy.mud.forEach((p, i) => (i ? x.lineTo(P(p[0]), P(p[1])) : x.moveTo(P(p[0]), P(p[1])))); x.stroke(); } // v65: błotnista droga na Kopaninach
+  for (const q of map.lysy?.villa.bare || []) rect(q.x0 - 1.6, q.x1 + 1.6, q.z0 - 1.6, q.z1 + 1.6); // v84: trawa nie rośnie na kostce Łysego (maska ma 2 m na piksel, stąd zapas)
   for (const ring of map._roadEnds || []) { x.lineWidth = 5 * k; x.beginPath(); ring.forEach((p, i) => (i ? x.lineTo(P(p[0]), P(p[1])) : x.moveTo(P(p[0]), P(p[1])))); x.closePath(); x.fill(); x.stroke(); }
   for (const q of map.roundabouts || []) { x.beginPath(); x.arc(P(q.x), P(q.z), (q.R + 2.5) * k, 0, 7); x.fill(); }
   for (const r of map.roads) if (r.kind === 'base') { x.lineWidth = (r.w + 5) * k; x.beginPath(); x.moveTo(P(r.ax), P(r.az)); x.lineTo(P(r.bx), P(r.bz)); x.stroke(); }

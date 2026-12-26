@@ -9,6 +9,7 @@ import { slideStep } from '../../shared/collide.js';
 import { BAIL_MIN, bailDamage, bailTime, bailVelocity, doorSpot, fromCar, toCar } from '../../shared/bail.js';
 import * as coast from './coast.js';
 import * as heat from './heat.js'; // v69
+import { trueSpeed } from './moveGuard.js';
 import { heightAt, terrainAt, deckAt, resolveCircle, isSea, WATER_LEVEL, DEEP_WATER } from '../../shared/map.js';
 
 const alt = (g, v) => (VEHICLE_BY_ID[v.def]?.kind === 'boat' || v.flooded ? 0 : v.y - heightAt(g.map, v.x, v.z));
@@ -433,7 +434,7 @@ export function npcHit(g, p, m) {
   if ((def.kind === 'heli' || def.kind === 'plane') && alt(g, v) > 2) return;
   if (def.kind === 'boat') return;
   const i = m.i | 0, now = g.now;
-  const sp = Math.abs(v.speed || 0), vx = Math.sin(v.yaw) * v.speed, vz = Math.cos(v.yaw) * v.speed;
+  const sp = trueSpeed(p, v.speed, now), dir = Math.sign(v.speed || 0), vx = Math.sin(v.yaw) * sp * dir, vz = Math.cos(v.yaw) * sp * dir;
   if (m.k === 'p') {
     const q = g.npcs.peds[i];
     if (!q || sp < 2.5 || dist(v.x, v.z, q.x, q.z) > vehicleRadius(def) + 4) return;
@@ -461,7 +462,7 @@ export function push(g, p, m) {
   const def = defOf(v), od = VEHICLE_BY_ID[o.def], near = vehicleRadius(def) + vehicleRadius(od) + 3;
   if (dist(v.x, v.z, o.x, o.z) > near || Math.abs(v.y - o.y) > 2.5 || (p.lastPush?.[o.id] || 0) > g.now - 0.07) return;
   (p.lastPush ||= {})[o.id] = g.now;
-  const top = Math.min(30, 1.4 * (Math.abs(v.speed) + Math.abs(o.speed || 0) + 6) * def.mass / (def.mass + od.mass)); // więcej pędu moje auto nie odda
+  const top = Math.min(30, 1.4 * (trueSpeed(p, v.speed, g.now) + Math.abs(o.speed || 0) + 6) * def.mass / (def.mass + od.mass)); // więcej pędu moje auto nie odda
   const cap = (x, z) => { x = Number.isFinite(x) ? x : 0; z = Number.isFinite(z) ? z : 0; const l = Math.hypot(x, z), k = l > top ? top / l : 1; return [x * k, z * k]; };
   const w = clampN(m.w, 4);
   if (o.driver) {
@@ -490,8 +491,9 @@ export function ram(g, p, m) {
   const v = p.vehicleId && g.vehicles.get(p.vehicleId);
   if (!v || v.driver !== p.id) return;
   const def = defOf(v); // v25: z tuningiem silnika
-  const imp = Math.min(Math.abs(+m.impact || 0), Math.abs(v.speed) + 3, plausibleSpeed(def));
+  const imp = Math.min(Math.abs(+m.impact || 0), trueSpeed(p, v.speed, g.now) + 3, plausibleSpeed(def));
   if (imp < 4) return;
+  if (m.kind === 'v' ? !g.vehicles.has(m.id) : m.kind !== 'p' || !g.players.has(m.id)) return;
   const key = `${m.kind}:${m.id}`;
   if ((p.lastRam.get(key) || 0) > g.now - 1) return;
   p.lastRam.set(key, g.now);

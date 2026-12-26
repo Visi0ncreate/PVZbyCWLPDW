@@ -34,7 +34,9 @@ export function relay(lobby, me, m) {
   } else if (m.c) {
     const { candidate, sdpMid, sdpMLineIndex, usernameFragment } = m.c;
     if (typeof candidate !== 'string' || candidate.length > CAND_MAX) return;
-    out.c = { candidate, sdpMid, sdpMLineIndex, usernameFragment };
+    const s = (v) => (typeof v === 'string' && v.length <= 64 ? v : null);
+    out.c = { candidate, sdpMid: s(sdpMid), sdpMLineIndex: Number.isInteger(sdpMLineIndex) ? sdpMLineIndex : null };
+    if (s(usernameFragment)) out.c.usernameFragment = usernameFragment;
   } else return;
   to.conn?.send(out);
 }

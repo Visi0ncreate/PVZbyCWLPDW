@@ -35,7 +35,7 @@ export class Hud {
     // v48: tryb z ekipami – nazwa i kolor ekipy, wspólny pasek z sejfami wszystkich ekip
     this.crews = game.crew != null ? CREWS.slice(0, game.setup.crews) : null;
     $('lootBar').classList.toggle('crews', !!this.crews);
-    if (this.crews) { const c = CREWS[game.crew]; $('teamName').textContent = `Ekipa ${c.name}`; $('teamName').style.color = $('teamBadge').style.background = c.color; } else $('teamName').style.color = $('teamBadge').style.background = '';
+    if (this.crews) { const c = CREWS[game.crew]; $('teamName').textContent = `Ekipa ${c.name}`; $('teamName').style.color = $('teamBadge').style.background = c.pale; } else $('teamName').style.color = $('teamBadge').style.background = '';
     // pamięć podręczna DOM: elementy i ostatnio wpisane wartości (zapis tylko przy zmianie)
     this.els = new Map(); this.vals = new Map();
     this.mapAcc = 1;
@@ -331,24 +331,24 @@ export class Hud {
     const ang = (v) => a0 + (a1 - a0) * Math.min(1, v / top);
     ctx.lineCap = 'round';
     ctx.strokeStyle = 'rgba(255,255,255,.1)'; ctx.lineWidth = 14; ctx.beginPath(); ctx.arc(c, c, r, a0, a1); ctx.stroke();
-    const grd = ctx.createLinearGradient(0, S, S, 0); grd.addColorStop(0, '#22c55e'); grd.addColorStop(0.6, '#facc15'); grd.addColorStop(1, '#ef4444');
+    const grd = ctx.createLinearGradient(0, S, S, 0); grd.addColorStop(0, '#7bb686'); grd.addColorStop(0.6, '#e5d092'); grd.addColorStop(1, '#ca6c65');
     // v14: segmentowa (LED) skala prędkości z poświatą
-    ctx.lineCap = 'butt'; ctx.setLineDash([7, 4]); ctx.shadowColor = 'rgba(250,204,21,.55)'; ctx.shadowBlur = 10;
+    ctx.lineCap = 'butt'; ctx.setLineDash([7, 4]); ctx.shadowColor = 'rgba(229,208,146,.55)'; ctx.shadowBlur = 10;
     ctx.strokeStyle = grd; ctx.beginPath(); ctx.arc(c, c, r, a0, ang(Math.abs(kmh))); ctx.stroke();
     ctx.setLineDash([]); ctx.shadowBlur = 0; ctx.lineCap = 'round';
-    ctx.fillStyle = '#cbd5e1'; ctx.font = '700 19px Rajdhani, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#d0d4d9'; ctx.font = '700 19px Rajdhani, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let v = 0; v <= top; v += 20) {
       const a = ang(v), big = v % 40 === 0;
-      ctx.strokeStyle = big ? '#e2e8f0' : 'rgba(226,232,240,.5)'; ctx.lineWidth = big ? 4 : 2;
+      ctx.strokeStyle = big ? '#e5e8eb' : 'rgba(229,232,235,.5)'; ctx.lineWidth = big ? 4 : 2;
       ctx.beginPath(); ctx.moveTo(c + Math.cos(a) * (r - 20), c + Math.sin(a) * (r - 20)); ctx.lineTo(c + Math.cos(a) * (r - (big ? 34 : 28)), c + Math.sin(a) * (r - (big ? 34 : 28))); ctx.stroke();
       if (big && top <= 240 || v % 80 === 0) ctx.fillText(v, c + Math.cos(a) * (r - 54), c + Math.sin(a) * (r - 54));
     }
     const a = ang(Math.abs(kmh));
-    ctx.strokeStyle = '#f87171'; ctx.lineWidth = 5; ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 12;
+    ctx.strokeStyle = '#d78986'; ctx.lineWidth = 5; ctx.shadowColor = '#ca6c65'; ctx.shadowBlur = 12;
     ctx.beginPath(); ctx.moveTo(c - Math.cos(a) * 14, c - Math.sin(a) * 14); ctx.lineTo(c + Math.cos(a) * (r - 24), c + Math.sin(a) * (r - 24)); ctx.stroke();
-    ctx.shadowBlur = 0; ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#f87171'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c, c, 12, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#f8fafc'; ctx.font = '700 54px Rajdhani, system-ui'; ctx.fillText(Math.round(Math.abs(kmh)), c, c + 62);
-    ctx.fillStyle = '#94a3b8'; ctx.font = '700 17px Rajdhani, system-ui'; ctx.fillText(kind === 'heli' || kind === 'plane' ? `km/h · ${Math.round(alt)} m` : 'km/h', c, c + 98);
+    ctx.shadowBlur = 0; ctx.fillStyle = '#141820'; ctx.strokeStyle = '#d78986'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c, c, 12, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ecedee'; ctx.font = '700 54px Rajdhani, system-ui'; ctx.fillText(Math.round(Math.abs(kmh)), c, c + 62);
+    ctx.fillStyle = '#9ca2aa'; ctx.font = '700 17px Rajdhani, system-ui'; ctx.fillText(kind === 'heli' || kind === 'plane' ? `km/h · ${Math.round(alt)} m` : 'km/h', c, c + 98);
   }
 
   // v69: pasek obławy złodzieja – 5 odcinków, które ładują się i maleją płynnie
@@ -375,7 +375,7 @@ export class Hud {
     if (this.crews) {
       this.css('lootFill', 'width', '0%');
       const top = Math.max(...s.bk);
-      this.html('lootText', this.crews.map((c, i) => `<span class="cb${i === g.crew ? ' me' : ''}${top > 0 && s.bk[i] === top ? ' top' : ''}" style="--c:${c.color}"><i></i>${c.name} <b>${fmt(s.bk[i])}</b></span>`).join(''));
+      this.html('lootText', this.crews.map((c, i) => `<span class="cb${i === g.crew ? ' me' : ''}${top > 0 && s.bk[i] === top ? ' top' : ''}" style="--c:${c.pale}"><i></i>${c.name} <b>${fmt(s.bk[i])}</b></span>`).join(''));
     } else {
       this.css('lootFill', 'width', (half.n === 1 ? 0 : half.target > 0 ? Math.min(100, (s.ern / half.target) * 100) : s.ern > 0 ? 100 : 0) + '%');
       this.text('lootText', half.n === 1 ? `1. połowa · złodzieje zarobili: ${fmt(s.ern)}` : `2. połowa · ${fmt(s.ern)} · do pobicia: ${fmt(half.target)}`);
@@ -482,7 +482,7 @@ export class Hud {
       this.css('missionFill', 'width', prog * 100 + '%'); this.css('missionMark', 'display', 'none');
       this.html('missionText', pol ? 'Złodzieje ukradli samolot z pasa na morzu i lecą nad Jastrzębie Miasto. Zestrzel go albo czekaj na nich przy wieżowcach!'
         : ms.sg === 2 ? `Łódź przy pomoście latarni – kłódka: <b>${need(boat, 3)}</b> · samolot na pasie startowym – zamek: <b>${need(plane, 10)}</b><br>Uderzaj łomem [LPM]. Płyń łodzią na pas startowy na morzu i zacumuj w zielonym kręgu [E].`
-        : 'Przeleć nad dachem <b>Wieży Zachodniej</b> – wyższego wieżowca w Jastrzębim Mieście (zielony słup, zielone kółko na mapie) – a samolot sam zaparkuje. Niższa wieża się nie liczy. <b style="color:#fca5a5">Nie zahacz o żaden budynek!</b>');
+        : 'Przeleć nad dachem <b>Wieży Zachodniej</b> – wyższego wieżowca w Jastrzębim Mieście (zielony słup, zielone kółko na mapie) – a samolot sam zaparkuje. Niższa wieża się nie liczy. <b style="color:#e5b1b0">Nie zahacz o żaden budynek!</b>');
     } else if (showM) {
       const pct = Math.round(ms.pr * 100), alertAt = Math.round((g.setup.missionAlertShare ?? 0.3) * 100);
       this.html('missionTitle', g.team === 'police' ? '{alarm} PRZEMYT: BUS Z TAJNYM TOWAREM' : 'ROBOTA DLA RYBAKA: BUS DO LATARNI');
@@ -490,7 +490,7 @@ export class Hud {
       const inVan = g.myVehicle && g.myVehicle.id === ms.vid;
       this.html('missionText', g.team === 'police'
         ? `Bus jedzie z portu do latarni morskiej – trasa ${pct}% (czerwona linia na mapie [M]). Zatrzymaj go lub zniszcz!`
-        : `Trasa: ${pct}% · ${ms.al ? '<b style="color:#fca5a5">policja zna trasę!</b>' : `zgłoszenie do policji przy ${alertAt}%`}${ms.off ? '<br><b style="color:#fca5a5">Zjechałeś z trasy – wróć na pomarańczową linię.</b>' : ''}${!inVan && pct < 1 ? '<br>Bus czeka w hangarze w porcie.' : ''}${pct >= 90 ? '<br>Zaparkuj na zielonym znaczniku przy latarni i oddaj bus [E].' : ''}`);
+        : `Trasa: ${pct}% · ${ms.al ? '<b style="color:#e5b1b0">policja zna trasę!</b>' : `zgłoszenie do policji przy ${alertAt}%`}${ms.off ? '<br><b style="color:#e5b1b0">Zjechałeś z trasy – wróć na pomarańczową linię.</b>' : ''}${!inVan && pct < 1 ? '<br>Bus czeka w hangarze w porcie.' : ''}${pct >= 90 ? '<br>Zaparkuj na zielonym znaczniku przy latarni i oddaj bus [E].' : ''}`);
     }
     // v15: panel misji „Artur do wulkanu” (gdy nie trwa przemyt busem)
     const vm = mm.vm, vc = g.snap.vm;
@@ -505,8 +505,8 @@ export class Hud {
         ? `Złodzieje wiozą Artura w Gorące Szczyty, do wulkanu (czerwona linia na mapie [M]). ${at === 'ground' ? '<b>Artur leży na ziemi – podejdź i [E] odprowadź go do domu!</b>' : at === 'bed' ? 'Leży na pace żółtej wywrotki – zatrzymaj ją!' : carrier ? `Niesie go ${esc(carrier)}.` : ''}`
         : vm.ph === 1 ? 'Weź wywrotkę z garażu właściciela i jedź do szopy na Spokojnej Farmie (fioletowa linia). [E] przy Arturze – bierzesz go do ekwipunku.'
           : at === 'carried' ? (vc.pid === g.myId ? 'Niesiesz Artura. Podejdź do tylnej klapy wywrotki i [E] – na pakę.' : `Artura niesie ${esc(carrier || '?')} – trzeba go położyć na pace wywrotki.`)
-            : at === 'bed' ? 'Artur leży na pace. Jedź na parking przy kraterze, stań TYŁEM do wulkanu i [Y] – wywrot paki. <b style="color:#fca5a5">Policja zna trasę!</b>'
-              : at === 'ground' ? '<b style="color:#fca5a5">Artur leży na ziemi!</b> Podnieś go [E], zanim zrobi to policja.' : '');
+            : at === 'bed' ? 'Artur leży na pace. Jedź na parking przy kraterze, stań TYŁEM do wulkanu i [Y] – wywrot paki. <b style="color:#e5b1b0">Policja zna trasę!</b>'
+              : at === 'ground' ? '<b style="color:#e5b1b0">Artur leży na ziemi!</b> Podnieś go [E], zanim zrobi to policja.' : '');
     }
     // v17: panel misji „Na kopaninach” (gdy nie trwa inna misja)
     const lp = !boxOn ? g.kombajn?.panel() || g.rotex?.panel() || (g.crew != null ? g.jeweler?.panel() || g.lysy?.panel() : g.lysy?.panel() || g.jeweler?.panel()) : null; // v29: + dostawa z Rotexu // v20: panel napadu na jubilera
@@ -543,7 +543,7 @@ export class Hud {
     if (!show) return;
     const g = this.g;
     const rows = g.setup.players.map((p) => {
-      const live = g.players.get(p.id);
+      const far = g.snap?.far?.find((q) => q[0] === p.id), live = g.players.get(p.id) || (far && { st: far[1] }); // v88: far – rywal poza zasięgiem wzroku
       return `<tr><td class="${p.team === 'police' ? 'pol' : 'thf'}"${this.crews ? ` style="color:${CREWS[p.crew].color}"` : ''}>${this.crews ? CREWS[p.crew].name.toUpperCase() : p.team === 'police' ? 'POLICJA' : 'ZŁODZIEJE'}</td><td><span translate="no">${esc(p.name)}</span>${p.id === g.myId ? ' (ty)' : ''}</td><td>${live ? (live.st === 'jailed' ? 'areszt' : live.st === 'downed' ? 'powalony' : 'w grze') : 'rozłączony'}</td></tr>`;
     }).join('');
     el.innerHTML = `<h2>Gracze</h2><table><tr><th>${this.crews ? 'Ekipa' : 'Drużyna'}</th><th>Gracz</th><th>Stan</th></tr>${rows}</table>`;

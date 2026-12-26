@@ -10,7 +10,7 @@ import * as sfx from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'pvz_laptop', DEF = { theme: 'auto', wall: 'miasto', accent: 'bursztyn' };
-const ACCENTS = { bursztyn: '#ffb02e', malina: '#ff5277', mieta: '#2fd6a3', niebo: '#4aa8ff', fiolet: '#b07cff' };
+const ACCENTS = { bursztyn: '#e0bb8a', malina: '#da7986', mieta: '#8bc7ae', niebo: '#87a6c7', fiolet: '#a591ca' };
 const WALLS = [['miasto', 'Miasto'], ['wulkan', 'Wulkan'], ['morze', 'Morze']];
 const THEMES = [['dzien', 'Dzień'], ['noc', 'Noc'], ['auto', 'Jak na zegarze']];
 const APPS = [['misje', 'Misje', 'M4 5h16v14H4zM4 9h16M9 13h6'], ['napady', 'Napady', 'M3 9 12 4l9 5M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18'], ['staty', 'Portfel', 'M4 7h15v12H4zM4 7l11-3v3M15 13h4'], ['wyglad', 'Wygląd', 'M12 4v2M12 18v2M4 12h2M18 12h2M6.5 6.500l1.4 1.400M16.1 16.100l1.4 1.400M17.5 6.500l-1.4 1.400M7.9 16.100l-1.4 1.400M12 8.500a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z']];

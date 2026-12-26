@@ -2,6 +2,7 @@
 // liście niesione wiatrem przy ziemi. Tylko wygląd: jedna siatka instancji na kruki i jedna na liście.
 import * as THREE from 'three';
 import { RAIN } from './rain.js';
+import { AMBIENT } from './daytime.js';
 
 const WIND = [2.2, 1.1], LEAVES = 150, BOX = [40, 7, 40];
 const H = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
@@ -35,8 +36,9 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(p + uCam, 1.0);
 }`;
 const LEAF_FRAG = `
+uniform vec3 uAmb;
 varying vec3 vL; varying float vA;
-void main() { gl_FragColor = vec4(vL, vA); #include <tonemapping_fragment>
+void main() { gl_FragColor = vec4(vL * uAmb, vA); #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`.replace('; #include', ';\n  #include');
 
@@ -56,7 +58,7 @@ export class GloomLife {
     this.o = new THREE.Object3D();
     const lg = new THREE.InstancedBufferGeometry(), seed = new Float32Array(LEAVES * 4); for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
     lg.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 0, -0.6, 0, 1, 0, 0, 0, 0.6, 0], 3)); lg.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 4)); lg.setIndex([0, 1, 2, 0, 2, 3]);
-    this.u = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uGround: { value: 0 } };
+    this.u = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uGround: { value: 0 }, uAmb: AMBIENT };
     this.leaves = new THREE.Mesh(lg, new THREE.ShaderMaterial({ vertexShader: LEAF_VERT, fragmentShader: LEAF_FRAG, uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     this.leaves.frustumCulled = false; this.leaves.renderOrder = 8; this.leaves.userData.noAO = true; scene.add(this.leaves);
   }

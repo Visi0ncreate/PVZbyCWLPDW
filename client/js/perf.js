@@ -54,7 +54,7 @@ export function setGfxFlag(k, v) { const f = gfxFlags(); f[k] = v; localStorage.
 
 export function presetFor(q) { return PRESETS[q] || PRESETS.high; }
 
-// ------------------------------------------------------------------ mniej pracy karty graficznej (v85, obraz bez zmian)
+// ------------------------------------------------------------------ mniej pracy karty graficznej (v89, obraz bez zmian)
 // Od najbliższych do najdalszych: to, co zasłonięte, odpada przed liczeniem świateł i mgły. three.js układa najpierw wg materiału,
 // więc daleki teren i domy były liczone w całości, a potem zamalowywane.
 export const frontToBack = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id;
@@ -187,7 +187,7 @@ class PropField {
 }
 PropField.a = []; PropField.b = [];
 
-// v85: pełne korony drzew. Dawniej karta dostawała całe kawałki lasu (140 m), także drzewa za plecami; teraz przed każdym
+// v89: pełne korony drzew. Dawniej karta dostawała całe kawałki lasu (140 m), także drzewa za plecami; teraz przed każdym
 // rysowaniem wybieramy drzewa z kadru (od najbliższych) i osobno te, których cień w niego wpada.
 class TreeField {
   constructor(src, lod, cam) {
@@ -247,7 +247,7 @@ const _I = new THREE.Matrix4();
 
 // Kolejka obiektów ukrywanych wg odległości od kamery.
 //  kind: 'static' (budynki, drogi, rekwizyty), 'crop' (rośliny na polach), 'sprite' (napisy)
-// v85: przedmiot dalej niż TINY swoich promieni ma na ekranie 2–3 piksele i ginie we mgle, a każdy kosztuje osobne rysowanie. Luneta przybliża, więc i granicę odsuwa.
+// v89: przedmiot dalej niż TINY swoich promieni ma na ekranie 2–3 piksele i ginie we mgle, a każdy kosztuje osobne rysowanie. Luneta przybliża, więc i granicę odsuwa.
 const TINY = 450, dull = (m) => !Array.isArray(m) && !m.isMeshBasicMaterial && !m.isShaderMaterial && !m.emissive?.getHex(); // światełka widać z daleka
 export class Culler {
   constructor() { this.items = []; this.fields = []; this.p = presetFor('high'); this.lastX = 1e9; this.lastZ = 1e9; this.lastY = 1e9; this.frame = 0; this.dirty = true; }

@@ -10,9 +10,10 @@ import { fmtWait, CREWS } from '/shared/config.js';
 import * as SH from '/shared/lysy.js';
 import { TOWN_LOC } from '/shared/island.js';
 import { textSprite } from './world.js';
-import { buildCharacter, setCharacterWeapon, blobShadow, buildVehicle, box, cyl, mat, bake } from './models.js';
+import { buildCharacter, setCharacterWeapon, blobShadow, buildVehicle, box, cyl, bake } from './models.js';
 import * as sfx from './audio.js';
 import { pin, MISSION_PIN } from './mapIcons.js';
+import { buildVilla } from './lysyVilla.js';
 
 // v82: plakat każdej ekipy (kolejność jak CREWS); w zamianie stron złodzieje wieszają plakaty Kapturów
 const POSTERS = CREWS.map((c) => `/img/plakaty/${c.id}.jpg`);
@@ -132,84 +133,8 @@ export class LysyClient {
 
   // ---------------------------------------------------------------- willa
   buildVilla() {
-    const g = this.g, LY = this.LY, V = LY.villa, root = new THREE.Group();
-    root.position.set(V.x, V.y, V.z);
-    const st = new THREE.Group(); // statyczne bryły (pieczone w jedną siatkę)
-    const WHITE = 0xf5f1ea, TRIM = 0x374151, WOOD = 0x8b5a2b, GLASS = 0x8ecae6, STONE = 0xb8b2a6, ROOF = 0x2f3640, GOLD = 0xd4a017, GREEN = 0x4d7c0f;
-    const B = (w, h, d, c, x, y, z) => st.add(box(w, h, d, c, x, y, z));
-    // --- willa: parter 26×14, piętro cofnięte, balkon, portyk z kolumnami
-    B(26, 4.2, 14, WHITE, 0, 2.1, -18);
-    B(26.6, 0.35, 14.6, TRIM, 0, 4.3, -18);                       // gzyms między piętrami
-    B(23, 3.8, 11, WHITE, -1, 6.35, -19.5);                       // piętro
-    B(24.2, 0.45, 12.4, ROOF, -1, 8.45, -19.5);                   // dach płaski z okapem
-    B(3, 1.6, 2, STONE, 8, 9.2, -22);                             // komin
-    B(12, 0.12, 2.6, TRIM, -1, 4.45, -12.7);                      // balkon (płyta na gzymsie)
-    for (let k = -5.5; k <= 3.5; k += 0.6) B(0.06, 1.0, 0.06, GOLD, k, 5.05, -11.5);   // balustrada balkonu
-    B(12, 0.08, 0.1, GOLD, -1, 5.55, -11.5);
-    // okna: parter (duże przeszklenia), piętro, boki
-    const win = (w, h, x, y, z, side = false) => { B(side ? 0.1 : w + 0.3, h + 0.3, side ? w + 0.3 : 0.1, TRIM, x, y, z); st.add(box(side ? 0.12 : w, h, side ? w : 0.12, GLASS, x + (side ? Math.sign(x) * 0.02 : 0), y, z + (side ? 0 : 0.02))); };
-    for (const x of [-10.5, -6.8, 6.8, 10.5]) win(2.6, 2.8, x, 2.1, -10.96);
-    for (const x of [-10, 8]) win(2.4, 2.2, x, 6.3, -13.96);
-    for (const z of [-21, -15]) { win(2.4, 2.4, 13.02, 2.1, z, true); win(2.4, 2.4, -13.02, 2.1, z, true); }
-    for (const x of [-9, -3, 3, 9]) win(2.2, 2.4, x, 2.1, -25.02);
-    // drzwi wejściowe (dwuskrzydłowe), portyk z 4 kolumnami, schody
-    B(3, 3.2, 0.15, WOOD, 0, 1.6 + 0.3, -10.93); B(0.06, 3.2, 0.2, GOLD, 0, 1.9, -10.85);
-    B(10, 0.4, 4, WHITE, 0, 4.1, -9.2); B(10.4, 0.15, 4.4, TRIM, 0, 4.35, -9.2);
-    for (const x of [-4.4, -1.8, 1.8, 4.4]) { st.add(cyl(0.28, 0.32, 3.9, WHITE, x, 2.0, -7.6, 10)); B(0.8, 0.2, 0.8, STONE, x, 0.4, -7.6); }
-    for (let k = 0; k < 3; k++) B(9 - k * 0.6, 0.15, 1.2, STONE, 0, 0.08 + k * 0.15, -6.6 - k * 0.9 + 1.2);
-    B(10, 0.3, 4.6, STONE, 0, 0.15, -8.9);
-    // --- garaże: 3 bramy na wschód (do podjazdu), lampki nad bramami
-    const G = V.garage, gx = G.x - V.x, gz = G.z - V.z;
-    B(G.w, G.h, G.d, WHITE, gx, G.h / 2, gz); B(G.w + 0.8, 0.35, G.d + 0.8, ROOF, gx, G.h + 0.15, gz);
-    for (const dz of [-7, 0, 7]) {
-      B(0.12, 2.9, 3.4, 0x4b5563, gx + G.w / 2 + 0.02, 1.45, gz + dz);
-      for (let k = 0; k < 5; k++) B(0.14, 0.05, 3.3, 0x6b7280, gx + G.w / 2 + 0.03, 0.4 + k * 0.55, gz + dz);
-      B(0.4, 0.15, 0.3, 0xfef3c7, gx + G.w / 2 + 0.2, 3.3, gz + dz);
-    }
-    // --- mur z kamienia z daszkiem, brama z bramką-łukiem i banerem
-    for (const w of LY.walls) {
-      const lx = w.x - V.x, lz = w.z - V.z;
-      B(w.w, w.h, w.d, STONE, lx, w.h / 2, lz); B(w.w + 0.2, 0.18, w.d + 0.2, 0x8a8478, lx, w.h + 0.09, lz);
-    }
-    const gzF = V.wz;
-    for (const sx of [-1, 1]) { B(1.2, 4.6, 1.2, STONE, sx * (V.gateW / 2 + 0.3), 2.3, gzF); { const ball = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), mat(GOLD)); ball.position.set(sx * (V.gateW / 2 + 0.3), 4.9, gzF); st.add(ball); } }
-    B(V.gateW + 1.8, 0.5, 0.5, TRIM, 0, 4.85, gzF);
-    // otwarte skrzydła bramy (kute pręty)
-    for (const sx of [-1, 1]) {
-      const leaf = new THREE.Group(); leaf.position.set(sx * V.gateW / 2, 0, gzF); leaf.rotation.y = sx * -1.35;
-      for (let k = 0; k <= 10; k++) leaf.add(box(0.06, 2.2, 0.06, 0x111111, -sx * k * 0.55, 1.2, 0));
-      leaf.add(box(5.7, 0.08, 0.08, 0x111111, -sx * 2.75, 2.25, 0)); leaf.add(box(5.7, 0.08, 0.08, 0x111111, -sx * 2.75, 0.3, 0));
-      st.add(leaf);
-    }
-    // --- cyprysy wzdłuż podjazdu, lampy, żywopłot przed murem
-    for (const sx of [-1, 1]) for (let z = -2; z <= 30; z += 8) { st.add(cyl(0.12, 0.15, 0.8, WOOD, sx * 8.5, 0.4, z)); const c = new THREE.Mesh(new THREE.ConeGeometry(0.9, 4.4, 7), mat(0x2f5d33)); c.position.set(sx * 8.5, 2.9, z); st.add(c); }
-    for (const sx of [-1, 1]) for (const z of [2, 18]) { st.add(cyl(0.07, 0.09, 3.2, 0x1f2937, sx * 6.5, 1.6, z, 6)); st.add(box(0.4, 0.4, 0.4, 0xfef3c7, sx * 6.5, 3.35, z)); }
-    for (const sx of [-1, 1]) B(V.wx - V.gateW / 2 - 2, 1.2, 1.2, 0x3f6b2a, sx * (V.wx + V.gateW / 2) / 2, 0.6, V.wz - 1.5);
-    // --- fontanna
-    { const F = V.fountain, fx = F.x - V.x, fz = F.z - V.z;
-      st.add(cyl(2.3, 2.4, 0.7, STONE, fx, 0.35, fz, 12)); st.add(cyl(0.35, 0.45, 1.8, STONE, fx, 1.1, fz, 8)); st.add(cyl(1.0, 0.5, 0.3, STONE, fx, 2.0, fz, 10)); }
-    // --- basen za willą i leżaki
-    { const P = V.pool, px = P.x - V.x, pz = P.z - V.z;
-      B(P.w + 1.4, 0.25, P.d + 1.4, 0xe7e2d6, px, 0.12, pz);
-      for (const sx of [-1, 1]) { B(0.8, 0.25, 2, 0xffffff, px + sx * 3, 0.35, pz + P.d / 2 + 2.2); B(0.8, 0.6, 0.15, 0xffffff, px + sx * 3, 0.55, pz + P.d / 2 + 1.2); } }
-    // --- trawnik, podjazd i plac przed garażami (bruk)
-    const lawn = new THREE.Mesh(new THREE.PlaneGeometry(V.wx * 2 - 0.6, V.wz * 2 - 0.6), new THREE.MeshLambertMaterial({ color: 0x5f9a3f }));
-    lawn.rotation.x = -Math.PI / 2; lawn.position.y = 0.03; lawn.receiveShadow = true; root.add(lawn);
-    const pav = paverTex();
-    const paved = (x0, x1, z0, z1) => { const t = pav.clone(); t.needsUpdate = true; t.repeat.set((x1 - x0) / 4, (z1 - z0) / 4); const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshLambertMaterial({ map: t })); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, 0.06, (z0 + z1) / 2); m.receiveShadow = true; root.add(m); };
-    paved(-6.5, 6.5, -11, V.wz + 2); paved(-22, -6.5, -9, 16); paved(6.5, 15, -9, 24); paved(-13, 13, -11, -6);
-    { const P = V.pool, w = new THREE.Mesh(new THREE.PlaneGeometry(P.w, P.d), new THREE.MeshLambertMaterial({ color: 0x38bdf8, emissive: 0x0c4a6e })); w.rotation.x = -Math.PI / 2; w.position.set(P.x - V.x, 0.27, P.z - V.z); root.add(w);
-      const F = V.fountain, fw = new THREE.Mesh(new THREE.CircleGeometry(2.0, 14), w.material); fw.rotation.x = -Math.PI / 2; fw.position.set(F.x - V.x, 0.72, F.z - V.z); root.add(fw); }
-    const baked = bake(st); baked.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); root.add(baked);
-    // --- wielki baner na willi i mniejszy nad bramą
-    const ban = new THREE.Mesh(new THREE.PlaneGeometry(15, 2.2), new THREE.MeshLambertMaterial({ map: bannerTex('BOSS NA EMERYTURZE') }));
-    ban.position.set(-1, 6.55, -13.9); root.add(ban);
-    for (const sx of [-1, 1]) root.add(box(0.08, 0.08, 0.6, 0x111111, -1 + sx * 7.3, 7.6, -14.2)); // linki
-    const ban2 = new THREE.Mesh(new THREE.PlaneGeometry(V.gateW + 1, 1.35), new THREE.MeshLambertMaterial({ map: bannerTex('SZUKAM NASTĘPCY', 1536, 200), side: THREE.DoubleSide }));
-    ban2.position.set(0, 5.75, gzF + 0.3); root.add(ban2);
-    // plakat bossa na ścianie garażu (od strony podjazdu)
-    { const G2 = V.garage; const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.4), new THREE.MeshLambertMaterial({ map: bossTex() })); pl.position.set(G2.x - V.x + G2.w / 2 + 0.03, 2.1, G2.z - V.z - G2.d / 2 + 1.4); pl.rotation.y = Math.PI / 2; root.add(pl); }
-    g.scene.add(root); this.villa = root;
+    const g = this.g, LY = this.LY;
+    this.villa = buildVilla(LY, { bossTex: bossTex(), signTex: bannerTex('SZUKAM NASTĘPCY', 1536, 200), put }); g.scene.add(this.villa);
     // --- auta sportowe przed garażami (stoją, nie da się nimi jeździć)
     LY.cars.forEach((c, i) => {
       const o = buildVehicle({ id: 'lysy_car' + i, team: 'deco', kind: 'car', body: c.body, paint: c.paint });
@@ -330,8 +255,8 @@ export class LysyClient {
     setCharacterWeapon(o, null); o.add(blobShadow(1, 1));
     o.scale.setScalar(0.935); // pół głowy niższy od zwykłej postaci
     o.position.set(n.x, n.y ?? heightAt(g.map, n.x, n.z), n.z); o.rotation.y = n.yaw;
-    const t1 = textSprite('Łysy', { size: 34, color: '#fca5a5', scale: 0.32 }); t1.position.y = 2.65; o.add(t1);
-    if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.23 }); t2.position.y = 2.1; o.add(t2); }
+    const t1 = textSprite('Łysy', { size: 34, color: '#e5b1b0', scale: 0.32 }); t1.position.y = 2.65; o.add(t1);
+    if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#f1e7bd', scale: 0.23 }); t2.position.y = 2.1; o.add(t2); }
     g.scene.add(o); g.baseNpcs.push({ obj: o, b: { team: 'civ', npc: n } });
     this.npc = o;
   }
@@ -345,6 +270,7 @@ export class LysyClient {
   // ---------------------------------------------------------------- co klatkę
   update(dt, now) {
     if (!this.LY) return;
+    { const V = this.LY.villa, c = this.g.camera.position; this.villa.userData.detail.visible = dist(c.x, c.z, V.x, V.z) < 220; } // z daleka bez liści i krat
     const g = this.g, lc = this.lc || {}, thief = g.team === 'thieves';
     for (const B of this.boards) {
       const on = this.shown(B.b.i), fresh = this.war && !B.near; // fresh: gracz dopiero podjechał, plakat mógł wisieć już dawno
@@ -482,7 +408,7 @@ export class LysyClient {
   warPanel() {
     const g = this.g, lc = this.lc; if (!lc.st) return null;
     const n = this.warCount(), S = g.setup;
-    const list = this.LY.boards.map((b) => { const o = lc.k[b.i]; return `<b style="color:${CREWS[o]?.color || '#94a3b8'}">${o === g.crew ? '✓' : o < 0 ? '–' : '✗'}</b> ${b.town}${o >= 0 && o !== g.crew ? ` · <span style="color:${CREWS[o].color}">${CREWS[o].name}</span>` : ''}`; }).join('<br>');
+    const list = this.LY.boards.map((b) => { const o = lc.k[b.i]; return `<b style="color:${CREWS[o]?.pale || '#9ca2aa'}">${o === g.crew ? '✓' : o < 0 ? '–' : '✗'}</b> ${b.town}${o >= 0 && o !== g.crew ? ` · <span style="color:${CREWS[o].color}">${CREWS[o].name}</span>` : ''}`; }).join('<br>');
     const pay = n ? `Każdy z was: ${fmtM(lc.rate * n)} co ${S.turfPaySec / 60} min · następna wypłata za ${fmtWait(lc.nx ?? 0)}` : 'Powieś plakat, żeby zarabiać na mieście.';
     return { title: 'STREFY WPŁYWÓW', pct: n / 5, html: `${list}<br>${lc.pz === 1 ? '<b>5 miast zdobyte! Jedźcie do Łysego</b> po pieniądze i traktor.' : pay}` };
   }

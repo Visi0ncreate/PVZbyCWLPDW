@@ -754,9 +754,20 @@ function buildMap() {
       solid(0, -WZ, WX * 2, T, WH, 'villaWall'), solid(-WX, 0, T, WZ * 2, WH, 'villaWall'), solid(WX, 0, T, WZ * 2, WH, 'villaWall'),
       solid(-(WX + GATE / 2) / 2, WZ, WX - GATE / 2, T, WH, 'villaWall'), solid((WX + GATE / 2) / 2, WZ, WX - GATE / 2, T, WH, 'villaWall'),
     ];
-    const villa = solid(0, -18, 26, 14, 8.6, 'villa');               // dwupiętrowa willa, front na południe (z = −11)
-    const garage = solid(-27, 4, 10, 22, 4.4, 'villaGarage');         // 3 garaże, bramy na wschód (do podjazdu)
-    const fountain = solid(6, 14, 4.6, 4.6, 1.1, 'fountain');
+    const villa = solid(0, -18, 26, 14, 10.6, 'villa');              // ceglany dwór z łamanym dachem (v84), front na południe (z = −11)
+    const garage = solid(-27, 4, 10, 22, 5.4, 'villaGarage');         // 3 garaże, bramy na wschód (do podjazdu)
+    const fountain = solid(6, 14, 4.6, 4.6, 2.2, 'fountain');
+    // v84: wieżyczka, kolumny portyku, cyprysy i latarnie są bryłami, przez które nie da się przejść
+    const turret = solid(12, -12.2, 5, 5, 12.4, 'villa');
+    const columns = [-4.7, -1.9, 1.9, 4.7].map((lx) => solid(lx, -7.4, 0.8, 0.8, 6, 'villaColumn'));
+    const cypresses = [[-8.6, 18.6], [-8.6, 22.6], [-8.6, 26.6], [-8.6, 30.6], [8.6, 26.6], [8.6, 30.6], [17, -5], [17, 1], [17, 7], [17, 13], [17, 19]].map(([lx, lz]) => solid(lx, lz, 0.7, 0.7, 4.4, 'villaTree'));
+    // latarnie: post – słup, wall – kinkiet, gate – na słupie bramy, urn – na postumencie przy schodach; y – wysokość światła
+    const lamps = [['post', -7.4, 20.6, 3.2], ['post', -7.4, 28.6, 3.2], ['post', 7.4, 28.6, 3.2], ['post', 16, 10, 3.2], ['post', 16, -2, 3.2], ['wall', -21.75, 0.5, 2.9], ['wall', -21.75, 7.5, 2.9],
+      ['wall', -2.1, -10.7, 3], ['wall', 2.1, -10.7, 3], ['gate', -(GATE / 2 + 0.5), WZ, 4.5], ['gate', GATE / 2 + 0.5, WZ, 4.5]].map(([kind, lx, lz, h]) => { if (kind === 'post') solid(lx, lz, 0.3, 0.3, 3, 'villaLamp'); return { ...at(lx, lz), y: y + h, h, kind }; });
+    // kostka brukowa (rozłączne prostokąty) i całe miejsca, w których nie rośnie trawa
+    const rect = (x0, x1, z0, z1) => ({ x0: V.x + x0, x1: V.x + x1, z0: V.z + z0, z1: V.z + z1 });
+    const paved = [rect(-22, 15, -9, 16), rect(-6.5, 15, 16, 24), rect(-6.5, 6.5, 24, WZ + 2)];
+    const bare = [...paved, rect(-14, 15, -25.5, -9), rect(-33, -22, -7.5, 15.5), rect(-8.5, 8.5, -35, -25)]; // bruk, dwór z rabatami, garaże, taras z basenem
     // auta sportowe przed garażami (przodem do bram) i jedno przed wejściem
     const cars = [
       { body: 'super', paint: 0xdc2626, lx: -15.5, lz: -3.5, yaw: -Math.PI / 2 },
@@ -785,10 +796,10 @@ function buildMap() {
     }
     map.lysy = {
       name: 'W Cichej Kniei',
-      villa: { x: V.x, z: V.z, y, hw: V.hw, hd: V.hd, wx: WX, wz: WZ, wallT: T, wallH: WH, gateW: GATE, body: villa, garage, fountain, pool: { ...at(0, -30.5), w: 13, d: 5.5 } },
+      villa: { x: V.x, z: V.z, y, hw: V.hw, hd: V.hd, wx: WX, wz: WZ, wallT: T, wallH: WH, gateW: GATE, body: villa, garage, fountain, pool: { ...at(0, -30.5), w: 13, d: 5.5 }, turret, columns, cypresses, lamps, paved, bare },
       walls, cars, gate, mud, mudLen, signs, treePosters: [],
       npc: { ...at(-6, 1), yaw: 0, y },                                   // Łysy przed willą, twarzą do bramy
-      tractor: { ...at(11, 19), yaw: Math.PI / 2 },                        // tu staje nagroda – Ursus C-330
+      tractor: { ...at(11, 19), yaw: Math.PI / 2 },                        // tu staje nagroda – Traktor Łysego
       boards: [],
     };
     // billboardy w miastach (place w zarezerwowanych kwartałach)

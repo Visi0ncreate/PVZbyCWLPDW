@@ -33,7 +33,7 @@ export function makeGame({ thieves = 2, police = 2, crews = null, config = {} } 
 export function walk(ctx, pid, s, input, sec) {
   const { game, P } = ctx;
   for (let t = 0; t < sec; t += 0.05) {
-    stepFoot(s, input, 0.05, game.map); game.clock.t += 0.05;
+    stepFoot(s, input, 0.05, game.map); ctx.clock.t += 0.05;
     game.handle(pid, { t: 'st', seq: P(pid).tpSeq, x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), yaw: 0, speed: s.speed, jh: s.jh || 0, fl: s.fall ? 1 : 0, ld: s.ladder?.id, pc: s.perch?.i });
     game.tick();
   }
@@ -49,7 +49,7 @@ export function climbUp(ctx, pid, b) {
   if (P(pid).perch !== b.i || Math.abs(P(pid).y - platY(b)) > 0.01) throw new Error('nie stoi na pomoście');
   // przejdź pod środek plakatu (ruch klienta)
   const p = P(pid), c = boardWorld(b, 0, 0.9);
-  for (let k = 0; k < 20; k++) { game.clock.t += 0.05; game.handle(pid, { t: 'st', seq: p.tpSeq, x: p.x + (c.x - p.x) * 0.3, y: p.y, z: p.z + (c.z - p.z) * 0.3, yaw: 0, pc: b.i }); }
+  for (let k = 0; k < 20; k++) { ctx.clock.t += 0.05; game.handle(pid, { t: 'st', seq: p.tpSeq, x: p.x + (c.x - p.x) * 0.3, y: p.y, z: p.z + (c.z - p.z) * 0.3, yaw: 0, pc: b.i }); }
 }
 // v74: zlecenie robi tylko ekipa z laptopa – szef zaprasza, reszta przyjmuje
 export function squadUp({ game, P }, boss, ...ids) {
