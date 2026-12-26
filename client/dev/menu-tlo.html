@@ -15,13 +15,16 @@ import { loadAssets } from '/js/assets.js';
 import { generateMap } from '/shared/map.js';
 import { VEHICLE_BY_ID } from '/shared/vehicles.js';
 import { buildWorld } from '/js/world.js';
-import { RAIN } from '/js/rain.js';
+import { RAIN, DAMP } from '/js/rain.js';
+import { DUSK_WINDOWS } from '/js/materials.js';
+import { clearAir } from '/js/atmosphere.js';
 import { presetFor } from '/js/perf.js';
 import { makeEnvironment } from '/js/sky.js';
 import { noiseTexture, signAtlas } from '/js/textures.js';
 import { setTrLang } from '/js/tr.js';
 import '/js/i18n.js';
 import { buildCharacter, animateCharacter, setCharacterWeapon, buildVehicle, HUMAN_SIT_PELVIS } from '/js/models.js';
+clearAir(); DAMP.value = 0; DUSK_WINDOWS.value = 0; // tło menu ma własną noc, bez zmierzchu z gry (v83)
 
 const Q = new URLSearchParams(location.search);
 setTrLang('en'); // napisy w świecie gry są po angielsku

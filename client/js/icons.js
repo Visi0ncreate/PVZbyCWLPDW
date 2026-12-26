@@ -13,7 +13,7 @@ function setup() {
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(160, 110);
   scene = new THREE.Scene();
-  scene.environment = makeEnvironment(renderer).texture; scene.environmentIntensity = 0.8;
+  scene.environment = makeEnvironment(renderer, true).texture; scene.environmentIntensity = 0.8;
   scene.add(new THREE.HemisphereLight(0xffffff, 0x556070, 1.5));
   const d = new THREE.DirectionalLight(0xfff2de, 2.4); d.position.set(3, 5, 4); scene.add(d);
   rim = new THREE.DirectionalLight(0xdce8ff, 7); rim.position.set(-1, 2.5, 5); rim.visible = false; scene.add(rim); // tylko broń: ciemna stal ma być czytelna na ciemnym tle
@@ -69,7 +69,7 @@ export class Preview {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.r.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.scene = new THREE.Scene();
-    this.scene.environment = makeEnvironment(this.r).texture; this.scene.environmentIntensity = 0.8;
+    this.scene.environment = makeEnvironment(this.r, true).texture; this.scene.environmentIntensity = 0.8;
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x556070, 1.4));
     const d = new THREE.DirectionalLight(0xfff2de, 2.4); d.position.set(3, 5, 4); this.scene.add(d);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 32), new THREE.MeshLambertMaterial({ color: 0x2a3140 }));

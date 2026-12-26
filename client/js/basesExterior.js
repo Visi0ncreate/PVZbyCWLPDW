@@ -125,7 +125,7 @@ function policeHouse(K, P) {
   for (const x of [-W + 0.15, W - 0.15]) K.box(0.3, F - 0.4, 0.3, 0xd3dbe5, x, 0, zB - 0.08);
   for (let i = 0; i < 9; i++) K.box(0.12, P.H2 - 0.35, 0.2, 0x35558c, u1 + 0.06, F + 0.28, zB + 7 + i * 0.36);
   // portyk
-  K.box(9.2, 0.42, 3.7, NAVY, 0, 3.72, zF + 1.8); K.box(9.4, 0.08, 3.9, 0xdfe5ec, 0, 4.14, zF + 1.8); K.box(8.8, 0.05, 3.3, 0xeef4ff, 0, 3.68, zF + 1.8, 'glow');
+  K.box(9.2, 0.42, 3.7, NAVY, 0, 3.72, zF + 1.8); K.box(9.4, 0.08, 3.9, 0xdfe5ec, 0, 4.14, zF + 1.8); K.box(8.8, 0.05, 3.3, 0xaebccb, 0, 3.68, zF + 1.8, 'glow');
   for (const s of [-1, 1]) { K.box(0.62, 3.72, 0.62, WHITE, s * 3.9, 0, zF + 3.1); K.box(0.8, 0.4, 0.8, 0x5a6472, s * 3.9, 0, zF + 3.1); K.box(0.7, 0.1, 0.7, GOLD, s * 3.9, 3.5, zF + 3.1); K.cyl(0.13, 0.13, 0.5, DARK, s * 2.3, 2.2, zF + 0.22, 'm'); K.ball(0.15, 0x7cc0ff, s * 2.3, 2.75, zF + 0.22, 'glow'); }
   K.pic(board(HQ_NAME, { w: 1400, h: 190 }), 7.4, 1.0, 0, 4.72, zF + 3.5); K.box(7.6, 1.16, 0.14, 0x101d36, 0, 4.14, zF + 3.4);
   K.box(3, 0.03, 2.2, 0x2c3440, 0, 0.05, zF + 1.4); K.pic(badgeTexture(), 1.9, 1.9, 0, 6.5, zF + 0.16, { alpha: true });

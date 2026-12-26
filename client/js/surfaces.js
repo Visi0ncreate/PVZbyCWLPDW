@@ -105,6 +105,7 @@ export function surfaceMaterial({ ground = false, ...opts } = {}) {
       }`)
       // farba i plastik odbijają pod kątem trochę światła nieba
       .replace('#include <opaque_fragment>', `outgoingLight += sfG * pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 4.0) * reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(0.03)) * 0.8;
+        if (distance(vColor.rgb, vec3(1.0, 0.8880, 0.6239)) < 0.03) outgoingLight = vec3(2.6, 1.55, 0.70); // v83: klosze (LIT w street.js) świecą
       #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'surf' + (ground ? 1 : 0); m.userData.surf = true; return m;

@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 
 export const RAIN = { value: 0 };
-export const RAIN_HORIZON = 0x929da5; // kolor mgły i horyzontu w deszczu
+export const DAMP = { value: 0.62 }; // v83: ulice są zawsze wilgotne po deszczu – sam wygląd, przyczepność zmienia tylko prawdziwy deszcz
+export const RAIN_HORIZON = 0x4d575d; // kolor mgły i horyzontu w deszczu
 const MAX = 3600, BOX = [44, 26, 44], WIND = [2.2, 1.1], FALL = 21;
 
 const VERT = `
@@ -25,7 +26,7 @@ void main() {
 const FRAG = `
 varying float vA; varying float vX;
 void main() {
-  gl_FragColor = vec4(vec3(0.74, 0.80, 0.86), vA * 0.42 * (1.0 - abs(vX)));
+  gl_FragColor = vec4(vec3(0.40, 0.45, 0.49), vA * 0.46 * (1.0 - abs(vX)));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;

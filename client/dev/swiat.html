@@ -13,9 +13,9 @@ const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true
 r.toneMapping = THREE.NeutralToneMapping; r.shadowMap.enabled = true;
 await loadAssets();
 const map = window.map = generateMap(), s = window.scene = new THREE.Scene(), w = window.world = buildWorld(map, 'thieves'); s.add(w.root);
-s.fog = new THREE.Fog(HORIZON, 420, 1500); s.environment = makeEnvironment(r).texture; s.environmentIntensity = 0.55;
-s.add(new THREE.HemisphereLight(0xc9ddf5, 0x77705a, 1.35));
-const sun = new THREE.DirectionalLight(0xffe6c0, 3.3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, far: 600 }); s.add(sun, sun.target);
+s.fog = new THREE.Fog(HORIZON, 420, 1500); s.environment = makeEnvironment(r).texture; s.environmentIntensity = 0.85;
+s.add(new THREE.HemisphereLight(0x9fb3c4, 0x5a5348, 1.62));
+const sun = new THREE.DirectionalLight(0xc3cbd6, 1.3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, far: 600 }); s.add(sun, sun.target);
 w.culler.setPreset(presetFor('high'));
 import { ParkedCars } from '/js/parking.js'; const parked = new ParkedCars({ map, scene: s, world: w });
 { const l = Object.create(LysyClient.prototype); l.g = { map, scene: s }; l.LY = map.lysy; l.buildMud(); }

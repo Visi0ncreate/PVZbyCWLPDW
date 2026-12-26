@@ -484,6 +484,14 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v83 – ponury klimat
+
+- **Listopadowy zmierzch:** ciężkie chmury, rdzawa łuna nisko nad horyzontem, zimna mgła przy ziemi, wyblakłe kolory. Barwy zostają tam, gdzie coś świeci albo ostrzega. Kolory nieba i mgły: `client/js/sky.js`, `client/js/atmosphere.js`; korekcja, winieta i ziarno: `client/js/postfx.js`.
+- **Światła ludzi** (`client/js/moodLight.js`): latarnie, reflektory, tylne światła i koguty naprawdę oświetlają otoczenie. Latarnie są zapisane w jednej teksturze dla całej wyspy, ruchome światła (do 5 naraz) to wspólne uniformy, więc nie ma setek lamp three.js. Przewrócona latarnia gaśnie. W części okien i witryn świeci się zza zasłon (bez pokoi w środku).
+- **Mokre ulice:** kałuże odbijają latarnie także bez deszczu (`DAMP` w `client/js/rain.js`). To tylko wygląd, przyczepność bez zmian.
+- **Kruki i liście** (`client/js/gloomLife.js`): stada krążą nad miastami, pojedyncze siedzą na latarniach i zrywają się, gdy ktoś podejdzie; wiatr niesie zeschłe liście.
+- Tło menu zostaje ze swoją nocą (`clearAir()` w `client/dev/menu-tlo.html`). Testy: `tests/v83-klimat.test.js`.
+
 ### Nowości v82 – wojna gangów u Łysego
 
 - **Fabuła:** Łysy to emerytowany boss, który szuka następcy. Kto oklei 5 miast, dostaje błogosławieństwo, pieniądze i jego traktor.

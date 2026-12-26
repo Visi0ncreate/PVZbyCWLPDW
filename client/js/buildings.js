@@ -30,7 +30,7 @@ function isBlok(b) {
 const matCache = new Map();
 function facade(style, variant) {
   const k = style + variant;
-  if (!matCache.has(k)) matCache.set(k, facadeMaterial(TX.facadeMaps(style, variant), { glass: style !== 'wall' }));
+  if (!matCache.has(k)) matCache.set(k, facadeMaterial(TX.facadeMaps(style, variant), { glass: style !== 'wall', cols: style === 'office' && variant < 2 || style === 'industrial' ? 4 : 1 }));
   return matCache.get(k);
 }
 // Naturalniejsze kolory ścian: jaskrawe barwy z danych mapy są przygaszane i rozjaśniane.
@@ -93,7 +93,7 @@ export function buildBuildings(root, map) {
       const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / TILE.w)), tile = { w: len / n, h: fh };
       const isFront = b.facing && fx === b.facing[0] && fz === b.facing[1];
       if (ground && isFront && len > 5) {
-        const ng = Math.max(1, Math.round(len / 8));
+        const ng = Math.max(1, Math.round(len / 8)); (root.userData.shopFronts ||= []).push({ x: (ax + bx) / 2, z: (az + bz) / 2, y: b.y0, fx, fz, len, hue: b.id }); // v83: światło witryn na chodniku
         G('g:' + ground).wall(ax, az, bx, bz, b.y0 - 0.05, b.y0 + fh, col, { vBase: b.y0, tile: { w: len / ng, h: fh } });
         if (floors > 1) if (paint) paint(ax, az, bx, bz, b.y0 + fh, yt, isFront, tile, n, floors); else W.wall(ax, az, bx, bz, b.y0 + fh, yt, col, { vBase: b.y0, tile });
         const ux = (bx - ax) / len, uz = (bz - az) / len, P = (a, o, y) => [ax + ux * a + fx * o, y, az + uz * a + fz * o];

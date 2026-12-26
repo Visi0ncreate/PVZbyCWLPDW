@@ -27,7 +27,7 @@ export function swayShader(mat, amp, lod = null) {
     // karty liści: normalna z bryły korony także dla tylnej strony (bez ciemnych płatów)
     // v75: liście pod słońce prześwitują na żółtozielono
     if (lod === 'near') sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
-      { float thr = pow(max(dot(-normalize(vViewPosition), normalize((viewMatrix * vec4(${SUN_DIR.toArray().map((v) => v.toFixed(4)).join(', ')}, 0.0)).xyz)), 0.0), 3.0) * step(0.5, vMapUv.y); outgoingLight += diffuseColor.rgb * vec3(1.15, 1.05, 0.35) * thr * 1.1 * dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(1.0)) / max(dot(diffuseColor.rgb, vec3(1.0)), 0.05); }
+      { float thr = pow(max(dot(-normalize(vViewPosition), normalize((viewMatrix * vec4(${SUN_DIR.toArray().map((v) => v.toFixed(4)).join(', ')}, 0.0)).xyz)), 0.0), 3.0) * step(0.5, vMapUv.y); outgoingLight += diffuseColor.rgb * vec3(1.15, 1.05, 0.35) * thr * 0.3 * dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(1.0)) / max(dot(diffuseColor.rgb, vec3(1.0)), 0.05); }
       #include <opaque_fragment>`);
     if (lod === 'near') sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };

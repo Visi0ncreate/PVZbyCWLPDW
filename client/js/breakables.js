@@ -15,7 +15,7 @@ export class Breakables {
     this.down = new Map();  // numer -> { obj, axis, t, sent, ok, saved }
     const put = (id, p) => { if (id < 0) return; if (!this.parts.has(id)) this.parts.set(id, []); this.parts.get(id).push(p); };
     root.traverse((o) => { o.userData.ids?.forEach((id, k) => put(id, { o, k })); o.userData.quadIds?.forEach((id, k) => put(id, { o, k, quad: true })); });
-    this.first = true; this.onFall = null; // (element) => void – dźwięk i iskry, gdy przewrócił go ktoś inny
+    this.first = true; this.onLamp = null; this.onFall = null; // (element) => void – dźwięk i iskry, gdy przewrócił go ktoś inny
   }
   isDown(i) { return this.down.has(i); }
 
@@ -54,7 +54,7 @@ export class Breakables {
     if (q.fly) { // v66: lekka rzecz odlatuje, koziołkuje i leży tam, gdzie u wszystkich
       const f = flyTo(this.map, q, dir, v); e.fly = { ...f, x0: q.x, z0: q.z, y1: heightAt(this.map, f.x, f.z) + (q.y - heightAt(this.map, q.x, q.z)), up: Math.min(2.6, 0.3 + v * 0.07), sec: Math.min(1.3, 0.55 + v * 0.02), turns: v > 9 ? 1 : 0 };
     }
-    this.scene.add(obj); this.down.set(i, e); this.pose(e); return e;
+    this.scene.add(obj); this.down.set(i, e); this.pose(e); this.onLamp?.(i, false); return e;
   }
   copyQuad(body, p, q, s) {
     let m = body.children.find((o) => o.material === p.o.material);
@@ -78,7 +78,7 @@ export class Breakables {
       else { p.o.setMatrixAt(p.k, old); p.o.instanceMatrix.needsUpdate = true; }
     }
     this.scene.remove(e.obj); e.obj.traverse((o) => { if (o.isMesh && (o.userData.own || Object.values(this.mats).includes(o.material))) o.geometry.dispose(); }); // geometria słupów jest wspólna
-    this.down.delete(i);
+    this.down.delete(i); this.onLamp?.(i, true); // v83: latarnia znów świeci
   }
   update(dt, cam, range) {
     for (const e of this.down.values()) {
