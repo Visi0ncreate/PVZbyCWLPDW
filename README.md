@@ -1,4 +1,4 @@
-# PVZ – Policja vs Złodzieje
+# Crowbarons
 
 Multiplayerowa gra w przeglądarce: **Three.js + Node.js + WebSocket + HTML**.
 Dwie drużyny: złodzieje okradają lombardy i sklepy w miasteczkach, policja ich ściga, zatrzymuje i zamyka w areszcie. Runda trwa domyślnie 30 minut, a host może ustawić w lobby od 1 do 120.
@@ -489,6 +489,13 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Skręty:** auta nie ścinają już chodników na narożnikach ulic, a na ślepych końcach dróg zawracają na asfalcie (`turnOf` w `shared/traffic.js`).
 - **Bazy i komenda:** droga od bramy, dojazd do garażu i parking to jeden asfalt z zaokrąglonymi narożnikami i krawężnikiem. Kształt: `yardRoad` w `shared/bases.js`, rysowanie: `yardPatch` w `client/js/roadEnds.js`. Miejsca postojowe są odsunięte od drogi.
 - Testy: `tests/v91-auta-na-ulicach.test.js`. Przesunięta szosa albo ulica, która rozjedzie się z torem aut NPC, wywraca pierwszy z nich.
+
+### Nowości v91 – Crowbarons
+
+- **Nowa nazwa gry: Crowbarons** – w tytule strony, na billboardzie, lotniach i lotnisku. Adres gry, repozytorium i klucze zapisu ustawień (`pvz_*`) zostają stare, żeby nikt nie stracił ustawień.
+- **Nowe logo** (`client/img/logo.webp`) w menu, w lobby i na ekranie wczytywania oraz ikona karty przeglądarki (`client/img/favicon.png`).
+- **Nazwy miast** nie unoszą się już nad miastami. Zostają na mapie pod M, na minimapie i na znakach drogowych.
+- Testy: `tests/v91-crowbarons.test.js`.
 
 ### Nowości v90 – każde miasto ma własny układ
 

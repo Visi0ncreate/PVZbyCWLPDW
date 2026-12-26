@@ -56,7 +56,7 @@ const sailTex = (bottom) => canvasTexture('hang:' + bottom, 2048, 1024, (x, W, H
   x.fillStyle = '#1d2733'; x.fillRect(X(0) - 16, 0, 32, H); for (const s of [-1, 1]) { x.beginPath(); x.moveTo(X(s * 5.2), Y(-0.6)); x.lineTo(X(s * 4.55), Y(-0.75)); x.lineTo(X(s * 4.6), Y(-1.9)); x.lineTo(X(s * 5.2), Y(-1.9)); x.fill(); }
   // nadruk
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `700 ${bottom ? 250 : 150}px ${FONT}`;
-  for (const s of bottom ? [-1, 1] : [1]) { x.save(); x.translate(X(s * 2.15), Y(bottom ? -0.62 : -0.35)); if (!bottom) x.rotate(0.12); x.fillStyle = bottom ? '#d9261c' : '#1d2733'; x.fillText(bottom ? 'PVZ' : 'PVZ 01', 0, 0, W * 0.26); x.restore(); }
+  for (const s of bottom ? [-1, 1] : [1]) { x.save(); x.translate(X(s * 2.15), Y(bottom ? -0.62 : -0.35)); if (!bottom) x.rotate(0.12); x.fillStyle = bottom ? '#d9261c' : '#1d2733'; x.fillText(bottom ? 'CB' : 'CB 01', 0, 0, W * 0.26); x.restore(); }
   // przetarcia i kurz przy krawędzi spływu
   for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(60,45,30,${(i % 7) * 0.008})`; x.beginPath(); x.ellipse((i * 397) % W, H * 0.45 + (i * 211) % (H * 0.55), 20 + i % 40, 4 + i % 9, 0, 0, 7); x.fill(); }
 });
@@ -110,7 +110,7 @@ const canopyTex = (bottom) => canvasTexture('para:' + bottom, 2048, 512, (x, W, 
   }
   if (!bottom) { x.fillStyle = '#fff'; x.fillRect(0, H * 0.16, W, H * 0.05); }
   ripstop(x, W, H, 7); for (let i = 1; i < CELLS; i++) seam(x, i * c, 0, i * c, H);
-  x.font = `700 230px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = bottom ? '#fff' : '#1b2a41'; if (bottom) { x.translate(W / 2, H * 0.4); x.rotate(Math.PI); x.fillText('PVZ', 0, 0); x.rotate(-Math.PI); x.translate(-W / 2, -H * 0.4); } // czytelne dla pilota i kamery za nim
+  x.font = `700 230px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = bottom ? '#fff' : '#1b2a41'; if (bottom) { x.translate(W / 2, H * 0.4); x.rotate(Math.PI); x.fillText('CROWBARONS', 0, 0, W * 0.62); x.rotate(-Math.PI); x.translate(-W / 2, -H * 0.4); } // czytelne dla pilota i kamery za nim
 });
 export function buildParaglider() {
   const raw = new THREE.Group(), nu = CELLS * 4;

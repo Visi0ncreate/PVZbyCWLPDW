@@ -1054,7 +1054,7 @@ function buildMap() {
       map.props.push({ type: 'powerline', pts });
     }
     // billboardy przy drogach
-    const boards = [['PVZ – Policja vs Złodzieje', 0, 0.35], ['Witamy w Jastrzębim Mieście!', 6, 0.5], ['Stacja Paliw – tankuj taniej', 10, 0.5], ['Spokojna Farma – świeże mleko', 11, 0.55], ['Zielone Pola – wieś nad rzeką', 1, 0.75]];
+    const boards = [['Crowbarons', 0, 0.35], ['Witamy w Jastrzębim Mieście!', 6, 0.5], ['Stacja Paliw – tankuj taniej', 10, 0.5], ['Spokojna Farma – świeże mleko', 11, 0.55], ['Zielone Pola – wieś nad rzeką', 1, 0.75]];
     for (const [text, li, t] of boards) {
       const rl = map.roadLines[li]; if (!rl) continue;
       const r = rl.segs[Math.min(rl.segs.length - 1, Math.floor(t * rl.segs.length))];

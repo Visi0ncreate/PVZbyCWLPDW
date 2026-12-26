@@ -1,4 +1,4 @@
-# PVZ – plan architektury
+# Crowbarons – plan architektury
 
 ## Technologia
 - **Serwer**: Node.js (ESM) + `ws`. Jeden proces serwuje pliki statyczne (HTTP) i WebSocket na tym samym porcie.

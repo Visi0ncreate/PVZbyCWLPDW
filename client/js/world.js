@@ -68,8 +68,7 @@ export function buildWorld(map, myTeam) {
   const sky = buildSky(); sky.userData.dynamic = true; sky.userData.noCull = true; root.add(sky);
   const sunDir = DAY.dir; // słońce albo księżyc (daytime.js)
 
-  // Nazwy miast i miejsc
-  for (const t of map.towns) { const city = t.size === 'city', s = placeSign(t.name, { sub: city ? 'MIASTO' : 'MIASTECZKO', accent: city ? '#ffc53d' : '#7dd3fc', scale: city ? 22 : 15 }); s.position.set(t.x, t.plateau + (city ? 68 : 40), t.z); root.add(s); }
+  // Nazwy miejsc poza miastami (miasta mają nazwy tylko na mapie i na znakach drogowych)
   for (const p of Object.values(map.pois)) {
     if (!p.name) continue;
     const s = placeSign(p.name, { accent: '#86efac', scale: 4.6 }); s.position.set(p.x, (p.y ?? hAt(p.x, p.z)) + 23, p.z); root.add(s);
