@@ -51,6 +51,7 @@ export function handle(g, p, m) {
     case 'accept': return accept(g, p);
     case 'door': return door(g, p);
     case 'take': return take(g, p, m.k === 's' ? 's' : 'i', m.i | 0);
+    case 'stop': return void g.kombajn.work?.delete(p.id); // v80: puszczony klawisz [E] przerywa zabieranie i szukanie
     case 'load': return load(g, p);
     case 'sell': return sell(g, p);
     case 'seize': return seize(g, p);

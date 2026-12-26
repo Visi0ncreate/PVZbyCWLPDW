@@ -2,6 +2,7 @@
 // na kawałki siatki (ukrywanie poza kamerą, poza zasięgiem widzenia i poza obszarem cieni), LOD drzew,
 // licznik FPS / czasu klatki / draw calli (F3) i automatyczny dobór jakości na podstawie FPS.
 import * as THREE from 'three';
+import { dress, surfOf, surfaceMaterial, SURF } from './surfaces.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ------------------------------------------------------------------ presety
@@ -159,7 +160,7 @@ function batchStatic(root, skip, keep) {
   root.traverse((o) => {
     const m = o.material, g = o.geometry, U = o.userData;
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.name || skip.has(o) || o.children.length || Array.isArray(m) || m.type !== 'MeshLambertMaterial' || m.map || m.alphaMap || m.emissiveMap || m.transparent || m.polygonOffset || o.renderOrder || U.quadIds || U.ids || U.terrain) return;
-    if (Object.hasOwn(m, 'onBeforeCompile') || m.emissive.getHex() || !g?.attributes?.position || !g.attributes.normal || Object.keys(g.morphAttributes).length) return;
+    if ((Object.hasOwn(m, 'onBeforeCompile') && !m.userData.surf) || m.emissive.getHex() || !g?.attributes?.position || !g.attributes.normal || Object.keys(g.morphAttributes).length) return;
     const n = (g.index ? g.index.count : g.attributes.position.count) / 3; if (n > BATCH_TRIS || g.drawRange.count !== Infinity || kept(o)) return;
     _c.setFromMatrixPosition(o.matrixWorld); if (!g.boundingSphere) g.computeBoundingSphere(); _c.copy(g.boundingSphere.center).applyMatrix4(o.matrixWorld); if (g.boundingSphere.radius > 60) return;
     const key = [Math.floor(_c.x / 280), Math.floor(_c.z / 280), U.cull || '', U.noAO ? 1 : 0, o.castShadow ? 1 : 0, o.receiveShadow ? 1 : 0, m.flatShading ? 1 : 0, m.side, m.fog ? 1 : 0].join();
@@ -167,12 +168,12 @@ function batchStatic(root, skip, keep) {
   });
   for (const L of groups.values()) {
     if (L.length < 2) continue;
-    const parts = L.map((o) => { let g = o.geometry.clone(); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k); if (g.index) g = g.toNonIndexed(); g.applyMatrix4(o.matrixWorld); if (o.matrixWorld.determinant() < 0) return null;
+    const parts = L.map((o) => { let g = o.geometry.clone(); if (!g.attributes.surf) g = dress(g, g.attributes.color ? SURF.none : surfOf(o.material.color), _c.setFromMatrixScale(o.matrixWorld)); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color', 'duv', 'surf'].includes(k)) g.deleteAttribute(k); if (g.index) g = g.toNonIndexed(); g.applyMatrix4(o.matrixWorld); if (o.matrixWorld.determinant() < 0) return null;
       const n = g.attributes.position.count, src = o.material.vertexColors ? g.attributes.color : null, col = new Float32Array(n * 3), c = o.material.color; for (let i = 0; i < n; i++) { col[i * 3] = c.r * (src ? src.getX(i) : 1); col[i * 3 + 1] = c.g * (src ? src.getY(i) : 1); col[i * 3 + 2] = c.b * (src ? src.getZ(i) : 1); }
       g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; });
     if (parts.includes(null)) continue;
     const geo = mergeGeometries(parts, false); if (!geo) continue;
-    const a = L[0], q = a.material, m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: q.flatShading, side: q.side, fog: q.fog })); m.castShadow = a.castShadow; m.receiveShadow = a.receiveShadow; m.userData = { ...a.userData }; root.add(m); m.updateMatrixWorld(true);
+    const a = L[0], q = a.material, m = new THREE.Mesh(geo, surfaceMaterial({ flatShading: q.flatShading, side: q.side, fog: q.fog })); m.castShadow = a.castShadow; m.receiveShadow = a.receiveShadow; m.userData = { ...a.userData }; root.add(m); m.updateMatrixWorld(true);
     for (const o of L) o.removeFromParent();
   }
 }

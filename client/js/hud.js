@@ -186,9 +186,9 @@ export class Hud {
       if (ms.sg === 2 && !pol) { const [bx, by] = P(MS.boat.x, MS.boat.z); if (inView(bx, by)) upright(bx, by, () => waypoint(ctx, k, '#f59e0b', now)); const [cx, cy] = P(MS.dock.x, MS.dock.z); if (inView(cx, cy)) upright(cx, cy, () => waypoint(ctx, k, '#22c55e', now)); }
       for (const id of [ms.bid, ms.pid]) { const vv = id != null ? g.vehicles.get(id) : null; if (!vv) continue; const [vx, vy] = P(vv.x, vv.z); if (inView(vx, vy)) { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
-    // v19b: cel lądowania – wyższy wieżowiec (Wieża Zachodnia), zawsze zaznaczony dla złodziei
-    if (MS && MS.towers && team === 'thieves') {
-      const T = MS.towers[MS.target ?? 0], hot = !!(ms && ms.st && ms.sg === 3);
+    // v19b: cel lądowania – wyższy wieżowiec (Wieża Zachodnia); v80: tylko w trakcie misji z samolotem
+    if (MS && MS.towers && team === 'thieves' && ms && ms.st) {
+      const T = MS.towers[MS.target ?? 0], hot = ms.sg === 3;
       const [tx, ty] = P(T.x, T.z);
       if (inView(tx, ty)) upright(tx, ty, () => {
         const r = (full ? 11 : 8) * k * (hot ? 1 + 0.18 * Math.sin(now * 5) : 1);

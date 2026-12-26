@@ -484,6 +484,12 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v81 – faktury dodatków na mapie
+
+- **Koniec jednokolorowych brył:** szafki elektryczne, przystanki, paczkomaty, hydranty, kosze, pojemniki na surowce, ławki, donice, słupy ogłoszeniowe, chorągwie, ogłoszenia i rekwizyty przy szosach mają drzwiczki, zamki, etykiety, plakaty i nowe kształty (`client/js/street.js`, nadruki: `client/js/streetDecals.js`). Wiata ma przezroczyste szyby.
+- **Drewno, blacha, beton, plastik:** pozostałe proste bryły świata (stacja paliw, otoczenie latarni, farma, bramy, ronda, lotnisko…) dostają fakturę dobraną z koloru, z lekką wypukłością (`client/js/surfaces.js`). Własną można podać w `userData.surf` bryły.
+- Wymiary i hitboxy bez zmian. Na ulicach miast ok. 1–4% więcej trójkątów i 2 wywołania rysowania więcej. Testy: `tests/v81-dodatki.test.js`.
+
 ### Nowości v79 – ładniejsze tło menu i lobby
 
 - **Obrazy od nowa** (`client/dev/menu-tlo.html`, render: `tools/menu/render.cjs`, 2560 × 1440): ta sama scena pościgu, ale w oknach palą się światła (zasłony, rolety), witryny i szyldy świecą, a mokra jezdnia odbija ulicę: w kałużach prawie jak lustro, poza nimi miękkimi smugami.
@@ -508,6 +514,12 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 
 - Układ w lewym dolnym rogu ze szkicu Patryka: wąski pasek pancerza nad zdrowiem (bez pancerza pusty), pod nimi stamina, liczby po prawej przy zdrowiu i staminie.
 - Pochylony jest cały panel (`--sk` w `.hpBox`, `client/style.css`), więc krawędzie są równoległe, a paski zaczynają i kończą się na jednej linii. Każdy ma 10 odcinków po 25 px; odcinek pancerza to 10 punktów (do v78: 5).
+
+### Nowości v80 – misja z samolotem i okradanie domu
+
+- **Wieża Zachodnia** jest zaznaczona na minimapie i mapie [M] tylko w trakcie misji z samolotem (dawniej zawsze).
+- **Nagroda za misję z samolotem** to 30 000 $ zamiast 35 000 $ (`missionRewardShare: 0.30`).
+- **Okradanie domu:** żeby coś zabrać albo przeszukać szafkę, trzeba przytrzymać [E] (czasy bez zmian). Puszczenie klawisza wysyła `stop` i przerywa, a następna próba zaczyna się od zera. Rzeczy leżące na dworze podnosi się od razu, jak dotąd. Testy: `tests/v80-misje.test.js`.
 
 ### Nowości v76 – wypukłe okna i drzwi, okrągłe lampy
 
