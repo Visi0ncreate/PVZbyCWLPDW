@@ -488,6 +488,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Wicher:** zamiast dwóch wysokich „nerek” ma niski grill między lampami i osobny wlot w zderzaku. **Iskra:** zamiast dużego sześciokątnego grilla ma wąski, a pod nim większy wlot. Reszta nadwozi, osiągi i ceny bez zmian (`tools/cars/cars.mjs`).
 - **Ursus C-330** nazywa się teraz **Traktor Łysego** (po angielsku i na masce: Baldy's Tractor). Id w kodzie zostały (`l_ursus`).
 - **Dresy** mają dwa paski zamiast trzech: na rękawach, nogawkach i butach, w portrecie w lobby i na plakacie The Tracksuits. Z podeszwy butów zniknął znak producenta.
+
 ### Nowości v84 – willa Łysego
 
 - **Dwór emerytowanego bossa** (`client/js/lysyVilla.js`): ceglane ściany z kamiennymi narożnikami, wieżyczka, łupkowy dach z lukarnami, portyk z kolumnami i balkonem, okna z opaskami. Część okien świeci (`DUSK_WINDOWS`), w jednym widać cień gospodarza na zasłonie. Garaże, mur, brama, fontanna z popiersiem i basen są w tym samym stylu.
