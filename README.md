@@ -493,6 +493,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
   - Cudzy plakat zakleja się w 10 s, ale świeżego nie da się ruszyć przez 60 s (`turfShieldSec`). Właściciel dostaje ostrzeżenie, bez informacji kto to robi.
   - Plakatów rywali nie ma na mapie, dopóki ktoś z ekipy ich nie zobaczy (do 120 m, od przodu, bez ściany po drodze). Mapa pokazuje to, co ekipa widziała ostatnio. Serwer nie wysyła prawdy o tablicach dalej niż 450 m od gracza.
   - Kto ma 5 miast naraz, raz na rundę odbiera u Łysego 20 000 $ do podziału (`turfBonus`) i traktor do garażu w bazie dla każdego. Prawo do nagrody zostaje po stracie plakatu.
+- **Koniec kampanii wyborczej:** banery willi, tabliczki, plakaty na drzewach i reklamy przy drogach pokazują emerytowanego bossa, który szuka następcy (`drawBossPoster` w `client/js/lysy.js`). `plakat-lysy.jpg` nie jest już używany.
 - **Billboardy** mają proporcje plakatów (3 : 4, 6,3 × 8,4 m), obrazki: `client/img/plakaty/`.
 - **Naprawione:** policjant NPC wracający do radiowozu wywoływał wyjątek, który zatrzymywał pętlę gry w trybie z ekipami. Testy: `tests/v82-wojna-gangow.test.js`.
 
