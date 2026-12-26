@@ -51,7 +51,7 @@ export function housesFor(map) {
   if (root[cacheKey]) return root[cacheKey];
   const out = [];
   for (const b of root.buildings) {
-    if (b.kind !== 'house' || b.enter || b.attached || Math.min(b.w, b.d) < 7.9 || Math.max(b.w, b.d) > 14 || root.targets.some((t) => t.b === b)) continue;
+    if (b.kind !== 'house' || b.enter || b.attached || b.ry || Math.min(b.w, b.d) < 7.9 || Math.max(b.w, b.d) > 14 || root.targets.some((t) => t.b === b)) continue;
     const F = frameOf(b), du = doorU(F);
     let ok = du - 1.775 >= -F.hw + 1.45; // miejsce między telewizorem a kanapą
     for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) { const q = toWorld(F, u * F.hw, v * F.hd); if (Math.abs(heightAt(root, q.x, q.z) - b.y0) > 0.12) ok = false; }

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { generateMap, collidersNear } from '../shared/map.js';
+import { toBox } from '../shared/geom.js';
 import { NpcSim } from '../shared/npcsim.js';
 import { trafficOf, laneOf, laneExits, turnOf, signalState, civType, CIV_TYPES, SIGNAL_CYCLE } from '../shared/traffic.js';
 import { CONFIG } from '../shared/config.js';
@@ -17,7 +18,7 @@ test('graf dróg: szosy łączą się z ulicami i z każdego miejsca da się doj
 });
 
 test('tory jazdy: pasy i łuki na skrzyżowaniach nie przechodzą przez budynki', () => {
-  const free = (x, z) => collidersNear(map, x, z).every((c) => x < c.minX - 1 || x > c.maxX + 1 || z < c.minZ - 1 || z > c.maxZ + 1);
+  const free = (x, z) => collidersNear(map, x, z).every((c) => { if (c.o) { const [u, v] = toBox(c.o, x, z); return Math.abs(u) > c.o.hw + 1 || Math.abs(v) > c.o.hd + 1; } return x < c.minX - 1 || x > c.maxX + 1 || z < c.minZ - 1 || z > c.maxZ + 1; });
   for (const e of T.edges) for (const fwd of [true, false]) {
     const l = laneOf(T, e, fwd);
     for (let s = 0; s < l.len; s += 3) assert.ok(free(l.x0 + l.dx * s, l.z0 + l.dz * s), `pas ${e.id}`);

@@ -2,6 +2,8 @@
 // teren i linia brzegowa z siatki wysokości, drogi, mosty, bloki, budynki i drzewa – więc gdy coś zmieni miejsce, mapa zmieni się sama.
 // Obraz jest dzielony na kafelki w kilku skalach (rysowane przy pierwszym użyciu), dzięki czemu przybliżenie pozostaje ostre.
 
+import { insetPoly } from '../../shared/townPlan.js';
+import { buildingCorners } from '../../shared/geom.js';
 import { LOT, BAY, ROWS, DRIVES, ISLAND } from '../../shared/parking.js'; // względna, żeby test wczytał ten plik w Node
 
 const TILE = 512;                    // bok kafelka w pikselach
@@ -117,7 +119,7 @@ export class MapBase {
     for (const r of m.roads) if (r.kind === 'base') this.roads.push({ path: roadPath([[r.ax, r.az], [r.bx, r.bz]]), w: r.w });
     this.mud = m.lysy ? roadPath(m.lysy.mud) : null;
     this.builds = m.buildings.slice().sort((a, b) => a.h - b.h);
-    this.special = new Map();
+    this.special = new Map(); this.inner = new Map(); // inner: obrysy chodników i wnętrz kwartałów
     for (const s of Object.values(m.cityShops || {})) this.special.set(s.buildingId, '#e9b949');
     for (const s of m.cityGarages || []) this.special.set(s.buildingId, '#5fa8d3');
     for (const s of m.targets) if (s.buildingId != null) this.special.set(s.buildingId, s.type === 'shop' ? '#58b368' : '#e58e3a');
@@ -260,16 +262,19 @@ export class MapBase {
     for (const r of this.roads) line(r.path, 'rgba(30,34,30,.25)', r.w + 6);
     for (const r of this.roads) line(r.path, EDGE, r.w + 2.6);
     // miasta: asfalt ulic pod spodem, na nim chodniki i wnętrza kwartałów
-    for (const t of m.towns) for (const d of t.districts) if (sees(d.cx, d.cz, Math.max(d.hw, d.hd) + 12)) rect(d.cx, d.cz, d.hw * 2 + 14, d.hd * 2 + 14, 4, EDGE);
-    for (const t of m.towns) for (const d of t.districts) if (sees(d.cx, d.cz, Math.max(d.hw, d.hd) + 12)) rect(d.cx, d.cz, d.hw * 2 + 11, d.hd * 2 + 11, 3, ASPH);
+    const area = (P, c, r = 0) => { ctx.fillStyle = c; ctx.beginPath(); for (const [x, z] of P) ctx.lineTo(x, z); ctx.closePath(); ctx.fill(); if (r) { ctx.strokeStyle = c; ctx.lineWidth = r * 2; ctx.lineJoin = 'round'; ctx.stroke(); } }; // r – zaokrąglenie na zewnątrz
+    const towns = m.towns.filter((t) => seesBox(t.minX, t.maxX, t.minZ, t.maxZ, 12));
+    for (const t of towns) area(t.outline, EDGE, 7);
+    for (const t of towns) area(t.outline, ASPH, 5.5);
     for (const w of m.sidewalks) {
       if (!seesBox(w.x0, w.x1, w.z0, w.z1)) continue;
-      const x = (w.x0 + w.x1) / 2, z = (w.z0 + w.z1) / 2, t = m.towns[w.town], d = t?.districts.find((q) => Math.abs(x - q.cx) < q.hw && Math.abs(z - q.cz) < q.hd);
-      rect(x, z, w.x1 - w.x0, w.z1 - w.z0, 3, PAVE);
+      const x = (w.x0 + w.x1) / 2, z = (w.z0 + w.z1) / 2; let I = this.inner.get(w); if (!I) this.inner.set(w, I = [insetPoly(w.poly, 1), insetPoly(w.poly, 5)]);
+      area(I[0], PAVE, 1);
       if (w.parking) { // v66: parking – asfalt z miejscami i wysepką
         rect(x, z, LOT * 2, LOT * 2, 1, '#686e79'); for (const D of DRIVES) rect(x + D.x, z + D.side * 19, D.w, 3.6, 0, '#686e79'); rect(x, z, ISLAND.w, ISLAND.d + 0.6, 0.6, '#92b765');
         if (lvl) for (const r of ROWS) for (let i = 0; i <= r.n; i++) rect(x + r.x0 + i * BAY, z + r.z, 0.3, r.dep, 0, 'rgba(255,255,255,.7)');
-      } else if (d) rect(x, z, w.x1 - w.x0 - 6, w.z1 - w.z0 - 6, 2, d.type === 'residential' ? '#92b765' : d.type === 'industrial' ? '#b1aea6' : '#c3bcac');
+      } else area(I[1], w.type === 'park' ? '#7fae5c' : w.type === 'residential' ? '#92b765' : w.type === 'industrial' ? '#b1aea6' : '#c3bcac', 2);
+      if (w.yard) area(w.yard, '#a3b983', 1);
     }
     if (lvl) { ctx.setLineDash([3, 4.5]); ctx.lineCap = 'butt'; ctx.beginPath(); for (const r of m.roads) if (r.kind === 'street' && seesBox(Math.min(r.ax, r.bx), Math.max(r.ax, r.bx), Math.min(r.az, r.bz), Math.max(r.az, r.bz))) { const l = Math.hypot(r.bx - r.ax, r.bz - r.az), ux = ((r.bx - r.ax) / l) * 7, uz = ((r.bz - r.az) / l) * 7; ctx.moveTo(r.ax + ux, r.az + uz); ctx.lineTo(r.bx - ux, r.bz - uz); } line(null, 'rgba(255,255,255,.6)', Math.max(0.35, px(0.7))); ctx.setLineDash([]); ctx.lineCap = 'round'; }
 
@@ -330,9 +335,9 @@ export class MapBase {
     ctx.setTransform(s, 0, 0, s, -x0 * s, -z0 * s);
 
     // budynki: wspólny cień (długość od wysokości), potem dachy
-    const vis = this.builds.filter((b) => seesBox(b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2, 20));
+    const vis = this.builds.filter((b) => seesBox(b.x - Math.hypot(b.w, b.d) / 2, b.x + Math.hypot(b.w, b.d) / 2, b.z - Math.hypot(b.w, b.d) / 2, b.z + Math.hypot(b.w, b.d) / 2, 20));
     ctx.fillStyle = 'rgba(18,24,38,.3)'; ctx.beginPath();
-    for (const b of vis) { const l = b.x - b.w / 2, r = b.x + b.w / 2, t = b.z - b.d / 2, q = b.z + b.d / 2, o = Math.min(16, 0.6 + b.h * 0.24); ctx.moveTo(l, t); ctx.lineTo(r, t); ctx.lineTo(r + o, t + o); ctx.lineTo(r + o, q + o); ctx.lineTo(l + o, q + o); ctx.lineTo(l, q); ctx.closePath(); }
+    for (const b of vis) { const o = Math.min(16, 0.6 + b.h * 0.24), C = buildingCorners(b); hull([...C, ...C.map(([x, z]) => [x + o, z + o])]).forEach(([x, z], i) => (i ? ctx.lineTo(x, z) : ctx.moveTo(x, z))); ctx.closePath(); }
     ctx.fill();
     for (const b of vis) this.roof(ctx, b, lvl, px);
     const L = m.pois.lighthouse;
@@ -343,6 +348,7 @@ export class MapBase {
   }
 
   roof(ctx, b, lvl, px) {
+    if (b.ry) { ctx.save(); ctx.translate(b.x, b.z); ctx.rotate(-b.ry); this.roof(ctx, { ...b, x: 0, z: 0, ry: 0 }, lvl, px); ctx.restore(); return; } // v90
     const x = b.x - b.w / 2, z = b.z - b.d / 2, tag = this.special.get(b.id), base = hex(b.color), h = hash(b.id + 3);
     if (b.kind === 'wall') { ctx.fillStyle = rgb(base, 0.8); ctx.fillRect(x, z, b.w, b.d); return; }
     if (b.roof === 'gable') { // dwie połacie, jaśniejsza od strony światła
@@ -358,6 +364,12 @@ export class MapBase {
     }
     ctx.strokeStyle = 'rgba(28,30,40,.55)'; ctx.lineWidth = Math.max(0.22, px(0.8)); ctx.strokeRect(x, z, b.w, b.d);
   }
+}
+
+// Otoczka wypukła (cień budynku o dowolnym kącie)
+function hull(P) {
+  P.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const half = (L) => { const h = []; for (const p of L) { while (h.length > 1 && (h[h.length - 1][0] - h[h.length - 2][0]) * (p[1] - h[h.length - 2][1]) - (h[h.length - 1][1] - h[h.length - 2][1]) * (p[0] - h[h.length - 2][0]) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+  return [...half(P), ...half(P.slice().reverse())];
 }
 
 // Mapa świata jest wspólna dla wszystkich rund, więc gotowe kafelki też.

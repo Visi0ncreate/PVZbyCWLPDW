@@ -1,5 +1,6 @@
 // v83: światła ludzi w ponurym zmierzchu. Mapa światła latarni i witryn (jedna tekstura dla całej wyspy, czytają ją wszystkie
 // materiały przez atmosphere.js), poświaty lamp i aut (dwa obiekty Points) oraz wybór reflektorów i kogutów, które świecą na świat.
+import { inBuilding, buildingBox } from '/shared/geom.js';
 import * as THREE from 'three';
 import { streetPropsOf } from '/shared/street.js';
 import { DAY } from './daytime.js';
@@ -25,7 +26,7 @@ export function lampList(map, fronts = []) {
     else if (p.type === 'campfire') out.push({ x: p.x, y: p.y + 2.2, z: p.z, r: 11, k: 0.9, c: [1, 0.36, 0.08], glow: 2, id: -1 });
   }
   for (const l of map.lysy?.villa.lamps || []) out.push({ x: l.x, y: l.y, z: l.z, r: l.kind === 'post' ? 13 : 10, k: l.kind === 'post' ? 0.85 : 0.7, c: SODIUM, glow: l.kind === 'wall' ? 1.2 : 1.6, id: -1 }); // v84: latarnie u Łysego
-  for (const f of fronts) out.push({ x: f.x + f.fx * 1.6, y: f.y + 3.4, z: f.z + f.fz * 1.6, r: 7, k: 0.42, c: SHOP[f.hue % SHOP.length], glow: 0, len: f.len / 2, along: f.fz !== 0, id: -1 });
+  for (const f of fronts) out.push({ x: f.x + f.fx * 1.6, y: f.y + 3.4, z: f.z + f.fz * 1.6, r: 7, k: 0.42, c: SHOP[f.hue % SHOP.length], glow: 0, len: f.len / 2, ux: f.fz, uz: -f.fx, id: -1 });
   return out;
 }
 
@@ -37,7 +38,7 @@ export class LampMap {
     this.half = map.half; this.lamps = lamps; this.off = new Set(); this.px = new Uint8Array(N * N * 4); this.rgb = new Float32Array(3);
     this.cells = new Map(); // siatka lamp i budynków co 32 m – do liczenia pojedynczych tekseli
     this.block = new Uint8Array(N * N); // wnętrza budynków: latarnia nie świeci przez dom
-    for (const b of map.buildings) this.each(b.x, b.z, b.w / 2 - 1.5, b.d / 2 - 1.5, (i, x, z) => { if (Math.abs(x - b.x) < b.w / 2 - 1.5 && Math.abs(z - b.z) < b.d / 2 - 1.5) this.block[i] = 1; });
+    for (const b of map.buildings) { const { hw, hd } = buildingBox(b); this.each(b.x, b.z, hw, hd, (i, x, z) => { if (inBuilding(b, x, z, -1.5)) this.block[i] = 1; }); }
     lamps.forEach((l, k) => { const R = l.r + (l.len || 0); for (let a = Math.floor((l.x - R) / 32); a <= Math.floor((l.x + R) / 32); a++) for (let c = Math.floor((l.z - R) / 32); c <= Math.floor((l.z + R) / 32); c++) { const q = a + ':' + c; if (!this.cells.has(q)) this.cells.set(q, []); this.cells.get(q).push(k); } });
     const seen = new Uint8Array(N * N); for (const l of lamps) this.each(l.x, l.z, l.r + (l.len || 0), l.r + (l.len || 0), (i, x, z) => { if (!seen[i]) { seen[i] = 1; this.texel(i, x, z); } });
     this.tex = new THREE.DataTexture(this.px, N, N, THREE.RGBAFormat); this.tex.minFilter = this.tex.magFilter = THREE.LinearFilter; this.tex.needsUpdate = true;
@@ -50,7 +51,7 @@ export class LampMap {
   texel(i, x, z) {
     let r = 0, g = 0, b = 0, best = -1, y = 0;
     for (const k of this.cells.get(Math.floor(x / 32) + ':' + Math.floor(z / 32)) || []) {
-      const l = this.lamps[k]; let dx = Math.abs(x - l.x), dz = Math.abs(z - l.z); if (l.len) { if (l.along) dx = Math.max(0, dx - l.len); else dz = Math.max(0, dz - l.len); }
+      const l = this.lamps[k]; let dx = x - l.x, dz = z - l.z; if (l.len) { const a = Math.max(-l.len, Math.min(l.len, dx * l.ux + dz * l.uz)); dx -= l.ux * a; dz -= l.uz * a; }
       const f = falloff(Math.hypot(dx, dz), l.r) * l.k; if (f > best) { best = f; y = l.y; }
       if (this.off.has(k)) continue; r += f * l.c[0]; g += f * l.c[1]; b += f * l.c[2];
     }

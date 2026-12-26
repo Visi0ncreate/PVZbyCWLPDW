@@ -11,7 +11,7 @@ const map = generateMap();
 
 test('pod całym asfaltem miast i baz grunt jest równy – nie da się wejść w ulicę', () => {
   const flat = (name, x0, x1, z0, z1, y) => { for (let x = x0; x <= x1; x += 2) for (let z = z0; z <= z1; z += 2) assert.ok(Math.abs(terrainAt(map, x, z) - y) < 0.03, `${name}: ${(terrainAt(map, x, z) - y).toFixed(2)} m w ${x}, ${z}`); };
-  for (const t of map.towns) for (const d of t.districts) flat(t.name, d.cx - d.hw - 6, d.cx + d.hw + 6, d.cz - d.hd - 6, d.cz + d.hd + 6, t.plateau);
+  for (const t of map.towns) flat(t.name, t.minX - 6, t.maxX + 6, t.minZ - 6, t.maxZ + 6, t.plateau);
   for (const b of map.allBases) flat(b.name, b.x - b.halfW, b.x + b.halfW, b.z - b.halfD, b.z + b.halfD, b.y);
 });
 

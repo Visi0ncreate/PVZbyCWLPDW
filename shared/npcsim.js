@@ -6,6 +6,7 @@
 //    hamują przed ludźmi, a stojące auta omijają (v64, shared/overtake.js), chyba że same zaraz muszą stanąć – wtedy stają za nimi (v69), autobusy zatrzymują się na przystankach. Po zderzeniu stają
 //    (światła awaryjne), a mocno rozbite wybuchają i po chwili pojawiają się gdzie indziej. Autobusy się nie psują (v57).
 //    Graf dróg, światła i tory jazdy: shared/traffic.js.
+import { insetPoly } from './townPlan.js';
 import { wrapAngle, boxHit, raySphere, rayCapsuleY } from './geom.js';
 import { resolveCircle, heightAt } from './map.js';
 import { plan, slide, leadBefore } from './overtake.js';
@@ -49,7 +50,7 @@ export class NpcSim {
   constructor(map, { pedestrians = 70, cars = 18, seed } = {}) {
     this.map = map;
     this.rand = mulberry((seed ?? map.seed) * 7 + 3);
-    this.peds = []; this.cars = [];
+    this.peds = []; this.cars = []; this.walks = new Map();
     this.initPeds(pedestrians);
     this.initCars(cars);
   }
@@ -66,10 +67,14 @@ export class NpcSim {
       this.peds.push(p);
     }
   }
-  pedRect() {
-    const S = this.map.sidewalks, s = S[Math.floor(this.rand() * S.length)], inset = 1.4;
-    const rect = { x0: s.x0 + inset, x1: s.x1 - inset, z0: s.z0 + inset, z1: s.z1 - inset, y: s.y + 0.17 };
-    return { rect, per: 2 * (rect.x1 - rect.x0 + rect.z1 - rect.z0) };
+  pedRect() { // v90: trasa wzdłuż krawężnika kwartału o dowolnym kształcie
+    const S = this.map.sidewalks, s = S[Math.floor(this.rand() * S.length)];
+    let rect = this.walks.get(s);
+    if (!rect) {
+      const P = insetPoly(s.poly, 1.4), cum = [0]; P.forEach((a, i) => { const b = P[(i + 1) % P.length]; cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); });
+      this.walks.set(s, rect = { P, cum, y: s.y + 0.17 });
+    }
+    return { rect, per: rect.cum[rect.cum.length - 1] };
   }
   // v70: zastrzelony znika, a na innym chodniku, z dala od graczy, pojawia się następny przechodzień
   replacePed(p, viewers) {
@@ -81,12 +86,9 @@ export class NpcSim {
     Object.assign(p, at, { deadUntil: 0, fallUntil: 0, riseUntil: 0, fleeUntil: 0, pauseUntil: 0, ox: 0, oz: 0, kvx: 0, kvz: 0 });
   }
   pedPos(p) {
-    const r = p.rect, w = r.x1 - r.x0, h = r.z1 - r.z0;
-    let d = ((p.d % p.per) + p.per) % p.per;
-    if (d < w) return [r.x0 + d, r.z0, 1, 0]; d -= w;
-    if (d < h) return [r.x1, r.z0 + d, 0, 1]; d -= h;
-    if (d < w) return [r.x1 - d, r.z1, -1, 0]; d -= w;
-    return [r.x0, r.z1 - d, 0, -1];
+    const { P, cum } = p.rect, d = ((p.d % p.per) + p.per) % p.per; let i = 0; while (i < P.length - 1 && cum[i + 1] <= d) i++;
+    const a = P[i], b = P[(i + 1) % P.length], L = cum[i + 1] - cum[i] || 1, dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, k = d - cum[i];
+    return [a[0] + dx * k, a[1] + dz * k, dx, dz];
   }
 
   // strzał / wybuch w pobliżu: przechodnie uciekają

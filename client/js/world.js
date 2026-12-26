@@ -8,14 +8,15 @@ import * as THREE from 'three';
 import { heightAt, terrainAt, signedPolyDist, WALK_LIFT, BRIDGE_RAIL } from '/shared/map.js';
 import { box, cyl, mat, bake } from './models.js';
 import * as TX from './textures.js';
-import { Geo, WHITE } from './geo.js';
+import { Geo, WHITE, Z4 } from './geo.js';
 import { lam, worldNoise } from './materials.js';
 import { buildSky } from './sky.js';
 import { RAIN } from './rain.js';
 import { DAY, MIRROR, AMBIENT } from './daytime.js';
 import { buildBuildings } from './buildings.js';
 import { buildStreets } from './street.js';
-import { pavedRects, roundedOutline, roadEnd } from './roadEnds.js';
+import { inTown as townHas, onBlock, insetPoly } from '/shared/townPlan.js';
+import { pavedAreas, roundedOutline, roadEnd } from './roadEnds.js';
 import { buildRoundabouts } from './roundabouts.js';
 import { buildFenceMeshes } from './fences.js';
 import { buildLightYardProps } from './lightyard.js';
@@ -556,9 +557,17 @@ export function roadNetwork(lines, rounds = []) {
   });
   return { pieces, junctions };
 }
+// Płaski wielokąt (także wklęsły) na stałej wysokości, przodem do góry
+function flatPoly(geo, pts, P, uv, col) {
+  const V = pts.map(([x, z]) => new THREE.Vector2(x, z));
+  for (const t of THREE.ShapeUtils.triangulateShape(V, [])) {
+    let [a, b, c] = t.map((i) => pts[i]); if ((b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) < 0) [b, c] = [c, b];
+    geo.tri(P(a), P(b), P(c), [0, 1, 0], [uv(a), uv(b), uv(c)], col);
+  }
+}
 function buildRoads(root, map, hAt) {
   const hw = new Geo(), shoulder = new Geo(), streets = new Geo(), paving = new Geo(), lawn = new Geo(), curb = new Geo();
-  const inTown = (x, z, m = 0) => map.towns.some((t) => x > t.minX - m && x < t.maxX + m && z > t.minZ - m && z < t.maxZ + m);
+  const inTown = (x, z, m = 0) => map.towns.some((t) => townHas(t, x, z, m));
   const inBaseRect = (x, z) => map.allBases.some((b) => Math.abs(x - b.x) < b.halfW && Math.abs(z - b.z) < b.halfD);
   const shoulderCol = new THREE.Color(0xb3a993);
   // Szosy: każda łamana z układu to JEDNA ciągła wstęga (zaokrąglone zakręty, ciągłe UV),
@@ -577,7 +586,7 @@ function buildRoads(root, map, hAt) {
     const at = (i, j) => { const u = i / nu, v = j / nv, x = mix(Q, u, v, 0), z = mix(Q, u, v, 2); return [[x, hAt(x, z) + (typeof lift === 'number' ? lift : lift[0] * (1 - u) + lift[1] * u), z], [mix(uv, u, v, 0), mix(uv, u, v, 1)]]; };
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]; geo.quad(...q.map((e) => e[0]), [0, 1, 0], q.map((e) => e[1]), col); }
   };
-  const bridgeRuns = [], rects = pavedRects(map); map._roadEnds = []; // v65: obrysy zakończeń dróg (roadEnds.js) – także dla maski trawy
+  const bridgeRuns = [], rects = pavedAreas(map); map._roadEnds = []; // v65: obrysy zakończeń dróg (roadEnds.js) – także dla maski trawy
   for (const l of pieces) {
     const half = l.w / 2, path = filletPath(l.pts, Math.max(16, l.w * 1.4), 4);
     // końce wchodzące w skrzyżowanie są ucięte tam, gdzie zaczyna się łata skrzyżowania
@@ -675,35 +684,28 @@ function buildRoads(root, map, hAt) {
   const streetCol = new THREE.Color(0xf2f2f4);
   for (const q of rects) { // v65: miasta i utwardzone place (Orlen, Rotex) mają zaokrąglone narożniki
     const o = roundedOutline(q, rects), P = ([x, z]) => [x, q.y, z], uv = ([x, z]) => [x / 9, z / 9];
-    for (let k = 1; k < o.length - 1; k++) streets.tri(P(o[0]), P(o[k]), P(o[k + 1]), [0, 1, 0], [uv(o[0]), uv(o[k]), uv(o[k + 1])], streetCol);
+    flatPoly(streets, o, P, uv, streetCol);
   }
   const highways = map.roads.filter((r) => r.kind === 'highway');
   const crossesHighway = (s) => highways.some((r) => { const m = r.w / 2 - 1; // v46: szosa dochodząca do narożnika kwartału nie zabiera mu chodnika i trawnika
     for (let k = 0; k <= 40; k++) {
       const x = r.ax + (r.bx - r.ax) * k / 40, z = r.az + (r.bz - r.az) * k / 40;
-      if (x > s.x0 - m && x < s.x1 + m && z > s.z0 - m && z < s.z1 + m) return true;
+      if (onBlock(s, x, z, -m)) return true;
     }
     return false;
   });
-  const districtOf = (x, z) => { for (const t of map.towns) for (const d of t.districts) if (Math.abs(x - d.cx) <= d.hw && Math.abs(z - d.cz) <= d.hd) return d.type; return 'downtown'; };
   const pave = new THREE.Color(0xffffff), curbCol = new THREE.Color(0xb8b5ae);
   const grass = new THREE.Color().setRGB(0.45, 0.53, 0.31, THREE.SRGBColorSpace), concrete = new THREE.Color(0xb4b2ac);
   for (const s of map.sidewalks) {
     if (crossesHighway(s)) continue;
     const y = s.y + 0.16, yb = s.y + 0.03;
-    const { x0, x1, z0, z1 } = s;
-    const uvq = (a0, a1, b0, b1, sc = 3) => [[a0 / sc, b1 / sc], [a1 / sc, b1 / sc], [a1 / sc, b0 / sc], [a0 / sc, b0 / sc]];
-    paving.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], uvq(x0, x1, z0, z1), pave);
-    // krawężnik
-    curb.wall(x0, z1, x1, z1, yb, y, curbCol); curb.wall(x1, z1, x1, z0, yb, y, curbCol);
-    curb.wall(x1, z0, x0, z0, yb, y, curbCol); curb.wall(x0, z0, x0, z1, yb, y, curbCol);
-    { const c = 0.22, yc = y + 0.012, q = (a0, a1, b0, b1) => curb.quad([a0, yc, b1], [a1, yc, b1], [a1, yc, b0], [a0, yc, b0], [0, 1, 0], uvq(a0, a1, b0, b1), curbCol); q(x0, x1, z1 - c, z1); q(x0, x1, z0, z0 + c); q(x0, x0 + c, z0 + c, z1 - c); q(x1 - c, x1, z0 + c, z1 - c); }
-    const type = districtOf((x0 + x1) / 2, (z0 + z1) / 2);
-    const m = 3.2;
-    if (type !== 'downtown' && !s.parking) {
-      const a0 = x0 + m, a1 = x1 - m, b0 = z0 + m, b1 = z1 - m, yy = y + 0.02;
-      (type === 'industrial' ? paving : lawn).quad([a0, yy, b1], [a1, yy, b1], [a1, yy, b0], [a0, yy, b0], [0, 1, 0], uvq(a0, a1, b0, b1, type === 'industrial' ? 6 : 7), type === 'industrial' ? concrete : grass);
-    }
+    // v90: kwartał o dowolnym kształcie – bruk, krawężnik i wnętrze (trawnik albo beton)
+    const top = (geo, P, h, sc, c) => flatPoly(geo, P, ([x, z]) => [x, h, z], ([x, z]) => [x / sc, z / sc], c), rim = insetPoly(s.poly, 0.22), type = s.type;
+    top(paving, s.poly, y, 3, pave);
+    s.poly.forEach((a, i) => { const j = (i + 1) % s.poly.length, b = s.poly[j]; curb.wall(b[0], b[1], a[0], a[1], yb, y, curbCol); });
+    if (rim.length === s.poly.length) s.poly.forEach((a, i) => { const j = (i + 1) % s.poly.length, V = ([x, z]) => [x, y + 0.012, z]; curb.quad(V(s.poly[j]), V(a), V(rim[i]), V(rim[j]), [0, 1, 0], Z4, curbCol); });
+    if (s.yard) top(lawn, s.yard, y + 0.02, 7, grass);
+    if (type !== 'downtown' && !s.parking) top(type === 'industrial' ? paving : lawn, insetPoly(s.poly, 3.2), y + 0.02, type === 'industrial' ? 6 : 7, type === 'industrial' ? concrete : grass);
   }
   const add = (g, m) => { if (g.empty) return; const mesh = new THREE.Mesh(g.build(), m); mesh.receiveShadow = true; root.add(mesh); };
   const polyOff = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };

@@ -7,7 +7,7 @@ import { stepVehicle } from '../shared/physics.js';
 import { VEHICLES, VEHICLE_BY_ID, vehicleSize, vehicleRadius } from '../shared/vehicles.js';
 import { roadsideOf, roadsideTouching } from '../shared/roadside.js';
 import { CIV_TYPES } from '../shared/traffic.js';
-import { boxHit } from '../shared/geom.js';
+import { boxHit, inBuilding } from '../shared/geom.js';
 import { makeGame } from './helpers.js';
 
 const map = generateMap(), { items } = roadsideOf(map);
@@ -23,15 +23,15 @@ test('Ciche Wzgórza od strony Gorących Szczytów: wjazd trafia prosto w ulicę
   }
 });
 
-test('Ciche Wzgórza: na północno-zachodnim rogu nie ma już pustego placu', () => {
+test('Ciche Wzgórza: za wjazdem od północnego zachodu nie ma pustego placu', () => { // v90: miasto ma zaokrąglony obrys, więc liczy się kwartał przy samym wjeździe
   const t = map.towns.find((q) => q.name === 'Ciche Wzgórza');
-  assert.ok(map.sidewalks.some((s) => s.town === t.id && s.x0 < t.minX + 10 && s.z0 < t.minZ + 10), 'kwartał w rogu miasta');
+  assert.ok(map.sidewalks.some((s) => s.town === t.id && s.x0 < t.minX + 12 && s.z0 < t.minZ + 12), 'kwartał przy wjeździe');
 });
 
 test('znaki i sygnalizatory: ta sama lista za każdym razem, żaden nie stoi na szosie ani w budynku', () => {
   assert.ok(items.filter((q) => q.sig).length > 100 && items.filter((q) => q.signs).length > 100 && items.some((q) => q.board));
   assert.deepEqual(roadsideOf(generateMap()).items.map((q) => [q.kind, q.x, q.z]), items.map((q) => [q.kind, q.x, q.z]));
-  for (const q of items) assert.ok(!map.buildings.some((b) => Math.abs(q.x - b.x) < b.w / 2 && Math.abs(q.z - b.z) < b.d / 2), `${q.kind} ${q.i}`);
+  for (const q of items) assert.ok(!map.buildings.some((b) => inBuilding(b, q.x, q.z)), `${q.kind} ${q.i}`);
 });
 
 test('roadsideTouching: auto dotyka słupka obrysem, a nie kołem', () => {

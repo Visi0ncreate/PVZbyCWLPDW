@@ -7,6 +7,7 @@ import { hullOnWave } from './waves.js';
 import { resolveCircle, isOnRoad, heightAt, slopeAt, groundAt, DEEP_WATER, WATER_LEVEL, deckAt, terrainAt } from './map.js';
 import { KMH, vehicleRadius, vehicleSize } from './vehicles.js';
 import { bodyOf, hitWorld } from './collide.js';
+import { throughWall } from './walls.js';
 import { smashThings } from './smash.js';
 import { clampPerch, platY } from './lysy.js';
 import { ladderAt, ladderBelow, ladderYaw, CLIMB_SPEED } from './ladders.js';
@@ -93,6 +94,7 @@ export function stepFoot(s, input, dt, map) {
   }
   // w skoku można przeskoczyć niskie przeszkody (płotki, ławki, żywopłoty)
   const res = resolveCircle(map, s.x + s.vx * dt, s.z + s.vz * dt, PLAYER_RADIUS, heightAt(map, s.x, s.z, yh) + 0.5 + (s.jh || 0));
+  if (throughWall(map, s.x, s.z, yh ?? 0, res.x, res.z, yh ?? 0)) { res.x = s.x; res.z = s.z; s.vx = 0; s.vz = 0; } // v90: mebel przy cienkiej ścianie wypychał na jej drugą stronę
   // v19/v20: krawędź dachu wieżowca: z lotnią / paralotnią w ekwipunku startujemy w lot, bez niej – skok w dół (śmierć).
   // Krawędź mostu dalej zatrzymuje.
   // v46: dno nie liczy się jako uskok – z brzegu i nabrzeża wchodzi się do wody; z wózkiem albo łupem w rękach nie
@@ -458,6 +460,7 @@ export function stepHeli(s, def, input, dt, map) {
   let vx = sy * f - cy * sd, vz = cy * f + sy * sd;
   const nx = s.x + vx * dt, nz = s.z + vz * dt;
   const res = resolveCircle(map, nx, nz, vehicleRadius(def), s.y);
+  if (throughWall(map, s.x, s.z, s.y, res.x, res.z, s.y, true)) { res.x = s.x; res.z = s.z; vy = Math.max(1.5, vy); } // v90: siadanie na niskim dachu wypychało śmigłowiec przez sąsiedni dom
   let impact = 0;
   if (res.hit) { // odbicie tylko od ściany (prędkość wzdłuż niej zostaje)
     const hx = res.x - nx, hz = res.z - nz, hl = Math.hypot(hx, hz);

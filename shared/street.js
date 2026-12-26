@@ -3,6 +3,8 @@
 // (ławka, kosz, kontener, szafka) da się wskoczyć, w wysokie nie da się wejść. Pociski je mijają. Auta (v66) większość z nich rozbijają: SMASH i smash.js.
 import { pierSolids } from './pier.js';
 import { heightAt } from './map.js';
+import { inBuilding as inHouse } from './geom.js';
+import { inTown as townHas, onBlock, blockEdges } from './townPlan.js';
 import { streetClearance, trafficOf } from './traffic.js';
 import { roadsideOf } from './roadside.js';
 import { cctvOf } from './cctv.js';
@@ -20,12 +22,14 @@ function layout(map) {
   const taken = trafficOf(map).stops.map((q) => [q.x, q.z, 3.4]); // rekwizyty nie stoją jeden w drugim; wiaty mają pierwszeństwo
   for (const t of map.trees) if (t.box) { add('treeBox', t.x, t.y - TREE_BOX.soil, t.z); taken.push([t.x, t.z, 1.6]); } // v72: drzewa na bruku stoją w skrzyniach
   map.sidewalks.forEach((s, id) => {
-    const t = map.towns[s.town], type = t.districts.find((d) => Math.abs((s.x0 + s.x1) / 2 - d.cx) <= d.hw && Math.abs((s.z0 + s.z1) / 2 - d.cz) <= d.hd)?.type || 'downtown', top = s.y + 0.16;
-    const m = 0.7, E = [[0, 1], [1, 0], [0, -1], [-1, 0]]; // krawędzie kwartału, przód rekwizytu do ulicy
-    E.forEach(([ex, ez], k) => {
-      const spot = (f, inset = m) => { const u = s.x0 + (s.x1 - s.x0) * f, v = s.z0 + (s.z1 - s.z0) * f; return ex ? [ex > 0 ? s.x1 - inset : s.x0 + inset, v] : [u, ez > 0 ? s.z1 - inset : s.z0 + inset]; }, yaw = Math.atan2(ex, ez), h = (q) => hb(id * 4 + k, q);
+    const type = s.type, top = s.y + 0.16, m = 0.7;
+    // v90: krawędzie kwartału o dowolnym kształcie, przód rekwizytu do ulicy; krótkie (łuk, ścięty róg) zostają puste
+    blockEdges(s).forEach((e, k) => {
+      if (e.len < 14) return;
+      const spot = (f, inset = m) => [e.x + e.dx * e.len * f - e.nx * inset, e.z + e.dz * e.len * f - e.nz * inset], yaw = Math.atan2(e.nx, e.nz), h = (q) => hb(id * 16 + k, q);
       const place = (key, f, inset, r, yw = yaw) => { const [x, z] = spot(f, inset); if (nearHwy(x, z, 9.5) || (r && (busy(x, z, r) || taken.some(([a, b, q]) => Math.abs(a - x) < q + r && Math.hypot(a - x, b - z) < q + r)))) return; if (r) taken.push([x, z, r]); add(key, x, top, z, yw); return [x, z]; };
-      for (const f of type === 'downtown' ? [0.3, 0.78] : [0.3]) { // v45: słup z ozdobami: kosze kwiatów, chorągiew miasta, ogłoszenia, kosz albo donica
+      const lamps = Math.max(1, Math.round(e.len / (type === 'downtown' ? 21 : 42)));
+      for (const f of lamps === 1 ? [0.3] : lamps === 2 ? [0.3, 0.78] : Array.from({ length: lamps }, (_, i) => (i + 0.5) / lamps)) { // v45: słup z ozdobami: kosze kwiatów, chorągiew miasta, ogłoszenia, kosz albo donica
         const p = place('lamp', f, 0.6, 0.5); if (!p) continue; const u = h(f * 100 | 0), v = h(50 + (f * 10 | 0)), on = (key) => add(key, p[0], top, p[1], yaw);
         if (type === 'downtown' ? u < 0.4 : u < 0.2) on('poleBaskets'); else if (type === 'downtown' ? u < 0.8 : u < 0.4) on(['poleBannerR', 'poleBannerB', 'poleBannerG'][s.town % 3]);
         if (v < 0.35) on('poleNotices'); else if (v < 0.6) on('poleFlowers'); else if (v < 0.8) on('poleBin');
@@ -39,7 +43,7 @@ function layout(map) {
     });
   });
   // szosy: słupki prowadzące co 50 m, znaki stawia roadside.js
-  const inTown = (x, z) => map.towns.some((t) => x > t.minX - 12 && x < t.maxX + 12 && z > t.minZ - 12 && z < t.maxZ + 12), inBase = (x, z) => map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + 10 && Math.abs(z - b.z) < b.halfD + 10);
+  const inTown = (x, z) => map.towns.some((t) => townHas(t, x, z, 12)), inBase = (x, z) => map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + 10 && Math.abs(z - b.z) < b.halfD + 10);
   const onBridge = (x, z) => map.bridges.some((b) => x > b.minX - 6 && x < b.maxX + 6 && z > b.minZ - 6 && z < b.maxZ + 6), H = (x, z) => heightAt(map, x, z);
   hwy.forEach((pts, li) => {
     for (let i = 1; i < pts.length; i++) {
@@ -57,11 +61,11 @@ function layout(map) {
     // rekwizyty z boku słupa: po kolei różne, tylko na równym i wolnym miejscu
     const c = Math.cos(p.rot || 0), s = Math.sin(p.rot || 0), key = ROADSIDE[turn++ % ROADSIDE.length], pts = [[-1, -0.6], [1, -0.6], [2.2, -1], [3.2, -0.6]].map(([a, b]) => [p.x + c * a + s * b, p.z - s * a + c * b]);
     if (map.bridges.some((b) => b.walk && nearLine([[b.ax, b.az], [b.bx, b.bz]], p.x, p.z) < b.w / 2 + 1)) continue; // na moście tylko sama latarnia
-    if (pts.some(([x, z]) => Math.abs(H(x, z) - p.y) > 0.22 || hwy.some((q) => nearLine(q, x, z) < 7.4) || map.trees.some((t) => Math.hypot(t.x - x, t.z - z) < 1.6) || roadsideOf(map).items.some((q) => Math.hypot(q.x - x, q.z - z) < 1.6) || trafficOf(map).stops.some((q) => Math.hypot(q.x - x, q.z - z) < 4) || map.buildings.some((b) => Math.abs(b.x - x) < b.w / 2 + 1.5 && Math.abs(b.z - z) < b.d / 2 + 1.5))) continue;
+    if (pts.some(([x, z]) => Math.abs(H(x, z) - p.y) > 0.22 || hwy.some((q) => nearLine(q, x, z) < 7.4) || map.trees.some((t) => Math.hypot(t.x - x, t.z - z) < 1.6) || roadsideOf(map).items.some((q) => Math.hypot(q.x - x, q.z - z) < 1.6) || trafficOf(map).stops.some((q) => Math.hypot(q.x - x, q.z - z) < 4) || map.buildings.some((b) => inHouse(b, x, z, 1.5)))) continue;
     add(key, p.x, p.y, p.z, p.rot || 0);
   }
   // przystanki: wiata i kosz
-  const walk = (x, z) => map.sidewalks.find((s) => x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1);
+  const walk = (x, z) => map.sidewalks.find((s) => onBlock(s, x, z));
   for (const s of trafficOf(map).stops) { const w = walk(s.x, s.z), y = w ? w.y + 0.16 : H(s.x, s.z), c = Math.cos(s.yaw), n = Math.sin(s.yaw); add('stop', s.x, y, s.z, s.yaw); add('bin', s.x + c * 2.05 - n * 0.3, y, s.z - n * 2.05 - c * 0.3, s.yaw); }
   thinOut(put, inTown);
   highwayBoards(map, add, nearHwy, H);
@@ -87,8 +91,8 @@ function thinOut(put, inTown) {
 }
 // billboardy przy szosach, co ok. 300 m
 function highwayBoards(map, add, nearHwy, H) {
-  const inBuilding = (x, z, m) => map.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + m && Math.abs(z - b.z) < b.d / 2 + m), R = (x, z, q) => hb(Math.round(x * 3 + z * 7) & 0xffff, q);
-  const inTown = (x, z, m = 12) => map.towns.some((t) => x > t.minX - m && x < t.maxX + m && z > t.minZ - m && z < t.maxZ + m), inBase = (x, z, m = 10) => map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + m && Math.abs(z - b.z) < b.halfD + m);
+  const inBuilding = (x, z, m) => map.buildings.some((b) => inHouse(b, x, z, m)), R = (x, z, q) => hb(Math.round(x * 3 + z * 7) & 0xffff, q);
+  const inTown = (x, z, m = 12) => map.towns.some((t) => townHas(t, x, z, m)), inBase = (x, z, m = 10) => map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + m && Math.abs(z - b.z) < b.halfD + m);
   const onBridge = (x, z, m = 6) => map.bridges.some((b) => x > b.minX - m && x < b.maxX + m && z > b.minZ - m && z < b.maxZ + m);
   const used = map.props.filter((p) => p.type === 'billboard').map((p) => [p.x, p.z]);
   const flat = (x, z) => map.flats.some((f) => Math.abs(x - f.x) < f.hw + 6 && Math.abs(z - f.z) < f.hd + 6), farm = (x, z) => map.fields.some((f) => Math.abs(x - f.x) < f.w / 2 + 5 && Math.abs(z - f.z) < f.d / 2 + 5);

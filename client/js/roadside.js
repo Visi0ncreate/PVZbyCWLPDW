@@ -1,11 +1,13 @@
 // Infrastruktura drogowa: działająca sygnalizacja, znaki, tablice kierunkowe, przystanki z reklamami i billboardy.
 // Wygląd świateł liczy shader z czasu rundy (TRAFFIC_TIME) wg tych samych faz co auta NPC na serwerze (shared/traffic.js).
 // Znaki i reklamy są rysowane w kodzie na dwóch atlasach; wszystkie tarcze w okolicy to jedno wywołanie rysowania.
+import { inTown as townHas, onBlock } from '/shared/townPlan.js';
+import { frontOf } from '/shared/geom.js';
 import * as THREE from 'three';
 import { heightAt } from '/shared/map.js';
 import { roadsideOf } from '/shared/roadside.js';
 import { streetPropsOf } from '/shared/street.js';
-import { trafficOf, streetClearance, SIGNAL, SIGNAL_CYCLE } from '/shared/traffic.js';
+import { trafficOf, SIGNAL, SIGNAL_CYCLE } from '/shared/traffic.js';
 import { Geo, WHITE, Z4, hb } from './geo.js';
 import { lam } from './materials.js';
 import { drawBossPoster } from './lysy.js';
@@ -132,9 +134,9 @@ export function faceQuad(geo, x, y, z, yaw, w, h, uv, fwd = 0.05) {
 // ------------------------------------------------------------------ rozmieszczenie
 // add(model, x, y, z, yaw) – słupy i maszty (instancje z MODELS w street.js); cityAds – gabloty na chodnikach [x, z, y, yaw]
 export function buildRoadside(root, map, add, cityAds = []) {
-  const T = trafficOf(map), { nearHwy } = streetClearance(map), H = (x, z) => heightAt(map, x, z);
-  const walk = (x, z) => map.sidewalks.find((s) => x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1), ground = (x, z) => { const s = walk(x, z); return s ? s.y + 0.16 : H(x, z); };
-  const inTown = (x, z, m = 12) => map.towns.some((t) => x > t.minX - m && x < t.maxX + m && z > t.minZ - m && z < t.maxZ + m);
+  const T = trafficOf(map), H = (x, z) => heightAt(map, x, z);
+  const walk = (x, z) => map.sidewalks.find((s) => onBlock(s, x, z)), ground = (x, z) => { const s = walk(x, z); return s ? s.y + 0.16 : H(x, z); };
+  const inTown = (x, z, m = 12) => map.towns.some((t) => townHas(t, x, z, m));
   // tarcze i reklamy w kawałkach mapy (jeden kawałek = jedno wywołanie rysowania)
   const cells = { sign: new Map(), ad: new Map(), lysy: new Map(), poster: new Map(), dir: new Map() };
   const face = (id, kind, x, y, z, yaw, w, h, uv, fwd = 0.05) => {
@@ -193,9 +195,9 @@ export function buildRoadside(root, map, add, cityAds = []) {
   const roofs = [];
   for (const b of map.buildings) {
     if (b.kind !== 'house' || b.townId == null || b.roof === 'gable' || !b.facing || b.enter || b.tower != null || b.h < 9 || b.h > 26) continue;
-    const [fx, fz] = b.facing, w = fx ? b.d : b.w; if (w < 9.5 || R(b.x, b.z, 33) > 0.35) continue;
+    const [fx, fz] = frontOf(b), w = !b.ry && fx ? b.d : b.w, deep = !b.ry && fx ? b.w : b.d; if (w < 9.5 || R(b.x, b.z, 33) > 0.35) continue;
     if (roofs.some(([x, z]) => Math.hypot(x - b.x, z - b.z) < 120)) continue; roofs.push([b.x, b.z]);
-    const x = b.x + fx * (b.w / 2 - 1.3), z = b.z + fz * (b.d / 2 - 1.3), y = b.y0 + b.h, yaw = Math.atan2(fx, fz); add('roofBoard', x, y, z, yaw); wide(x, y, z, yaw, 3.05);
+    const x = b.x + fx * (deep / 2 - 1.3), z = b.z + fz * (deep / 2 - 1.3), y = b.y0 + b.h, yaw = Math.atan2(fx, fz); add('roofBoard', x, y, z, yaw); wide(x, y, z, yaw, 3.05);
   }
 
   // --- siatki

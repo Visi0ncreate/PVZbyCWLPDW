@@ -1,5 +1,7 @@
 // v31: drzewa z kępami liści (karty z teksturą na bryle korony) i trawa wokół kamery.
 // Blisko – pełne korony, daleko – uproszczona bryła (granica liczona w shaderze dla każdego drzewa osobno).
+import { insetPoly } from '/shared/townPlan.js';
+import { buildingCorners } from '/shared/geom.js';
 import { LIGHT_PATHS } from '/shared/lightyard.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -219,14 +221,15 @@ export function buildGrass(root, map) {
   const S = 1450, cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'), k = S / (2 * H), P = (v) => (v + H) * k;
   x.fillStyle = '#fff'; x.fillRect(0, 0, S, S); x.fillStyle = '#000'; x.strokeStyle = '#000'; x.lineCap = 'round'; x.lineJoin = 'round';
   const rect = (x0, x1, z0, z1) => x.fillRect(P(x0), P(z0), (x1 - x0) * k, (z1 - z0) * k);
-  for (const t of map.towns) for (const d of t.districts) rect(d.cx - d.hw - 8, d.cx + d.hw + 8, d.cz - d.hd - 8, d.cz + d.hd + 8);
+  const area = (pts) => { x.beginPath(); for (const p of pts) x.lineTo(P(p[0]), P(p[1])); x.closePath(); x.fill(); };
+  for (const t of map.towns) area(insetPoly(t.outline, -8)); // v90: obrys miasta z planu
   x.fillStyle = '#fff'; // trawniki w dzielnicach mieszkalnych
-  for (const s of map.sidewalks) { const mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2, d = map.towns[s.town]?.districts.find((q) => Math.abs(mx - q.cx) <= q.hw && Math.abs(mz - q.cz) <= q.hd); if (d?.type === 'residential' && !s.parking) rect(s.x0 + 4, s.x1 - 4, s.z0 + 4, s.z1 - 4); }
+  for (const s of map.sidewalks) if ((s.type === 'residential' || s.type === 'park') && !s.parking) area(insetPoly(s.poly, 4)); else if (s.yard) area(insetPoly(s.yard, 1.5));
   x.fillStyle = '#000';
   for (const b of map.allBases) rect(b.x - b.halfW - 2, b.x + b.halfW + 2, b.z - b.halfD - 2, b.z + b.halfD + 2);
   for (const f of map.flats) if (f.paved) rect(f.x - f.hw - 1, f.x + f.hw + 1, f.z - f.hd - 1, f.z + f.hd + 1);
   for (const f of map.fields) { x.save(); x.translate(P(f.x), P(f.z)); x.rotate(f.rot); x.fillRect(-f.w / 2 * k - 1, -f.d / 2 * k - 1, f.w * k + 2, f.d * k + 2); x.restore(); }
-  for (const b of map.buildings) rect(b.x - b.w / 2 - 1, b.x + b.w / 2 + 1, b.z - b.d / 2 - 1, b.z + b.d / 2 + 1);
+  for (const b of map.buildings) area(buildingCorners(b, 1));
   for (const rl of map.roadLines) { x.lineWidth = 17.5 * k; x.beginPath(); rl.pts.forEach((p, i) => (i ? x.lineTo(P(p[0]), P(p[1])) : x.moveTo(P(p[0]), P(p[1])))); x.stroke(); }
   x.lineCap = 'butt'; for (const b of map.bridges) if (b.walk) { x.lineWidth = (b.w + 1) * k; x.beginPath(); x.moveTo(P(b.ax), P(b.az)); x.lineTo(P(b.bx), P(b.bz)); x.stroke(); } // v45: trawa nie przebija chodników na mostach
   x.lineCap = 'round'; { const L = map.pois.lighthouse; for (const line of LIGHT_PATHS) { x.lineWidth = 3.4 * k; x.beginPath(); line.forEach(([a, c], i) => (i ? x.lineTo(P(L.x + a), P(L.z + c)) : x.moveTo(P(L.x + a), P(L.z + c)))); x.stroke(); } }

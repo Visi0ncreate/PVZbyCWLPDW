@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { makeGame } from './helpers.js';
 import { generateMap, heightAt, resolveCircle } from '../shared/map.js';
 import { cellarRay, inCellar, CAM_GAP } from '../shared/rotex.js';
+import { boxHit } from '../shared/geom.js';
+import { obstacleBox } from '../shared/collide.js';
 import { underCar } from '../shared/vehicles.js';
 
 const map = generateMap(), R = map.rotex, C = R.cellar;
@@ -13,7 +15,7 @@ test('garaże miejskie: wyższe i większe, nie nachodzą na sąsiadów, płoty 
   for (const g of map.cityGarages) {
     const b = map.buildings[g.buildingId], r = [b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2], [fx, fz] = g.face;
     assert.ok(b.h > 7 && b.w * b.d > 110, `${g.town}: ${b.w.toFixed(1)} × ${b.d.toFixed(1)} × ${b.h}`);
-    for (const c of map.colliders) if (c.id !== b.id) assert.ok(c.maxX < r[0] || c.minX > r[1] || c.maxZ < r[2] || c.minZ > r[3], `${g.town}: koliduje z ${c.kind || c.id}`);
+    for (const c of map.colliders) if (c.id !== b.id) assert.ok(c.maxX < r[0] || c.minX > r[1] || c.maxZ < r[2] || c.minZ > r[3] || (c.o && !boxHit({ x: b.x, z: b.z, yaw: 0, hw: b.w / 2, hl: b.d / 2 }, obstacleBox(c.o))), `${g.town}: koliduje z ${c.kind || c.id}`);
     const own = map.colliders.filter((c) => c.id === b.id); assert.equal(own.length, 1);
     assert.ok(Math.abs(own[0].minX - r[0]) + Math.abs(own[0].maxX - r[1]) + Math.abs(own[0].minZ - r[2]) + Math.abs(own[0].maxZ - r[3]) < 1e-6, 'kolizja = bryła');
     const front = fx ? b.x + fx * b.w / 2 : b.z + fz * b.d / 2, zone = fx ? g.zone.x : g.zone.z;

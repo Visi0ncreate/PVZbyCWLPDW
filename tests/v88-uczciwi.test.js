@@ -68,12 +68,12 @@ for (const id of ['t_phantom', 't_wicher', 'l_ursus', 'm_truck', 'm_boat', 'p_he
   game.vehicles.set('vx', v);
   let way = 0;
   for (let n = 0; n < 60; n++) {
-    let x, z;
+    let x, z, yaw = rnd() * 6.28; const fits = () => { const q = { x, y: heightAt(M, x, z), z, yaw, speed: 0, vx: 0, vz: 0, vy: 0 }; stepVehicle(q, def, { throttle: 0, steer: 0 }, 1 / 60, M); return Math.hypot(q.x - x, q.z - z) < 0.3; }; // v90: auto nie zaczyna w ścianie ani w płocie ciasnego ogródka
     if (def.kind === 'boat') { do { x = (rnd() * 2 - 1) * M.half * 0.98; z = (rnd() * 2 - 1) * M.half * 0.98; } while (heightAt(M, x, z) > -1.5); }
-    else { const c = spots[Math.floor(rnd() * spots.length)], a = rnd() * 6.28; const q = resolveCircle(M, (c.minX + c.maxX) / 2 + Math.sin(a) * 40, (c.minZ + c.maxZ) / 2 + Math.cos(a) * 40, 2.5); x = q.x; z = q.z; }
+    else do { const c = spots[Math.floor(rnd() * spots.length)], a = rnd() * 6.28; const q = resolveCircle(M, (c.minX + c.maxX) / 2 + Math.sin(a) * 40, (c.minZ + c.maxZ) / 2 + Math.cos(a) * 40, 2.5); x = q.x; z = q.z; } while (!fits());
     const y = def.kind === 'boat' ? 0 : heightAt(M, x, z) + (def.kind === 'plane' ? 60 : def.kind === 'heli' ? 8 : 0);
     Object.assign(v, { x, y, z, speed: 0, hp: 1e9, driver: 't0', flooded: false, airSince: null }); v.occupants[0] = 't0'; Object.assign(p, { x, y, z, vehicleId: 'vx', seat: 0, moveBank: undefined, moveAt: undefined, speeds: null });
-    const s = { x, y, z, yaw: rnd() * 6.28, speed: def.kind === 'plane' ? 40 : 0, vx: 0, vz: 0, vy: 0 };
+    const s = { x, y, z, yaw, speed: def.kind === 'plane' ? 40 : 0, vx: 0, vz: 0, vy: 0 };
     let next = 0, inp = {};
     const step = (s, dt, t) => {
       if (t > next) { next = t + 0.5 + rnd() * 3; inp = { throttle: rnd() < 0.85 ? 1 : -1, steer: rnd() < 0.5 ? 0 : rnd() * 2 - 1, up: rnd() * 2 - 1, strafe: 0, handbrake: rnd() < 0.1 }; }

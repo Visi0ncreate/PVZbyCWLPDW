@@ -2,7 +2,8 @@
 // i klient (wygląd: client/js/roadside.js) liczą tę samą listę, a przez sieć idą same numery przewróconych elementów.
 import { heightAt } from './map.js';
 import { trafficOf, streetClearance, isLink } from './traffic.js';
-import { hb } from './geom.js';
+import { hb, inBuilding as inHouse } from './geom.js';
+import { inTown as townHas, onBlock } from './townPlan.js';
 
 export const ROADSIDE_LEG_R = 0.12; // promień słupka (m)
 const CELL = 20, cache = new WeakMap();
@@ -12,9 +13,9 @@ export function roadsideOf(map) { map = map.root || map; if (!cache.has(map)) ca
 //  signs – znaki na słupku od góry, bus – słupek przystanku, sig: { off, group, arm } – sygnalizator, board: { town } | { rows } – tablica.
 function buildLayout(map) {
   const T = trafficOf(map), { nearHwy } = streetClearance(map), H = (x, z) => heightAt(map, x, z), items = [];
-  const walk = (x, z) => map.sidewalks.find((s) => x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1), ground = (x, z) => { const s = walk(x, z); return s ? s.y + 0.16 : H(x, z); };
-  const inBuilding = (x, z, m) => map.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + m && Math.abs(z - b.z) < b.d / 2 + m);
-  const inTown = (x, z, m = 12) => map.towns.some((t) => x > t.minX - m && x < t.maxX + m && z > t.minZ - m && z < t.maxZ + m), inBase = (x, z, m = 10) => map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + m && Math.abs(z - b.z) < b.halfD + m);
+  const walk = (x, z) => map.sidewalks.find((s) => onBlock(s, x, z)), ground = (x, z) => { const s = walk(x, z); return s ? s.y + 0.16 : H(x, z); };
+  const inBuilding = (x, z, m) => map.buildings.some((b) => inHouse(b, x, z, m));
+  const inTown = (x, z, m = 12) => map.towns.some((t) => townHas(t, x, z, m)), inBase = (x, z, m = 10) => map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + m && Math.abs(z - b.z) < b.halfD + m);
   const onBridge = (x, z, m = 6) => map.bridges.some((b) => x > b.minX - m && x < b.maxX + m && z > b.minZ - m && z < b.maxZ + m);
   const TG = map.volcanoMission.garage, byTruckGate = (x, z) => Math.abs(x - TG.x) < TG.w / 2 + 1 && z < TG.doorZ + 1 && z > TG.doorZ - 9; // v66: wyjazd wywrotki bez znaków
   const put = (kind, x, y, z, yaw, extra) => {

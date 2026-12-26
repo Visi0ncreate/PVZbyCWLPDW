@@ -113,3 +113,25 @@ export function boxHit(a, b) {
   }
   return best;
 }
+
+// ------------------------------------------------------------------ v90: bryły obrócone o dowolny kąt
+// Budynek przy skośnej ulicy ma pole ry (obrót wokół środka, jak rotation.y w three.js), a wymiary w × d i facing w swoim układzie.
+// Kolizja takiego budynku ma zwykłe pudełko minX…maxZ (do szybkiego odrzucania) i dokładny obrys o = { x, z, hw, hd, c, s }.
+export const toBox = (o, x, z) => { const dx = x - o.x, dz = z - o.z; return [dx * o.c - dz * o.s, dx * o.s + dz * o.c]; };
+export const fromBox = (o, u, v) => [o.x + u * o.c + v * o.s, o.z - u * o.s + v * o.c];
+export function inBuilding(b, x, z, m = 0) { // punkt w obrysie budynku powiększonym o m
+  let u = x - b.x, v = z - b.z;
+  if (b.ry) { const c = Math.cos(b.ry), s = Math.sin(b.ry), k = u * c - v * s; v = u * s + v * c; u = k; }
+  return Math.abs(u) < b.w / 2 + m && Math.abs(v) < b.d / 2 + m;
+}
+export function frontOf(b) { const [fx, fz] = b.facing; if (!b.ry) return b.facing; const c = Math.cos(b.ry), s = Math.sin(b.ry); return [fx * c + fz * s, fz * c - fx * s]; } // front w świecie
+export function buildingBox(b) { // pudełko { hw, hd } w osiach świata
+  const c = Math.abs(Math.cos(b.ry || 0)), s = Math.abs(Math.sin(b.ry || 0)); return { hw: (b.w * c + b.d * s) / 2, hd: (b.w * s + b.d * c) / 2 };
+}
+export function buildingCorners(b, m = 0) { const o = { x: b.x, z: b.z, c: Math.cos(b.ry || 0), s: Math.sin(b.ry || 0) }, w = b.w / 2 + m, d = b.d / 2 + m; return [[-w, -d], [w, -d], [w, d], [-w, d]].map(([u, v]) => fromBox(o, u, v)); }
+// Promień kontra kolizja mapy (prosta albo obrócona). Zwraca t wejścia lub -1.
+export function rayCollider(ox, oy, oz, dx, dy, dz, c, m = 0) {
+  const o = c.o; if (!o) return rayAabb(ox, oy, oz, dx, dy, dz, c.minX - m, c.y0, c.minZ - m, c.maxX + m, c.y0 + c.h, c.maxZ + m);
+  const [u, v] = toBox(o, ox, oz);
+  return rayAabb(u, oy, v, dx * o.c - dz * o.s, dy, dx * o.s + dz * o.c, -o.hw - m, c.y0, -o.hd - m, o.hw + m, c.y0 + c.h, o.hd + m);
+}

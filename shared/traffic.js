@@ -2,6 +2,8 @@
 // Wszystko wynika z mapy i czasu rundy, więc serwer (jazda NPC) i klient (wygląd świateł) liczą to samo
 // i nie trzeba niczego przesyłać przez sieć.
 import { hash01 } from './map.js';
+import { frontOf } from './geom.js';
+import { inTown as townHas, onBlock, polyDist } from './townPlan.js';
 
 // ------------------------------------------------------------------ typy cywilnych aut
 // len, wid – długość i szerokość nadwozia (m; z nich jest obrys zderzeń), w – jak często się trafia, slow – mnożnik prędkości, bus – staje na przystankach
@@ -72,11 +74,13 @@ function buildTraffic(map) {
     if (near > 0 && near < 1) s.cuts.push([near, px, pz, key]);
     r[end + 'x'] = px; r[end + 'z'] = pz; r['k' + end] = key;
   }
-  const districtOf = (x, z, town) => map.towns[town].districts.find((d) => Math.abs(x - d.cx) <= d.hw && Math.abs(z - d.cz) <= d.hd)?.type || 'downtown';
+  // v90: śródmieście, gdy choć po jednej stronie ulicy jest śródmiejski kwartał
+  const districtOf = (r) => { const x = (r.ax + r.bx) / 2, z = (r.az + r.bz) / 2, L = Math.hypot(r.bx - r.ax, r.bz - r.az) || 1, nx = -(r.bz - r.az) / L * 9, nz = (r.bx - r.ax) / L * 9;
+    const T = [1, -1].map((k) => map.towns[r.town].plan.blocks.find((q) => polyDist(x + nx * k, z + nz * k, q.face) > 0)?.type); return T.includes('downtown') ? 'downtown' : T.find(Boolean) || 'residential'; };
   const addEdge = (r) => {
     const a = node(r.ax, r.az, r.ka), b = node(r.bx, r.bz, r.kb), len = Math.hypot(r.bx - r.ax, r.bz - r.az); if (len < 1) return;
     const e = { id: edges.length, a, b, len, dx: (r.bx - r.ax) / len, dz: (r.bz - r.az) / len, w: r.w, street: r.town >= 0, town: r.town, stops: [] };
-    e.district = e.street ? districtOf((r.ax + r.bx) / 2, (r.az + r.bz) / 2, r.town) : null;
+    e.district = e.street ? districtOf(r) : null;
     e.limit = e.street ? 11 : 19;
     e.weight = r.mountain ? 0.5 : !e.street ? 4 : e.district === 'downtown' ? 2 : 1;
     edges.push(e);
@@ -105,7 +109,9 @@ function buildTraffic(map) {
       if (round) { n.round = round; for (const a of A) { a.T = Math.min(round.R + 6, a.e.len * 0.6); a.stop = a.T; } continue; } // v46: rondo – bez świateł, wjeżdżający ustępują
       const down = A.filter((a) => a.e.district === 'downtown').length, main = A.some((a) => !a.e.street);
       // światła: skrzyżowania szos, wjazdy szos do miast i skrzyżowania w centrach; reszta – znaki pierwszeństwa
-      if (main || down >= 3) n.sig = { off: Math.floor(hash01(Math.round(n.x), Math.round(n.z), 91) * SIGNAL_CYCLE) };
+      // v90: tuż za rondem świateł nie ma – auta z krótkiego łącznika czekałyby po dwie zmiany, więc obowiązuje pierwszeństwo
+      const byRound = A.some((a) => a.e.len < 45 && (map.roundabouts || []).some((q) => { const o = a.e.a === n ? a.e.b : a.e.a; return Math.hypot(q.x - o.x, q.z - o.z) < 3; }));
+      if (!byRound && (main || down >= 3)) n.sig = { off: Math.floor(hash01(Math.round(n.x), Math.round(n.z), 91) * SIGNAL_CYCLE) };
       else n.prio = true;
     }
   }
@@ -120,7 +126,7 @@ export function streetClearance(map) {
   const hwy = map.roadLines.map((l) => l.pts);
   const nearHwy = (x, z, d = 11) => hwy.some((pts) => { for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], vx = b[0] - a[0], vz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / (vx * vx + vz * vz || 1))); if (Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t) < d) return true; } return false; });
   const special = [...map.targets, ...Object.values(map.cityShops || {})].filter((t) => t.face).map((t) => { const b = map.buildings[t.buildingId], [fx, fz] = t.face; return [b.x + fx * (b.w / 2 + 3), b.z + fz * (b.d / 2 + 3), fx ? 4.5 : b.w / 2 + 1, fx ? b.d / 2 + 1 : 4.5]; });
-  const doors = map.buildings.filter((b) => b.facing).map((b) => [b.x + b.facing[0] * (b.w / 2 + 2), b.z + b.facing[1] * (b.d / 2 + 2), b.facing[0] ? 2 : 2.2, b.facing[1] ? 2 : 2.2]);
+  const doors = map.buildings.filter((b) => b.facing).map((b) => b.ry ? [...frontOf(b).map((v, i) => (i ? b.z : b.x) + v * (b.d / 2 + 2)), 2.2, 2.2] : [b.x + b.facing[0] * (b.w / 2 + 2), b.z + b.facing[1] * (b.d / 2 + 2), b.facing[0] ? 2 : 2.2, b.facing[1] ? 2 : 2.2]);
   const zones = [...special, ...doors, ...(map.cityGarages || []).map((g) => [g.zone.x, g.zone.z, 6, 6]), ...(map.salon?.keep || []), ...(map.parking?.keep || [])];
   const busy = (x, z, r) => zones.some(([sx, sz, w, d]) => Math.abs(x - sx) < w + r && Math.abs(z - sz) < d + r);
   return { nearHwy, busy };
@@ -128,8 +134,8 @@ export function streetClearance(map) {
 
 // Przystanki: w miastach na chodniku po prawej stronie jezdni, w środku kwartału; za miastem na poboczu.
 function placeStops(map, t) {
-  const { busy, nearHwy } = streetClearance(map), onWalk = (x, z) => map.sidewalks.some((s) => x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1);
-  const inTown = (x, z, m) => map.towns.some((q) => x > q.minX - m && x < q.maxX + m && z > q.minZ - m && z < q.maxZ + m), inBase = (x, z) => map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + 14 && Math.abs(z - b.z) < b.halfD + 14);
+  const { busy, nearHwy } = streetClearance(map), onWalk = (x, z) => map.sidewalks.some((s) => onBlock(s, x, z));
+  const inTown = (x, z, m) => map.towns.some((q) => townHas(q, x, z, m)), inBase = (x, z) => map.allBases.some((b) => Math.abs(x - b.x) < b.halfW + 14 && Math.abs(z - b.z) < b.halfD + 14);
   const onBridge = (x, z) => map.bridges.some((b) => x > b.minX - 12 && x < b.maxX + 12 && z > b.minZ - 12 && z < b.maxZ + 12);
   const cand = [];
   for (const e of t.edges) for (const fwd of [true, false]) {

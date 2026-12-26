@@ -1,11 +1,13 @@
 // v45: ogrodzenia z kolizjami i furtkami, chodniki i barierki na mostach, pola z dala od szos, otoczenie latarni.
 import { test } from 'node:test';
-import { pointSegDist } from '../shared/geom.js';
+import { pointSegDist, boxHit } from '../shared/geom.js';
+import { obstacleBox } from '../shared/collide.js';
 import assert from 'node:assert/strict';
 import { makeGame } from './helpers.js';
 import { generateMap, heightAt, resolveCircle, terrainAt, collidersInBox, ROAD_WIDTH, BRIDGE_W, BRIDGE_RAIL, WALK_LIFT } from '../shared/map.js';
 import { stepFoot, PLAYER_RADIUS } from '../shared/physics.js';
-import { housesFor, buildHome, frameOf, toWorld, doorU } from '../shared/kombajn.js';
+import { housesFor, buildHome } from '../shared/kombajn.js';
+import { doorOf } from '../shared/fences.js';
 
 const M = generateMap();
 const walk = (x, z, dx, dz, n, input = {}) => { // idzie w stronę (dx, dz) przez n kroków
@@ -19,7 +21,7 @@ test('v45: przez żaden płot nie da się przejść', () => {
   let checked = 0;
   for (const s of M.fenceSegs) {
     const len = Math.hypot(s.x1 - s.x0, s.z1 - s.z0); if (len < 3) continue;
-    const mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2, [nx, nz] = s.x0 === s.x1 ? [1, 0] : [0, 1];
+    const mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2, [nx, nz] = [Math.abs(s.z1 - s.z0) / len, -(s.x1 - s.x0) * Math.sign(s.z1 - s.z0 || -1) / len];
     for (const k of [1, -1]) {
       const x = mx + nx * k * 1.1, z = mz + nz * k * 1.1; if (resolveCircle(M, x, z, PLAYER_RADIUS, heightAt(M, x, z) + 0.5).hit) continue;
       const e = walk(x, z, -nx * k, -nz * k, 60); checked++;
@@ -41,22 +43,22 @@ test('v45: płot można przeskoczyć, a kule przez niego przelatują', () => {
 });
 
 test('v45: do każdego ogrodzonego domu prowadzi furtka na wprost drzwi', () => {
-  const list = M.fences.filter((f) => f.b != null).map((f) => M.buildings[f.b]).filter((b) => !b.enter && b.kind === 'house'); assert.ok(list.length > 200);
+  const list = M.fences.filter((f) => f.b != null).map((f) => M.buildings[f.b]).filter((b) => !b.enter && b.kind === 'house'); assert.ok(list.length > 150);
   for (const b of list) {
-    const F = frameOf(b), du = doorU(F);
-    for (let v = 0.6; v < 6; v += 0.2) { const q = toWorld(F, du, F.D / 2 + v); assert.ok(!resolveCircle(M, q.x, q.z, PLAYER_RADIUS, b.y0 + 0.5).hit, `dom ${b.id}, ${v.toFixed(1)} m od drzwi`); }
+    for (let v = 0.6; v < 6; v += 0.2) { const q = doorOf(b, v); assert.ok(!resolveCircle(M, q.x, q.z, PLAYER_RADIUS, b.y0 + 0.5).hit, `dom ${b.id}, ${v.toFixed(1)} m od drzwi`); }
   }
-  assert.ok(housesFor(M).length > 200, 'domki do okradzenia z v44 dalej są dostępne');
+  assert.ok(housesFor(M).length > 100, 'domki do okradzenia z v44 dalej są dostępne');
   buildHome(M.buildings[housesFor(M)[0]]);
 });
 
 test('v45: płoty nie stoją na szosach, ulicach ani w innych kolizjach', () => {
   for (const s of M.fenceSegs) {
     for (const r of M.roads) for (let i = 0; i <= 40; i++) {
-      const x = r.ax + (r.bx - r.ax) * i / 40, z = r.az + (r.bz - r.az) * i / 40, d = Math.hypot(Math.max(s.x0 - x, 0, x - s.x1), Math.max(s.z0 - z, 0, z - s.z1));
+      const x = r.ax + (r.bx - r.ax) * i / 40, z = r.az + (r.bz - r.az) * i / 40, d = pointSegDist(x, z, s.x0, s.z0, s.x1, s.z1);
       assert.ok(d > r.w / 2, `płot na drodze ${r.id}`);
     }
-    for (const c of collidersInBox(M, s.x0, s.z0, s.x1, s.z1)) if (!c.fence) assert.ok(c.maxX < s.x0 || c.minX > s.x1 || c.maxZ < s.z0 || c.minZ > s.z1, `płot w kolizji ${c.kind || c.id}`);
+    const L = Math.hypot(s.x1 - s.x0, s.z1 - s.z0), wall = { x: (s.x0 + s.x1) / 2, z: (s.z0 + s.z1) / 2, yaw: Math.atan2(s.z0 - s.z1, s.x1 - s.x0), hw: L / 2, hl: 0.01 };
+    for (const c of collidersInBox(M, Math.min(s.x0, s.x1), Math.min(s.z0, s.z1), Math.max(s.x0, s.x1), Math.max(s.z0, s.z1))) if (!c.fence) assert.ok(!boxHit(wall, c.o ? obstacleBox(c.o) : { x: (c.minX + c.maxX) / 2, z: (c.minZ + c.maxZ) / 2, yaw: 0, hw: (c.maxX - c.minX) / 2, hl: (c.maxZ - c.minZ) / 2 }), `płot w kolizji ${c.kind || c.id}`);
   }
 });
 

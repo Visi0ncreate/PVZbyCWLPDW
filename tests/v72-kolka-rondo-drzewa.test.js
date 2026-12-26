@@ -7,7 +7,7 @@ import { trafficOf, laneOf, laneExits } from '../shared/traffic.js';
 import { streetPropsOf, footObstacles } from '../shared/street.js';
 import { roadsideOf } from '../shared/roadside.js';
 import { targetNear } from '../server/systems/heists.js';
-import { roadEnd, pavedRects } from '../client/js/roadEnds.js';
+import { roadEnd, pavedAreas } from '../client/js/roadEnds.js';
 
 const map = gameMap();
 const inRing = (r, x, z) => r.reduce((c, [ax, az], i) => { const [bx, bz] = r[(i + 1) % r.length]; return (az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax ? !c : c; }, false);
@@ -35,7 +35,7 @@ test('v72: droga z ronda dochodzi do ulicy Słonecznej Doliny i auta NPC nią je
   assert.ok(Math.hypot(a[0] - q.x, a[1] - q.z) < 0.5); assert.ok(Math.abs(b[1] - t.maxZ) < 0.5);
   assert.ok(map.roads.some((r) => r.kind === 'street' && r.town === t.id && Math.abs(r.ax - b[0]) < 0.5 && Math.abs(r.bx - b[0]) < 0.5 && Math.max(r.az, r.bz) === t.maxZ), 'na wprost ulicy');
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]), path = Array.from({ length: 11 }, (_, k) => ({ s: L * k / 10, x: a[0] + (b[0] - a[0]) * k / 10, z: a[1] + (b[1] - a[1]) * k / 10, nx: 1, nz: 0 }));
-  const e = roadEnd(path, 5.5, 1, pavedRects(map)); assert.ok(e && Math.min(...e.patch.ring.map((p) => p[1])) < t.maxZ + 6, 'asfalt drogi styka się z asfaltem miasta');
+  const e = roadEnd(path, 5.5, 1, pavedAreas(map)); assert.ok(e && Math.min(...e.patch.ring.map((p) => p[1])) < t.maxZ + 6, 'asfalt drogi styka się z asfaltem miasta');
   for (let z = a[1] - q.r - 1; z > b[1]; z -= 0.5) { assert.ok(!resolveCircle(map, a[0], z, 1.2, heightAt(map, a[0], z)).hit, `przeszkoda na ${z}`); assert.ok(Math.abs(heightAt(map, a[0], z) - heightAt(map, a[0], z - 0.5)) < 0.12, 'próg'); }
   for (const o of roadsideOf(map).items) if (o.x > a[0] - 14 && o.x < a[0] + 14 && o.z < a[1] - q.r && o.z > t.maxZ + 6) for (const [x, z] of o.legs) assert.ok(!inRing(e.patch.ring, x, z), `znak na jezdni: ${o.kind}`);
   const T = trafficOf(map), n = T.nodes.find((o) => o.round && Math.hypot(o.x - q.x, o.z - q.z) < 3), arm = n.arms.find((o) => o.dz < -0.9), l = laneOf(T, arm.e, arm.out);

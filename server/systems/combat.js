@@ -4,7 +4,7 @@ import { WEAPON_BY_ID, maxReserve } from '../../shared/weapons.js';
 import { VEHICLE_BY_ID, vehicleRadius, canWindowShoot, windowSeat, windowPos, windowAimOk, paneHit, panePos, seatHit } from '../../shared/vehicles.js';
 import { bulletFactor } from '../../shared/tuning.js';
 import { hullOnWave, waveHeight } from '../../shared/waves.js';
-import { raySphere, rayAabb, rayCapsuleY, dist } from '../../shared/geom.js';
+import { raySphere, rayCollider, rayCapsuleY, dist } from '../../shared/geom.js';
 import { collidersInBox, terrainBlocks } from '../../shared/map.js';
 import { swimPose, bodyAt, riderAt, leanAt, zoneOf, crouchHead } from '../../shared/hitzones.js';
 import { TEAMS } from '../../shared/config.js';
@@ -288,7 +288,7 @@ export function raycast(g, p, ox, oy, oz, dx, dy, dz, range, gun = false, seen =
   const ex = ox + dx * maxT, ez = oz + dz * maxT;
   for (const c of collidersInBox(g.map, Math.min(ox, ex), Math.min(oz, ez), Math.max(ox, ex), Math.max(oz, ez))) {
     if (c.fence) continue; // v45: płot zatrzymuje ludzi i auta, kule nie
-    const t = rayAabb(ox, oy, oz, dx, dy, dz, c.minX, c.y0, c.minZ, c.maxX, c.y0 + c.h, c.maxZ);
+    const t = rayCollider(ox, oy, oz, dx, dy, dz, c);
     if (t >= 0 && t < maxT - 0.01 && (!best || t < best.t)) best = { t, wall: true };
   }
   if (best && !best.wall && terrainBlocks(g.map, ox, oy, oz, ox + dx * best.t, oy + dy * best.t, oz + dz * best.t)) return { t: best.t, wall: true };

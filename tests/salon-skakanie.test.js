@@ -43,7 +43,7 @@ test('wskakiwanie: bez skoku auto na placu zatrzymuje, ze skokiem stoi się na m
 });
 
 test('hitboxy: w żaden element małej architektury nie da się wejść, a na niski da się wskoczyć', () => {
-  const O = footObstacles(M).list; assert.ok(O.length > 4000); let walls = 0, jumps = 0, tried = 0;
+  const O = footObstacles(M).list; assert.ok(O.length > 3000); let walls = 0, jumps = 0, tried = 0;
   for (let i = 0; i < O.length; i += 7) {
     const o = O[i], r = o.hd + 1, sx = o.x + o.s * r, sz = o.z + o.c * r, y = heightAt(M, sx, sz);
     if (Math.abs(y - o.y0) > 0.3 || resolveCircle(M, sx, sz, PLAYER_RADIUS, y).hit || o.top - y < 0.55 && o.stand) continue;
