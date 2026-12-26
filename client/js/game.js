@@ -13,6 +13,8 @@ import { setMusicMood } from './music.js';
 import { generateMap, resolveCircle, inBase, heightAt, groundAt, terrainAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt, baseDoorNear } from '/shared/map.js';
 import { waveHeight, hullOnWave } from '/shared/waves.js';
 import { SEA_TIME } from './water.js';
+import { MoodLights } from './moodLight.js';
+import { GloomLife } from './gloomLife.js';
 import { stepFoot, stepVehicle, knock, PLANE_CRASH, HARD_LANDING, GLIDERS, isSwimming } from '/shared/physics.js';
 import { roadLift } from '/shared/surface.js';
 import { VEHICLE_BY_ID, vehicleRadius, vehicleSize, isAir, MISSION_BOAT, MISSION_PLANE, canWindowShoot, windowSeat, windowPos, windowAimOk, showsSeats, seatPos, seatHit, PANE, underCar } from '/shared/vehicles.js';
@@ -75,8 +77,8 @@ const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'], DELTA_M
 const ANIM_LOD = [[30, 0], [70, 1 / 30], [120, 1 / 15], [Infinity, 1 / 8]];
 const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; return 1 / 8; };
 
-const SUN_I = 3.9, ENV_I = 0.6, FOG_DRY = new THREE.Color(HORIZON), FOG_RAIN = new THREE.Color(RAIN_HORIZON); // v36: pogoda
-const HEMI = 1.22; // światło nieba (we wnętrzach trochę mocniejsze – słońce tam nie dochodzi)
+const SUN_I = 1.3, ENV_I = 0.85, FOG_DRY = new THREE.Color(HORIZON), FOG_RAIN = new THREE.Color(RAIN_HORIZON); // v36: pogoda
+const HEMI = 1.62; // światło nieba (we wnętrzach trochę mocniejsze – słońce tam nie dochodzi)
 // klawisze, które przeglądarka bierze dla siebie (szukanie, menu, przewijanie) – przypisane do gry nie robią tam nic
 const BROWSER_KEYS = /^(F\d+|Slash|Quote|Backspace|Alt\w+|Arrow\w+|Page\w+|Home|End)$/;
 export class GameClient {
@@ -153,15 +155,15 @@ export class GameClient {
     const scene = this.scene = new THREE.Scene();
     scene.background = new THREE.Color(HORIZON);
     scene.fog = new THREE.Fog(HORIZON, 420, 1500);
-    // Proste oświetlenie: światło nieba (niebieskie z góry, zielonkawe od ziemi) + słońce z cieniami.
-    scene.add(this.hemi = new THREE.HemisphereLight(0xdce3ec, 0x8a7c5e, HEMI));
+    // v83: zmierzch – zimne światło nieba i blade, rozproszone światło z góry z miękkimi cieniami. Ciepło dają latarnie i okna (moodLight.js).
+    scene.add(this.hemi = new THREE.HemisphereLight(0x9fb3c4, 0x5a5348, HEMI));
     this.envRT = makeEnvironment(r); scene.environment = this.envRT.texture; scene.environmentIntensity = ENV_I; // odbicia nieba na szybach, lakierze i metalu
-    const sun = this.sun = new THREE.DirectionalLight(0xffdcae, SUN_I);
+    const sun = this.sun = new THREE.DirectionalLight(0xc3cbd6, SUN_I);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 1200 });
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06;
-    sun.shadow.intensity = 0.86; // cień nie jest czarny – w miastach ulice zostają czytelne
+    sun.shadow.intensity = 0.7; sun.shadow.radius = 2.5; // pod chmurami cień jest słaby i rozmyty
     scene.add(sun, sun.target);
     this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 2600);
     const w = buildWorld(this.map, this.team);
@@ -173,6 +175,8 @@ export class GameClient {
     this.map.onSmash = (q, dir, v) => this.smashed(q, dir, v); // woła fizyka mojego auta (shared/smash.js)
     this.map.signDown = (n) => this.breakables.isDown(n); // v50: przez leżący znak się przechodzi
     this.effects = new Effects(scene, this.map);
+    this.mood = new MoodLights(scene, this.map, r, w.root.userData.shopFronts); this.breakables.onLamp = (i, on) => this.mood.lamp(i, on); this.moodCars = []; // v83
+    this.life = new GloomLife(scene, this.map, this.mood.lamps); // kruki i niesione wiatrem liście
     this.rain = new Rain(scene); this.rainNow = { k: 0, left: 0 }; RAIN.value = 0;
     this.npcs.onPedDown = (p) => { const d = dist(p.x, p.z, this.me.x, this.me.z); if (d < 80) { sfx.playThud(1 - d / 80); this.effects.dust(p.x, p.y, p.z, { n: 4, size: 1, col: 0xb8b0a0 }); } };
     this.shake = 0; this.npcHitT = new Map();
@@ -199,7 +203,7 @@ export class GameClient {
     this.fx = new PostFX(r, scene, this.camera, sun);
     this.perf = new PerfMeter(r);
     this.applyQuality(getQuality());
-    this.onResize = () => { this.fx.resize(); this.camera.aspect = window.innerWidth / window.innerHeight; this.camera.updateProjectionMatrix(); this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov); };
+    this.onResize = () => { this.fx.resize(); this.camera.aspect = window.innerWidth / window.innerHeight; this.camera.updateProjectionMatrix(); this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov); this.mood.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov); };
     window.addEventListener('resize', this.onResize);
   }
 
@@ -213,14 +217,22 @@ export class GameClient {
     setMaterialDetail(this.scene, P.detail);
     this.npcs.setRange(P.pedDist, P.carDist);
     this.effects.density = F.particles ? P.particles : 0;
-    this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov);
+    this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov); this.mood.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov);
   }
   // v36: deszcz wg czasu rundy – szare niebo, mgła bliżej, słabsze słońce (krople i plusk: updateRain)
   applyWeather() {
     const k = RAIN.value = this.rainNow.k, [near, far] = this.fogBase;
     this.scene.fog.near = near * (1 - 0.65 * k); this.scene.fog.far = far * (1 - 0.3 * k);
     this.scene.fog.color.lerpColors(FOG_DRY, FOG_RAIN, k); this.scene.background.copy(this.scene.fog.color);
-    this.sun.intensity = SUN_I * (1 - 0.78 * k); this.scene.environmentIntensity = ENV_I * (1 - 0.35 * k);
+    this.sun.intensity = SUN_I * (1 - 0.6 * k); this.scene.environmentIntensity = ENV_I * (1 - 0.35 * k);
+  }
+  // v83: reflektory, tylne światła i koguty aut graczy i NPC; kruki i liście
+  updateMood(dt, now) {
+    const L = this.moodCars, c = this.camera.position; L.length = 0;
+    for (const v of this.vehicles.values()) if ((v.def.kind === 'car' || v.def.kind === 'moto') && !v.fl) L.push({ obj: v.obj, def: v.def, on: !!v.drv, siren: !!v.sir, mine: v === this.myVehicle, braking: false });
+    for (const n of this.npcs.cars.values()) if (n.obj.visible) L.push({ obj: n.obj, def: n.def, on: true, siren: false, mine: false, braking: Math.abs(n.speed) < 1 });
+    this.mood.update(c, now, L);
+    this.life.update(dt, now, c, this.me, this.effects.density, !!this.roomAt(c.x, c.y, c.z));
   }
   updateRain(dt) {
     const S = this.setup, k0 = this.rainNow.k, me = this.cctv.eye;
@@ -1111,7 +1123,7 @@ export class GameClient {
   autoScale(now) {
     const S = this.scaler ||= { t: now, from: 0, off: false, up: 20 }; if (S.off || document.hidden || (this.autoChecks ?? 0) < 3) { S.t = now; return; }
     if (now - S.t < 4) return;
-    const fps = this.perf.avgFps(3), k = this.fx.scale, set = (v) => { this.fx.setScale(+v.toFixed(2)); this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov); S.t = now; };
+    const fps = this.perf.avgFps(3), k = this.fx.scale, set = (v) => { this.fx.setScale(+v.toFixed(2)); this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov); this.mood.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov); S.t = now; };
     if (S.from) { const gain = fps / S.from; S.from = 0; if (gain < 1.04) { set(1); S.off = true; return; } }
     if (fps > 0 && fps < 45 && k > 0.7) { S.from = fps; S.up = Math.min(120, S.up * 2); set(Math.max(0.7, k - 0.1)); }
     else if (fps > 57 && k < 1 && now - S.t > S.up) set(Math.min(1, k + 0.1));
@@ -1492,6 +1504,7 @@ export class GameClient {
     // --- NPC (liczeni na serwerze, tu tylko rysowani) i efekty ---
     this.npcs.update(dt, this.camera.position, now, this.me);
     this.updateRain(dt);
+    this.updateMood(dt, now);
     this.updateEffects(dt, now);
 
     // --- dźwięk ---
@@ -1812,7 +1825,7 @@ export class GameClient {
     // pole widzenia: przybliżenie przy celowaniu, lekko szersze przy dużej prędkości (wrażenie pędu)
     const spd = this.driving ? Math.abs(this.local.speed || 0) : 0;
     const fov = (settings().fov || 70) + Math.min(14, spd * 0.28) - this.zoom * (scope ? 55 : 24);
-    if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), fov); }
+    if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), fov); this.mood.resize(window.innerHeight * this.renderer.getPixelRatio(), fov); }
     $('scope')?.classList.toggle('on', scope && this.zoom > 0.85);
     document.body.classList.toggle('ads', this.zoom > 0.5);
     if (v) { const k = v.def.kind; distC = k === 'heli' ? 20 : k === 'plane' ? 22 : k === 'boat' ? 12 : k === 'moto' ? 6.5 : v.def.body === 'wywrotka' ? 13 : v.def.body === 'van' || v.def.body === 'armored' ? 11 : v.def.body === 'pickup' ? 13 : 9; h = k === 'heli' || k === 'plane' ? 3 : v.def.body === 'wywrotka' ? 2.8 : 2; shoulder = 0; }
@@ -1899,7 +1912,7 @@ export class GameClient {
   dispose() {
     setQualityHook(null);
     this.alive = false; this.cctv.dispose(); $('doorFade')?.classList.remove('on');
-    this.npcs?.dispose(); this.effects?.dispose(); this.rain?.dispose();
+    this.npcs?.dispose(); this.effects?.dispose(); this.rain?.dispose(); this.mood?.dispose();
     sfx.setSiren(0); sfx.setEngine(null); sfx.setOtherEngine(null); sfx.setSkid(0); sfx.setAmbient(0); sfx.setRain(0);
     const canvas = this.renderer.domElement;
     canvas.removeEventListener('click', this.h.click);

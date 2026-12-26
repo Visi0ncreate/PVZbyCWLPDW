@@ -279,19 +279,19 @@ function buildWater(root, map) {
       ${WAVE_FRAG.slope}
       wN = normalize(vec3((h0 - hx) * 2.6 * fl - slope.x, 1.0, (h0 - hz) * 2.6 * fl - slope.y)); wV = normalize(cameraPosition - vWPos);
       wF = 0.03 + 0.97 * pow(1.0 - max(dot(wN, wV), 0.0), 5.0);
-      vec3 body = mix(vec3(0.10, 0.36, 0.36), vec3(0.018, 0.115, 0.20), smoothstep(0.3, 7.0, d)) * (1.0 + vAmp.z * 0.55) + vec3(0.0, 0.05, 0.045) * max(0.0, vAmp.z);
+      vec3 body = mix(vec3(0.105, 0.135, 0.120), vec3(0.018, 0.034, 0.044), smoothstep(0.3, 6.0, d)) * (1.0 + vAmp.z * 0.55) + vec3(0.012, 0.030, 0.028) * max(0.0, vAmp.z); // v83: ciemna, zimna woda
       float foam = smoothstep(0.75, 0.05, d + (h0 - 0.8) * 1.1 + sin(time * 0.7 + w.x * 0.05) * 0.12) * smoothstep(0.35, 0.65, texture2D(uNoise, w / 5.0 + time * 0.01).r);
       // v50: grzywy na szczytach największych fal
       foam = max(foam, smoothstep(0.27, 0.5, vAmp.z) * smoothstep(0.5, 0.72, texture2D(uNoise, w / 7.0 + time * vec2(0.03, 0.02)).r) * vAmp.x * 0.8);
-      diffuseColor.rgb = mix(body, vec3(0.92), foam * 0.85);
+      diffuseColor.rgb = mix(body, vec3(0.62, 0.66, 0.67), foam * 0.8);
       diffuseColor.a = clamp(mix(0.42, 0.94, smoothstep(0.0, 3.6, d)) + wF * 0.5 + foam * 0.4, 0.0, 1.0);`)
       .replace('#include <opaque_fragment>', `
       vec3 rd = reflect(-wV, wN); rd.y = abs(rd.y);
-      vec3 skyC = mix(vec3(0.63, 0.74, 0.81), vec3(0.11, 0.29, 0.62), smoothstep(0.0, 0.75, rd.y));
-      skyC = mix(skyC, vec3(0.30, 0.34, 0.37), uRain * 0.85); // v36: w deszczu odbija się szare niebo
+      vec3 skyC = airLight(rd, mix(vec3(0.185, 0.225, 0.250), vec3(0.075, 0.092, 0.110), smoothstep(0.0, 0.6, rd.y)));
+      skyC = mix(skyC, vec3(0.085, 0.102, 0.114), uRain * 0.85); // v36: w deszczu odbija się szare niebo
       outgoingLight = mix(outgoingLight, skyC, wF * 0.9);
       float sp = max(dot(rd, uSunD), 0.0);
-      outgoingLight += vec3(1.0, 0.86, 0.62) * (pow(sp, 420.0) * 7.0 + pow(sp, 40.0) * 0.16) * (1.0 - uRain);
+      outgoingLight += vec3(0.62, 0.34, 0.17) * pow(sp, 24.0) * 0.10 * (1.0 - uRain);
       #include <opaque_fragment>`);
   };
   const water = new THREE.Mesh(waterGeometry(), mat); water.frustumCulled = false; water.userData.dynamic = true;

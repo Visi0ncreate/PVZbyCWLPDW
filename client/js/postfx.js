@@ -1,5 +1,6 @@
 // Efekty obrazu (postprocessing) i ustawienie jakości grafiki (presety w perf.js).
 //   wysoka  – cienie 2048 (±90 m), cieniowanie otoczenia (GTAO), poświata, smugi słońca, wygładzanie krawędzi ×4, korekcja kolorów, rozdzielczość do 1,5×
+//   (v83) ponury klimat: spłowiałe kolory poza światłami, mocniejsza poświata i winieta, ziarno
 //   średnia – cienie 1024 (±65 m), wygładzanie krawędzi ×2, korekcja kolorów, rozdzielczość do 1,25×
 //   niska   – bez cieni i efektów, rozdzielczość 0,85× (dla słabszych komputerów)
 // Efekty obrazu można też wyłączyć osobno (Ustawienia → Obraz) – wtedy obraz idzie prosto na ekran.
@@ -18,9 +19,9 @@ import { RAIN } from './rain.js';
 // Korekcja: trochę więcej nasycenia i kontrastu + delikatna winieta.
 const FinalShader = {
   uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, tAO: { value: null }, tBloom: { value: null }, tRays: { value: null }, texel: { value: new THREE.Vector2(1, 1) }, rays: { value: 0 }, aoSize: { value: new THREE.Vector2(1, 1) }, near: { value: 0.1 }, far: { value: 1000 },
-    toneMappingExposure: { value: 1 }, aoIntensity: { value: 0.85 }, saturation: { value: 1.04 }, contrast: { value: 1.07 }, vignette: { value: 0.12 } },
+    toneMappingExposure: { value: 1 }, aoIntensity: { value: 0.85 }, saturation: { value: 0.80 }, contrast: { value: 1.10 }, vignette: { value: 0.40 }, grain: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse, tAO, tBloom, tRays; uniform vec2 texel; uniform float rays; uniform highp sampler2D tDepth; uniform vec2 aoSize; uniform float near, far, aoIntensity, saturation, contrast, vignette; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse, tAO, tBloom, tRays; uniform vec2 texel; uniform float rays; uniform highp sampler2D tDepth; uniform vec2 aoSize; uniform float near, far, aoIntensity, saturation, contrast, vignette, grain; varying vec2 vUv;
     #include <tonemapping_pars_fragment>
     #ifdef USE_AO
     float viewDepth(vec2 uv){ return near * far / (far - texture2D(tDepth, uv).x * (far - near)); }
@@ -43,13 +44,16 @@ const FinalShader = {
       c += texture2D(tBloom, vUv).rgb;
       #endif
       #ifdef USE_RAYS
-      c += vec3(1.0, 0.80, 0.52) * texture2D(tRays, vUv).r * rays * (1.0 - 0.5 * min(1.0, dot(c, vec3(0.33))));
+      c += vec3(1.0, 0.56, 0.30) * texture2D(tRays, vUv).r * rays * (1.0 - 0.5 * min(1.0, dot(c, vec3(0.33))));
       #endif
       c = sRGBTransferOETF(vec4(NeutralToneMapping(c), 1.0)).rgb;
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = (mix(vec3(l), c, saturation) - 0.5) * contrast + 0.5;
-      l = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0); c += mix(vec3(-0.006, 0.000, 0.012), vec3(0.020, 0.006, -0.022), smoothstep(0.10, 0.75, l)) * (1.0 - l * l); // v75: chłodne cienie, ciepłe światła
+      // v83: barwy zostają tylko tam, gdzie coś świeci albo ostrzega – ciepłe światła, czerwień i błękit kogutów; reszta blaknie
+      float hot = smoothstep(0.10, 0.34, c.r - c.b), blu = smoothstep(0.22, 0.50, c.b - max(c.r, c.g * 0.8));
+      c = (mix(vec3(l), c, mix(saturation, 1.12, max(hot, blu))) - 0.42) * contrast + 0.42;
+      l = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0); c += mix(vec3(-0.012, 0.003, 0.014), vec3(0.016, 0.006, -0.012), smoothstep(0.08, 0.62, l)) * (1.0 - l * l); // zimne, lekko zielonkawe cienie
       vec2 d = vUv - 0.5; c *= 1.0 - vignette * smoothstep(0.25, 0.75, dot(d, d) * 2.0);
+      { vec2 gp = gl_FragCoord.xy + vec2(fract(grain * 7.31) * 311.0, fract(grain * 3.17) * 173.0); c += (fract(sin(dot(gp, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.030 * (1.0 - 0.6 * l); } // ziarno starego filmu
       c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; // bez smug na gładkim niebie
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
     }`,
@@ -76,7 +80,7 @@ const CLEAN = 'vec3 clean(vec3 c){ return vec3(c.r > 0.0 ? min(c.r, 16.0) : 0.0,
 
 // Poświata bez doklejania do obrazu sceny (dodaje ją końcowy przebieg).
 class Bloom extends UnrealBloomPass {
-  constructor(...a) { super(...a); const m = this.materialHighPassFilter; m.fragmentShader = CLEAN + m.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = vec4( clean( texture2D( tDiffuse, vUv ).rgb ), 1.0 );'); }
+  constructor(...a) { super(...a); const m = this.materialHighPassFilter; m.fragmentShader = CLEAN + m.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = vec4( min( clean( texture2D( tDiffuse, vUv ).rgb ), vec3( 1.7 ) ), 1.0 );'); }
   draw(r, material, target) { this._fsQuad.material = material; r.setRenderTarget(target); this._fsQuad.render(r); }
   run(r, texture) {
     this.highPassUniforms.tDiffuse.value = texture; this.highPassUniforms.luminosityThreshold.value = this.threshold;
@@ -126,7 +130,7 @@ export class PostFX {
         defines.USE_RAYS = 1; this.raysT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
         this.rays = new THREE.ShaderMaterial({ ...RaysShader, uniforms: THREE.UniformsUtils.clone(RaysShader.uniforms), fragmentShader: CLEAN + RaysShader.fragmentShader, depthTest: false, depthWrite: false, toneMapped: false });
       }
-      if (P.bloom) { defines.USE_BLOOM = 1; this.bloom = new Bloom(new THREE.Vector2(1, 1), 0.22, 0.5, 1.15); } // poświata słońca, świateł i odblasków
+      if (P.bloom) { defines.USE_BLOOM = 1; this.bloom = new Bloom(new THREE.Vector2(1, 1), 0.46, 0.72, 0.80); } // poświata słońca, świateł i odblasków
     }
     this.resize();
   }
@@ -156,7 +160,7 @@ export class PostFX {
       if (k > 0.001) { const q = this.rays.uniforms; q.tDiffuse.value = this.target.texture; q.tDepth.value = this.target.depthTexture; q.sun.value.set(p.x / 2 + 0.5, p.y / 2 + 0.5); q.aspect.value = c.aspect; this.quad.material = this.rays; r.setRenderTarget(this.raysT); this.quad.render(r); }
       u.tRays.value = this.raysT.texture;
     }
-    u.tDiffuse.value = this.target.texture; u.toneMappingExposure.value = r.toneMappingExposure;
+    u.tDiffuse.value = this.target.texture; u.grain.value = Math.floor(performance.now() / 42) % 997; u.toneMappingExposure.value = r.toneMappingExposure;
     this.quad.material = this.final; r.setRenderTarget(null); this.quad.render(r);
   }
   // Kompilacja shaderów całego świata w czasie ekranu ładowania (inaczej pierwsze spojrzenie na nową rzecz szarpie).

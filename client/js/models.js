@@ -310,6 +310,7 @@ export function buildVehicle(def) {
     u.far = far.clone(); for (const o of u.far.children) if (o.name === 'merged_Paint') o.material = paintFor(def, o.material, !!def.type?.bus); u.far.visible = false; body.add(u.far);
   }
   const sz = new THREE.Box3().setFromObject(body).getSize(new THREE.Vector3());
+  u.size = sz; // v83: gdzie są światła (moodLight.js)
   u.shadow = blobShadow(sz.x * 1.5, sz.z * 1.25); g.add(u.shadow);
   g.userData = u;
   castShadows(g);
