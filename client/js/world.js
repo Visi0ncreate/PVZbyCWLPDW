@@ -136,7 +136,7 @@ export function buildWorld(map, myTeam) {
   const zones = [...map.towns.map((t) => ({ minX: t.minX - 60, maxX: t.maxX + 60, minZ: t.minZ - 60, maxZ: t.maxZ + 60 })),
     ...map.allBases.map((b) => ({ minX: b.x - b.halfW - 40, maxX: b.x + b.halfW + 40, minZ: b.z - b.halfD - 40, maxZ: b.z + b.halfD + 40 }))];
   const keep = new Set([...rings.values(), ...camLights.values()]); for (const e of enterables) for (const o of Object.values(e)) if (o?.isObject3D) keep.add(o); // tych gra chowa albo zmienia
-  const culler = optimizeWorld(root, { skip, zones, keep });
+  const culler = optimizeWorld(root, { skip, zones, keep, trees: [TREE_LOD, CAM_POS] });
   culler.fields.push(...(root.userData.reliefs || [])); // v76: wypukłe okna i drzwi tylko wokół kamery
   culler.onPreset = (P) => { TREE_LOD.value = P.treeLod; grass.setCount(P.grass); TERRAIN_Q.value = P.detail ? 1 : 0; };
   culler.onCamera = (cam) => { CAM_POS.value.copy(cam); };

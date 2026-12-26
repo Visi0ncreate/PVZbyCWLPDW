@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { dress, surfOf, surfaceMaterial, SURF } from './surfaces.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { VIEW } from './lod.js';
 
 // ------------------------------------------------------------------ presety
 // Zasięgi budynków i drzew = koniec mgły, więc nic nie „wyskakuje”. treeLod – do tej odległości drzewa mają pełne korony,
@@ -53,10 +54,46 @@ export function setGfxFlag(k, v) { const f = gfxFlags(); f[k] = v; localStorage.
 
 export function presetFor(q) { return PRESETS[q] || PRESETS.high; }
 
+// ------------------------------------------------------------------ mniej pracy karty graficznej (v89, obraz bez zmian)
+// Teren i siatki wielkości całej wyspy (drogi, chodniki) na końcu: to, co zasłaniają domy, auta i drzewa, odpada przed liczeniem
+// świateł i mgły. Reszta jak w three.js wg materiału – układanie wszystkiego od najbliższych daje karcie tyle samo, a kosztuje
+// procesor (ciągła zmiana materiału).
+export const groundLast = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (a.object.drawLast || 0) - (b.object.drawLast || 0) || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
+const markGround = (root) => root.traverse((o) => { if (!o.isMesh) return; const s = o.boundingSphere || o.geometry.boundingSphere; o.drawLast = o.userData.terrain ? 2 : s?.radius > 700 ? 1 : 0; });
+
+// Do mapy cieni trafia tylko to, czego cień może wpaść w kadr. Kulę obiektu przesuwamy wzdłuż promieni słońca;
+// jeżeli cała droga leży za którąś ścianą kadru, cienia nie widać.
+const SWEEP = 400, _s = new THREE.Sphere(), _d = new THREE.Vector3(), _pv = new THREE.Matrix4(), _view = new THREE.Frustum();
+export function shadowReaches(frustum, sphere, dir, len = SWEEP) {
+  for (const p of frustum.planes) { const d = p.distanceToPoint(sphere.center); if (d < -sphere.radius && d + len * p.normal.dot(dir) < -sphere.radius) return false; }
+  return true;
+}
+// Kępka stoi w swojej kopii najbliższej kamerze (jak w shaderze), więc pole przecięte przez granicę kopii ma dwa kawałki na osi.
+export function tileSpans(a, size, range, cam) {
+  const lo = a - cam - Math.floor((a - cam) / range + 0.5) * range, h = range / 2; // [-h, h)
+  return lo + size <= h ? [[cam + lo, cam + lo + size]] : [[cam + lo, cam + h], [cam - h, cam + lo + size - range]];
+}
+export function cullShadowCasters(sun, camera) {
+  const sh = sun.shadow, base = sh.getFrustum.bind(sh); let area = null;
+  const test = {
+    intersectsSphere: (q) => area.intersectsSphere(q) && shadowReaches(_view, q, _d),
+    intersectsObject(o) {
+      if (!area.intersectsObject(o)) return false;
+      const q = o.boundingSphere !== undefined ? o.boundingSphere : o.geometry.boundingSphere; // policzone przez area.intersectsObject
+      return !q || shadowReaches(_view, _s.copy(q).applyMatrix4(o.matrixWorld), _d);
+    },
+    intersectsSprite: (o) => area.intersectsSprite(o),
+  };
+  sh.getFrustum = (...a) => {
+    area = base(...a); _d.setFromMatrixPosition(sun.target.matrixWorld).sub(_s.center.setFromMatrixPosition(sun.matrixWorld)).normalize();
+    _view.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); return test;
+  };
+}
+
 // ------------------------------------------------------------------ podział geometrii na kawałki
 // Bok kawałka siatki: scalona geometria (budynki, drogi – dużo materiałów) w większych kawałkach,
 // instancje (drzewa, rośliny – dużo trójkątów, mało materiałów) w mniejszych.
-const CELL = 840, CELL_INST = 560, CELL_NEAR = 140; // CELL_NEAR – pełne korony drzew (widoczne tylko z bliska)
+const CELL = 840, CELL_INST = 560, CELL_NEAR = 210; // CELL_NEAR – rośliny na polach (gęste, więc opłaca się dokładniej ukrywać)
 const cellKey = (x, z, c = CELL) => `${Math.floor(x / c)},${Math.floor(z / c)}`;
 
 // Obszary, które zawsze zostają w jednym kawałku (miasta, bazy) – budynek miasta nie jest dzielony między kawałki.
@@ -105,7 +142,7 @@ function splitInstanced(im) {
   const groups = new Map(), m = new THREE.Matrix4(), p = new THREE.Vector3();
   for (let i = 0; i < im.count; i++) {
     im.getMatrixAt(i, m); p.setFromMatrixPosition(m);
-    const key = cellKey(p.x, p.z, im.userData.cull === 'tree' ? CELL_NEAR : CELL_INST);
+    const key = cellKey(p.x, p.z, im.userData.cull === 'crop' ? CELL_NEAR : CELL_INST);
     let g = groups.get(key); if (!g) groups.set(key, (g = []));
     g.push(i);
   }
@@ -152,6 +189,35 @@ class PropField {
 }
 PropField.a = []; PropField.b = [];
 
+// v89: pełne korony drzew. Dawniej karta dostawała całe kawałki lasu (140 m), także drzewa za plecami; teraz przed każdym
+// rysowaniem wybieramy drzewa z kadru (od najbliższych) i osobno te, których cień w niego wpada.
+class TreeField {
+  constructor(src, lod, cam) {
+    const n = src.count, g = src.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); src.updateMatrixWorld(true);
+    this.src = src; this.lod = lod; this.cam = cam; this.n = n; this.at = new Float32Array(n * 4); this.d = new Float32Array(n); this.list = []; this.nearest = (p, q) => this.d[p] - this.d[q]; const m = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) { src.getMatrixAt(i, m); _s.copy(g.boundingSphere).applyMatrix4(m); this.at.set([_s.center.x, _s.center.y, _s.center.z, _s.radius + 0.8], i * 4); } // zapas na kołysanie
+    const mk = (shadow) => {
+      const q = new THREE.InstancedMesh(g, src.material, n); q.instanceMatrix.setUsage(THREE.DynamicDrawUsage); q.count = 0; q.castShadow = shadow; q.receiveShadow = !shadow; q.userData = { noAO: true, noCull: true };
+      if (!shadow && src.instanceColor) { q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); q.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+      q.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1); q.intersectsFrustum = (f) => { if (!shadow) this.view = f; return (f !== this.view) === shadow && this.fill(q, f, shadow); }; // najpierw kadr kamery, potem obszary cieni
+      src.parent.add(q); return q;
+    };
+    this.meshes = [mk(false), mk(true)]; src.removeFromParent();
+  }
+  fill(q, f, shadow) {
+    const L = this.list, a = this.at, c = this.cam.value, lod = this.lod.value, M = this.src.instanceMatrix.array, C = q.instanceColor && this.src.instanceColor.array; L.length = 0;
+    for (let i = 0; i < this.n; i++) {
+      const x = M[i * 16 + 12] - c.x, z = M[i * 16 + 14] - c.z, d = x * x + z * z; if (d > (shadow ? 90000 : lod * lod)) continue; // granica jak w shaderze (swayShader)
+      _s.center.set(a[i * 4], a[i * 4 + 1], a[i * 4 + 2]); _s.radius = a[i * 4 + 3]; if (f.intersectsSphere(_s)) { this.d[i] = d; L.push(i); }
+    }
+    q.count = L.length; if (!L.length) return false; L.sort(this.nearest);
+    const O = q.instanceMatrix, col = q.instanceColor;
+    L.forEach((i, j) => { for (let k = 0; k < 16; k++) O.array[j * 16 + k] = M[i * 16 + k]; if (C) for (let k = 0; k < 3; k++) col.array[j * 3 + k] = C[i * 3 + k]; });
+    for (const [t, w] of [[O, 16], [col, 3]]) if (t) { t.clearUpdateRanges(); t.addUpdateRange(0, L.length * w); t.needsUpdate = true; }
+    const near = L[0] * 4; q.boundingSphere.center.set(a[near], a[near + 1], a[near + 2]); return true;
+  }
+}
+
 // v52: drobne, jednokolorowe elementy świata (listwy bram, skrzynki, słupki) scalone w wspólne siatki – jedno wywołanie
 // rysowania zamiast kilkudziesięciu. Tylko nieruchome, bez nazw, tekstur i przezroczystości; keep – obiekty, które gra chowa.
 const BATCH_TRIS = 400;
@@ -182,7 +248,9 @@ const identity = (o, root) => { for (let q = o; q && q !== root; q = q.parent) i
 const _I = new THREE.Matrix4();
 
 // Kolejka obiektów ukrywanych wg odległości od kamery.
-//  kind: 'static' (budynki, drogi, rekwizyty), 'tree' / 'treeFar' (LOD drzew), 'crop' (rośliny na polach), 'sprite' (napisy)
+//  kind: 'static' (budynki, drogi, rekwizyty), 'crop' (rośliny na polach), 'sprite' (napisy)
+// v89: przedmiot dalej niż TINY swoich promieni ma na ekranie 2–3 piksele i ginie we mgle, a każdy kosztuje osobne rysowanie. Luneta przybliża, więc i granicę odsuwa.
+const TINY = 450, dull = (m) => !Array.isArray(m) && !m.isMeshBasicMaterial && !m.isShaderMaterial && !m.emissive?.getHex(); // światełka widać z daleka
 export class Culler {
   constructor() { this.items = []; this.fields = []; this.p = presetFor('high'); this.lastX = 1e9; this.lastZ = 1e9; this.lastY = 1e9; this.frame = 0; this.dirty = true; }
   add(obj, kind, extra = {}) {
@@ -192,7 +260,7 @@ export class Culler {
     else { obj.geometry?.boundingSphere || obj.geometry?.computeBoundingSphere?.(); s = obj.geometry?.boundingSphere; }
     const c = new THREE.Vector3(), r = s ? s.radius : 1;
     if (s) c.copy(s.center).applyMatrix4(obj.matrixWorld); else obj.getWorldPosition(c);
-    this.items.push({ obj, kind, x: c.x, z: c.z, r, ...extra });
+    this.items.push({ obj, kind, x: c.x, z: c.z, r, tiny: s && obj.isMesh && !obj.isInstancedMesh && dull(obj.material) ? r * TINY : Infinity, ...extra });
   }
   setPreset(p) { this.p = p; this.dirty = true; this.onPreset?.(p); }
   // Wywoływane co klatkę; przelicza widoczność co kilka klatek albo po przesunięciu kamery.
@@ -202,19 +270,19 @@ export class Culler {
     const moved = Math.abs(cam.x - this.lastX) + Math.abs(cam.z - this.lastZ) + Math.abs(cam.y - this.lastY) > 6;
     if (!this.dirty && !moved && this.frame % 15) return;
     this.lastX = cam.x; this.lastZ = cam.z; this.lastY = cam.y; this.dirty = false;
-    const P = this.p;
+    const P = this.p, zoom = VIEW.k;
     for (const f of this.fields) f.update(cam, P);
     for (const it of this.items) {
       const d = Math.hypot(it.x - cam.x, it.z - cam.z) - it.r;
       let vis;
       switch (it.kind) {
-        case 'tree': vis = d < P.treeLod; break;
         case 'crop': vis = d < P.cropDist; break;
         case 'detail': vis = d < P.detailDist; break; // drobne wyposażenie ulic
         case 'prop': vis = d < P.propDist; break;
         case 'sprite': vis = d < Math.min(P.viewDist * 2.5, it.maxD); break; // napis mniejszy niż ~1,5 px – niewidoczny
         default: vis = d < P.viewDist;
       }
+      if (vis && d > it.tiny * zoom) vis = false;
       if (it.obj.visible !== vis) it.obj.visible = vis;
     }
   }
@@ -222,7 +290,7 @@ export class Culler {
 
 // Przetwarza zbudowany świat: dzieli duże scalone siatki i InstancedMesh na kawałki, dodaje LOD drzew,
 // rejestruje napisy i wyłącza automatyczne przeliczanie macierzy obiektów statycznych.
-export function optimizeWorld(root, { skip = new Set(), zones = [], keep = new Set() } = {}) {
+export function optimizeWorld(root, { skip = new Set(), zones = [], keep = new Set(), trees } = {}) {
   ZONES = zones;
   const culler = new Culler();
   root.updateMatrixWorld(true);
@@ -237,6 +305,7 @@ export function optimizeWorld(root, { skip = new Set(), zones = [], keep = new S
       continue;
     }
     if (o.isInstancedMesh && o.userData.far) { culler.fields.push(new PropField(o, o.userData.cull === 'prop' ? 'propDist' : 'detailDist')); continue; }
+    if (o.isInstancedMesh && o.userData.cull === 'tree') { new TreeField(o, ...trees); continue; }
     if (o.isInstancedMesh) {
       const parts = splitInstanced(o);
       const kind = o.userData.cull || 'static';
@@ -274,6 +343,7 @@ export function optimizeWorld(root, { skip = new Set(), zones = [], keep = new S
   for (const g of splitCache.keys()) void g;
   // pierwotne geometrie podzielonych siatek nie są już potrzebne
   for (const o of meshes) if (!o.parent && o.geometry && splitCache.get(o.geometry.uuid)) o.geometry.dispose();
+  markGround(root);
   // obiekty statyczne: macierze liczone raz
   root.traverse((o) => { if (!o.userData.dynamic) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
   return culler;

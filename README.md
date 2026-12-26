@@ -304,7 +304,6 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 | Bieździadka | 1,8 → 1,9 | 323 → 269 | 2,29 mln → 1,08 mln | 5,3 → 6,7 | 167 → 148 | 6,8 → 9,4 | 135 → 112 |
 | Widok na wulkan | 1,8 → 2 | 199 → 148 | 1,78 mln → 0,68 mln | 6,2 → 7,6 | 102 → 77 | 8,1 → 10,8 | 68 → 54 |
 
-
 ### Nowości v18 – zamiana zabudowy i nazw miast
 
 - **Jasło ↔ północne miasto:** zamieniły się blokami. Jasło (środek wyspy) ma teraz szklane wieżowce i biurowce (wysokość 18–46 m), a miasto na północy – ceglane kamienice (10–28 m). Układ ulic, sklepy i cele napadów zostały na swoich miejscach.
@@ -483,6 +482,16 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Przewrót [Q]:** 0,75 s w stronę ruchu (z miejsca do przodu, przy S w tył), z niską sylwetką. W trakcie nie da się strzelać, bić ani skakać. Nie działa w wodzie, w powietrzu, na drabinie ani z ładunkiem. W domku przy misji Kombajn hałasuje jak skok.
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
+
+### Nowości v89 – optymalizacja bez zmiany wyglądu
+
+- **Ziemia na końcu** (`groundLast` w `client/js/perf.js`): teren i drogi rysowane są po domach, autach i drzewach, więc światła i mgła nie liczą się dla ziemi, którą coś zasłania. Niebo idzie na koniec i liczy się tylko tam, gdzie je widać.
+- **Drzewa** (`TreeField`): karta dostaje tylko pełne korony z kadru i osobno te, których cień w niego wpada, a nie całe kawałki lasu.
+- **Cienie** (`cullShadowCasters`): do mapy cieni trafia tylko to, czego cień może znaleźć się na ekranie.
+- **Trawa** (`grassTiles` w `client/js/nature.js`): łąka wokół kamery podzielona na 16 pól; pola za plecami, w mieście, na drodze i wodzie odpadają.
+- **Drobiazgi w oddali:** nieświecący przedmiot dalej niż 450 swoich promieni nie jest rysowany (`TINY`); luneta odsuwa tę granicę.
+- **Start gry:** szukanie miejsca na maszty kamer miejskich (`shared/cctv.js`) przegląda tylko okolicę drzwi. Wynik jest ten sam, a trwa ok. 0,04 s zamiast 2,4 s, na serwerze i w przeglądarce.
+- Testy: `tests/v89-optymalizacja.test.js`.
 
 ### Nowości v88 – ochrona przed oszustami i atakami
 
