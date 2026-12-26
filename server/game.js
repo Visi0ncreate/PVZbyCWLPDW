@@ -35,7 +35,7 @@ import * as crews from './systems/crews.js'; // v48
 import * as npcPolice from './systems/npcPolice.js';
 import * as heat from './systems/heat.js'; // v69
 import * as squads from './systems/squads.js'; // v74: ekipy z laptopa
-import * as guard from './systems/moveGuard.js'; // v86: wiarygodność ruchu
+import * as guard from './systems/moveGuard.js'; // v88: wiarygodność ruchu
 import { cleanMsg } from './guard.js';
 import { PALLET_SPEED } from '../shared/rotex.js';
 import { HAUL_SPEED, inHome } from '../shared/kombajn.js';
@@ -62,7 +62,7 @@ export class Game {
     this.spent = this.banks.slice(); // v50: ile złodzieje (ekipa) wydali w salonie i sklepie z bronią
     this.gid = randomUUID().slice(0, 8); // v34: numer rundy – po zerwaniu łącza klient wie, że to ta sama gra
     this.send = send;
-    this.ready = ready || (() => true); // v86: czy łącze gracza nadąża (inaczej pomijamy snapshot)
+    this.ready = ready || (() => true); // v88: czy łącze gracza nadąża (inaczej pomijamy snapshot)
     this.clock = clock || (() => performance.now() / 1000);
     this.random = random || Math.random;
     this.onEnd = onEnd || (() => {});
@@ -245,7 +245,7 @@ export class Game {
     }
     if (!veh && ladders.onMove(this, p, m)) return; // v42: drabina / pomost billboardu
     const def = veh ? vehicles.defOf(veh) : null; // v25: z tuningiem silnika
-    const real = now - p.lastMoveAt; // v86: prędkość rozlicza server/systems/moveGuard.js
+    const real = now - p.lastMoveAt; // v88: prędkość rozlicza server/systems/moveGuard.js
     const flying = !veh && m.gl && (p.glide || deckAt(this.map, p.x, p.z)) && (inventory.hasItem(p, 'paraglider') || inventory.hasItem(p, 'hangglider')); // v43: lotnia w nurkowaniu jest szybsza niż bieg
     const rate = (flying ? GLIDERS.hang.max * 1.25 : !veh && p.pallet != null ? PALLET_SPEED * 1.5 : !veh && p.haul != null ? HAUL_SPEED * 1.5 : p.bailUntil > p.lastMoveAt - 0.3 && !veh ? 30 : veh ? vehicles.plausibleSpeed(def) : guard.FOOT_RATE); // v29: z wózkiem paletowym wolniej
     const d = dist(p.x, p.z, m.x, m.z);
@@ -257,7 +257,7 @@ export class Game {
     const prev = { x: p.x, z: p.z };
     p.x = m.x; p.z = m.z; p.yaw = m.yaw; p.lastMoveAt = now;
     p.speed = Number.isFinite(m.speed) ? Math.min(Math.abs(m.speed), vehicles.plausibleSpeed(def)) : 0;
-    if (veh) guard.noteSpeed(p, d, real, now); else p.speed = Math.max(p.speed, Math.min(SPRINT_SPEED, 0.4 * d / Math.max(0.05, real))); // v86: kto idzie, nie udaje, że stoi
+    if (veh) guard.noteSpeed(p, d, real, now); else p.speed = Math.max(p.speed, Math.min(SPRINT_SPEED, 0.4 * d / Math.max(0.05, real))); // v88: kto idzie, nie udaje, że stoi
     // v20: piętra wieżowca jubilera; v40: przy schodach bazy piętro podaje klient (przy lagu krok przeskakuje całe schody)
     const yHint = !veh && Number.isFinite(m.y) && Math.abs(m.y - p.y) < 6 && nearStairs(this.map, p.x, p.z) ? m.y : p.y;
     let ground = veh ? heightAt(this.map, p.x, p.z, veh.flooded ? CAR_WATER_Y : undefined) : groundAt(this.map, p.x, p.z, yHint);
@@ -468,7 +468,7 @@ export class Game {
 
   notify(filter, ev) {
     const e = { ...ev, at: Math.round(this.elapsed) };
-    this.events.push(e); if (this.events.length > 4000) this.events.splice(0, 2000); // v86: dziennik nie rośnie bez końca
+    this.events.push(e); if (this.events.length > 4000) this.events.splice(0, 2000); // v88: dziennik nie rośnie bez końca
     for (const p of this.players.values()) if (p.connected && !p.npc && filter(p)) this.send(p.id, { t: 'ev', ev: e });
   }
   notifyTeam(team, ev) {
@@ -608,7 +608,7 @@ export class Game {
     const R2 = VEHICLE_SEND_RANGE * VEHICLE_SEND_RANGE, ms = this.mission, tid = this.volcano?.truckId, rvid = this.rotex?.vanId, kvid = this.kombajn?.vid;
     const v = common.v.filter((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < R2 || q.own === p.id || q.id === p.vehicleId ||
       (p.crew != null ? this.players.get(q.own)?.crew === p.crew : VEHICLE_BY_ID[q.d]?.team === p.team) || q.id === ms?.vanId || q.id === ms?.boatId || q.id === ms?.planeId || q.id === tid || q.id === rvid || q.id === kvid);
-    // v86: rywale (i policjanci NPC) tylko w zasięgu wzroku. Inaczej zmieniona przeglądarka pokazałaby wszystkich na mapie.
+    // v88: rywale (i policjanci NPC) tylko w zasięgu wzroku. Inaczej zmieniona przeglądarka pokazałaby wszystkich na mapie.
     // Wyjątek jak na minimapie: policja widzi złodzieja w reflektorze. Granica dla pieszych ma zapas, żeby nikt na niej nie migał.
     const seen = p._seen || (p._seen = new Set()), far = [];
     const near = common.p.filter((q) => {
@@ -647,7 +647,7 @@ export class Game {
     }
     for (const p of this.players.values()) {
       if (!p.connected || p.npc) continue;
-      if (!this.ready(p.id)) { p._sent = null; continue; } // v86: łącze się zatkało – nie dokładamy; potem dostanie pełny stan
+      if (!this.ready(p.id)) { p._sent = null; continue; } // v88: łącze się zatkało – nie dokładamy; potem dostanie pełny stan
       const s = this.snapshotFor(p, common);
       cctv.feed(this, p, common, s);
       const sent = p._sent || (p._sent = { top: {}, me: {} });

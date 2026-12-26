@@ -1,4 +1,4 @@
-// v86: zmieniony klient nie dostaje niczego, czego nie ma uczciwy gracz, a śmieciowe wiadomości nie wyłączają serwera.
+// v88: zmieniony klient nie dostaje niczego, czego nie ma uczciwy gracz, a śmieciowe wiadomości nie wyłączają serwera.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -11,7 +11,7 @@ import { throughWall } from '../server/systems/moveGuard.js';
 import { VEHICLE_BY_ID } from '../shared/vehicles.js';
 import { wrapAngle } from '../shared/geom.js';
 import { heightAt } from '../shared/map.js';
-import { protocol } from './v86.helper.js';
+import { protocol } from './v88.helper.js';
 
 const st = (ctx, id, x, z, o = {}) => { const p = ctx.P(id); ctx.game.handle(id, { t: 'st', seq: p.tpSeq, x, y: p.y, z, yaw: 0, speed: 5, ...o }); };
 // otwarty, płaski kawałek mapy bez murów

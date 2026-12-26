@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { makeGame } from './helpers.js';
 import { heightAt } from '../shared/map.js';
 
-// krok z zewnątrz bazy (przy krawędzi) do środka; do komendy przez bramę, bo reszta to mur (v86: serwer nie przepuszcza przez mury)
+// krok z zewnątrz bazy (przy krawędzi) do środka; do komendy przez bramę, bo reszta to mur (v88: serwer nie przepuszcza przez mury)
 function stepInto(game, p, b) {
   if (b === game.map.bases.police) {
     p.x = b.gate.x - 1; p.z = b.gate.z; p.y = heightAt(game.map, p.x, p.z); p.lastMoveAt = game.now - 0.1;

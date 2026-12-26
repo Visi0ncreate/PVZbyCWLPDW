@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import { LobbyManager } from './lobby.js';
-import { LIMITS, ConnLimiter, clientIp, logError, safely } from './guard.js'; // v86
+import { LIMITS, ConnLimiter, clientIp, logError, safely } from './guard.js'; // v88
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MOUNTS = [
@@ -39,7 +39,7 @@ const PING_MS = 20_000; // co tyle sprawdzamy, czy połączenie gracza jeszcze �
 export function createServer({ port = Number(process.env.PORT) || 3000, host = process.env.HOST || '0.0.0.0', configOverrides = {} } = {}) {
   const server = http.createServer({ headersTimeout: 15000, requestTimeout: 30000 }, async (req, res) => {
     try {
-      // v86: strona gry nie da się osadzić w cudzej, a przeglądarka nie zgaduje typów plików
+      // v88: strona gry nie da się osadzić w cudzej, a przeglądarka nie zgaduje typów plików
       res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer');
       res.setHeader('Content-Security-Policy', "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'");
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }); return res.end(); }

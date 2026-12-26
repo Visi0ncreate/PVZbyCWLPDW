@@ -119,7 +119,7 @@ export function shoot(g, p, m) {
     if (reach > 0.05) { const h = raycast(g, p, p.x, by, p.z, bx / reach, bh / reach, bz / reach, reach); if (h) { ox = p.x; oy = by; oz = p.z; } }
   }
 
-  if (veh && throughWall(g.map, p.x, p.z, p.y, ox, oz, p.y)) { ox = p.x; oz = p.z; } // v86: lufa za ścianą, przy której stoi auto – strzał zaczyna się od strzelca i trafia w ścianę
+  if (veh && throughWall(g.map, p.x, p.z, p.y, ox, oz, p.y)) { ox = p.x; oz = p.z; } // v88: lufa za ścianą, przy której stoi auto – strzał zaczyna się od strzelca i trafia w ścianę
 
   p.lastShot = w.melee ? Math.max(now, Math.min(p.lastShot, now) + slot) : now;
   if (win) { p.windowUntil = now + (g.cfg.windowOutSec ?? 2.5); p.yaw = Math.atan2(dx, dz); } // wychylony przez okno – widać go i można go trafić; tułów w stronę celu

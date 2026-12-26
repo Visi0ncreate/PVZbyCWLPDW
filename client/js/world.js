@@ -10,8 +10,9 @@ import { box, cyl, mat, bake } from './models.js';
 import * as TX from './textures.js';
 import { Geo, WHITE } from './geo.js';
 import { lam, worldNoise } from './materials.js';
-import { buildSky, SUN_DIR } from './sky.js';
+import { buildSky } from './sky.js';
 import { RAIN } from './rain.js';
+import { DAY, MIRROR, AMBIENT } from './daytime.js';
 import { buildBuildings } from './buildings.js';
 import { buildStreets } from './street.js';
 import { pavedRects, roundedOutline, roadEnd } from './roadEnds.js';
@@ -63,7 +64,7 @@ export function buildWorld(map, myTeam) {
 
   // Niebo: gradient, słońce i chmury w jednym shaderze (sky.js)
   const sky = buildSky(); sky.userData.dynamic = true; sky.userData.noCull = true; root.add(sky);
-  const sunDir = SUN_DIR;
+  const sunDir = DAY.dir; // słońce albo księżyc (daytime.js)
 
   // Nazwy miast i miejsc
   for (const t of map.towns) { const city = t.size === 'city', s = placeSign(t.name, { sub: city ? 'MIASTO' : 'MIASTECZKO', accent: city ? '#ffc53d' : '#7dd3fc', scale: city ? 22 : 15 }); s.position.set(t.x, t.plateau + (city ? 68 : 40), t.z); root.add(s); }
@@ -263,10 +264,10 @@ function buildWater(root, map) {
   const dt = new THREE.DataTexture(dep, n, n, THREE.RedFormat); dt.minFilter = dt.magFilter = THREE.LinearFilter; dt.unpackAlignment = 1; dt.needsUpdate = true;
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, depthWrite: false }), waves = waveUniforms(map); // v50: fale
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { time: { value: 0 }, uDepth: { value: dt }, uNoise: { value: TX.noiseTexture() }, uSunD: { value: SUN_DIR }, uRain: RAIN }, waves);
+    Object.assign(sh.uniforms, { time: { value: 0 }, uDepth: { value: dt }, uNoise: { value: TX.noiseTexture() }, uSunD: { value: DAY.dir }, uRain: RAIN, uMirror: MIRROR, uSunC: { value: DAY.rays } }, waves);
     mat.userData.sh = sh;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;' + WAVE_VERT.head).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + WAVE_VERT.body).replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform float time; uniform sampler2D uDepth, uNoise; uniform vec3 uSunD; uniform float uRain; vec3 wV; vec3 wN; float wF;' + WAVE_FRAG.head)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform float time; uniform sampler2D uDepth, uNoise; uniform vec3 uSunD; uniform float uRain; uniform vec3 uMirror, uSunC; vec3 wV; vec3 wN; float wF;' + WAVE_FRAG.head)
       .replace('#include <color_fragment>', `
       vec2 w = vWPos.xz; float dist = length(vWPos - cameraPosition);
       vec2 du = (w + ${H.toFixed(1)}) / ${(2 * H).toFixed(1)};
@@ -287,11 +288,11 @@ function buildWater(root, map) {
       diffuseColor.a = clamp(mix(0.42, 0.94, smoothstep(0.0, 3.6, d)) + wF * 0.5 + foam * 0.4, 0.0, 1.0);`)
       .replace('#include <opaque_fragment>', `
       vec3 rd = reflect(-wV, wN); rd.y = abs(rd.y);
-      vec3 skyC = airLight(rd, mix(vec3(0.185, 0.225, 0.250), vec3(0.075, 0.092, 0.110), smoothstep(0.0, 0.6, rd.y)));
-      skyC = mix(skyC, vec3(0.085, 0.102, 0.114), uRain * 0.85); // v36: w deszczu odbija się szare niebo
+      vec3 skyC = airLight(rd, mix(vec3(0.185, 0.225, 0.250), vec3(0.075, 0.092, 0.110), smoothstep(0.0, 0.6, rd.y)) * uMirror);
+      skyC = mix(skyC, vec3(0.085, 0.102, 0.114) * uMirror, uRain * 0.85); // v36: w deszczu odbija się szare niebo
       outgoingLight = mix(outgoingLight, skyC, wF * 0.9);
       float sp = max(dot(rd, uSunD), 0.0);
-      outgoingLight += vec3(0.62, 0.34, 0.17) * pow(sp, 24.0) * 0.10 * (1.0 - uRain);
+      outgoingLight += (uSunC * 0.61 + vec3(0.03, 0.04, 0.05)) * pow(sp, 24.0) * 0.10 * (1.0 - uRain);
       #include <opaque_fragment>`);
   };
   const water = new THREE.Mesh(waterGeometry(), mat); water.frustumCulled = false; water.userData.dynamic = true;
@@ -305,7 +306,7 @@ function buildWater(root, map) {
   for (let k = 0; k < 14; k++) {
     const a = k * 2.399, r = Math.sqrt((k + 0.5) / 14);
     const x = sw.x + Math.cos(a) * sw.rx * 0.75 * r, z = sw.z + Math.sin(a) * sw.rz * 0.75 * r;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: fogTex, transparent: true, depthWrite: false, opacity: 0.5 }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: fogTex, transparent: true, depthWrite: false, opacity: 0.5 })); m.material.color = AMBIENT.value; // v85: ta sama barwa co deszcz i dym
     m.position.set(x, heightAt(map, x, z) + 2.5 + (k % 3), z); m.renderOrder = 2; root.add(m);
   }
   return mat;

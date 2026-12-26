@@ -1,4 +1,4 @@
-// v86: ochrona serwera przed zalewaniem i śmieciami w wiadomościach. Limity są kilka razy wyższe niż to, co wysyła
+// v88: ochrona serwera przed zalewaniem i śmieciami w wiadomościach. Limity są kilka razy wyższe niż to, co wysyła
 // uczciwy gracz (także po kilkunastu sekundach zerwanego łącza, gdy zaległe wiadomości przychodzą naraz).
 
 const num = (v, d) => (Number.isFinite(+v) && +v > 0 ? +v : d);

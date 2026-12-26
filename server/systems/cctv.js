@@ -19,7 +19,7 @@ export function feed(g, p, common, s) {
   const have = new Set(s.v.map((v) => v.id));
   s.v = s.v.concat(common.v.filter((v) => !have.has(v.id) && near(v)));
   const seen = new Set(s.p.map((q) => q.id));
-  s.p = s.p.concat(common.p.filter((q) => !seen.has(q.id) && near(q))); // v86
+  s.p = s.p.concat(common.p.filter((q) => !seen.has(q.id) && near(q))); // v88
   const n = g.npcs.snapshot(cam.x, cam.z, true, one ? CCTV_RANGE : CCTV_WALL_NPC);
   s.n = { p: s.n.p.concat(n.p), c: s.n.c.concat(n.c) };
 }

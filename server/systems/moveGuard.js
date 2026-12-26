@@ -1,4 +1,4 @@
-// v86: wiarygodność ruchu. Ruch liczy przeglądarka gracza, a tu sprawdzamy, czy tak szybko i tędy da się przejść.
+// v88: wiarygodność ruchu. Ruch liczy przeglądarka gracza, a tu sprawdzamy, czy tak szybko i tędy da się przejść.
 //  • prędkość: zapas metrów rośnie z czasem serwera, a każdy ruch go zużywa, więc wysyłanie częściej nic nie daje.
 //    Po zacięciu łącza zaległe pozycje przychodzą naraz: zapas uzbierany w tym czasie wystarcza na wszystkie.
 //  • ściany: odcinek między dwiema pozycjami nie może przecinać muru.

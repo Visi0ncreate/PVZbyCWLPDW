@@ -31,7 +31,8 @@ import { smashOf } from '/shared/smash.js';
 import { bodyOf, hitBodies, keepOut, NPC_CAR_GAP, slideStep } from '/shared/collide.js';
 import { buildWorld, textSprite, SWAY_TIME } from './world.js';
 import { SKY_TIME, HORIZON, makeEnvironment } from './sky.js';
-import { Rain, RAIN, RAIN_HORIZON } from './rain.js';
+import { Rain, RAIN } from './rain.js';
+import { DAY, nightAt, setDaytime } from './daytime.js';
 import { rainAt } from '/shared/weather.js';
 import { GARAGE_R } from '/shared/bases.js';
 import { cellarRay, inCellar } from '/shared/rotex.js';
@@ -77,8 +78,6 @@ const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'], DELTA_M
 const ANIM_LOD = [[30, 0], [70, 1 / 30], [120, 1 / 15], [Infinity, 1 / 8]];
 const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; return 1 / 8; };
 
-const SUN_I = 1.3, ENV_I = 0.85, FOG_DRY = new THREE.Color(HORIZON), FOG_RAIN = new THREE.Color(RAIN_HORIZON); // v36: pogoda
-const HEMI = 1.62; // światło nieba (we wnętrzach trochę mocniejsze – słońce tam nie dochodzi)
 // klawisze, które przeglądarka bierze dla siebie (szukanie, menu, przewijanie) – przypisane do gry nie robią tam nic
 const BROWSER_KEYS = /^(F\d+|Slash|Quote|Backspace|Alt\w+|Arrow\w+|Page\w+|Home|End)$/;
 export class GameClient {
@@ -153,12 +152,13 @@ export class GameClient {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     $('view').innerHTML = ''; $('view').appendChild(r.domElement);
     const scene = this.scene = new THREE.Scene();
+    setDaytime(0.5); // mapa odbić powstaje raz, z nieba o zmierzchu; o porze dnia decyduje potem jej siła
     scene.background = new THREE.Color(HORIZON);
     scene.fog = new THREE.Fog(HORIZON, 420, 1500);
     // v83: zmierzch – zimne światło nieba i blade, rozproszone światło z góry z miękkimi cieniami. Ciepło dają latarnie i okna (moodLight.js).
-    scene.add(this.hemi = new THREE.HemisphereLight(0x9fb3c4, 0x5a5348, HEMI));
-    this.envRT = makeEnvironment(r); scene.environment = this.envRT.texture; scene.environmentIntensity = ENV_I; // odbicia nieba na szybach, lakierze i metalu
-    const sun = this.sun = new THREE.DirectionalLight(0xc3cbd6, SUN_I);
+    scene.add(this.hemi = new THREE.HemisphereLight(0x9fb3c4, 0x5a5348, DAY.hemi));
+    this.envRT = makeEnvironment(r); scene.environment = this.envRT.texture; scene.environmentIntensity = DAY.env; // odbicia nieba na szybach, lakierze i metalu
+    const sun = this.sun = new THREE.DirectionalLight(0xc3cbd6, DAY.sunK);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 1200 });
@@ -220,25 +220,28 @@ export class GameClient {
     this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov); this.mood.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov);
   }
   // v36: deszcz wg czasu rundy – szare niebo, mgła bliżej, słabsze słońce (krople i plusk: updateRain)
+  // v85: i pora dnia (daytime.js), też z czasu rundy; w połowie meczu ze zmianą stron dzień zaczyna się od nowa, tak samo dla obu drużyn
+  daySec() { return this.snap ? this.setup.roundDurationSec - this.snap.tl : 0; }
   applyWeather() {
-    const k = RAIN.value = this.rainNow.k, [near, far] = this.fogBase;
+    const k = RAIN.value = this.rainNow.k, D = setDaytime(nightAt(this.daySec()), k), [near, far] = this.fogBase;
     this.scene.fog.near = near * (1 - 0.65 * k); this.scene.fog.far = far * (1 - 0.3 * k);
-    this.scene.fog.color.lerpColors(FOG_DRY, FOG_RAIN, k); this.scene.background.copy(this.scene.fog.color);
-    this.sun.intensity = SUN_I * (1 - 0.6 * k); this.scene.environmentIntensity = ENV_I * (1 - 0.35 * k);
+    this.scene.fog.color.lerpColors(D.fog, D.fogRain, k); this.scene.background.copy(this.scene.fog.color);
+    this.sun.intensity = D.sunK * (1 - 0.6 * k); this.scene.environmentIntensity = D.env * (1 - 0.35 * k);
+    this.sun.color.copy(D.sun); this.hemi.color.copy(D.hemiSky); this.hemi.groundColor.copy(D.hemiGround);
   }
   // v83: reflektory, tylne światła i koguty aut graczy i NPC; kruki i liście
   updateMood(dt, now) {
     const L = this.moodCars, c = this.camera.position; L.length = 0;
     for (const v of this.vehicles.values()) if ((v.def.kind === 'car' || v.def.kind === 'moto') && !v.fl) L.push({ obj: v.obj, def: v.def, on: !!v.drv, siren: !!v.sir, mine: v === this.myVehicle, braking: false });
     for (const n of this.npcs.cars.values()) if (n.obj.visible) L.push({ obj: n.obj, def: n.def, on: true, siren: false, mine: false, braking: Math.abs(n.speed) < 1 });
-    this.mood.update(c, now, L);
+    this.mood.update(c, now, L); this.mood.daylight();
     this.life.update(dt, now, c, this.me, this.effects.density, !!this.roomAt(c.x, c.y, c.z));
   }
   updateRain(dt) {
-    const S = this.setup, k0 = this.rainNow.k, me = this.cctv.eye;
+    const S = this.setup, me = this.cctv.eye;
     this.rainNow = rainAt(S.roundDurationSec - this.snap.tl, S.rainEverySec, S.rainDurationSec);
     const k = this.rainNow.k, c = this.camera.position;
-    if (k !== k0) this.applyWeather();
+    this.applyWeather();
     const roof = !!this.roomAt(me.x, me.y, me.z) || !!this.roomAt(c.x, c.y, c.z) || me.y < heightAt(this.map, me.x, me.z) - 2; // pod dachem / w piwnicy
     const V = this.myVehicle, sp = V ? V.s || 0 : 0;
     this.rain.update(k, dt, c, V ? Math.sin(V.yaw) * sp : 0, V ? Math.cos(V.yaw) * sp : 0, this.effects.density, roof);
@@ -269,9 +272,9 @@ export class GameClient {
       obj.position.set(b.npc.x, b.y + FLOOR_Y, b.npc.z);
       obj.rotation.y = b.npc.yaw;
       const own = this.isOwnBase(b);
-      const tag = textSprite(police ? 'Kwatermistrz' : 'Magazynier', { size: 34, color: police ? '#bfdbfe' : '#fecaca', scale: 0.36 });
+      const tag = textSprite(police ? 'Kwatermistrz' : 'Magazynier', { size: 34, color: police ? '#cfd9e7' : '#efd0d0', scale: 0.36 });
       tag.position.y = 2.60; obj.add(tag);
-      if (own) { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.26 }); t2.position.y = 2.05; obj.add(t2); }
+      if (own) { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#f1e7bd', scale: 0.26 }); t2.position.y = 2.05; obj.add(t2); }
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b });
     }
@@ -281,8 +284,8 @@ export class GameClient {
       setCharacterWeapon(obj, null);
       obj.add(blobShadow(1, 1));
       obj.position.set(s.npc.x, s.y + FLOOR_Y, s.npc.z); obj.rotation.y = s.npc.yaw;
-      const tag = textSprite(gun ? 'Rusznikarz' : 'Sprzedawca aut', { size: 34, color: '#fde68a', scale: 0.3 }); tag.position.y = 2.60; obj.add(tag);
-      const t2 = textSprite('[E] sklep', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.05; obj.add(t2);
+      const tag = textSprite(gun ? 'Rusznikarz' : 'Sprzedawca aut', { size: 34, color: '#f1e7bd', scale: 0.3 }); tag.position.y = 2.60; obj.add(tag);
+      const t2 = textSprite('[E] sklep', { size: 26, color: '#f1e7bd', scale: 0.22 }); t2.position.y = 2.05; obj.add(t2);
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b: { team: 'civ', npc: s.npc } });
     }
@@ -296,8 +299,8 @@ export class GameClient {
       setCharacterWeapon(obj, null);
       obj.add(blobShadow(1, 1));
       obj.position.set(M.npc.x, heightAt(this.map, M.npc.x, M.npc.z), M.npc.z); obj.rotation.y = M.npc.yaw;
-      const tag = textSprite('Rybak', { size: 34, color: '#fde68a', scale: 0.26 }); tag.position.y = 2.55; obj.add(tag);
-      if (this.team === 'thieves') { const t2 = textSprite('[E] zlecenie', { size: 26, color: '#fde68a', scale: 0.2 }); t2.position.y = 2.02; obj.add(t2); }
+      const tag = textSprite('Rybak', { size: 34, color: '#f1e7bd', scale: 0.26 }); tag.position.y = 2.55; obj.add(tag);
+      if (this.team === 'thieves') { const t2 = textSprite('[E] zlecenie', { size: 26, color: '#f1e7bd', scale: 0.2 }); t2.position.y = 2.02; obj.add(t2); }
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b: { team: 'civ', npc: M.npc } });
       this.buildMissionMarkers();
@@ -314,7 +317,7 @@ export class GameClient {
     fill.rotation.x = -Math.PI / 2; fill.position.y = 0.22; g.add(fill);
     const col = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 120, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     col.position.y = 60; g.add(col);
-    const tag = textSprite('{paczka} ODDAJ BUS TUTAJ', { size: 40, color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)', scale: 0.9 }); tag.position.y = 6; g.add(tag);
+    const tag = textSprite('{paczka} ODDAJ BUS TUTAJ', { size: 40, color: '#d3eedc', bg: 'rgba(47,72,63,0.85)', scale: 0.9 }); tag.position.y = 6; g.add(tag);
     g.position.set(d.x, heightAt(this.map, d.x, d.z), d.z); g.visible = false;
     this.scene.add(g); this.missionDrop = g;
     const vb = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 90, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, fog: false }));
@@ -324,7 +327,7 @@ export class GameClient {
       const tg = new THREE.Group();
       const c2 = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 160, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, fog: false }));
       c2.position.y = 80; tg.add(c2);
-      const lb = textSprite(`PRZELEĆ NAD DACHEM · ${t.name} ${t.h} m`, { size: 40, color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)', scale: 1.6 }); lb.position.y = 14; tg.add(lb);
+      const lb = textSprite(`PRZELEĆ NAD DACHEM · ${t.name} ${t.h} m`, { size: 40, color: '#d3eedc', bg: 'rgba(47,72,63,0.85)', scale: 1.6 }); lb.position.y = 14; tg.add(lb);
       tg.position.set(t.x, t.y, t.z); tg.visible = false; this.scene.add(tg); return tg;
     });
     const deco = (def, pos, y) => { const o = buildVehicle(def); o.position.set(pos.x, y, pos.z); o.rotation.y = pos.yaw; if (o.userData.padlock) o.userData.padlock.visible = true; this.scene.add(o); return o; };
@@ -397,7 +400,7 @@ export class GameClient {
       const m = buildWeapon(def.model); m.scale.setScalar(1.8); m.position.y = 0.55; g.add(m);
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.8, 24), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75, side: THREE.DoubleSide }));
       ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; g.add(ring);
-      const tag = textSprite(`${def.name}${gi.q > 1 ? ' ×' + gi.q : ''}`, { size: 28, color: '#e0f2fe', scale: 0.26 }); tag.position.y = 1.25; g.add(tag);
+      const tag = textSprite(`${def.name}${gi.q > 1 ? ' ×' + gi.q : ''}`, { size: 28, color: '#e7eef2', scale: 0.26 }); tag.position.y = 1.25; g.add(tag);
       g.position.set(gi.x, gi.y, gi.z);
       g.userData = { spinner: m, ring, gi };
       this.scene.add(g); this.groundObjs.set(gi.id, g);
@@ -435,7 +438,7 @@ export class GameClient {
       let p = this.players.get(sp.id);
       if (!p) {
         p = { id: sp.id, team: sp.tm === 1 ? 'police' : 'thieves', crew: this.crewOf.get(sp.id) ?? null, npc: !!sp.np, obj: buildCharacter(sp.tm === 1 ? 'police' : CREWS[this.crewOf.get(sp.id)]?.model || 'thieves', { seed: [...sp.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) }), x: sp.x, y: sp.y, z: sp.z, yaw: sp.yaw, recoil: 0, melee: 0 };
-        const tag = textSprite(sp.np ? 'Policja' : raw(this.names.get(sp.id) || '?'), { size: 34, color: CREWS[p.crew]?.color || (p.team === 'police' ? '#bfdbfe' : '#fecaca'), scale: 0.55 });
+        const tag = textSprite(sp.np ? 'Policja' : raw(this.names.get(sp.id) || '?'), { size: 34, color: CREWS[p.crew]?.pale || (p.team === 'police' ? '#cfd9e7' : '#efd0d0'), scale: 0.55 });
         tag.position.y = 2.3; p.obj.add(tag); p.tag = tag;
         p.shadow = blobShadow(1, 1); p.obj.add(p.shadow);
         const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.6, 20), new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.8 }));
@@ -592,7 +595,7 @@ export class GameClient {
       sfx.playLock(m.on, Math.max(0, 1 - d / 60));
       const v = this.vehicles.get(m.vid);
       if (v && d < 120) {
-        const s = textSprite(m.on ? '{klodka-zamknieta}' : '{klodka-otwarta}', { size: 64, scale: 0.9, bg: m.on ? 'rgba(127,29,29,0.85)' : 'rgba(21,128,61,0.85)' });
+        const s = textSprite(m.on ? '{klodka-zamknieta}' : '{klodka-otwarta}', { size: 64, scale: 0.9, bg: m.on ? 'rgba(106,53,48,0.85)' : 'rgba(79,118,87,0.85)' });
         s.position.set(v.x, v.y + 3.2, v.z); this.scene.add(s);
         this.beacons.push({ m: s, until: this.gameSec() + 1.6 });
       }
@@ -1468,7 +1471,7 @@ export class GameClient {
     for (const e of this.world.enterables) if (e.floorY == null) e.upper.visible = room !== e;
     this.interiors.update(this.camera.position.x, eye.y, this.camera.position.z);
     this.salonCars.update(this.camera.position, dt); this.parkedCars.update(this.camera.position); this.wrecks.update(this.camera.position);
-    this.hemi.intensity += (HEMI * (room && room.floorY != null ? 1.75 : 1 - 0.1 * RAIN.value) - this.hemi.intensity) * Math.min(1, dt * 5);
+    this.hemi.intensity += (DAY.hemi * (room && room.floorY != null ? DAY.indoor : 1 - 0.1 * RAIN.value) - this.hemi.intensity) * Math.min(1, dt * 5);
     { // słońce (i obszar cieni) podąża za kamerą; pozycja zaokrąglona, żeby cienie nie migotały
       const cp = this.camera.position, d = this.world.sunDir;
       this.camera.getWorldDirection(this._fwd || (this._fwd = new THREE.Vector3()));

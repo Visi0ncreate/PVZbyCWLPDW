@@ -1,4 +1,4 @@
-// v86: zabezpieczenia ruchu nie mogą dotykać uczciwych graczy. Ruch liczy prawdziwa fizyka klienta, wiadomości idą
+// v88: zabezpieczenia ruchu nie mogą dotykać uczciwych graczy. Ruch liczy prawdziwa fizyka klienta, wiadomości idą
 // przez kiepskie łącze: opóźnienia skaczą, a co kilka sekund wszystko staje i zaległe pozycje przychodzą naraz.
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -4,7 +4,7 @@ import { CONFIG, TEAMS, MODES, DEFAULT_MODE, CREWS } from '../shared/config.js';
 import { Game } from './game.js';
 import { otherTeam, halfSummary, matchResult } from './match.js';
 import * as voice from './voice.js';
-import { LIMITS, Tries, cleanMsg, cleanText, logError, safely } from './guard.js'; // v86
+import { LIMITS, Tries, cleanMsg, cleanText, logError, safely } from './guard.js'; // v88
 
 const CHAT_BURST = 4, CHAT_PER_SEC = 0.7; // v34: ochrona czatu przed zalewaniem
 
@@ -33,7 +33,7 @@ export class LobbyManager {
     this.tickRate = tickRate;
     this.configOverrides = configOverrides;
     this.autoTick = autoTick;
-    this.tries = new Tries(); // v86: nieudane kody z jednego adresu
+    this.tries = new Tries(); // v88: nieudane kody z jednego adresu
   }
 
   // conn: { send(obj), close() } – abstrakcja nad WebSocketem
@@ -67,7 +67,7 @@ export class LobbyManager {
 
   create(conn, name, testCode = null) {
     if (conn.ctx) this.leave(conn);
-    // v86: jeden komputer nie zapełni serwera pustymi grami
+    // v88: jeden komputer nie zapełni serwera pustymi grami
     if (this.lobbies.size >= LIMITS.lobbies) return void conn.send({ t: 'error', text: 'Serwer jest pełny. Spróbuj za chwilę.' });
     if (conn.ip && [...this.lobbies.values()].filter((l) => l.ip === conn.ip).length >= LIMITS.lobbiesPerIp) return void conn.send({ t: 'error', text: 'Z tego łącza otwarto już za dużo gier.' });
     let code; do code = makeCode(); while (this.lobbies.has(code) || TEST_CODES[code]);
