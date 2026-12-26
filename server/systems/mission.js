@@ -6,7 +6,7 @@
 //   3. SEA: przy pomoście latarni cumuje łódź (kłódka – 3 uderzenia łomem), a na pasie startowym na morzu
 //      stoi samolot (10 uderzeń łomem); łodzią płynie się na pas,
 //   4. PLANE: po rozbiciu zamka samolotu policja dostaje zgłoszenie; trzeba wylądować na dachu jednego
-//      z dwóch wieżowców w Jaśle (v30: wystarczy nadlecieć nad wyższy – samolot sam parkuje) → 35% celu złodziei w gotówce dla szefa misji + paralotnia dla załogi,
+//      z dwóch wieżowców w Jaśle (v30: wystarczy nadlecieć nad wyższy – samolot sam parkuje) → 30% celu złodziei w gotówce dla szefa misji + paralotnia dla załogi,
 //   5. każde uderzenie samolotu w budynek / wodę = wybuch: załoga ginie i odradza się w losowej kryjówce,
 //      misja przepada (odszkodowanie tylko jeśli planeCrashShare > 0),
 //   6. potem przerwa do następnego zlecenia (także po porażce).

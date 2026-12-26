@@ -501,6 +501,12 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - Układ w lewym dolnym rogu ze szkicu Patryka: wąski pasek pancerza nad zdrowiem (bez pancerza pusty), pod nimi stamina, liczby po prawej przy zdrowiu i staminie.
 - Pochylony jest cały panel (`--sk` w `.hpBox`, `client/style.css`), więc krawędzie są równoległe, a paski zaczynają i kończą się na jednej linii. Każdy ma 10 odcinków po 25 px; odcinek pancerza to 10 punktów (do v78: 5).
 
+### Nowości v80 – misja z samolotem i okradanie domu
+
+- **Wieża Zachodnia** jest zaznaczona na minimapie i mapie [M] tylko w trakcie misji z samolotem (dawniej zawsze).
+- **Nagroda za misję z samolotem** to 30 000 $ zamiast 35 000 $ (`missionRewardShare: 0.30`).
+- **Okradanie domu:** żeby coś zabrać albo przeszukać szafkę, trzeba przytrzymać [E] (czasy bez zmian). Puszczenie klawisza wysyła `stop` i przerywa, a następna próba zaczyna się od zera. Rzeczy leżące na dworze podnosi się od razu, jak dotąd. Testy: `tests/v80-misje.test.js`.
+
 ### Nowości v76 – wypukłe okna i drzwi, okrągłe lampy
 
 - **Bez pokoi za szybami** (`client/js/materials.js`, `textures.js`): zwykłe budynki nie udają już wnętrz ani półek z towarem. Szyby są gładkie i odbijają niebo. Wnętrza, do których się wchodzi (sklepy, jubiler, bazy, salon, domki z misji), zostały.
