@@ -484,6 +484,13 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v79 – ładniejsze tło menu i lobby
+
+- **Obrazy od nowa** (`client/dev/menu-tlo.html`, render: `tools/menu/render.cjs`, 2560 × 1440): ta sama scena pościgu, ale w oknach palą się światła (zasłony, rolety), witryny i szyldy świecą, a mokra jezdnia odbija ulicę: w kałużach prawie jak lustro, poza nimi miękkimi smugami.
+- **Światło:** otoczenie odbijane w lakierze i szybach jest zdjęte z tej samej ulicy, każda postać ma światło z przodu i czerwono-niebieski kontur, dochodzi cień w zakamarkach (GTAO), snopy latarni i reflektorów, lekko nieostra dal i korekcja kolorów.
+- **Złodziej** niesie torbę z łupem i gubi banknoty, spod butów pryska woda, policjanci biegną w różnych pozach.
+- **Szyldy sklepów w grze:** dłuższe angielskie napisy (np. „HOME ELECTRONICS”) mieszczą się na tablicy.
+
 ### Nowości v77 – obława tylko w trybie 2, większe koło ekipy
 
 - **Obława** działa tylko w trybie 2 (ekipy złodziei). W trybie 1 (Zamiana stron) nie ma paska ani kół obławy, a policja widzi złodzieja na mapie jak przed v69: z odległości do 60 m i gdy oświetli go reflektor helikoptera. Zgłoszenia o napadach, misjach i fotoradary działają jak dotąd.

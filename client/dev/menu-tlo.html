@@ -1,12 +1,14 @@
 <!doctype html><html><body style="margin:0;background:#000">
 <script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three-addons/" } }</script>
 <script type="module">
-// Tło menu (v49): nocny pościg na prawdziwej ulicy w Skołyszynie, z modelami z gry. Ta strona tylko renderuje obrazy,
+// Tło menu (v49, odświeżone w v79): nocny pościg na prawdziwej ulicy w mieście, z modelami z gry. Ta strona tylko renderuje obrazy,
 // zapisuje je tools/menu/render.cjs → client/img/menu-*.webp. W przeglądarce: /dev/menu-tlo.html?shot=poscig&siren=blue
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { loadAssets } from '/js/assets.js';
@@ -16,16 +18,19 @@ import { buildWorld } from '/js/world.js';
 import { RAIN } from '/js/rain.js';
 import { presetFor } from '/js/perf.js';
 import { makeEnvironment } from '/js/sky.js';
-import { noiseTexture } from '/js/textures.js';
+import { noiseTexture, signAtlas } from '/js/textures.js';
+import { setTrLang } from '/js/tr.js';
+import '/js/i18n.js';
 import { buildCharacter, animateCharacter, setCharacterWeapon, buildVehicle } from '/js/models.js';
 
 const Q = new URLSearchParams(location.search);
+setTrLang('en'); // napisy w świecie gry są po angielsku
 await loadAssets();
 const R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping; document.body.appendChild(R.domElement);
 const C = (h) => new THREE.Color(h), glowTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.18, 'rgba(255,255,255,.42)'); g.addColorStop(0.5, 'rgba(255,255,255,.09)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  for (let i = 0; i <= 24; i++) { const t = i / 24; g.addColorStop(t, `rgba(255,255,255,${(Math.exp(-t * t * 9) * 0.5 + 0.5 * Math.exp(-t * 11)) * (1 - t) ** 1.5})`); } x.fillStyle = g; x.fillRect(0, 0, 128, 128);
   return new THREE.CanvasTexture(c);
 })();
 
@@ -42,8 +47,10 @@ function nightSky() {
       float a = texture2D(uNoise, p).r * 0.6 + texture2D(uNoise, p * 2.7 + 0.37).b * 0.28 + texture2D(uNoise, p * 7.0).r * 0.12, cl = smoothstep(0.42, 0.72, a);
       col = mix(col, vec3(0.030, 0.042, 0.085) + vec3(0.30, 0.36, 0.50) * pow(s, 24.0), cl * 0.85);
       col += vec3(0.40, 0.48, 0.66) * (pow(s, 90.0) * 0.30 + pow(s, 700.0) * 0.4);
-      float disc = smoothstep(0.99955, 0.99963, s);
-      col = mix(col, vec3(0.95, 1.0, 1.1) * (0.55 + 0.5 * texture2D(uNoise, d.xy * 9.0).r), disc * (1.0 - cl * 0.35));
+      float disc = smoothstep(0.99955, 0.99961, s);
+      vec2 mp = (d.xy - uMoon.xy) / 0.0285; float sea = smoothstep(0.42, 0.66, texture2D(uNoise, mp * 0.17 + 0.23).r * 0.7 + texture2D(uNoise, mp * 0.55 + 0.6).b * 0.3), cr = texture2D(uNoise, mp * 1.3).g;
+      col = mix(col, vec3(0.90, 0.95, 1.0) * (0.90 - 0.30 * sea - 0.16 * cr) * (0.72 + 0.28 * sqrt(max(1.0 - dot(mp, mp), 0.0))), disc * (1.0 - cl * 0.15));
+      float st = fract(sin(dot(floor(d.xy * 1100.0), vec2(12.9898, 78.233))) * 43758.5453); col += vec3(0.5, 0.6, 0.8) * smoothstep(0.9988, 1.0, st) * (1.0 - cl) * smoothstep(0.1, 0.4, h) * (1.0 - disc);
       gl_FragColor = vec4(col, 1.0);
     }` });
   const o = new THREE.Mesh(new THREE.SphereGeometry(1400, 48, 24), m); o.renderOrder = -10; o.frustumCulled = false; return o;
@@ -55,22 +62,71 @@ const WET = { name: 'Wet', uniforms: { color: { value: null }, tDiffuse: { value
   void main() {
     vec2 uv = vUv4.xy / vUv4.w; float dist = length(cameraPosition - vW);
     float n1 = texture2D(uNoise, vW.xz / 1.7).r, n2 = texture2D(uNoise, vW.xz / 0.43).b, pud = smoothstep(0.44, 0.62, texture2D(uNoise, vW.xz / 12.0).r * 0.75 + n1 * 0.25);
-    uv.x += (n1 - 0.5) * 0.014 * (1.3 - pud) + (n2 - 0.5) * 0.006;
-    float sp = mix(0.17, 0.05, pud); vec3 c = vec3(0.0); float w = 0.0;
+    float n3 = texture2D(uNoise, vW.xz / 5.0).g, near = 1.0 / (1.0 + dist * 0.12);
+    uv.x += ((n3 - 0.5) * 0.010 + (n1 - 0.5) * 0.004) * (1.2 - pud); // w kałużach prawie lustro, na mokrym asfalcie długie miękkie smugi
+    uv.y += (n1 - 0.5) * 0.010 * (1.0 - 0.6 * pud);
+    float sp = mix(0.20, 0.016, pud), sx = mix(0.012, 0.0012, pud) * (0.4 + near); vec3 c = vec3(0.0); float w = 0.0;
     float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
-    for (int i = 0; i < 40; i++) { float t = (float(i) + j) / 40.0 * 2.0 - 1.0, k = exp(-t * t * 3.0); c += min(texture2D(tDiffuse, uv + vec2((n2 - 0.5) * 0.004 * t, t * sp)).rgb, vec3(9.0)) * k; w += k; }
+    for (int i = 0; i < 72; i++) { float t = (float(i) + j) / 72.0 * 2.0 - 1.0, k = exp(-t * t * 3.0), a = (float(i) + j) * 2.39996; c += min(texture2D(tDiffuse, uv + vec2(cos(a) * sx, t * sp)).rgb, vec3(7.0)) * k; w += k; }
     c /= w; float f = pow(1.0 - clamp(normalize(cameraPosition - vW).y, 0.0, 1.0), 3.0);
-    gl_FragColor = vec4(c * uK * (0.16 + 0.95 * f) * (0.62 + 0.6 * pud) * (0.82 + 0.36 * n2), 1.0);
+    gl_FragColor = vec4(c * uK * (0.12 + 0.95 * f) * (0.50 + 0.75 * pud) * (0.80 + 0.40 * n2), 1.0);
   }` };
-// Okna nocą: część mieszkań świeci, witryny sklepów świecą ciepłym światłem.
-const NIGHT = { value: 1 };
+// Okna nocą (v79): w części mieszkań pali się światło – zasłony, rolety, lampa pod sufitem; witryny sklepów świecą całą szybą.
+const ROOM = `{ vec4 nM = texture2D(roughnessMap, vRoughnessMapUv); if (nM.b > 0.5) {
+  vec2 cu = vMapUv * vec2(NCOLS, 1.0), fr = fract(cu); float wall = floor((abs(vFn.x) > 0.5 ? vFp.x : vFp.z) * 0.5);
+  float h1 = fract(sin(dot(floor(cu) + wall * 3.71, vec2(12.9898, 78.233))) * 43758.5453), h2 = fract(h1 * 57.31), h3 = fract(h1 * 913.7), h4 = fract(h1 * 4177.3); vec3 g = vec3(0.0);
+  #if SHOP
+    vec3 warm = h2 < 0.55 ? vec3(1.0, 0.66, 0.34) : h2 < 0.8 ? vec3(0.95, 0.86, 0.72) : vec3(0.45, 0.85, 0.95);
+    float px = fr.x < 0.5 ? (fr.x - 0.027) / 0.363 : (fr.x - 0.61) / 0.363, py = (fr.y - 0.17) / 0.6;
+    float lamps = 0.0; for (int i = 0; i < 3; i++) lamps += exp(-pow(length(vec2(px - 0.2 - 0.3 * float(i), (py - 0.84) * 0.55)) * 11.0, 2.0));
+    float ray = 0.0; for (int i = 0; i < 3; i++) ray += exp(-pow((px - 0.2 - 0.3 * float(i)) / (0.05 + 0.22 * max(0.84 - py, 0.0)), 2.0)) * step(py, 0.84);
+    float it = floor(px * 9.0), ih = fract(sin(it * 37.7 + h1 * 91.0) * 4375.5), top = 0.12 + 0.26 * ih, ix = abs(fract(px * 9.0) - 0.5);
+    float goods = (1.0 - smoothstep(top - 0.02, top + 0.02, py)) * (1.0 - smoothstep(0.30, 0.42, ix)), shelf = 1.0 - smoothstep(0.012, 0.03, abs(py - 0.60));
+    float up = (1.0 - smoothstep(0.02, 0.05, abs(py - 0.66) - 0.03 * fract(ih * 7.0))) * (1.0 - smoothstep(0.24, 0.34, ix)) * step(0.35, fract(ih * 13.0));
+    vec3 tint = mix(warm, 0.5 + 0.5 * cos(6.283 * (fract(ih * 9.1) + vec3(0.0, 0.33, 0.67))), 0.7);
+    g = warm * (0.16 + 0.30 * py + 0.42 * ray); g = mix(g, tint.brg * (0.10 + 0.5 * ray), up); g *= 1.0 - 0.7 * shelf; g = mix(g, tint * (0.10 + 0.55 * ray), goods); g += warm * lamps * 2.6; g = pow(g, vec3(1.15)) * 0.8 * step(0.12, h3);
+  #else
+    vec3 tone = h2 < 0.62 ? vec3(1.0, 0.50, 0.17) : h2 < 0.88 ? vec3(1.0, 0.68, 0.36) : vec3(0.36, 0.55, 1.0);
+    float fold = 0.72 + 0.28 * sin(fr.x * 150.0 + 3.0 * sin(fr.x * 31.0)), side = smoothstep(0.075, 0.12, abs(fr.x - 0.5)), lampG = exp(-pow(length((fr - vec2(0.5, 0.70)) * vec2(1.25, 1.0)) * 6.0, 2.0));
+    g = tone * (0.20 + 0.34 * smoothstep(0.15, 0.8, fr.y) + 1.3 * lampG);
+    if (h3 < 0.5) g = mix(g, tone * 0.42 * fold * (0.55 + 0.7 * fr.y), side * 0.9);          // zasłony po bokach
+    else if (h3 < 0.75) g = tone * 0.40 * fold * (0.5 + 0.6 * fr.y + 0.5 * lampG);             // zaciągnięte firany
+    else g *= fr.y > 0.45 + 0.2 * h4 ? 0.45 + 0.2 * step(0.35, fract(fr.y * 46.0)) : 1.0;      // roleta do połowy
+    g *= step(h1, LIT) * (0.45 + 0.6 * h4);
+  #endif
+  diffuseColor.rgb *= 0.35; totalEmissiveRadiance += g;
+} }`;
 function nightFacade(m) {
-  const old = m.onBeforeCompile, key = m.customProgramCacheKey(); if (key.startsWith('wn') && key.endsWith('true')) { m.color.multiplyScalar(0.34); return; } // mokry asfalt i chodnik są ciemne
-  if (!key.startsWith('facade')) return;
-  m.onBeforeCompile = (sh, r) => { old.call(m, sh, r); const rooms = key.includes('true');
-    sh.fragmentShader = sh.fragmentShader.replace('step(0.80, fract(h1 * 31.7))', 'step(0.62, fract(h1 * 31.7))')
-      .replace('totalEmissiveRadiance += roomGlow;', rooms ? 'totalEmissiveRadiance += roomGlow * (dot(roomGlow, vec3(1.0)) > 0.16 ? vec3(3.6, 2.7, 1.7) : vec3(0.12, 0.14, 0.2));' : 'totalEmissiveRadiance += texture2D(roughnessMap, vRoughnessMapUv).b > 0.2 ? diffuseColor.rgb * vec3(2.2, 1.6, 1.0) : vec3(0.0);'); };
-  m.customProgramCacheKey = () => key + ':noc'; m.needsUpdate = true;
+  const old = m.onBeforeCompile, key = m.customProgramCacheKey(); if (key.startsWith('wn') && key.includes(':true')) { m.color.multiplyScalar(0.34); return; } // mokry asfalt i chodnik są ciemne
+  if (m.map && m.map === signAtlas()) { m.emissive = C(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = 1.15; m.needsUpdate = true; return; } // podświetlone szyldy
+  if (!key.startsWith('facadetrue')) return;
+  const shop = m.map?.image?.width === 1024, cols = key.slice(10) || '1';
+  m.onBeforeCompile = (sh, r) => { old.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + ROOM.replace('NCOLS', (+cols).toFixed(1)).replace('#if SHOP', shop ? '#if 1' : '#if 0').replace('LIT', '0.30')); };
+  m.customProgramCacheKey = () => key + ':noc' + shop; m.needsUpdate = true;
+}
+// Czego nie liczyć w cieniowaniu otoczenia: poświaty, smugi, krople.
+const isGlow = (o) => o.isSprite || o.userData.glow || o.isPoints || o.isLine;
+const beamMat = (len, color, k, soft = 2.2, fall = 1.5) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uL: { value: len }, uC: { value: C(color).multiplyScalar(k) }, uNoise: { value: noiseTexture() } },
+  vertexShader: 'varying float vT; varying vec3 vN, vV, vP; uniform float uL; void main(){ vT = -position.y / uL; vP = (modelMatrix * vec4(position, 1.0)).xyz; vec4 m = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -m.xyz; gl_Position = projectionMatrix * m; }',
+  fragmentShader: `varying float vT; varying vec3 vN, vV, vP; uniform vec3 uC; uniform sampler2D uNoise; void main(){ float f = pow(abs(dot(normalize(vN), normalize(vV))), ${soft.toFixed(1)}), n = 0.7 + 0.6 * texture2D(uNoise, vP.xy / 9.0 + vP.z / 13.0).r; gl_FragColor = vec4(uC * f * n * pow(max(1.0 - vT, 0.0), ${fall.toFixed(1)}), 1.0); }` });
+function beam(a, b, r0, r1, color, k, soft, fall) {
+  const len = a.distanceTo(b), g = new THREE.CylinderGeometry(r0, r1, len, 64, 1, true); g.translate(0, -len / 2, 0);
+  const m = new THREE.Mesh(g, beamMat(len, color, k, soft, fall)); m.position.copy(a); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), b.clone().sub(a).normalize()); m.userData.glow = true; return m;
+}
+// losowość stała, żeby klatka niebieska i czerwona różniły się tylko światłem
+const rnd = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+function billTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 112; const x = c.getContext('2d');
+  x.fillStyle = '#b9cfa4'; x.fillRect(0, 0, 256, 112); x.strokeStyle = '#4c7a4e'; x.lineWidth = 6; x.strokeRect(9, 9, 238, 94); x.lineWidth = 2; x.strokeRect(17, 17, 222, 78);
+  x.fillStyle = '#6f9a6c'; x.beginPath(); x.ellipse(128, 56, 30, 36, 0, 0, 7); x.fill(); x.fillStyle = '#dbe6c8'; x.font = '700 50px Rajdhani, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('$', 128, 59);
+  x.fillStyle = '#3f6b43'; x.font = '700 26px Rajdhani, sans-serif'; for (const [a, b] of [[42, 34], [214, 34], [42, 80], [214, 80]]) x.fillText('100', a, b);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+let BILL = null;
+function bills(list) { // banknoty: lekko wygięte kartki
+  BILL ||= new THREE.MeshStandardMaterial({ map: billTexture(), side: THREE.DoubleSide, roughness: 0.75 }); const g = new THREE.Group();
+  for (const q of list) { const p = new THREE.PlaneGeometry(0.17, 0.075, 8, 1), a = p.attributes.position; for (let i = 0; i < a.count; i++) a.setZ(i, Math.sin(a.getX(i) * 18 + q.b) * 0.014 + a.getX(i) ** 2 * q.k); p.computeVertexNormals(); const m = new THREE.Mesh(p, BILL); m.position.copy(q.p); m.rotation.set(...q.r); m.castShadow = true; g.add(m); }
+  return g;
 }
 
 let W = null;
@@ -79,98 +135,141 @@ function world() {
   const scene = new THREE.Scene(), map = generateMap(), w = buildWorld(map, 'thieves'); scene.add(w.root); w.sky.visible = false;
   w.root.traverse((o) => { if (o.isSprite) o.visible = false; for (const m of [].concat(o.material || [])) if (!m.userData.noc && m.customProgramCacheKey) { m.userData.noc = true; nightFacade(m); }; if (o.geometry?.type === 'RingGeometry') o.visible = false; });
   w.root.traverse((o) => { if (o.isSprite) o.userData.off = true; });
-  scene.fog = new THREE.FogExp2(HAZE, 0.0062); const sky = nightSky(); scene.add(sky);
-  const env = makeEnvironment(R); scene.environment = env.texture;
+  scene.fog = new THREE.Fog(HAZE, 40, 300); const sky = nightSky(); scene.add(sky);
+  const env = makeEnvironment(R); scene.userData.env = env.texture;
   // głowice latarni z siatek instancji (jarzą się i dają światło)
-  const lamps = [], m4 = new THREE.Matrix4(); w.root.updateMatrixWorld(true);
-  w.root.traverse((o) => { if (!o.isInstancedMesh) return; o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; if (Math.abs(b.max.y - 6.98) > 0.12 || b.max.z < 2 || b.max.z > 2.6) return;
-    for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); m4.premultiply(o.matrixWorld); lamps.push(new THREE.Vector3(0, 6.8, 1.95).applyMatrix4(m4)); } });
+  const lamps = [], m4 = new THREE.Matrix4(), near = (a, b) => Math.abs(a - b) < 0.12; w.root.updateMatrixWorld(true);
+  w.root.traverse((o) => { if (!o.isInstancedMesh) return; o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; if (!(near(b.max.y, 7.03) && near(b.max.z, 2.22)) && !(near(b.max.y, 8.23) && near(b.max.z, 2.72))) return;
+    for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); m4.premultiply(o.matrixWorld); const v = new THREE.Vector3(0, b.max.y - 0.25, b.max.z - 0.3).applyMatrix4(m4); if (!lamps.some((l) => l.distanceTo(v) < 0.6)) lamps.push(v); } });
   RAIN.value = 0;
-  return (W = { scene, map, w, sky, lamps });
+  return (W = { scene, map, w, sky, lamps, env: env.texture });
 }
 const sprite = (color, size, k = 1) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: C(color).multiplyScalar(k), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); s.scale.setScalar(size); return s; };
 
 // ---------------------------------------------------------------- ujęcia (x – w prawo, z – w głąb od kamery)
 window.SHOTS = {
-  // Skołyszyn, śródmieście: złodziej ucieka w stronę kamery, za nim policja i śmigłowiec
-  poscig: { at: [-156, -606], cam: [0.1, 0.72, 0], look: [0.35, 2.25, -14], fov: 45, moon: [-0.035, 0.40, -1],
+  // śródmieście: złodziej ucieka z torbą łupu w stronę kamery, za nim policja i śmigłowiec
+  poscig: { at: [-156, -606], cam: [0.1, 0.62, 0], look: [0.35, 2.12, -14], fov: 45, moon: [-0.035, 0.40, -1], env: [0.6, 1.6, -8],
     chars: [
-      { m: 'thieves', x: 1.85, z: -3.7, yaw: 0.5, t: 0.42, lean: 0.14, gun: 'crowbar', key: 1 },
-      { m: 'police', x: -0.45, z: -6.0, yaw: 0.5, t: 0.4, lean: 0.14, key: 1 },
-      { m: 'police', x: -1.75, z: -11.5, yaw: 0.2, t: 0.24, key: 1 }, { m: 'police', x: 4.4, z: -17, yaw: 0, t: 0.4 } ],
-    cars: [{ v: 'p_sedan', x: 1.7, z: -11.6, yaw: -0.42, siren: 1 }, { v: 'p_suv', x: -3.3, z: -21, yaw: 0.1, siren: 2 }, { v: 't_getaway', x: 4.2, z: -29, yaw: Math.PI }],
-    heli: { x: 3.4, y: 11.2, z: -27, yaw: -0.95, to: [8.5, 0, -12] } },
+      { m: 'thieves', x: 1.85, z: -3.9, yaw: 0.5, t: 0.42, lean: 0.14, gun: 'crowbar', key: 1.5, bag: 1 },
+      { m: 'police', x: -0.55, z: -6.2, yaw: 0.42, t: 0.4, lean: 0.14, key: 1 },
+      { m: 'police', x: -2.0, z: -10.6, yaw: 0.25, t: 0.16, gun: 'baton', key: 0.8 }, { m: 'police', x: 4.6, z: -15, yaw: -0.1, t: 0.55, key: 0.6 } ],
+    cars: [{ v: 'p_sedan', x: 1.6, z: -11.8, yaw: -0.42, steer: 0.3, siren: 1 }, { v: 'p_suv', x: -3.6, z: -20, yaw: 0.12, siren: 2 }, { v: 't_getaway', x: 4.2, z: -34, yaw: Math.PI }],
+    heli: { x: 3.4, y: 11.2, z: -27, yaw: -0.95, to: [7.2, 0, -10] } },
   // druga ulica: środek zostaje spokojny, bo stoi na nim okno lobby
-  lobby: { at: [-104, -658], cam: [0, 0.9, 0], look: [0, 2.7, -14], fov: 52, moon: [-0.09, 0.47, -1],
-    chars: [{ m: 'thieves', x: 3.5, z: -5.2, yaw: 0.8, t: 0.56, key: 1 }, { m: 'skory', x: 1.4, z: -8.6, yaw: 0.5, t: 0.24, gun: 'crowbar', key: 1 }, { m: 'police', x: -1.9, z: -8.2, yaw: 0.35, t: 0.42, key: 1 }],
-    cars: [{ v: 'p_sedan', x: -2.5, z: -12.5, yaw: 0.42, siren: 1 }, { v: 'p_fiesta', x: 2.6, z: -18, yaw: -0.25, siren: 2 }],
+  lobby: { at: [-104, -658], cam: [0, 0.8, 0], look: [0, 2.6, -14], fov: 52, moon: [-0.09, 0.47, -1], env: [0, 1.6, -9],
+    chars: [{ m: 'thieves', x: 3.2, z: -5.6, yaw: 0.7, t: 0.56, key: 1.4, bag: 1 }, { m: 'skory', x: 1.4, z: -8.6, yaw: 0.5, t: 0.24, gun: 'crowbar', key: 1 }, { m: 'police', x: -1.9, z: -8.2, yaw: 0.35, t: 0.42, key: 1 }],
+    cars: [{ v: 'p_sedan', x: -2.5, z: -12.5, yaw: 0.42, steer: -0.25, siren: 1 }, { v: 'p_fiesta', x: 2.6, z: -18, yaw: -0.25, siren: 2 }],
     heli: { x: 5, y: 12.2, z: -27, yaw: -0.8, to: [7, 0, -11] } },
 };
+// Ostatni szlif: tło lekko miękkie, chłodne cienie i ciepłe światła, winieta, drobne ziarno.
+const DOF = { uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uNF: { value: new THREE.Vector2() }, uAsp: { value: 1 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform vec2 uNF; uniform float uAsp; varying vec2 vUv;
+  float z(vec2 p) { float d = texture2D(tDepth, p).x; return uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)); }
+  float coc(float d) { return 0.0016 * smoothstep(13.0, 45.0, d); }
+  void main() { float r = coc(z(vUv)); vec3 c = texture2D(tDiffuse, vUv).rgb; float w = 1.0;
+    if (r > 0.0001) for (int i = 1; i < 40; i++) { float a = float(i) * 2.39996, q = sqrt(float(i) / 40.0); vec2 p = vUv + vec2(cos(a), sin(a) * uAsp) * q * r; float k = step(q * r, coc(z(p)) + 0.0001); c += min(texture2D(tDiffuse, p).rgb, vec3(12.0)) * k; w += k; }
+    gl_FragColor = vec4(c / w, 1.0); }` };
+const GRADE = { uniforms: { tDiffuse: { value: null } }, vertexShader: DOF.vertexShader,
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+  void main() { vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c = mix(vec3(l), c, 1.06); c = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
+    c += vec3(-0.004, 0.004, 0.016) * (1.0 - smoothstep(0.0, 0.35, l)); c *= mix(vec3(1.0), vec3(1.03, 1.0, 0.95), smoothstep(0.45, 0.95, l));
+    vec2 q = vUv - vec2(0.55, 0.5); c *= 1.0 - 0.55 * smoothstep(0.28, 0.85, length(q * vec2(1.05, 0.9)));
+    c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.014; gl_FragColor = vec4(c, 1.0); }` };
+
 let extra = null, comp = null, wet = null;
 window.shot = (name = 'poscig', siren = 'blue', w = innerWidth, h = innerHeight, dpr = devicePixelRatio) => {
-  const S = SHOTS[name], { scene, map, w: wd, sky, lamps } = world();
+  const S = SHOTS[name], { scene, map, w: wd, sky, lamps, env } = world();
   if (extra) scene.remove(extra); if (wet) { scene.remove(wet); wet.dispose(); }
   extra = new THREE.Group(); scene.add(extra);
   const [ox, oz] = S.at, oy = S.y ?? map.towns[0].plateau, P = (x, y, z) => new THREE.Vector3(ox + x, oy + y, oz + z);
-  const cam = new THREE.PerspectiveCamera(S.fov, w / h, 0.08, 1500); cam.position.copy(P(...S.cam)); cam.lookAt(P(...S.look)); cam.updateMatrixWorld(true);
-  wd.culler.setPreset({ ...presetFor('high'), detailDist: 260, propDist: 600 }); wd.culler.update(cam.position);
+  const cam = new THREE.PerspectiveCamera(S.fov, w / h, 0.3, 1500); cam.position.copy(P(...S.cam)); cam.lookAt(P(...S.look)); cam.updateMatrixWorld(true);
+  wd.culler.setPreset({ ...presetFor('high'), detailDist: 330, propDist: 600 }); wd.culler.update(cam.position);
   wd.root.traverse((o) => { if (o.userData.off) o.visible = false; });
   sky.position.copy(cam.position); sky.material.uniforms.uMoon.value.set(...S.moon).normalize();
-  scene.environmentIntensity = 0.02;
-  extra.add(new THREE.HemisphereLight(0x5f7fc8, 0x1a1a24, 0.22));
-  const moon = new THREE.DirectionalLight(0x8fb0ff, 0.4); moon.position.copy(P(14, 26, -30)); moon.target.position.copy(P(0, 0, -12)); moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); Object.assign(moon.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 90 }); moon.shadow.normalBias = 0.04; extra.add(moon, moon.target);
-  // latarnie
+  scene.environment = env; scene.environmentIntensity = 0.02;
+  extra.add(new THREE.HemisphereLight(0x5f7fc8, 0x1a1a24, 0.2));
+  const moon = new THREE.DirectionalLight(0x8fb0ff, 0.55); moon.position.copy(P(14, 26, -30)); moon.target.position.copy(P(0, 0, -12)); moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); Object.assign(moon.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 90 }); moon.shadow.normalBias = 0.04; extra.add(moon, moon.target);
+  // latarnie: klosz, miękka poświata i stożek światła w wilgotnym powietrzu
   const near = lamps.filter((l) => l.z < cam.position.z + 6).sort((a, b) => a.distanceTo(cam.position) - b.distanceTo(cam.position));
-  near.slice(0, 40).forEach((l, i) => { const g = sprite(0xffa64d, 2.6, 0.9); g.position.copy(l); extra.add(g); const g2 = sprite(0xffe2b0, 0.75, 2.2); g2.position.copy(l); extra.add(g2);
-    if (i < 12) { const p = new THREE.SpotLight(0xffab5c, 95, 26, 1.12, 0.8, 1.7); p.position.copy(l); p.target.position.copy(l).setY(0); extra.add(p, p.target); } });
+  near.slice(0, 40).forEach((l, i) => { const g = sprite(0xff9a40, 3.4, 0.55); g.position.copy(l); extra.add(g); const g2 = sprite(0xffe0ac, 0.8, 3); g2.position.copy(l); extra.add(g2);
+    if (l.distanceTo(cam.position) > 9) extra.add(beam(l, l.clone().setY(oy), 0.2, 3.6, 0xffa45a, 0.05, 1.6, 1.3));
+    if (i < 12) { const p = new THREE.SpotLight(0xffa556, 80, 26, 1.12, 0.9, 1.7); p.position.copy(l); p.target.position.copy(l).setY(0); extra.add(p, p.target); } });
   // pojazdy
   const BLUE = 0x1f5bff, RED = 0xff2036, flip = siren !== 'blue'; // drugi radiowóz błyska na przemian z pierwszym
   for (const c of S.cars) {
     const def = VEHICLE_BY_ID[c.v], o = buildVehicle(def); o.position.copy(P(c.x, 0, c.z)); o.rotation.y = c.yaw; for (const f of o.userData.frontWheels) f.rotation.y = c.steer || 0; extra.add(o); o.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(o.userData.body), top = box.max.y - oy, L = def.size?.l || 4.4, loc = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(o.matrixWorld);
-    if (c.yaw < 2) for (const s of [-1, 1]) { // reflektory
-      const hp = loc(s * 0.68, 0.72, L / 2 - 0.02); for (const [z, k] of [[1.15, 0.55], [0.34, 3]]) { const g = sprite(0xdfeaff, z, k); g.position.copy(hp); extra.add(g); }
-      const sl = new THREE.SpotLight(0xdbe7ff, 22, 30, 0.42, 0.75, 1.6); sl.position.copy(hp); sl.target.position.copy(loc(s * 0.9, 0.0, L / 2 + 9)); extra.add(sl, sl.target);
+    if (c.yaw < 2) for (const s of [-1, 1]) { // reflektory: jasny punkt, cienka smuga i snop
+      const hp = loc(s * 0.68, 0.72, L / 2 + 0.02); for (const [z, k] of [[1.5, 0.5], [0.4, 3]]) { const g = sprite(0xdfeaff, z, k); g.position.copy(hp); extra.add(g); }
+      const fl = sprite(0xa8c4ff, 1, 0.55); fl.scale.set(3.4, 0.09, 1); fl.position.copy(hp); extra.add(fl);
+      extra.add(beam(hp, loc(s * 1.3, 0.05, L / 2 + 7), 0.08, 1.0, 0xcfdcff, 0.10, 1.6, 1.8));
+      const sl = new THREE.SpotLight(0xdbe7ff, 26, 30, 0.42, 0.75, 1.6); sl.position.copy(hp); sl.target.position.copy(loc(s * 0.9, 0.0, L / 2 + 9)); extra.add(sl, sl.target);
     }
     if (c.siren) {
       const isRed = flip !== (c.siren === 2), on = isRed ? RED : BLUE;
       for (const q of o.userData.lights) q.m.emissiveIntensity = q.red === isRed ? 6 : 0.2;
-      const s = isRed ? -1 : 1, lp = loc(s * 0.36, top - 0.02, 0); for (const [z, k] of [[4.2, 0.3], [1.3, 1.1], [0.42, 3.5]]) { const g = sprite(on, z, k); g.position.copy(lp); extra.add(g); }
-      const pl = new THREE.PointLight(on, isRed ? 30 : 58, 34, 1.7); pl.position.copy(lp).add(new THREE.Vector3(0, 0.75, 0)); extra.add(pl);
+      const s = isRed ? -1 : 1, lp = loc(s * 0.36, top - 0.02, 0); for (const [z, k] of [[5.5, 0.32], [1.4, 0.9], [0.45, 3]]) { const g = sprite(on, z, k); g.position.copy(lp); extra.add(g); }
+      const fl = sprite(on, 1, 1.1); fl.scale.set(6.5, 0.12, 1); fl.position.copy(lp); extra.add(fl);
+      const pl = new THREE.PointLight(on, isRed ? 34 : 60, 36, 1.7); pl.position.copy(lp).add(new THREE.Vector3(0, 1.3, 0)); extra.add(pl);
     }
   }
-  // postacie w biegu
+  // postacie w biegu; światło z przodu i kolorowy kontur od strony syren
+  const R1 = rnd(77), wp = new THREE.Vector3(), drops = [];
   for (const c of S.chars) {
     const o = buildCharacter(c.m, { seed: c.seed ?? 0 }); if (c.gun) setCharacterWeapon(o, c.gun);
     for (let i = 0; i < 40; i++) animateCharacter(o, 0.05, { speed: 6.6, reload: -1 }); animateCharacter(o, c.t, { speed: 6.6, reload: -1 });
-    o.position.copy(P(c.x, 0.06, c.z)); o.rotation.y = c.yaw; o.rotation.x = c.lean ?? 0.1; o.rotation.order = 'YXZ'; extra.add(o);
-    if (c.key) { const k = new THREE.SpotLight(0xbfd2ff, 34, 9, 0.5, 1, 1.6); k.position.copy(P(c.x - 2.6, 3.4, c.z + 3.6)); k.target.position.copy(P(c.x, 1.1, c.z)); extra.add(k, k.target); }
+    o.position.copy(P(c.x, 0.06, c.z)); o.rotation.y = c.yaw; o.rotation.x = c.lean ?? 0.1; o.rotation.order = 'YXZ'; extra.add(o); o.updateMatrixWorld(true);
+    o.traverse((q) => { if (q.isMesh) q.castShadow = true; });
+    if (c.key) {
+      const k = new THREE.SpotLight(0xcfdcff, 30 * c.key, 9, 0.5, 1, 1.6); k.position.copy(P(c.x - 2.2, 2.9, c.z + 3.8)); k.target.position.copy(P(c.x, 1.15, c.z)); extra.add(k, k.target);
+      for (const [sx, red] of [[-1, !flip], [1, flip]]) { const rl = new THREE.SpotLight(red ? 0xff3350 : 0x3d74ff, 38 * c.key, 7, 0.55, 1, 1.5); rl.position.copy(P(c.x + sx * 2.3, 2.7, c.z - 2.6)); rl.target.position.copy(P(c.x, 1.2, c.z)); extra.add(rl, rl.target); }
+    }
+    for (const f of ['L', 'R']) { const n = o.getObjectByName('Foot_' + f) || o.getObjectByName('foot' + f); if (!n) continue; n.getWorldPosition(wp); if (wp.y - oy > 0.32) continue; // rozbryzgi spod buta, który jest na ziemi
+      for (let i = 0; i < 240; i++) { const a = R1() * 6.283, v = R1(); drops.push([wp.x + Math.cos(a) * (0.08 + v * 0.42), oy + 0.08 + Math.sin(R1() * 3.14) * 0.26 * (1 - v * 0.5), wp.z + Math.sin(a) * (0.08 + v * 0.42), 0.0018 + 0.0045 * R1() ** 2]); } }
+    if (c.bag) { // sportowa torba z łupem i gubione banknoty
+      const hand = o.getObjectByName('Hand_L'); hand.getWorldPosition(wp); const g = new THREE.Group(), cloth = new THREE.MeshStandardMaterial({ color: 0x23272f, roughness: 0.9 }), strap = new THREE.MeshStandardMaterial({ color: 0x9a7a3c, roughness: 0.8 });
+      const body = new THREE.CapsuleGeometry(0.14, 0.42, 10, 28).rotateX(Math.PI / 2), pa = body.attributes.position; for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), q = 1 + 0.05 * Math.sin(z * 34 + y * 9) + 0.03 * Math.sin(x * 41 + z * 13); pa.setXYZ(i, x * q * 1.05, Math.max(y * q, -0.125), z); } body.computeVertexNormals();
+      g.add(new THREE.Mesh(body, cloth)); for (const z of [-0.12, 0.12]) g.add(new THREE.Mesh(new THREE.TorusGeometry(0.152, 0.012, 8, 40).scale(1.02, 0.97, 2.2).translate(0, 0, z), strap));
+      for (const x of [-0.05, 0.05]) { const t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[x * 2.2, 0.12, -0.12], [x, 0.25, -0.07], [0, 0.3, 0], [x, 0.25, 0.07], [x * 2.2, 0.12, 0.12]].map((q) => new THREE.Vector3(...q))), 24, 0.011, 8); g.add(new THREE.Mesh(t, strap)); }
+      const inBag = []; for (let i = 0; i < 9; i++) inBag.push({ p: new THREE.Vector3((R1() - 0.5) * 0.1, 0.15 + R1() * 0.05, (R1() - 0.5) * 0.3), r: [R1() * 1.2 - 0.6, R1() * 3, 1.1 + R1() * 0.8], b: R1() * 6, k: 1 }); g.add(bills(inBag));
+      g.traverse((q) => { q.castShadow = true; }); g.position.copy(wp).add(new THREE.Vector3(0, -0.27, 0)); g.rotation.set(0.1, c.yaw + 1.0, 0.1); g.scale.setScalar(0.85); extra.add(g);
+      const fly = [], back = new THREE.Vector3(-Math.sin(c.yaw), 0, -Math.cos(c.yaw)); for (let i = 0; i < 26; i++) { const d = 0.3 + 3.6 * R1() ** 1.2; fly.push({ p: wp.clone().addScaledVector(back, d).add(new THREE.Vector3((R1() - 0.5) * (0.3 + d * 0.35), -0.25 + (R1() - 0.35) * (0.35 + d * 0.32), (R1() - 0.5) * 0.4)), r: [R1() * 6.28, R1() * 6.28, R1() * 6.28], b: R1() * 6, k: 1.5 * (R1() - 0.5) }); }
+      extra.add(bills(fly.filter((q) => q.p.y > oy + 0.1)));
+    }
   }
+  const dg = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 5), new THREE.MeshBasicMaterial({ color: C(0xaebfe6), transparent: true, opacity: 0.6, depthWrite: false }), drops.length || 1), dm = new THREE.Matrix4(); drops.forEach(([x, y, z, r], i) => dg.setMatrixAt(i, dm.makeScale(r * 0.7, r * 1.4, r * 0.7).setPosition(x, y, z))); dg.count = drops.length; dg.userData.glow = true; dg.frustumCulled = false; extra.add(dg);
   // śmigłowiec z reflektorem
   if (S.heli) {
     const o = buildVehicle(VEHICLE_BY_ID.p_heli); o.position.copy(P(S.heli.x, S.heli.y, S.heli.z)); o.rotation.set(0.12, S.heli.yaw, 0.1); o.userData.shadow.visible = false; if (o.userData.rotor) o.userData.rotor.rotation.y = 0.7; extra.add(o); o.updateMatrixWorld(true);
-    const a = new THREE.Vector3(0, 0.55, 2.0).applyMatrix4(o.matrixWorld), b = P(...S.heli.to), len = a.distanceTo(b), g = new THREE.CylinderGeometry(0.12, len * 0.16, len, 48, 1, true); g.translate(0, -len / 2, 0);
-    const beam = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uL: { value: len } },
-      vertexShader: 'varying float vT; varying vec3 vN, vV; uniform float uL; void main(){ vT = -position.y / uL; vec4 m = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -m.xyz; gl_Position = projectionMatrix * m; }',
-      fragmentShader: 'varying float vT; varying vec3 vN, vV; void main(){ float f = pow(abs(dot(normalize(vN), normalize(vV))), 2.2); gl_FragColor = vec4(vec3(0.62, 0.74, 1.0) * f * 0.34 * pow(1.0 - vT, 1.5), 1.0); }' }));
-    beam.position.copy(a); beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), b.clone().sub(a).normalize()); extra.add(beam);
-    for (const [z, k] of [[2.6, 0.6], [0.7, 4]]) { const s = sprite(0xdce8ff, z, k); s.position.copy(a); extra.add(s); }
+    const a = new THREE.Vector3(0, 0.55, 2.0).applyMatrix4(o.matrixWorld), b = P(...S.heli.to), len = a.distanceTo(b); extra.add(beam(a, b, 0.12, len * 0.15, 0x9ebdff, 0.42, 2.0, 1.3), beam(a, b, 0.06, len * 0.07, 0xcfe0ff, 0.30, 1.6, 1.5));
+    for (const [z, k] of [[3.4, 0.6], [0.8, 4]]) { const s = sprite(0xdce8ff, z, k); s.position.copy(a); extra.add(s); }
     const sl = new THREE.SpotLight(0xd8e6ff, 700, 70, 0.17, 0.55, 1.5); sl.position.copy(a); sl.target.position.copy(b); sl.castShadow = true; sl.shadow.mapSize.set(1024, 1024); extra.add(sl, sl.target);
-    const nav = sprite(flip ? RED : BLUE, 1.6, 2); nav.position.set(0, 0.2, -1).applyMatrix4(o.matrixWorld); extra.add(nav);
+    const hk = new THREE.SpotLight(0x9db8ff, 110, 40, 0.3, 1, 1.5); hk.position.copy(P(S.heli.x - 7, S.heli.y - 6, S.heli.z + 12)); hk.target.position.copy(o.position); extra.add(hk, hk.target);
+    const nav = sprite(flip ? RED : BLUE, 1.8, 1.6); nav.position.set(0, 0.2, -1).applyMatrix4(o.matrixWorld); extra.add(nav);
   }
+  R.setPixelRatio(dpr); R.setSize(w, h); R.toneMappingExposure = S.exp ?? 1.2; R.setClearColor(0, 1);
+  // otoczenie z tej samej ulicy: lakier, szyby i ubrania odbijają prawdziwe światła zamiast czerni
+  const cube = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(0.4, 900, cube); cc.position.copy(P(...S.env));
+  cc.update(R, scene); const pm = new THREE.PMREMGenerator(R), er = pm.fromCubemap(cube.texture); scene.environment = er.texture; scene.environmentIntensity = S.envK ?? 0.5;
   // odbicia w mokrej jezdni
   wet = new Reflector(new THREE.PlaneGeometry(420, 420), { textureWidth: Math.round(w * dpr), textureHeight: Math.round(h * dpr), clipBias: 0.02, shader: WET, multisample: 4 });
-  wet.material.uniforms.uNoise.value = noiseTexture(); wet.material.uniforms.uK.value = S.wet ?? 1.25; wet.material.transparent = true; wet.material.blending = THREE.AdditiveBlending; wet.material.depthWrite = false; wet.material.toneMapped = false;
+  wet.material.uniforms.uNoise.value = noiseTexture(); wet.material.uniforms.uK.value = S.wet ?? 1.25; wet.material.transparent = true; wet.material.blending = THREE.AdditiveBlending; wet.material.depthWrite = false; wet.material.toneMapped = false; wet.userData.glow = true;
   wet.rotation.x = -Math.PI / 2; wet.position.set(ox, oy + 0.07, oz); scene.add(wet);
-  R.setPixelRatio(dpr); R.setSize(w, h); R.toneMappingExposure = S.exp ?? 1.25; R.setClearColor(0, 1);
-  comp?.dispose(); comp = new EffectComposer(R, new THREE.WebGLRenderTarget(w * dpr, h * dpr, { type: THREE.HalfFloatType, samples: 4 }));
-  comp.addPass(new RenderPass(scene, cam)); comp.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.2, 0.6, 1.0)); comp.addPass(new OutputPass()); comp.render();
+  comp?.dispose(); const W2 = w * dpr, H2 = h * dpr; comp = new EffectComposer(R, new THREE.WebGLRenderTarget(W2, H2, { type: THREE.HalfFloatType, samples: 4 })); comp.setPixelRatio(1); comp.setSize(W2, H2);
+  comp.addPass(new RenderPass(scene, cam));
+  const ao = new GTAOPass(scene, cam, W2, H2); ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.2, thickness: 1, scale: 1.25, samples: 16, screenSpaceRadius: false }); ao.blendIntensity = 0.9;
+  ao._overrideVisibility = function () { scene.traverse((o) => { if (isGlow(o) && o.visible) { o.visible = false; this._visibilityCache.push(o); } }); }; comp.addPass(ao);
+  const dof = new ShaderPass(DOF); dof.uniforms.tDepth.value = ao.normalRenderTarget.depthTexture; dof.uniforms.uNF.value.set(cam.near, cam.far); dof.uniforms.uAsp.value = w / h; comp.addPass(dof);
+  comp.addPass(new UnrealBloomPass(new THREE.Vector2(W2, H2), S.bloom ?? 0.28, 0.7, 0.95)); comp.addPass(new OutputPass()); comp.addPass(new ShaderPass(GRADE)); comp.render();
+  ao.dispose(); cube.dispose(); er.dispose(); pm.dispose();
   return { lamps: lamps.length, tris: R.info.render.triangles };
 };
 // Portrety do lobby: postać z gry na przezroczystym tle, oświetlona kolorem drużyny.
 window.portrait = (m, color, { gun = null, yaw = 0.35, w = 420, h = 520, dpr = 2, y = 1.42, d = 2.1, seed = 0, st = {} } = {}) => {
   const s = new THREE.Scene(), o = buildCharacter(m, { seed }); if (gun) setCharacterWeapon(o, gun);
-  s.environment = world().scene.environment; s.environmentIntensity = 0.22;
+  s.environment = world().env; s.environmentIntensity = 0.22;
   for (let i = 0; i < 40; i++) animateCharacter(o, 0.05, { speed: 0, reload: -1, ...st }); o.rotation.y = yaw; s.add(o);
   const L = (c, i, x, yy, z) => { const l = new THREE.DirectionalLight(c, i); l.position.set(x, yy, z); s.add(l); };
   L(0xffffff, 1.7, 1.2, 2.6, 3); L(color, 7, -3, 2.2, -1.6); L(color, 5, 3, 2.4, -2.2); s.add(new THREE.HemisphereLight(0x9db4e0, 0x10131c, 0.5));
