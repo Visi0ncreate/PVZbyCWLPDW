@@ -47,11 +47,7 @@ body[data-screen="menu"] #rail, body[data-screen="lobby"] #rail { display: flex;
 .rail-menu, .rail-lobby { display: none; flex-direction: column; gap: clamp(14px, 3vh, 28px); }
 body[data-screen="menu"] .rail-menu, body[data-screen="lobby"] .rail-lobby { display: flex; }
 .logo { animation: heroIn .6s ease-out both; }
-.crest { display: block; height: clamp(58px, 11vh, 108px); margin-bottom: 10px; filter: drop-shadow(-8px 0 16px rgba(47, 123, 255, .55)) drop-shadow(8px 0 16px rgba(255, 45, 69, .45)); }
-.logo h1 { font-size: clamp(34px, 3.5vw, 52px); line-height: .9; letter-spacing: 0; margin: 0; }
-.logo h1 span { display: block; } .logo h1 .pol { color: #fff; text-shadow: 0 0 22px rgba(47, 123, 255, .95); } .logo h1 .thf { color: #fff; text-shadow: 0 0 22px rgba(255, 45, 69, .95); }
-.logo h1 small { display: block; font-size: .46em; color: var(--gold); line-height: 1; margin: -.05em 0 .1em; }
-.edition { display: flex; align-items: center; gap: 10px; margin: 8px 0 0; font: italic 700 19px/1 var(--head); color: var(--gold); } .edition::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--gold), transparent); opacity: .6; }
+#rail > .logo { width: calc(var(--rail) - 34px); } .logo h1 { margin: 0; line-height: 0; } .logo img { display: block; width: 100%; height: auto; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .55)); }
 .nick { margin: 0; } .nick > span:first-child { display: block; font: 600 15px var(--head); letter-spacing: .6px; margin-bottom: 5px; color: var(--muted); }
 .nick-in { position: relative; display: block; } .nick-in .ic { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--pol); font-size: 17px; }
 .nick-in input { margin: 0; padding-left: 44px; font-weight: 700; font-size: 17px; }
@@ -180,18 +176,17 @@ body.settings-open #menu .panel, body.settings-open #lobby .panel { visibility: 
 #toasts { z-index: 60; } #conn { z-index: 61; }
 
 /* ---------- wczytywanie ---------- */
-.ld-logo { font-family: var(--head); font-style: italic; text-transform: uppercase; letter-spacing: 0; } .ld-logo .pol, .ld-logo .thf { color: #fff; } .ld-logo .pol { text-shadow: 0 0 24px var(--blue); } .ld-logo .thf { text-shadow: 0 0 24px var(--red); } .ld-logo small { color: var(--gold); }
 #ldPct { font-family: var(--head); } #ldStage { font: 600 22px var(--head); letter-spacing: 1px; text-transform: none; } .ld-lights i { animation-duration: 2.8s; } .ld-tip b { font-family: var(--head); letter-spacing: .5px; color: var(--gold); } #ldTip { font-size: 15px; }
 
 /* ---------- duże ekrany (Full HD i więcej): okna trochę większe ---------- */
 @media (min-width: 1800px) and (min-height: 940px) { .lobby-panel, .join-panel, .set-panel, .rail-menu, .rail-lobby { zoom: 1.13; } .lobby-panel { max-height: calc((100vh - 28px) / 1.13); } .set-panel { max-height: calc((100vh - 40px) / 1.13); } #rail > .rail-menu, #rail > .rail-lobby { width: calc((var(--rail) - 74px) / 1.13); } }
 
 /* ---------- mniejsze ekrany ---------- */
-@media (max-height: 820px) { .mode-desc { font-size: 13px; line-height: 1.28; } .mode-card { padding: 10px 14px; } .crest { height: 62px; } .nav { gap: 7px; } #lobbyChatLog { max-height: 44px; } .team-col { min-height: 170px; } }
+@media (max-height: 820px) { .mode-desc { font-size: 13px; line-height: 1.28; } .mode-card { padding: 10px 14px; } .nav { gap: 7px; } #lobbyChatLog { max-height: 44px; } .team-col { min-height: 170px; } }
 @media (max-width: 1180px) { .mode-card { grid-template-columns: 1fr; } .mode-card > .ic { display: none; } .mode-no, .mode-card b, .mode-desc { grid-column: 1; } .lobby-panel { padding-inline: 26px; } }
 @media (max-width: 900px) {
   body[data-screen="menu"], body[data-screen="lobby"] { overflow: auto; }
-  #rail { position: relative; width: 100%; clip-path: none; padding: 20px; bottom: auto; } #rail::after { display: none; } #rail > div { width: 100%; } body[data-screen="lobby"] .logo { display: none; }
+  #rail { position: relative; width: 100%; clip-path: none; padding: 20px; bottom: auto; } #rail::after { display: none; } #rail > div { width: 100%; } #rail > .logo { width: min(100%, 380px); } body[data-screen="lobby"] .logo { display: none; }
   #menu.screen, #lobby.screen { position: relative; left: 0; inset: auto; padding: 18px; } .lobby-panel { max-height: none; }
   body[data-screen] #settingsModal { left: 0; background: rgba(4, 6, 15, .9); z-index: 46; padding: 12px; } .set-row { grid-template-columns: 1fr 64px; } .set-row .set-label { grid-column: 1 / 3; } .set-btns, .set-seg { grid-column: 1 / 3; } .set-check .set-label { grid-column: 1; }
   .modes, .teams, .lobby-foot { grid-template-columns: 1fr; } .team-col { min-height: 0; } .join-row { grid-template-columns: 1fr auto; } .join-row .btn { grid-column: 1 / 3; } .set-tabs { flex-wrap: wrap; } .set-tabs button { flex: 1 0 40%; }

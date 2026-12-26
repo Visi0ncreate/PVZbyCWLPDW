@@ -1,4 +1,4 @@
-# PVZ – Policja vs Złodzieje
+# Crowbarons
 
 Multiplayerowa gra w przeglądarce: **Three.js + Node.js + WebSocket + HTML**.
 Dwie drużyny: złodzieje okradają lombardy i sklepy w miasteczkach, policja ich ściga, zatrzymuje i zamyka w areszcie. Runda trwa domyślnie 30 minut, a host może ustawić w lobby od 1 do 120.
@@ -482,6 +482,13 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Przewrót [Q]:** 0,75 s w stronę ruchu (z miejsca do przodu, przy S w tył), z niską sylwetką. W trakcie nie da się strzelać, bić ani skakać. Nie działa w wodzie, w powietrzu, na drabinie ani z ładunkiem. W domku przy misji Kombajn hałasuje jak skok.
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
+
+### Nowości v91 – Crowbarons
+
+- **Nowa nazwa gry: Crowbarons** – w tytule strony, na billboardzie, lotniach i lotnisku. Adres gry, repozytorium i klucze zapisu ustawień (`pvz_*`) zostają stare, żeby nikt nie stracił ustawień.
+- **Nowe logo** (`client/img/logo.webp`) w menu, w lobby i na ekranie wczytywania oraz ikona karty przeglądarki (`client/img/favicon.png`).
+- **Nazwy miast** nie unoszą się już nad miastami. Zostają na mapie pod M, na minimapie i na znakach drogowych.
+- Testy: `tests/v91-crowbarons.test.js`.
 
 ### Nowości v91 – biel bez prześwietlenia
 
