@@ -140,7 +140,7 @@ export class JewelerClient {
     const add = (m) => { const q = m.clone(); o.add(q); return q; };
     add(G.base);
     const glass = G.glass.map(add), shards = add(G.shards), loot = add(G.loot[c.kind] ||= caseLoot(c.kind));
-    const tag = textSprite(`${EMO[c.kind] || '{diamenty}'} ${c.name}`, { size: 30, color: '#fde68a', bg: 'rgba(17,24,39,0.75)', scale: 0.17 });
+    const tag = textSprite(`${EMO[c.kind] || '{diamenty}'} ${c.name}`, { size: 30, color: '#f1e7bd', bg: 'rgba(21,24,31,0.75)', scale: 0.17 });
     tag.position.y = 1.6; o.add(tag);
     grp.add(o);
     this.crates[c.i] = { c, o, glass, shards, loot, tag, h: -1 };
@@ -301,7 +301,7 @@ export class JewelerClient {
     const rs = st.rs ? ` · nowy towar za ${Math.floor(st.rs / 60)}:${String(st.rs % 60).padStart(2, '0')}` : '';
     const where = f >= 0 ? `Jesteś: <b>${FLOOR_NAME[f]}</b>. ` : '';
     if (pol) return { title: st.al ? '{alarm} NAPAD NA JUBILERA' : '{diamenty} JUBILER „DIAMENT”', pct: broken / 24, html: `${where}Rozbite gabloty: ${broken}/24${rs}. ${st.al ? 'Złodzieje uciekają przez lasery na dach – po lotnie. Łap ich na piętrach albo pod wieżą!' : ''}` };
-    return { title: '{diamenty} NAPAD NA JUBILERA', pct: broken / 24, html: `${where}Gabloty: ${broken}/24 rozbite (łom ×${this.need}, potem [E])${rs}. Łup przy tobie: <b>${fmtM(this.lootValue())}</b> – sprzedasz go w lombardzie.<br>${st.al ? '<b style="color:#fca5a5">Policja wie o napadzie!</b> ' : 'Pierwsza rozbita gablota = alarm dla policji. '}Ucieczka: lasery na 3. i 4. piętrze → winda → lotnia z dachu.` };
+    return { title: '{diamenty} NAPAD NA JUBILERA', pct: broken / 24, html: `${where}Gabloty: ${broken}/24 rozbite (łom ×${this.need}, potem [E])${rs}. Łup przy tobie: <b>${fmtM(this.lootValue())}</b> – sprzedasz go w lombardzie.<br>${st.al ? '<b style="color:#e5b1b0">Policja wie o napadzie!</b> ' : 'Pierwsza rozbita gablota = alarm dla policji. '}Ucieczka: lasery na 3. i 4. piętrze → winda → lotnia z dachu.` };
   }
 
   drawMap(ctx, P, inView, upright, k, full, now, PIN = 15 * k) {

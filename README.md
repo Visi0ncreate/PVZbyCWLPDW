@@ -484,10 +484,17 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
-### Nowości v86 – mniej podobieństw do znanych marek
+### Nowości v86 – blade kolory interfejsu w grze
+
+- **Tylko w trakcie gry** kolory są wyblakłe: panel pieniędzy, zegar, paski, broń, komunikaty, prędkościomierz, laptop, okna sklepów i menu pod Esc. Zdrowie dalej jest czerwone, stamina żółta, obława fioletowa (najmniej wyblakła).
+- **Bez zmian** zostają menu, lobby, podsumowanie, mapa pod M, minimapa i ikony.
+- **Gdzie co jest:** HUD w `client/style.css`, laptop w `client/laptop.css`, okna i przyciski w `client/gra.css` (reguły `body.in-game`, ładowane po `menu.css`; ramka `ramka-gra.svg`). Ekipy mają dwa kolory w `CREWS`: `color` (lobby, mapa) i `pale` (HUD). Test: `tests/v86-kolory.test.js`.
+
+### Nowości v87 – mniej podobieństw do znanych marek
 - **Wicher:** zamiast dwóch wysokich „nerek” ma niski grill między lampami i osobny wlot w zderzaku. **Iskra:** zamiast dużego sześciokątnego grilla ma wąski, a pod nim większy wlot. Reszta nadwozi, osiągi i ceny bez zmian (`tools/cars/cars.mjs`).
 - **Ursus C-330** nazywa się teraz **Traktor Łysego** (po angielsku i na masce: Baldy's Tractor). Id w kodzie zostały (`l_ursus`).
 - **Dresy** mają dwa paski zamiast trzech: na rękawach, nogawkach i butach, w portrecie w lobby i na plakacie The Tracksuits. Z podeszwy butów zniknął znak producenta.
+- **Nowy Traktor Łysego:** prawdziwy model 3D zamiast brył: obła maska z chromowaną atrapą, odkryty silnik, błotniki wokół dużych kół, skórzany fotel na sprężynie i korona bossa na masce. Kierowca trzyma ręce na kierownicy, wersja policyjna ma pas i koguty na błotnikach. Statystyki i hitbox bez zmian. Model: `node tools/cars/tractor.mjs` → `client/models/car_traktor.glb`.
 
 ### Nowości v85 – dzień i noc
 
