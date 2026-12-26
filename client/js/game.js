@@ -31,7 +31,8 @@ import { smashOf } from '/shared/smash.js';
 import { bodyOf, hitBodies, keepOut, NPC_CAR_GAP, slideStep } from '/shared/collide.js';
 import { buildWorld, textSprite, SWAY_TIME } from './world.js';
 import { SKY_TIME, HORIZON, makeEnvironment } from './sky.js';
-import { Rain, RAIN, RAIN_HORIZON } from './rain.js';
+import { Rain, RAIN } from './rain.js';
+import { DAY, nightAt, setDaytime } from './daytime.js';
 import { rainAt } from '/shared/weather.js';
 import { GARAGE_R } from '/shared/bases.js';
 import { cellarRay, inCellar } from '/shared/rotex.js';
@@ -77,8 +78,6 @@ const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'], DELTA_M
 const ANIM_LOD = [[30, 0], [70, 1 / 30], [120, 1 / 15], [Infinity, 1 / 8]];
 const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; return 1 / 8; };
 
-const SUN_I = 1.3, ENV_I = 0.85, FOG_DRY = new THREE.Color(HORIZON), FOG_RAIN = new THREE.Color(RAIN_HORIZON); // v36: pogoda
-const HEMI = 1.62; // światło nieba (we wnętrzach trochę mocniejsze – słońce tam nie dochodzi)
 // klawisze, które przeglądarka bierze dla siebie (szukanie, menu, przewijanie) – przypisane do gry nie robią tam nic
 const BROWSER_KEYS = /^(F\d+|Slash|Quote|Backspace|Alt\w+|Arrow\w+|Page\w+|Home|End)$/;
 export class GameClient {
@@ -153,12 +152,13 @@ export class GameClient {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     $('view').innerHTML = ''; $('view').appendChild(r.domElement);
     const scene = this.scene = new THREE.Scene();
+    setDaytime(0.5); // mapa odbić powstaje raz, z nieba o zmierzchu; o porze dnia decyduje potem jej siła
     scene.background = new THREE.Color(HORIZON);
     scene.fog = new THREE.Fog(HORIZON, 420, 1500);
     // v83: zmierzch – zimne światło nieba i blade, rozproszone światło z góry z miękkimi cieniami. Ciepło dają latarnie i okna (moodLight.js).
-    scene.add(this.hemi = new THREE.HemisphereLight(0x9fb3c4, 0x5a5348, HEMI));
-    this.envRT = makeEnvironment(r); scene.environment = this.envRT.texture; scene.environmentIntensity = ENV_I; // odbicia nieba na szybach, lakierze i metalu
-    const sun = this.sun = new THREE.DirectionalLight(0xc3cbd6, SUN_I);
+    scene.add(this.hemi = new THREE.HemisphereLight(0x9fb3c4, 0x5a5348, DAY.hemi));
+    this.envRT = makeEnvironment(r); scene.environment = this.envRT.texture; scene.environmentIntensity = DAY.env; // odbicia nieba na szybach, lakierze i metalu
+    const sun = this.sun = new THREE.DirectionalLight(0xc3cbd6, DAY.sunK);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 1200 });
@@ -220,25 +220,28 @@ export class GameClient {
     this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov); this.mood.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov);
   }
   // v36: deszcz wg czasu rundy – szare niebo, mgła bliżej, słabsze słońce (krople i plusk: updateRain)
+  // v85: i pora dnia (daytime.js), też z czasu rundy; w połowie meczu ze zmianą stron dzień zaczyna się od nowa, tak samo dla obu drużyn
+  daySec() { return this.snap ? this.setup.roundDurationSec - this.snap.tl : 0; }
   applyWeather() {
-    const k = RAIN.value = this.rainNow.k, [near, far] = this.fogBase;
+    const k = RAIN.value = this.rainNow.k, D = setDaytime(nightAt(this.daySec()), k), [near, far] = this.fogBase;
     this.scene.fog.near = near * (1 - 0.65 * k); this.scene.fog.far = far * (1 - 0.3 * k);
-    this.scene.fog.color.lerpColors(FOG_DRY, FOG_RAIN, k); this.scene.background.copy(this.scene.fog.color);
-    this.sun.intensity = SUN_I * (1 - 0.6 * k); this.scene.environmentIntensity = ENV_I * (1 - 0.35 * k);
+    this.scene.fog.color.lerpColors(D.fog, D.fogRain, k); this.scene.background.copy(this.scene.fog.color);
+    this.sun.intensity = D.sunK * (1 - 0.6 * k); this.scene.environmentIntensity = D.env * (1 - 0.35 * k);
+    this.sun.color.copy(D.sun); this.hemi.color.copy(D.hemiSky); this.hemi.groundColor.copy(D.hemiGround);
   }
   // v83: reflektory, tylne światła i koguty aut graczy i NPC; kruki i liście
   updateMood(dt, now) {
     const L = this.moodCars, c = this.camera.position; L.length = 0;
     for (const v of this.vehicles.values()) if ((v.def.kind === 'car' || v.def.kind === 'moto') && !v.fl) L.push({ obj: v.obj, def: v.def, on: !!v.drv, siren: !!v.sir, mine: v === this.myVehicle, braking: false });
     for (const n of this.npcs.cars.values()) if (n.obj.visible) L.push({ obj: n.obj, def: n.def, on: true, siren: false, mine: false, braking: Math.abs(n.speed) < 1 });
-    this.mood.update(c, now, L);
+    this.mood.update(c, now, L); this.mood.daylight();
     this.life.update(dt, now, c, this.me, this.effects.density, !!this.roomAt(c.x, c.y, c.z));
   }
   updateRain(dt) {
-    const S = this.setup, k0 = this.rainNow.k, me = this.cctv.eye;
+    const S = this.setup, me = this.cctv.eye;
     this.rainNow = rainAt(S.roundDurationSec - this.snap.tl, S.rainEverySec, S.rainDurationSec);
     const k = this.rainNow.k, c = this.camera.position;
-    if (k !== k0) this.applyWeather();
+    this.applyWeather();
     const roof = !!this.roomAt(me.x, me.y, me.z) || !!this.roomAt(c.x, c.y, c.z) || me.y < heightAt(this.map, me.x, me.z) - 2; // pod dachem / w piwnicy
     const V = this.myVehicle, sp = V ? V.s || 0 : 0;
     this.rain.update(k, dt, c, V ? Math.sin(V.yaw) * sp : 0, V ? Math.cos(V.yaw) * sp : 0, this.effects.density, roof);
@@ -1468,7 +1471,7 @@ export class GameClient {
     for (const e of this.world.enterables) if (e.floorY == null) e.upper.visible = room !== e;
     this.interiors.update(this.camera.position.x, eye.y, this.camera.position.z);
     this.salonCars.update(this.camera.position, dt); this.parkedCars.update(this.camera.position); this.wrecks.update(this.camera.position);
-    this.hemi.intensity += (HEMI * (room && room.floorY != null ? 1.75 : 1 - 0.1 * RAIN.value) - this.hemi.intensity) * Math.min(1, dt * 5);
+    this.hemi.intensity += (DAY.hemi * (room && room.floorY != null ? DAY.indoor : 1 - 0.1 * RAIN.value) - this.hemi.intensity) * Math.min(1, dt * 5);
     { // słońce (i obszar cieni) podąża za kamerą; pozycja zaokrąglona, żeby cienie nie migotały
       const cp = this.camera.position, d = this.world.sunDir;
       this.camera.getWorldDirection(this._fwd || (this._fwd = new THREE.Vector3()));

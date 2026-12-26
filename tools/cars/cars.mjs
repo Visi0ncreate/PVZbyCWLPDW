@@ -111,7 +111,7 @@ const CARS = {
     grille: [[0, 0.65], [0.46, 0.64], [0.4, 0.53], [0, 0.52]], bars: 3, chromeGrille: true, intake: [[0, 0.43], [0.4, 0.43], [0.5, 0.25], [0, 0.235]], fog: [0.67, 0.37],
     hl: [['f', 0.5, 0.65], ['f', 0.64, 0.715], ['s', 1.36, 0.835], ['s', 1.2, 0.845], ['s', 1.4, 0.75], ['s', 1.58, 0.665], ['f', 0.64, 0.6], ['f', 0.52, 0.595]],
     tl: [['f', 0.58, 1.0], ['f', 0.64, 1.01], ['s', -1.62, 1.0], ['s', -1.52, 0.97], ['s', -1.54, 0.84], ['s', -1.7, 0.77], ['f', 0.6, 0.74], ['f', 0.52, 0.76]], plateF: 0.32, plateR: 0.7, hatchback: true, spoiler: 'roof', chromeLine: true, exhaust: [0.5] },
-  // sportowe coupe ze zdjęć Patryka (bez znaczków): niski grill między lampami i osobny wlot w zderzaku (v84), wąskie światła, czarny dach, wlot za przednim kołem, cztery wydechy
+  // sportowe coupe ze zdjęć Patryka (bez znaczków): niski grill między lampami i osobny wlot w zderzaku (v86), wąskie światła, czarny dach, wlot za przednim kołem, cztery wydechy
   wicher: { zf: 2.4, zr: -2.39, w: 0.945, sill: 0.17, wx: 0.825, wr: 0.352, zA: 1.49, zB: -1.37, rims: 'split', tw: 0.25, tumble: 0.25, flare: 0.032, bowF: 0.2,
     top: [[-2.39, 0.95], [-2.34, 1.065, 1], [-1.84, 1.1, 1], [-0.98, 1.325, 1], [-0.5, 1.385], [-0.12, 1.385], [0.16, 1.335, 1], [1.08, 0.985, 1], [1.6, 0.95], [2.12, 0.88], [2.28, 0.84, 1], [2.4, 0.72]],
     belt: [[-2.39, 0.89], [-1.9, 0.995], [-1.2, 0.965], [-0.4, 0.925], [0.7, 0.885], [1.4, 0.86], [2.0, 0.78], [2.4, 0.64]],

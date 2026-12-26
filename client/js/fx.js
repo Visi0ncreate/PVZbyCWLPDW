@@ -4,6 +4,7 @@
 // Cząstki są w stałej puli (obiekty używane ponownie – bez tworzenia nowych w każdej klatce);
 // gęstość efektów zależy od presetu grafiki (density), a 0 wyłącza efekty otoczenia (dym, kurz, ogień).
 import * as THREE from 'three';
+import { AMBIENT } from './daytime.js';
 import { heightAt } from '/shared/map.js';
 
 const MAX = 2600;
@@ -19,12 +20,12 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }`;
 const FRAG = `
-varying vec4 vC;
+uniform vec3 uAmb; varying vec4 vC;
 void main() {
   vec2 d = gl_PointCoord - 0.5; float r = length(d);
   if (r > 0.5) discard;
   float a = vC.a * smoothstep(0.5, 0.18, r);
-  gl_FragColor = vec4(vC.rgb, a);
+  gl_FragColor = vec4(vC.rgb * uAmb, a);
   #include <colorspace_fragment>
 }`;
 
@@ -40,7 +41,7 @@ class Pool {
     g.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
     this.mat = new THREE.ShaderMaterial({
-      vertexShader: VERT, fragmentShader: FRAG, uniforms: { scale: { value: 600 } },
+      vertexShader: VERT, fragmentShader: FRAG, uniforms: { scale: { value: 600 }, uAmb: additive ? { value: new THREE.Color(1, 1, 1) } : AMBIENT }, // dym i kurz ciemnieją nocą, ogień i iskry nie
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     this.obj = new THREE.Points(g, this.mat); this.obj.frustumCulled = false; this.obj.renderOrder = additive ? 11 : 10;

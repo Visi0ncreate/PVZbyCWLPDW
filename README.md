@@ -484,10 +484,17 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
-### Nowości v85 – mniej podobieństw do znanych marek
+### Nowości v86 – mniej podobieństw do znanych marek
 - **Wicher:** zamiast dwóch wysokich „nerek” ma niski grill między lampami i osobny wlot w zderzaku. **Iskra:** zamiast dużego sześciokątnego grilla ma wąski, a pod nim większy wlot. Reszta nadwozi, osiągi i ceny bez zmian (`tools/cars/cars.mjs`).
 - **Ursus C-330** nazywa się teraz **Traktor Łysego** (po angielsku i na masce: Baldy's Tractor). Id w kodzie zostały (`l_ursus`).
 - **Dresy** mają dwa paski zamiast trzech: na rękawach, nogawkach i butach, w portrecie w lobby i na plakacie The Tracksuits. Z podeszwy butów zniknął znak producenta.
+
+### Nowości v85 – dzień i noc
+
+- **10 minut dnia, 10 minut nocy** i od nowa (`client/js/daytime.js`: `DAY_SEC`, `NIGHT_SEC`). Świt i zmierzch trwają po 80 s. Runda zaczyna się o świcie, a w trybie ze zmianą stron każda połowa od nowa, tak samo dla obu drużyn.
+- **Tylko wygląd:** klient liczy porę dnia z czasu rundy, więc wszyscy widzą to samo, a serwer nic o niej nie wie.
+- **Dzień:** jasny, ale dalej ponury, blada tarcza słońca za chmurami, latarnie zgaszone. **Zmierzch:** klimat z v83. **Noc:** księżyc i gwiazdy między chmurami, latarnie, coraz więcej zapalonych okien. Kolory i jasność trzech pór: tabele `KEYS` i `NUMS`.
+- Testy: `tests/v85-dzien-noc.test.js`.
 
 ### Nowości v84 – willa Łysego
 

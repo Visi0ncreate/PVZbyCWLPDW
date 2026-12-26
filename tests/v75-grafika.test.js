@@ -19,7 +19,8 @@ test('mgła: podmienione są wszystkie cztery kawałki shaderów three.js', () =
 test('słońce: jeden kierunek dla nieba, cieni, mgły i smug', () => {
   assert.ok(Math.abs(SUN_DIR.length() - 1) < 1e-6); assert.ok(SUN_DIR.y > 0.45 && SUN_DIR.y < 0.7, 'słońce nisko, ale ulice nie toną w cieniu');
   assert.ok(AIR_GLSL.includes(SUN_DIR.x.toFixed(5)));
-  assert.match(src('sky.js'), /export \{ SUN_DIR \}/); for (const f of ['postfx.js', 'nature.js']) assert.match(src(f), /SUN_DIR.*from '\.\/atmosphere\.js'/, f);
+  assert.match(src('sky.js'), /export \{ SUN_DIR \}/); assert.match(src('nature.js'), /SUN_DIR.*from '\.\/atmosphere\.js'/);
+  assert.match(src('world.js'), /sunDir = DAY\.dir/); assert.match(src('postfx.js'), /SUN_P\.copy\(DAY\.dir\)/); // v85: cienie i smugi – słońce albo księżyc (daytime.js)
 });
 
 test('podmiany w shaderach trafiają w istniejące miejsca', () => {

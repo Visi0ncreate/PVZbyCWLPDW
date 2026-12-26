@@ -1,6 +1,7 @@
 // v36: deszcz – krople wokół kamery (jedna siatka, ruch liczy karta graficzna). RAIN.value (0..1) czytają też
 // niebo, woda i mokry asfalt.
 import * as THREE from 'three';
+import { AMBIENT } from './daytime.js';
 
 export const RAIN = { value: 0 };
 export const DAMP = { value: 0.62 }; // v83: ulice są zawsze wilgotne po deszczu – sam wygląd, przyczepność zmienia tylko prawdziwy deszcz
@@ -24,9 +25,9 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(p + uCam, 1.0);
 }`;
 const FRAG = `
-varying float vA; varying float vX;
+uniform vec3 uAmb; varying float vA; varying float vX;
 void main() {
-  gl_FragColor = vec4(vec3(0.40, 0.45, 0.49), vA * 0.46 * (1.0 - abs(vX)));
+  gl_FragColor = vec4(vec3(0.40, 0.45, 0.49) * uAmb, vA * 0.46 * (1.0 - abs(vX)));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -38,7 +39,7 @@ export class Rain {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -0.5, 0, 1, -0.5, 0, 1, 0.5, 0, -1, 0.5, 0]), 3));
     g.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
-    this.u = { uCam: { value: new THREE.Vector3() }, uCarVel: { value: new THREE.Vector3() }, uTime: { value: 0 }, uK: { value: 0 } };
+    this.u = { uCam: { value: new THREE.Vector3() }, uCarVel: { value: new THREE.Vector3() }, uTime: { value: 0 }, uK: { value: 0 }, uAmb: AMBIENT };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 12; this.mesh.visible = false; this.mesh.userData.noAO = true;
     this.scene = scene; scene.add(this.mesh);
