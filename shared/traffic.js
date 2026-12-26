@@ -96,10 +96,10 @@ function buildTraffic(map) {
   // ramiona: ucięcie (gdzie zaczyna się łuk skrętu), linia zatrzymania, oś (0 = jezdnia na wprost, 1 = poprzeczna)
   for (const n of nodes) {
     const A = n.arms.sort((p, q) => Math.atan2(p.dz, p.dx) - Math.atan2(q.dz, q.dx)), m = A.length;
-    for (const a of A) { a.T = m === 1 ? 5 : 3; a.group = 1; }
+    for (const a of A) { a.T = m === 1 ? 9 : 3; a.group = 1; }
     for (let k = 0; k < m && m > 1; k++) {
       const a = A[k], b = A[(k + 1) % m]; let th = Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx); while (th <= 0) th += Math.PI * 2;
-      if (th < Math.PI - 0.05) { const T = m === 2 ? 17 / Math.tan(th / 2) : Math.max(a.h, b.h) / Math.tan(th / 2) + 3; a.T = Math.max(a.T, T); b.T = Math.max(b.T, T); }
+      if (th < Math.PI - 0.05) { const T = m === 2 && !a.e.street ? 17 / Math.tan(th / 2) : Math.max(a.h, b.h) / Math.tan(th / 2) + 3; a.T = Math.max(a.T, T); b.T = Math.max(b.T, T); }
     }
     for (const a of A) { a.T = Math.min(a.T, a.e.len * 0.45, 40); a.stop = Math.min(a.e.len * 0.46, Math.max(a.T, a.e.street ? STREET_STOP : a.T + 1.5)); }
     if (m >= 3) {
@@ -176,14 +176,26 @@ export function laneExits(t, l) { return l.to.arms.filter((a) => a.e !== l.e).ma
 export function turnOf(l, n) {
   let c = l.turns.get(n); if (c) return c;
   if (l.to.round) { c = roundTurn(l, n); l.turns.set(n, c); return c; }
-  const ax = l.x1, az = l.z1, bx = n.x0, bz = n.z0, den = l.dx * n.dz - l.dz * n.dx, dot = l.dx * n.dx + l.dz * n.dz, D = Math.hypot(bx - ax, bz - az);
+  let ax = l.x1, az = l.z1, bx = n.x0, bz = n.z0; const den = l.dx * n.dz - l.dz * n.dx, dot = l.dx * n.dx + l.dz * n.dz;
+  // v91: skręt w prawo między ulicami trzyma się własnego narożnika. Ucięcie pasa zależy od najostrzejszego kąta na skrzyżowaniu,
+  // więc przy łagodniejszym narożniku auto ścinało chodnik – najpierw dojeżdża prosto, potem skręca.
+  const lead = [ax, az], tail = [bx, bz];
+  if (l.e.street && n.e.street && den > 0.05) {
+    const own = Math.max(l.e.w, n.e.w) / 2 * Math.sqrt((1 - dot) / (1 + dot)) + 3, p = Math.max(0, l.arm.T - own), q = Math.max(0, armAt(n.from, n.e).T - own);
+    ax += l.dx * p; az += l.dz * p; bx -= n.dx * q; bz -= n.dz * q;
+  }
+  const D = Math.hypot(bx - ax, bz - az);
   let P;
   const s = Math.abs(den) > 0.05 ? ((bx - ax) * n.dz - (bz - az) * n.dx) / den : -1, q = Math.abs(den) > 0.05 ? ((bx - ax) * l.dz - (bz - az) * l.dx) / den : 1;
   if (s > 0 && q < 0 && s < D * 3) { const cx = ax + l.dx * s, cz = az + l.dz * s; P = (u) => { const v = 1 - u; return [v * v * ax + 2 * u * v * cx + u * u * bx, v * v * az + 2 * u * v * cz + u * u * bz]; }; }
   else { const k = dot < -0.8 ? 5.5 : D / 3; P = (u) => { const v = 1 - u, a = v * v * v, b = 3 * v * v * u, c2 = 3 * v * u * u, d = u * u * u; return [a * ax + b * (ax + l.dx * k) + c2 * (bx - n.dx * k) + d * bx, a * az + b * (az + l.dz * k) + c2 * (bz - n.dz * k) + d * bz]; }; }
-  const N = 14, pts = [], cum = [0]; for (let i = 0; i <= N; i++) { pts.push(P(i / N)); if (i) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); }
-  const ang = Math.acos(Math.max(-1, Math.min(1, dot))), len = Math.max(0.3, cum[N]);
-  c = { pts, cum, len, left: den < -0.35 || dot < -0.8, v: ang < 0.12 ? 99 : Math.max(3.4, Math.min(30, Math.sqrt(3.6 * len / ang))) };
+  const N = 14, pts = [], cum = [0], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.05;
+  for (let i = 0; i <= N; i++) pts.push(P(i / N));
+  const bend = pts.reduce((s, p, i) => s + (i ? Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+  if (far(lead, pts[0])) pts.unshift(lead); if (far(tail, pts[pts.length - 1])) pts.push(tail);
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const ang = Math.acos(Math.max(-1, Math.min(1, dot))), len = Math.max(0.3, cum[cum.length - 1]);
+  c = { pts, cum, len, left: den < -0.35 || dot < -0.8, v: ang < 0.12 ? 99 : Math.max(3.4, Math.min(30, Math.sqrt(3.6 * bend / ang))) };
   l.turns.set(n, c); return c;
 }
 // v46: przejazd przez rondo – wjazd, łuk wokół wyspy (przeciwnie do wskazówek zegara) i zjazd, wygładzone.

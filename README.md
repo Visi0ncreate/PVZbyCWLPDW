@@ -483,6 +483,13 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v91 – auta NPC tylko po asfalcie, zaokrąglone drogi w bazach
+
+- **Auta na trawie:** szosy do Strefy Przemysłowej (z zachodu) i do Zielonych Pól (z północy) kończyły się 9–12 m obok skrzyżowania, do którego jadą auta NPC, więc auta zjeżdżały z jezdni nawet na 100 m. Szosy kończą się teraz w osi skrzyżowania (`shared/island.js`).
+- **Skręty:** auta nie ścinają już chodników na narożnikach ulic, a na ślepych końcach dróg zawracają na asfalcie (`turnOf` w `shared/traffic.js`).
+- **Bazy i komenda:** droga od bramy, dojazd do garażu i parking to jeden asfalt z zaokrąglonymi narożnikami i krawężnikiem. Kształt: `yardRoad` w `shared/bases.js`, rysowanie: `yardPatch` w `client/js/roadEnds.js`. Miejsca postojowe są odsunięte od drogi.
+- Testy: `tests/v91-auta-na-ulicach.test.js`. Przesunięta szosa albo ulica, która rozjedzie się z torem aut NPC, wywraca pierwszy z nich.
+
 ### Nowości v91 – Crowbarons
 
 - **Nowa nazwa gry: Crowbarons** – w tytule strony, na billboardzie, lotniach i lotnisku. Adres gry, repozytorium i klucze zapisu ustawień (`pvz_*`) zostają stare, żeby nikt nie stracił ustawień.

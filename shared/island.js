@@ -105,7 +105,7 @@ export const ROADS = [
   // południowa obwodnica: Rotex → Święcany → baza #3
   [[175, 602], [300, 616], [450, 612], [528, 606], [546, 604], [690, 598], [738, 604], [748, 706], [880, 708], [1030, 738], [1080, 716], [1115, 710]],
   // wschodnia droga: baza #1 → komenda → Gamrat → Święcany
-  [[1055, 196], [1060, 300], [1030, 350], [1010, 410], [1000, 500], [965, 532], [930, 562], [940, 606]],
+  [[1055, 196], [1060, 300], [1030, 350], [1010, 410], [1000, 500], [965, 532], [930, 562], [935.66, 607.22]], // v91: kończy się w osi skrzyżowania miasta, bo auta NPC jadą prosto do niego
   // dojazd do komendy
   [[1010, 410], [1060, 392], [1105, 385]],
   // Jasło ↔ komenda (most na rzece)
@@ -126,7 +126,7 @@ export const ROADS = [
   // Słoneczna Dolina ↔ obwodnica (wjazd od południa, z ronda)
   SLONECZNA_RONDO,
   // Gamrat
-  [[1000, 500], [1062, 500]],
+  [[1000, 500], [1062.49, 505.73]], // v91: jak wyżej
   // Święcany ↔ obwodnica
   SWIECANY_ZACHOD,
   // latarnia morska (most nad morzem)
@@ -156,7 +156,7 @@ export const VOLCANO_PARK = { c: [191.5, 124], hw: 11, hd: 11 }; // hw/hd w metr
 // parking przy kraterze (punkt 3). Trasy GPS biegną po istniejących drogach (wierzchołki jak w ROADS).
 export const TRUCK_GARAGE = { c: [897, 622] };
 export const ARTUR_SHED = { c: [982, 271] };
-export const VOLCANO_ROUTE_A = [[1060, 300], [1030, 350], [1010, 410], [1000, 500], [965, 532], [930, 562], [940, 606]]; // odwrócona: od Święcan w górę
+export const VOLCANO_ROUTE_A = [[1060, 300], [1030, 350], [1010, 410], [1000, 500], [965, 532], [930, 562], [935.66, 607.22]]; // odwrócona: od Święcan w górę
 export const VOLCANO_ROUTE_B = [[1000, 280], [1060, 300], [1055, 196], [900, 196], [780, 200], [700, 196], [580.54, 194], [460, 194], [400, 203]];
 
 // v11: trasa misji „Przewóz tajnego towaru”: port → na zachód, obok Bazy #2 → północna
@@ -172,8 +172,8 @@ export const MISSION_ROUTE = [
 // Wierzchołki niecałkowite = skrzyżowania ulic w miastach (siatka co 52 m).
 export const ROTEX_ROUTE = [
   [528, 631], [528, 606], [546, 604], [690, 598], [738, 604], [760, 632.56], [783.46, 632.56],
-  [808.83, 632.56], [935.66, 632.56], [935.66, 607.22], [940, 606], // Święcany
-  [930, 562], [965, 532], [1000, 500], [1062, 500], [1064.44, 505.73], [1202, 505.73], // Gamrat
+  [808.83, 632.56], [935.66, 632.56], [935.66, 607.22], // Święcany
+  [930, 562], [965, 532], [1000, 500], [1062.49, 505.73], [1202, 505.73], // Gamrat
 ];
 export const SIMON = { c: [1202, 502.07], drop: [1202, 505.73] }; // Simon na chodniku, dostawczak na ulicy przed nim
 // v46: ronda zamiast świateł na trzech skrzyżowaniach szos. c = wierzchołek dróg [px], y = wysokość (m), deco = ozdoba wyspy.

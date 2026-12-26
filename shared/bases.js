@@ -100,7 +100,21 @@ const thieves = {
 };
 
 export const PLANS = { police, thieves };
-export const PADS = [[-28, 15.5], [-21.3, 15.5], [-14.6, 15.5], [-7.9, 15.5]];
+export const PADS = [[-27.9, 15.5], [-21.9, 15.5], [-15.9, 15.5], [-9.9, 15.5]]; // v91: ostatnie miejsce nie wchodzi już na drogę
+// v91: jezdnia na placu bazy jako jeden kształt (droga od bramy, dojazd do garażu, parking) z zaokrąglonymi narożnikami.
+// Zwraca łamaną w układzie bazy, od prawej krawędzi drogi w bramie, wokół placu, do lewej krawędzi; ROAD_CUT – tu zaczyna się droga za bramą.
+export const ROAD_CUT = 26.6;
+export function yardRoad(P) {
+  const gx = P.gates.map((q) => q.x), g0 = Math.min(...gx) - 3.4, g1 = Math.max(...gx) + 3.4, zF = P.back + P.D, top = 11.6, front = 24.4;
+  const V = [[6, ROAD_CUT], [6, 1, 5], [-6, 1, 5], [-6, top, (-6 - g1) / 2], [g1, top, (-6 - g1) / 2], [g1, zF], [g0, zF], [g0, top, 4], [-31.2, top, 1.8], [-31.2, front, 4], [-6, front, 2.2], [-6, ROAD_CUT]];
+  const out = [];
+  V.forEach(([x, z, r], i) => {
+    if (!r) { out.push([x, z]); return; }
+    const t = (q) => { const L = Math.hypot(q[0] - x, q[1] - z); return [(q[0] - x) / L, (q[1] - z) / L]; }, [ux, uz] = t(V[i - 1]), [vx, vz] = t(V[i + 1]);
+    for (let k = 0; k <= 8; k++) { const a = Math.PI / 2 * k / 8, s = r * (1 - Math.sin(a)), q = r * (1 - Math.cos(a)); out.push([x + ux * s + vx * q, z + uz * s + vz * q]); } // ćwiartka koła
+  });
+  return out.filter((p, i) => !i || Math.hypot(p[0] - out[i - 1][0], p[1] - out[i - 1][1]) > 0.01);
+}
 export const HELIPAD = [22, 8.5];
 
 // Miejsce startu / odrodzenia nr i w bazie (wolne od mebli, rozrzucone po holu).
