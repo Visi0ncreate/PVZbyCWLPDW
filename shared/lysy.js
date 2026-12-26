@@ -1,9 +1,10 @@
 // v17: misja „Na kopaninach” – wspólna geometria billboardów (serwer, klient, fizyka).
-// Billboard stoi na betonowym cokole. Przed tablicą (format A4, pionowo) jest pomost na wysokości PLAT_H,
+// Billboard stoi na betonowym cokole. Przed tablicą (3 : 4, pionowo – jak plakaty ekip) jest pomost na wysokości PLAT_H,
 // na który wchodzi się po drabinie przy prawym końcu pomostu.
 // Układ lokalny billboardu: u = wzdłuż tablicy (w prawo, patrząc na plakat), v = od tablicy w stronę widza.
-export const BOARD_W = 6.2;        // szerokość plakatu (m)
-export const BOARD_H = 8.77;       // wysokość: proporcje A4 (1 : 1,414)
+export const BOARD_W = 6.3;        // szerokość plakatu (m)
+export const BOARD_H = 8.4;        // v82: proporcje obrazków z plakatami ekip (3 : 4; było A4)
+export const SEE_R = 120;          // v82: z tylu metrów da się rozpoznać, czyj to plakat
 export const BOARD_BOTTOM = 3.6;   // dolna krawędź plakatu nad ziemią
 export const PLAT_H = 3.0;         // pomost nad ziemią
 export const PLAT_U = 3.6;         // pomost: u od −PLAT_U do +PLAT_U

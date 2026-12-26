@@ -8,7 +8,7 @@ import { streetPropsOf } from '/shared/street.js';
 import { trafficOf, streetClearance, SIGNAL, SIGNAL_CYCLE } from '/shared/traffic.js';
 import { Geo, WHITE, Z4, hb } from './geo.js';
 import { lam } from './materials.js';
-import { baldHead } from './lysy.js';
+import { drawBossPoster } from './lysy.js';
 
 export const TRAFFIC_TIME = { value: 0 }; // czas rundy modulo cykl świateł (s)
 export const setTrafficTime = (t) => { TRAFFIC_TIME.value = ((t % SIGNAL_CYCLE) + SIGNAL_CYCLE) % SIGNAL_CYCLE; };
@@ -88,17 +88,14 @@ function adAtlas() {
   return texture(c);
 }
 
-// v45: plakat Łysego w poziomie – ten sam plakat, który wiesza się w misji, a obok hasło i rysunkowa głowa
+// v45: reklama Łysego w poziomie; v82: emerytowany boss szuka następcy (ten sam plakat, co na drzewach przy jego willi)
 function lysyWideTexture() {
-  const W = 1024, H = 420, [c, x] = canvas(W, H), t = texture(c), img = new Image();
-  const draw = () => {
-    grad(x, W, H, '#f8fafc', '#dbe4ee'); x.fillStyle = '#b91c1c'; x.fillRect(0, H - 74, W, 74); x.fillStyle = '#0b1f44'; x.fillRect(0, H - 84, W, 10);
-    label(x, 'GŁOSUJ NA', 500, 92, 66, '#0b1f44', 380); label(x, 'ŁYSEGO!', 500, 200, 118, '#b91c1c', 400); label(x, 'Nr 1 na liście · Cicha Knieja', 500, 288, 34, '#0b1f44', 380); label(x, 'Liczę na TWÓJ głos', W / 2 + 90, H - 34, 44, '#fff', 640);
-    baldHead(x, 850, 158, 112);
-    if (img.complete && img.naturalWidth) { const h = H - 28, w = h * img.naturalWidth / img.naturalHeight; x.fillStyle = 'rgba(11,31,68,0.35)'; x.fillRect(22, 20, w, h); x.drawImage(img, 14, 14, w, h); }
-    t.needsUpdate = true;
-  };
-  img.onload = draw; img.src = '/img/plakat-lysy.jpg'; draw(); return t;
+  const W = 1024, H = 420, [c, x] = canvas(W, H);
+  grad(x, W, H, '#16213a', '#080c16'); x.fillStyle = '#facc15'; x.fillRect(0, H - 80, W, 80);
+  label(x, 'SZUKAM NASTĘPCY', 650, 96, 84, '#facc15', 680); label(x, 'Kiedyś to miasto było moje', 650, 184, 48, '#e5e7eb', 660); label(x, 'Oklej pięć miast i odbierz traktor', 650, 262, 42, '#e5e7eb', 660);
+  label(x, 'ŁYSY · EMERYTOWANY BOSS', 650, H - 38, 52, '#0b1220', 680);
+  const h = H - 24, k = h / 724; x.save(); x.translate(14, 12); x.scale(k, k); drawBossPoster(x, 512, 724); x.restore();
+  return texture(c);
 }
 
 // ------------------------------------------------------------------ sygnalizatory: soczewki

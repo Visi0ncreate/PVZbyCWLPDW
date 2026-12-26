@@ -509,7 +509,7 @@ export class Hud {
               : at === 'ground' ? '<b style="color:#fca5a5">Artur leży na ziemi!</b> Podnieś go [E], zanim zrobi to policja.' : '');
     }
     // v17: panel misji „Na kopaninach” (gdy nie trwa inna misja)
-    const lp = !boxOn ? g.kombajn?.panel() || g.rotex?.panel() || g.lysy?.panel() || g.jeweler?.panel() : null; // v29: + dostawa z Rotexu // v20: panel napadu na jubilera
+    const lp = !boxOn ? g.kombajn?.panel() || g.rotex?.panel() || (g.crew != null ? g.jeweler?.panel() || g.lysy?.panel() : g.lysy?.panel() || g.jeweler?.panel()) : null; // v29: + dostawa z Rotexu // v20: panel napadu na jubilera
     if (lp) {
       boxOn = true;
       this.html('missionTitle', lp.title); this.css('missionFill', 'width', Math.round(lp.pct * 100) + '%'); this.css('missionMark', 'display', 'none');

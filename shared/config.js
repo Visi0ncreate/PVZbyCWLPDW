@@ -189,8 +189,12 @@ export const CONFIG = {
   reconnectGraceSec: 60,
   // v48: tryb „Złodzieje kontra złodzieje”
   crewDownedSec: 10,        // powalony wraca do swojej bazy po tylu sekundach (nikt go nie skuwa)
-  crewMissionReopenSec: 30, // Artur, Łysy i Rotex wracają dla pozostałych ekip po tylu sekundach (ekipa, która zrobiła misję, czeka missionCooldownSec)
-  crewLysyMaxSec: 600,      // tyle najdłużej jedna ekipa trzyma zlecenie Łysego
+  crewMissionReopenSec: 30, // Artur i Rotex wracają dla pozostałych ekip po tylu sekundach (ekipa, która zrobiła misję, czeka missionCooldownSec)
+  // v82: wojna gangów (plakaty Łysego w trybie z ekipami, server/systems/turf.js)
+  turfPay: 500,             // tyle dostaje każdy z ekipy za jeden plakat (w mniejszej ekipie proporcjonalnie więcej)…
+  turfPaySec: 120,          // …co tyle sekund od powieszenia
+  turfShieldSec: 60,        // świeżego plakatu nie da się zakleić przez tyle sekund
+  turfBonus: 20000,         // za 5 miast naraz: do podziału na ekipę, raz na rundę (i traktor dla każdego)
   npcPoliceUnits: { 2: 4, 3: 6 }, // radiowozy NPC (po 2 policjantów) zależnie od liczby ekip
   npcPoliceRespawnSec: 45,  // nowy patrol wyjeżdża z komendy tyle sekund po stracie poprzedniego
   npcPoliceSight: 110,      // z tylu metrów patrol zauważa ściganego złodzieja

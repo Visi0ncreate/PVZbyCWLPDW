@@ -86,19 +86,17 @@ test('walka: rywala można trafić, swojego nie; dobicie daje 30% gotówki, powr
 
 test('misje: zlecenie robi jedna ekipa naraz, zrobiona misja wraca najpierw dla pozostałych', () => {
   const { game: g, place, P, evs, advance } = game();
-  const n = g.map.lysy?.npc || g.map.lysyMission?.npc || Object.values(g.map).find((v) => v?.boards && v?.npc)?.npc; assert.ok(n);
-  const go = (id) => { const p = place(id, n.x, n.z); if (n.y != null) p.y = n.y; };
-  go('a0'); go('b0');
-  g.handle('a0', { t: 'lysy', a: 'accept' }); assert.equal(g.lysy.state, 'active'); assert.equal(g.lysy.side, 0);
-  g.handle('b0', { t: 'lysy', a: 'accept' }); assert.match(evs('b0', 'error').at(-1).text, /Kaptury/);
-  g.lysy.posted = g.lysy.posted.map(() => true); g.lysy.state = 'return';
-  g.handle('b0', { t: 'lysy', a: 'accept' }); assert.equal(g.lysy.state, 'return', 'rywal nie odbierze nagrody');
-  g.handle('a0', { t: 'lysy', a: 'accept' }); assert.equal(g.lysy.state, 'done');
+  const V = g.map.volcanoMission, n = V.owner; assert.ok(n);
+  const go = (id) => { const p = place(id, n.x + 1, n.z); if (n.y != null) p.y = n.y; }, ask = (id) => { go(id); g.handle(id, { t: 'volcano', a: 'accept' }); };
+  ask('a0'); assert.equal(g.volcano.state, 'active'); assert.equal(g.volcano.side, 0);
+  ask('b0'); assert.match(evs('b0', 'error').at(-1).text, /Kaptury/); assert.equal(g.volcano.side, 0, 'rywal nie przejmie zlecenia');
+  const v = g.vehicles.get(g.volcano.truckId), { park: k, crater: q } = V; // Artur zsuwa się do krateru
+  Object.assign(v, { x: k.x, z: k.z, yaw: Math.atan2(k.x - q.x, k.z - q.z), tip: 1, tipTarget: 1 }); g.volcano.mam.at = 'bed'; advance(0.1);
+  assert.equal(g.volcano.state, 'done');
   assert.ok(P('a0').money > 0); assert.equal(P('b0').money, 0);
-  advance(g.cfg.crewMissionReopenSec + 1, 0.25); assert.equal(g.lysy.state, 'idle');
-  go('a0'); go('b0');
-  g.handle('a0', { t: 'lysy', a: 'accept' }); assert.equal(g.lysy.state, 'idle', 'ta sama ekipa musi poczekać');
-  g.handle('b0', { t: 'lysy', a: 'accept' }); assert.equal(g.lysy.state, 'active'); assert.equal(g.lysy.side, 1);
+  advance(g.cfg.crewMissionReopenSec + 1, 0.25); assert.equal(g.volcano.state, 'idle');
+  ask('a0'); assert.equal(g.volcano.state, 'idle', 'ta sama ekipa musi poczekać');
+  ask('b0'); assert.equal(g.volcano.state, 'active'); assert.equal(g.volcano.side, 1);
 });
 
 test('koniec: największy sejf wygrywa, równe to remis, ostatnia ekipa wygrywa walkowerem', () => {
