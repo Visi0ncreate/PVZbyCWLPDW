@@ -55,7 +55,7 @@ export const CONFIG = {
 
   // --- Walka / zdrowie ---
   playerHp: 100,
-  hitZones: { head: 2, torso: 1, limb: 0.5 }, // v67: mnożnik obrażeń broni palnej zależnie od miejsca trafienia (limb = ręce i nogi)
+  hitZones: { head: 3, torso: 1, limb: 0.5 }, // v67 (głowa ×3 od v78): mnożnik obrażeń broni palnej zależnie od miejsca trafienia (limb = ręce i nogi)
   viewLagMax: 0.5,        // v67: o tyle sekund najwyżej serwer cofa pieszego do miejsca, w którym widział go strzelający
   thiefDownedSec: 25,     // tyle czasu powalony złodziej czeka na skucie; potem wraca do bazy
   policeDownedSec: 10,    // powalony policjant odradza się w bazie po tym czasie
