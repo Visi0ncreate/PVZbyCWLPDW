@@ -29,11 +29,14 @@ function P(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
 }
 const B = (w, h, d) => new THREE.BoxGeometry(w, h, d), Cy = (a, b, h, s = 8) => new THREE.CylinderGeometry(a, b, h, s), M = (l) => mergeGeometries(l.filter(Boolean), false);
 const IRON = 0x2b3036, STEEL = 0x8b9299, LIT = 0xfff2cf;
-// Latarnia: smukły słup z wysięgnikiem i oprawą LED (przód = +Z)
+// Latarnia (v76: okrągła): słup, gięta rura wysięgnika i spłaszczona kopuła z okrągłym kloszem (przód = +Z)
+class ArmCurve extends THREE.Curve { constructor(h, arm) { super(); this.h = h; this.arm = arm; } getPoint(t, o = new THREE.Vector3()) { return o.set(0, this.h - 0.55 + 1.05 * Math.sin(t * Math.PI / 2), this.arm * (1 - Math.cos(t * Math.PI / 2))); } }
 export function lampParts(h = 7, arm = 1.9) {
-  const l = [P(Cy(0.15, 0.19, 0.7), IRON, 0, 0.35, 0), P(Cy(0.055, 0.1, h), IRON, 0, h / 2, 0)];
-  for (let k = 0; k < 4; k++) { const a = k / 4, b = (k + 1) / 4, y = (t) => h + Math.sin(t * 1.35) * 0.5, z = (t) => t * arm; const len = Math.hypot(z(b) - z(a), y(b) - y(a)); l.push(P(B(0.075, 0.075, len + 0.03), IRON, 0, (y(a) + y(b)) / 2, (z(a) + z(b)) / 2, -Math.atan2(y(b) - y(a), z(b) - z(a)))); }
-  l.push(P(B(0.3, 0.09, 0.8), IRON, 0, h + 0.5, arm + 0.25), P(B(0.24, 0.03, 0.66), LIT, 0, h + 0.445, arm + 0.25)); return M(l);
+  const y = h + 0.5, z = arm + 0.22, dome = new THREE.SphereGeometry(0.3, 20, 7, 0, Math.PI * 2, 0, Math.PI / 2), lens = new THREE.SphereGeometry(0.235, 18, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+  if (LOW) return M([P(Cy(0.055, 0.1, h - 0.5), IRON, 0, h / 2 - 0.25, 0), P(new THREE.TubeGeometry(new ArmCurve(h, arm), 5, 0.045, 5), IRON), P(new THREE.CylinderGeometry(0.16, 0.3, 0.14, 8), IRON, 0, y + 0.02, z), P(Cy(0.235, 0.16, 0.06, 8), LIT, 0, y - 0.08, z)]);
+  return M([P(Cy(0.15, 0.19, 0.7, 14), IRON, 0, 0.35, 0), P(Cy(0.115, 0.15, 0.1, 14), IRON, 0, 0.75, 0), P(Cy(0.055, 0.1, h - 0.5, 12), IRON, 0, h / 2 - 0.25, 0), P(Cy(0.075, 0.075, 0.12, 12), IRON, 0, h - 0.56, 0),
+    P(new THREE.TubeGeometry(new ArmCurve(h, arm), 14, 0.045, 10), IRON), P(Cy(0.06, 0.06, 0.14, 12), IRON, 0, y, arm - 0.06, Math.PI / 2),
+    P(dome.scale(1, 0.5, 1), IRON, 0, y - 0.02, z), P(Cy(0.3, 0.3, 0.05, 20), IRON, 0, y - 0.045, z), P(lens.scale(1, 0.3, 1), LIT, 0, y - 0.07, z)]);
 }
 function signalParts(arm) {
   const head = (x, y) => [P(B(0.36, 1.02, 0.22), 0x15181b, x, y, 0.16), P(B(0.5, 1.16, 0.02), 0x0d0f11, x, y, 0.05), ...[0.3, 0, -0.3].flatMap((d) => [P(B(0.27, 0.025, 0.17), 0x15181b, x, y + d + 0.135, 0.35), ...[-0.135, 0.135].map((q) => P(B(0.02, 0.16, 0.12), 0x15181b, x + q, y + d + 0.05, 0.32))])];

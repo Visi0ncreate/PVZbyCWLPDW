@@ -3,6 +3,7 @@
 // dachówka, asfalt i kostka. Fasady mają komplet map: kolor, relief (normal map) i maskę
 // (R = ile koloru ściany z wierzchołków, G = chropowatość, B = szkło / metal, czyli odbicie nieba).
 import * as THREE from 'three';
+import { windowsOf, wallKind, SHUTTER, SHOP_WOOD } from './relief.js';
 
 const cache = new Map();
 let rnd = mulberry(12345);
@@ -94,7 +95,7 @@ class Facade {
     g.addColorStop(0, `rgba(10,14,24,${a})`); g.addColorStop(1, 'rgba(10,14,24,0)'); this.a.fillStyle = g; this.a.fillRect(x, y, w, h);
   }
   // okno we wnęce: opaska, rama, szyby ze szprosami, parapet, cień nadproża
-  window(x, y, w, h, { frame = '#e9e7e1', fw = 10, cols = 2, bar = 0.32, trim = 12, trimC = null, sill = '#c9c6bf', lintel = null, reveal = 10 } = {}) {
+  window({ x, y, w, h, frame, fw, cols, bar, trim, trimC, sill, lintel, reveal }) {
     if (trim) this.rect(x - trim, y - trim, w + trim * 2, h + trim * 2, trimC ? { c: trimC, z: 165 } : { c: '#f4f4f4', tint: 0.75, z: 165 });
     if (lintel) this.rect(x - trim - 8, y - trim - 26, w + trim * 2 + 16, 28, { c: lintel, z: 178 });
     this.rect(x, y, w, h, { c: '#3a3d42', z: 40 });
@@ -168,10 +169,6 @@ const BASE = {
     for (let k = 0; k < 6; k++) { const x = R(0, f.w); const g = f.a.createLinearGradient(0, 0, 0, f.h); g.addColorStop(0, 'rgba(110,60,25,0.16)'); g.addColorStop(1, 'rgba(110,60,25,0)'); f.a.fillStyle = g; f.a.fillRect(x, 0, R(4, 14), f.h * R(0.4, 1)); }
   },
 };
-const WIN = {
-  brick: { frame: '#ece9e2', trim: 0, lintel: '#cfc8bb', sill: '#cfc8bb' }, stone: { frame: '#4a4f57', trim: 14, trimC: '#c9c4ba', sill: '#c9c4ba' },
-  wood: { frame: '#f4f1ea', trim: 14, trimC: '#f1ede4', sill: '#e4dfd4' }, plaster: { frame: '#f3f1ec', trim: 13, trimC: '#f0ece4', sill: '#d9d4ca' },
-};
 // Komplet map fasady. style: brick/plaster/wood/stone/office/industrial/wall, variant 0–3 – układ okien.
 export function facadeMaps(style, variant = 0) {
   return memo(`facade:${style}:${variant}`, () => {
@@ -195,26 +192,23 @@ export function facadeMaps(style, variant = 0) {
         f.shade(0, 82, f.w, 26, 0.35);
       } else { // płyty elewacyjne z pojedynczymi oknami
         BASE.concrete(f);
-        for (const x of [46, 302]) f.window(x, 96, 164, 300, { frame: '#3b434c', fw: 8, cols: 2, bar: 0, trim: 0, sill: null, reveal: 16 });
+        for (const w of windowsOf(style, variant)) f.window(w);
         f.rect(f.w / 2 - 2, 0, 4, f.h, { c: '#8d8b86', tint: 0.8, z: 50 });
       }
       return f.done(1.9);
     }
     if (style === 'blok') { // 0 – okno trójdzielne, 1 – dwa okna, 2 – portfenetr z balustradą, 3 – klatka schodowa z luksferami
-      BASE.blok(f); const o = { frame: '#f6f6f3', fw: 11, trim: 9, trimC: '#fbfaf7', sill: '#b9bcc0' };
+      BASE.blok(f); for (const w of windowsOf(style, variant)) f.window(w);
       const ac = (x, y, w = 74) => { f.rect(x, y, w, 52, { c: '#dcdedd', r: 0.6, z: 215 }); f.rect(x + 6, y + 6, w * 0.6, 40, { c: '#6f757a', r: 0.6, z: 180 }); for (let k = 0; k < 5; k++) f.rect(x + 8, y + 10 + k * 7, w * 0.55, 2, { c: '#b9bec2' }); f.shade(x, y + 52, w, 26, 0.35); };
-      if (variant === 1) { f.window(58, 140, 150, 226, { ...o, cols: 2, bar: 0 }); f.window(304, 140, 150, 226, { ...o, cols: 2, bar: 0 }); }
-      else if (variant === 2) { f.window(140, 92, 232, 398, { ...o, cols: 2, bar: 0, sill: null }); f.rect(112, 300, 288, 14, { c: '#5b636b', r: 0.5, z: 235 }); f.rect(112, 474, 288, 12, { c: '#5b636b', r: 0.5, z: 235 }); for (let k = 0; k < 15; k++) f.rect(118 + k * 19.6, 312, 6, 164, { c: '#5b636b', r: 0.5, z: 225 }); }
+      if (variant === 2) { f.rect(112, 300, 288, 14, { c: '#5b636b', r: 0.5, z: 235 }); f.rect(112, 474, 288, 12, { c: '#5b636b', r: 0.5, z: 235 }); for (let k = 0; k < 15; k++) f.rect(118 + k * 19.6, 312, 6, 164, { c: '#5b636b', r: 0.5, z: 225 }); }
       else if (variant === 3) { f.rect(150, 0, 212, f.h, { c: '#8d9499', r: 0.5, z: 60 }); for (let j = 0; j < 12; j++) for (let i = 0; i < 5; i++) { f.rect(155 + i * 41, j * 42.7 + 3, 37, 37, { c: grey(150 + R(0, 55)), r: 0.22, g: 0.3, z: 120 }); f.a.fillStyle = 'rgba(255,255,255,0.35)'; f.a.fillRect(160 + i * 41, j * 42.7 + 8, 12, 5); f.a.fillStyle = 'rgba(20,50,60,0.25)'; f.a.fillRect(162 + i * 41, j * 42.7 + 28, 26, 8); } }
-      else { f.window(92, 140, 328, 226, { ...o, cols: 3, bar: 0 }); ac(430, 392, 66); }
+      else if (variant === 0) ac(430, 392, 66);
       return f.done(2);
     }
-    const st = BASE[style] ? style : 'plaster', o = WIN[st] || WIN.plaster;
-    BASE[st](f);
-    if (variant === 1) { f.window(74, 130, 124, 250, { ...o, cols: 1 }); f.window(314, 130, 124, 250, { ...o, cols: 1 }); }
-    else if (variant === 2) { f.window(150, 96, 212, 396, { ...o, cols: 2, bar: 0.24, sill: null }); f.rect(166, 380, 180, 96, { c: o.frame, r: 0.6, z: 70 }); f.rect(180, 392, 70, 72, { c: '#d8d4ca', z: 55 }); f.rect(262, 392, 70, 72, { c: '#d8d4ca', z: 55 }); }
-    else if (variant === 3) { f.window(76, 150, 360, 210, { ...o, cols: 3, bar: 0.3 }); }
-    else { f.window(166, 130, 180, 250, { ...o }); if (st === 'plaster' || st === 'wood') f.shutters(166, 130, 180, 250, 74, st === 'wood' ? '#3f5a4a' : '#4d6472'); }
+    const st = wallKind(style), W = windowsOf(style, variant), c = W[0].frame;
+    BASE[st](f); for (const w of W) f.window(w);
+    if (variant === 2) { f.rect(166, 380, 180, 96, { c, r: 0.6, z: 70 }); for (const x of [180, 262]) f.rect(x, 392, 70, 72, { c: '#d8d4ca', z: 55 }); }
+    else if (variant === 0 && SHUTTER[st]) f.shutters(W[0].x, W[0].y, W[0].w, W[0].h, SHUTTER.w, SHUTTER[st]);
     return f.done();
   });
 }
@@ -228,20 +222,17 @@ export function groundMaps(kind) {
       for (let k = 0; k < 4; k++) { f.rect(k * 256 + 26, 40, 204, 452, { c: '#262b31', r: 0.4, g: 0.3, z: 60 }); f.rect(k * 256 + 36, 50, 88, 432, { c: '#7d898f', r: 0.07, g: 0.8, z: 42 }); f.rect(k * 256 + 132, 50, 88, 432, { c: '#7d898f', r: 0.07, g: 0.8, z: 42 }); f.shade(k * 256 + 26, 40, 204, 60, 0.55); }
       return f.done();
     }
-    const wood = { shop0: '#24483a', shop1: '#5b2a26', shop2: '#23344d', pawn: '#4a3413', shop: '#1f4a35' }[kind] || '#2f3a44';
+    const wood = SHOP_WOOD[kind] || '#2f3a44';
     f.rect(0, 0, 1024, 512, { c: wood, r: 0.6, z: 150 });
     f.rect(0, 0, 1024, 92, { c: wood, r: 0.6, z: 190 }); f.shade(0, 92, 1024, 40, 0.5);
     f.rect(0, 440, 1024, 72, { c: '#8a8781', r: 0.9, z: 175 });
-    const pane = (x, w) => { // witryna z towarem na półkach, oświetlona od środka
+    const pane = (x, w) => { // v76: gładka szyba, bez półek i towaru za nią
       f.rect(x, 110, w, 322, { c: '#1b1e22', z: 70 });
-      const gx = x + 10, gw = w - 20; f.rect(gx, 120, gw, 302, { c: '#54606a', r: 0.12, g: 0.35, z: 45 });
-      const g = f.a.createLinearGradient(0, 120, 0, 422); g.addColorStop(0, '#d9b779'); g.addColorStop(0.5, '#8f7a57'); g.addColorStop(1, '#3f3a33'); f.a.fillStyle = g; f.a.fillRect(gx, 120, gw, 302);
-      for (const y of [232, 318, 404]) { f.a.fillStyle = '#4a3a28'; f.a.fillRect(gx, y, gw, 7); for (let q = gx + 8; q < gx + gw - 26;) { const bw = R(14, 34), bh = R(22, 62); f.a.fillStyle = `hsl(${RI(0, 360)},${RI(25, 60)}%,${RI(35, 66)}%)`; f.a.fillRect(q, y - bh, bw, bh); q += bw + R(4, 14); } }
-      f.a.fillStyle = 'rgba(210,230,245,0.16)'; f.a.beginPath(); f.a.moveTo(gx, 340); f.a.lineTo(gx + gw * 0.5, 120); f.a.lineTo(gx + gw * 0.78, 120); f.a.lineTo(gx, 422); f.a.fill();
+      const gx = x + 10, gw = w - 20; f.rect(gx, 120, gw, 302, { c: '#93a4ac', r: 0.12, g: 0.75, z: 45 });
       f.shade(gx, 120, gw, 40, 0.55);
     };
     pane(28, 372); pane(624, 372);
-    f.rect(428, 110, 168, 402, { c: '#1b1e22', z: 40 }); f.rect(440, 124, 144, 388, { c: wood, r: 0.5, z: 80 }); f.rect(458, 142, 108, 258, { c: '#7d6a4c', r: 0.12, g: 0.3, z: 60 }); f.rect(562, 330, 10, 40, { c: '#d9b04a', r: 0.3, g: 0.8, z: 200 }); f.shade(428, 110, 168, 50, 0.6);
+    f.rect(428, 110, 168, 402, { c: '#1b1e22', z: 40 }); f.rect(440, 124, 144, 388, { c: wood, r: 0.5, z: 80 }); f.rect(458, 142, 108, 258, { c: GLASS, r: 0.12, g: 0.75, z: 60 }); f.rect(562, 330, 10, 40, { c: '#d9b04a', r: 0.3, g: 0.8, z: 200 }); f.shade(428, 110, 168, 50, 0.6);
     return f.done();
   });
 }

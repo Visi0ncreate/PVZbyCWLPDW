@@ -490,6 +490,13 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Białe koło ekipy** ma w misji 250 m (`squadMissionRadius`), przy napadzie nadal 120 m (`squadRadius`). Widać je tylko na minimapie i na mapie, na ziemi już nie.
 - **Wyjście z obszaru:** duże powiadomienie z odliczaniem i odległością do koła, widoczne także przy otwartym laptopie.
 
+### Nowości v76 – wypukłe okna i drzwi, okrągłe lampy
+
+- **Bez pokoi za szybami** (`client/js/materials.js`, `textures.js`): zwykłe budynki nie udają już wnętrz ani półek z towarem. Szyby są gładkie i odbijają niebo. Wnętrza, do których się wchodzi (sklepy, jubiler, bazy, salon, domki z misji), zostały.
+- **Wypukłe okna i drzwi** (`client/js/relief.js`): opaski, ramy, szprosy, nadproża, parapety, okiennice, witryny i drzwi z tłoczonymi płycinami (5 kolorów) wystają ze ściany. Układ okien jest jeden dla rysunku fasady i dla brył (`windowsOf`). Kolizje bez zmian.
+- **Okrągłe lampy**: gięta rura i okrągła głowica z kloszem przy ulicach i szosach (`lampParts` w `street.js`) i na placach baz (`basesExterior.js`).
+- Koszt: pełne bryły rysują się do 34 m, same przednie ścianki do 100 m, dalej tylko rysunek. FPS na prawdziwej karcie graficznej nie był mierzony. Testy: `tests/v76-okna-lampy.test.js`.
+
 ### Nowości v75 – ładniejsza grafika
 
 - **Powietrze** (`client/js/atmosphere.js`): słońce stoi trochę niżej i świeci cieplej. Mgła ma jeden wzór dla wszystkich materiałów i dla nieba na horyzoncie, więc góry i miasta w oddali wtapiają się w niebo. W stronę słońca jest złota.
