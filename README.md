@@ -497,6 +497,13 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Nazwy miast** nie unoszą się już nad miastami. Zostają na mapie pod M, na minimapie i na znakach drogowych.
 - Testy: `tests/v91-crowbarons.test.js`.
 
+### Nowości v91 – biel bez prześwietlenia
+
+- Poświata obejmowała nie tylko lampy, ale też zwykłe białe powierzchnie: ściany komendy, pasy na jezdni przed radiowozem, linie parkingów. Kilka świateł naraz robiło z nich białą plamę.
+- Teraz światło na matowych powierzchniach narasta coraz wolniej i zatrzymuje się poniżej progu poświaty (`matte` i `BLOOM_AT` w `client/js/atmosphere.js`). To samo dotyczy świateł wypieczonych we wnętrzach (`interiorKit.js`). Świecą dalej lampy, koguty, neony, okna i odblaski.
+- Białe litery na tabliczkach nie mają już mgiełki (`UNLIT_WHITE` w `signs.js`).
+- Testy: `tests/v91-biel.test.js`.
+
 ### Nowości v90 – każde miasto ma własny układ
 
 - **Pięć różnych planów** w `shared/townPlan.js`: Słoneczna Dolina jest okrągła, z parkiem w środku i ulicami jak promienie, Jastrzębie Miasto ma siatkę przeciętą ukośną aleją i trójkątny skwer, Strefa Przemysłowa skośną trasę i wielkie działki pod hale, Ciche Wzgórza kręte ulice, a Zielone Pola wydłużony obrys z zielonym placem.

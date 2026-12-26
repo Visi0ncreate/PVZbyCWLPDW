@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as TX from './textures.js';
 import { Geo } from './geo.js';
 import { lam, worldNoise } from './materials.js';
-import { textSprite, placeSign } from './signs.js';
+import { textSprite, placeSign, UNLIT_WHITE } from './signs.js';
 import { canvasTexture, neonTexture, badgeTexture, posterTexture, FONT } from './interiorTextures.js';
 import { DENS } from './baseRooms.js';
 import { YARD, PADS, HELIPAD } from '/shared/bases.js';
@@ -36,7 +36,7 @@ class Kit {
   at(x, y, z, ry, fn) { this.stack.push(this.stack.at(-1).clone().multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z))); fn(); this.stack.pop(); }
   // obrazek na ścianie: środek, przód do +z
   pic(tex, w, h, x, y, z, { lit = false, alpha = false, rx = 0 } = {}) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE[lit ? 'MeshLambertMaterial' : 'MeshBasicMaterial']({ map: tex, transparent: alpha, depthWrite: !alpha, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE[lit ? 'MeshLambertMaterial' : 'MeshBasicMaterial']({ map: tex, color: lit ? 0xffffff : UNLIT_WHITE, transparent: alpha, depthWrite: !alpha, polygonOffset: true, polygonOffsetFactor: -2 }));
     m.applyMatrix4(this.stack.at(-1).clone().multiply(new THREE.Matrix4().makeRotationX(rx).setPosition(x, y, z))); this.pics.push(m);
   }
   build(root) {
@@ -173,7 +173,7 @@ function thiefHouse(K, P, b, S) {
   K.pic(board(b.name.toUpperCase(), { w: 900, h: 170, bg: '#2a1812', edge: '#c8a24a', fg: '#f6e3bd' }), 3, 0.57, D, 5.9 + 0.1, zF + 0.16, { lit: true }); K.box(3.12, 0.7, 0.1, 0x1b100b, D, 5.65, zF + 0.09);
   // duży neon na dachu
   const nx = 12, ny = top + 0.7; K.box(9, 2.2, 0.12, 0x1a1512, nx - 0.5, ny + 0.5, zF - 0.7); for (const x of [nx - 4.4, nx - 0.5, nx + 3.4]) { K.box(0.14, 2.9, 0.14, IRON, x, ny - 0.4, zF - 0.85); K.bar([x, ny + 2, zF - 0.85], [x, ny - 0.5, zF - 2.6], 0.05, IRON); }
-  K.pic(neonTexture(S.neon[0], S.neon[1]), 8.6, 2.1, nx - 0.5, ny + 1.6, zF - 0.62); { const m = K.pics.at(-1); m.material.transparent = true; m.material.blending = THREE.AdditiveBlending; m.material.depthWrite = false; }
+  K.pic(neonTexture(S.neon[0], S.neon[1]), 8.6, 2.1, nx - 0.5, ny + 1.6, zF - 0.62); { const m = K.pics.at(-1); m.material.color.set(0xffffff); m.material.transparent = true; m.material.blending = THREE.AdditiveBlending; m.material.depthWrite = false; }
   belt(K, nx - 5, nx + 4, zF - 0.76, zF - 0.64, ny + 0.46, 0.06, 0.02, S.neon2, { k: 'glow', sides: 'F' }); belt(K, nx - 5, nx + 4, zF - 0.76, zF - 0.64, ny + 2.68, 0.06, 0.02, S.neon2, { k: 'glow', sides: 'F' });
   // brama warsztatu
   for (const s of [-1, 1]) { K.box(0.32, P.gateH + 0.1, 0.4, stone, g.x + s * (g.w / 2 + 0.16), 0, zF + 0.1); tire(K, g.x + s * (g.w / 2 + 0.2), 0.45, zF + 0.4, [0, 0, 0]); }

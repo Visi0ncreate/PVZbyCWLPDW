@@ -15,6 +15,17 @@ vec3 airLight(vec3 d, vec3 base) {
   return mix(base, uAir.rgb, uAir.a * low * (0.16 * s * s + 0.52 * pow(s, 9.0)));
 }`;
 
+// ------------------------------------------------------------------ biel
+// v91: poświata (postfx.js, próg BLOOM_AT) jest dla źródeł światła i odblasków. Matowa powierzchnia – pasy, ściana, dach radiowozu – nawet w pełnym
+// świetle ma zostać poniżej progu, inaczej biel zalewa obraz. Od MATTE.from jasność rośnie coraz wolniej i nie przekracza MATTE.max; odcień zostaje.
+export const BLOOM_AT = 0.80, MATTE = { from: 0.42, max: 0.72 };
+export function matte(c) { // to samo co w shaderze, dla świateł wypieczonych w kolorach (interiorKit.js); c – [r, g, b] liniowo
+  const m = Math.max(c[0], c[1], c[2]), w = MATTE.max - MATTE.from; if (m <= MATTE.from) return c;
+  const k = (MATTE.max - w * Math.exp((MATTE.from - m) / w)) / m; c[0] *= k; c[1] *= k; c[2] *= k; return c;
+}
+const F = (v) => v.toFixed(4), MATTE_GLSL = `
+  vec3 matte( vec3 c ) { float m = max( c.r, max( c.g, c.b ) ); return m <= ${F(MATTE.from)} ? c : c * ( ( ${F(MATTE.max)} - ${F(MATTE.max - MATTE.from)} * exp( ( ${F(MATTE.from)} - m ) / ${F(MATTE.max - MATTE.from)} ) ) / m ); }`;
+
 // ------------------------------------------------------------------ światła w zmierzchu
 // Zamiast setek prawdziwych lamp (każda kosztuje wszystkie materiały): jedna mapa światła wyspy z góry (RGB = kolor, A = wysokość
 // lampy; moodLight.js) i kilka świateł ruchomych – reflektory (stożek) i koguty (kula). Uniformy są wspólne dla wszystkich
@@ -38,7 +49,7 @@ const LIT = '#if defined( USE_FOG ) && ( defined( LAMBERT ) || defined( STANDARD
 const LIGHT_PARS = `
 ${LIT}
   uniform sampler2D uLampMap; uniform vec4 uLampK, uBeamA[ ${BEAMS} ], uBeamB[ ${BEAMS} ];
-  float moodWet = 0.0; // mokra nawierzchnia (materials.js): jak mocno odbija latarnie
+  float moodWet = 0.0; // mokra nawierzchnia (materials.js): jak mocno odbija latarnie${MATTE_GLSL}
   vec4 lampAt( vec2 xz ) { vec4 t = texture2D( uLampMap, ( xz + uLampK.x ) / uLampK.y ); return vec4( t.rgb * t.rgb * 2.0 * uLampK.z, t.a * ${LAMP_YK.toFixed(1)} - ${LAMP_Y0.toFixed(1)} ); }
 #endif`;
 const LIGHT_MAIN = `
@@ -46,7 +57,9 @@ ${LIT}
 {
   // zwiędła, listopadowa zieleń: trawa i liście szarzeją, inne kolory zostają
   float mG = clamp( ( outgoingLight.g - max( outgoingLight.r * 0.92, outgoingLight.b ) ) / max( outgoingLight.g, 0.0001 ) * 3.2, 0.0, 1.0 );
+  vec3 mD = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse; // światło rozproszone; reszta to odblaski i to, co samo świeci
   outgoingLight = mix( outgoingLight, dot( outgoingLight, vec3( 0.25, 0.65, 0.10 ) ) * vec3( 1.12, 0.96, 0.72 ), mG * 0.62 );
+  mD = mix( mD, dot( mD, vec3( 0.25, 0.65, 0.10 ) ) * vec3( 1.12, 0.96, 0.72 ), mG * 0.62 );
   vec3 mP = vFogW + cameraPosition, mN = normalize( normal ), mUp = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ), mL = vec3( 0.0 );
   vec4 mT = lampAt( mP.xz );
   // pod lampą jasno, nad nią szybko ciemno (dachy), w piwnicach wcale
@@ -66,7 +79,7 @@ ${LIT}
     }
     else mL += ( bB.z < 1.5 ? vec3( 1.0, 0.05, 0.04 ) : vec3( 0.05, 0.18, 1.0 ) ) * bA.w * bN * smoothstep( 26.0, 2.0, bD ) * 6.0 / ( 2.0 + bD );
   }
-  outgoingLight += diffuseColor.rgb * mL;
+  outgoingLight = max( outgoingLight - mD, 0.0 ) + matte( mD + diffuseColor.rgb * mL );
 }
 #endif
 `;

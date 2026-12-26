@@ -12,11 +12,12 @@ const meter = document.createElement('canvas').getContext('2d'), uiMeter = docum
 const measure = (font, t, ls = 0, m = meter) => { m.font = font; return m.measureText(t).width + ls * t.length; };
 function spaced(x, t, cx, y, ls) { x.letterSpacing = `${ls}px`; x.textAlign = 'center'; x.fillText(t, cx + ls / 2, y); x.letterSpacing = '0px'; }
 
+export const UNLIT_WHITE = 0xdcdcdc; // v91: biel napisów bez oświetlenia – tuż pod progiem poświaty (BLOOM_AT), więc litery nie mają białej mgiełki
 // Sprite z płótnem rysowanym od nowa, gdy doczyta się czcionka albo obrazek ikony.
 let fonts = null;
 const fontsReady = () => (fonts ||= document.fonts ? Promise.all([document.fonts.load('700 40px Rajdhani', 'AąŁż'), document.fonts.load('500 40px Rajdhani', 'AąŁż')]).then(() => true, () => false) : Promise.resolve(false));
 function live(render, images = []) {
-  const c = document.createElement('canvas'), s = new THREE.Sprite(new THREE.SpriteMaterial({ depthWrite: false }));
+  const c = document.createElement('canvas'), s = new THREE.Sprite(new THREE.SpriteMaterial({ color: UNLIT_WHITE, depthWrite: false }));
   const draw = () => {
     render(c, s); const old = s.material.map, t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; s.material.map = t; if (old) old.dispose(); s.material.needsUpdate = !old; s.userData.onSign?.(t);
   };

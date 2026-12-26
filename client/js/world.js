@@ -790,7 +790,7 @@ function buildFarmland(root, map, hAt) {
 // v31: napis (sprite) → tablica przykręcona do elewacji, żeby ściana nie ucinała tekstu przy patrzeniu z boku
 function signBoard(sprite, fx, fz, maxW) {
   const k = Math.min(1, maxW / sprite.scale.x), g = new THREE.Group(), w = sprite.scale.x * k, h = sprite.scale.y * k; g.position.copy(sprite.position); g.rotation.y = Math.atan2(fx, fz);
-  const back = box(w * 0.99, h * 0.94, 0.16, 0x23272c, 0, 0, -0.1), front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: sprite.material.map, transparent: true, depthWrite: false })); front.position.z = 0.0;
+  const back = box(w * 0.99, h * 0.94, 0.16, 0x23272c, 0, 0, -0.1), front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: sprite.material.map, color: sprite.material.color, transparent: true, depthWrite: false })); front.position.z = 0.0;
   sprite.userData.onSign = (t) => { front.material.map = t; }; // czcionka doczytana po zbudowaniu świata
   for (const s of [-1, 1]) g.add(box(0.08, 0.08, 0.55, 0x23272c, s * w * 0.36, 0, -0.38));
   g.add(back, front); return g;
