@@ -114,6 +114,6 @@ export function createServer({ port = Number(process.env.PORT) || 3000, host = p
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { port } = await createServer();
-  console.log(`PVZ – Policja vs Złodzieje działa na http://localhost:${port}`);
+  console.log(`Crowbarons działa na http://localhost:${port}`);
   console.log('Inni gracze w tej samej sieci: http://<IP-tego-komputera>:' + port);
 }

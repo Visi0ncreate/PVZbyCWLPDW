@@ -125,7 +125,7 @@ export function buildSeaAirport(p) {
   for (let k = 0; k < 10; k++) { const z0 = M.z - M.d / 2 - 0.8 + k * (M.d + 4.4) / 10, f = (q) => 4.75 + Math.sin(q / 10 * PI * 1.1) * 1.15, o = B(M.w + 1.6, 0.22, Math.hypot((M.d + 4.4) / 10, f(k + 1) - f(k)) + 0.05, k % 2 ? 0xdfe4e8 : 0xe9edf0, M.x, (f(k) + f(k + 1)) / 2, z0 + (M.d + 4.4) / 20); o.rotation.x = -Math.atan2(f(k + 1) - f(k), (M.d + 4.4) / 10); }
   for (const s of [-1, -0.33, 0.33, 1]) C(0.11, 0.11, 4.9, STEEL, M.x + s * (M.w / 2 - 0.4), 2.45, M.z + M.d / 2 + 2.6, 8);
   B(M.w * 0.72, 1.45, 0.22, BLUE, M.x, 6.55, M.z + M.d / 2 + 1.6); for (const s of [-1, 1]) B(0.12, 1.4, 0.12, STEEL, M.x + s * M.w * 0.3, 5.6, M.z + M.d / 2 + 1.45);
-  wall(M.w * 0.71, 1.38, M.x, 6.55, M.z + M.d / 2 + 1.73, 0, board('term', 'LOTNISKO MORSKIE', 'PVZ · PORT LOTNICZY · 09/27', '#1d4f86', '#ffffff', 1024, 136), 1, 1, { emissive: 0xffffff, emissiveMap: board('term', 'LOTNISKO MORSKIE', 'PVZ · PORT LOTNICZY · 09/27', '#1d4f86', '#ffffff', 1024, 136), emissiveIntensity: 0.25 });
+  wall(M.w * 0.71, 1.38, M.x, 6.55, M.z + M.d / 2 + 1.73, 0, board('term', 'LOTNISKO MORSKIE', 'CROWBARONS · PORT LOTNICZY · 09/27', '#1d4f86', '#ffffff', 1024, 136), 1, 1, { emissive: 0xffffff, emissiveMap: board('term', 'LOTNISKO MORSKIE', 'CROWBARONS · PORT LOTNICZY · 09/27', '#1d4f86', '#ffffff', 1024, 136), emissiveIntensity: 0.25 });
   for (const dx of [-7, 7]) { B(2.2, 0.08, 0.5, 0x9a6b3c, M.x + dx, 0.5, M.z + M.d / 2 + 1.3); for (const s of [-0.9, 0.9]) B(0.08, 0.5, 0.45, DARK, M.x + dx + s, 0.25, M.z + M.d / 2 + 1.3); }
 
   // --- hangar łukowy (otwarty na płytę): blacha falista, kratownice, wyposażenie

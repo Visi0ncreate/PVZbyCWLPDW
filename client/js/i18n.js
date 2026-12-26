@@ -42,7 +42,7 @@ const restore = (root) => each(root,
   (n) => { const r = texts.get(n); if (r && r.o === n.data) n.data = r.s; texts.delete(n); },
   (e, a) => { const r = attrs.get(e)?.[a]; if (r && r.o === e.getAttribute(a)) e.setAttribute(a, r.s); });
 
-const TITLE = 'PVZ – Policja vs Złodzieje', subs = new Set();
+const TITLE = 'Crowbarons', subs = new Set();
 let watcher = null;
 export const lang = getLang;
 export function onLang(f) { subs.add(f); return () => subs.delete(f); }

@@ -1,7 +1,7 @@
 {
   "name": "pvz-policja-vs-zlodzieje",
   "version": "1.0.0",
-  "description": "PVZ – Policja vs Złodzieje. Multiplayer low-poly w przeglądarce (Three.js + Node.js + WebSocket).",
+  "description": "Crowbarons – policja kontra złodzieje. Multiplayer low-poly w przeglądarce (Three.js + Node.js + WebSocket).",
   "type": "module",
   "main": "server/index.js",
   "scripts": {
