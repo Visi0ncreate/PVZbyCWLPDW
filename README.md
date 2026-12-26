@@ -347,7 +347,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Ranking na koniec rundy**: MVP rundy, MVP każdej drużyny, „Twoje miejsce”, wyróżnienia (Król łupu, Skarbnik, Mistrz skoku, Fachowiec, Wyzwoliciel, Szeryf, Łowca nagród, Psuj zabawy, Snajper, Mechanik) i tabela z miejscami 🥇🥈🥉. Punkty liczą teraz też zlecenia złodziei (+40) oraz eliminacje (+50) i udaremnione misje (+60) policji.
 
 ### Nowości v27 – traktor dla policji, strzelanie przez okno, czytelniejsza mapa
-- **Policyjny Ursus C-330** – policjant, który powstrzyma ludzi Łysego w misji z plakatami (zerwie plakat albo powali / skuje złodzieja, który ją robi), jedzie do willi w Kopaninach i odbiera u Łysego [E] traktor (raz na rundę). Traktor trafia do garażu: wyjeżdża się nim z garażu komendy i można go tuningować jak każde auto. Willa pokazuje się wtedy policjantowi na mapie.
+- **Policyjny Traktor Łysego** – policjant, który powstrzyma ludzi Łysego w misji z plakatami (zerwie plakat albo powali / skuje złodzieja, który ją robi), jedzie do willi w Kopaninach i odbiera u Łysego [E] traktor (raz na rundę). Traktor trafia do garażu: wyjeżdża się nim z garażu komendy i można go tuningować jak każde auto. Willa pokazuje się wtedy policjantowi na mapie.
 - **Strzelanie przez okno** – pasażer zamkniętego pojazdu (auto, helikopter, łódź) strzela przez okno swojej strony (miejsca: 2 = prawy przód, 3 = lewy tył, 4 = prawy tył…). PPM = celowanie z kamerą nad ramieniem. Wychylony pasażer jest widoczny dla innych i można go trafić (`windowOutSec` w `shared/config.js`). Kierowca nadal nie strzela.
 - **Mapa** – większe pinezki na minimapie, trochę większe ikony małych i średnich napadów na dużej mapie.
 - **Specjalne miejsca w miastach** (napady, sklepy, garaże miejskie, billboardy Łysego, wieżowce) są teraz rozstawione co najmniej ~90 m od siebie, więc nie stoją jedno na drugim i ich ikony się nie nakładają.
@@ -483,6 +483,11 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Przewrót [Q]:** 0,75 s w stronę ruchu (z miejsca do przodu, przy S w tył), z niską sylwetką. W trakcie nie da się strzelać, bić ani skakać. Nie działa w wodzie, w powietrzu, na drabinie ani z ładunkiem. W domku przy misji Kombajn hałasuje jak skok.
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
+
+### Nowości v85 – mniej podobieństw do znanych marek
+- **Wicher:** zamiast dwóch wysokich „nerek” ma niski grill między lampami i osobny wlot w zderzaku. **Iskra:** zamiast dużego sześciokątnego grilla ma wąski, a pod nim większy wlot. Reszta nadwozi, osiągi i ceny bez zmian (`tools/cars/cars.mjs`).
+- **Ursus C-330** nazywa się teraz **Traktor Łysego** (po angielsku i na masce: Baldy's Tractor). Id w kodzie zostały (`l_ursus`).
+- **Dresy** mają dwa paski zamiast trzech: na rękawach, nogawkach i butach, w portrecie w lobby i na plakacie The Tracksuits. Z podeszwy butów zniknął znak producenta.
 
 ### Nowości v83 – ponury klimat
 

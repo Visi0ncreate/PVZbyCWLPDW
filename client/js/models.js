@@ -637,7 +637,7 @@ function animateVehicleBox(obj, def, dt, t, st) {
   u.body.rotation.x = st.pitch || 0;
 }
 
-// ------------------------------------------------------------------ v17: traktor Ursus C-330 (nagroda od Łysego)
+// ------------------------------------------------------------------ v17: Traktor Łysego (nagroda)
 // Klasyczny ciągnik bez kabiny: czerwona maska i błotniki, kremowe felgi, duże tylne koła, pionowy wydech,
 // otwarte siedzisko (kierowca jest widoczny – def.open). Przód w +Z.
 export function buildUrsus(def) {
@@ -678,9 +678,9 @@ export function buildUrsus(def) {
   body.add(box(0.7, 0.12, 0.25, DARK, 0, 0.85, -1.45));
   for (const sx of [-1, 1]) { const a = box(0.06, 0.06, 0.55, DARK, sx * 0.3, 0.7, -1.55); a.rotation.x = 0.3; body.add(a); }
   body.add(box(0.36, 0.1, 0.05, 0xdc2626, 0, 1.25, -1.33));            // światło tylne
-  // napis URSUS na masce
+  // napis na masce (napisy w świecie gry są po angielsku)
   { const c = document.createElement('canvas'); c.width = 256; c.height = 48; const x = c.getContext('2d');
-    x.fillStyle = '#c62828'; x.fillRect(0, 0, 256, 48); x.fillStyle = '#f5efdc'; x.font = 'bold 40px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('URSUS C-330', 128, 26);
+    x.fillStyle = '#' + new THREE.Color(RED).getHexString(); x.fillRect(0, 0, 256, 48); x.fillStyle = '#f5efdc'; x.font = 'bold 32px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText("BALDY'S TRACTOR", 128, 26, 246);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     for (const sx of [-1, 1]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.19), new THREE.MeshLambertMaterial({ map: tex })); pl.position.set(sx * 0.372, 1.66, 0.75); pl.rotation.y = sx * Math.PI / 2; body.add(pl); } }
   // koła: duże tylne (1,4 m), małe przednie (0,7 m), kremowe felgi
