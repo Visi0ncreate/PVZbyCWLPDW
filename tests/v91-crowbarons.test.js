@@ -12,8 +12,9 @@ test('nazwa: tytuł strony i teksty gry bez starej nazwy', () => {
 });
 test('logo: menu, wczytywanie i ikona karty wskazują istniejące pliki', () => {
   const html = read('index.html');
-  assert.equal(html.match(/<img src="img\/logo\.webp"[^>]*alt="Crowbarons"/g)?.length, 2);
-  for (const f of ['logo.webp', 'favicon.png']) { assert.ok(html.includes(`img/${f}`)); assert.ok(existsSync(new URL(`../client/img/${f}`, import.meta.url))); }
+  assert.equal(html.match(/<img src="img\/logo\.webp"[^>]*alt="Crowbarons"/g)?.length, 1);
+  assert.match(html, /<div class="ld-logo"><img src="img\/logo-napis\.webp"[^>]*alt="Crowbarons"/);
+  for (const f of ['logo.webp', 'logo-napis.webp', 'favicon.png']) { assert.ok(html.includes(`img/${f}`)); assert.ok(existsSync(new URL(`../client/img/${f}`, import.meta.url))); }
 });
 test('nazwy miast: na mapie zostają, nad miastami ich nie ma', () => {
   assert.doesNotMatch(read('js/world.js'), /placeSign\(t\.name/);
