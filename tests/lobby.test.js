@@ -97,7 +97,7 @@ test('serwer HTTP podaje klienta i three.js', async () => {
   try {
     const r1 = await fetch(`http://127.0.0.1:${srv.port}/`);
     assert.equal(r1.status, 200);
-    assert.match(await r1.text(), /PVZ/);
+    assert.match(await r1.text(), /<title>Crowbarons<\/title>/);
     const r2 = await fetch(`http://127.0.0.1:${srv.port}/three/three.module.js`);
     assert.equal(r2.status, 200);
     const r3 = await fetch(`http://127.0.0.1:${srv.port}/shared/map.js`);
