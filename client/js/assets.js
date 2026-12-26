@@ -42,7 +42,7 @@ export function loadAssets(onProgress = () => {}) {
 // dokładniejsze modele mają mniej wywołań rysowania niż stare.
 const LOOK = { LightBar: [0x1f3f8f, 0.35, 0.2, 0], // nazwa materiału -> [kolor (null = z modelu), chropowatość, metal, świecenie]
   Glass: [0x141b21, 0.06, 0.55, 0], Chrome: [0xe2e6ea, 0.08, 1, 0], Rim: [0xb6bcc3, 0.22, 0.95, 0], DarkRim: [0x2b2e32, 0.5, 0.5, 0], Lens: [0x8f9aa3, 0.05, 0.4, 0], Steel: [0x777d84, 0.42, 0.8, 0], Tire: [0x1a1b1d, 0.95, 0, 0], Dark: [0x191b1e, 0.62, 0.1, 0],
-  Interior: [0x26282d, 0.85, 0, 0], Seat: [0x1d1e21, 0.7, 0, 0], HeadLight: [0xdfe6ee, 0.08, 0.35, 0.25], TailLight: [0xb5121a, 0.2, 0.1, 0.4], Amber: [0xe58617, 0.25, 0.1, 0.25], Plate: [0xf0f0ec, 0.6, 0, 0], Grille: [0x15171a, 0.5, 0.3, 0],
+  Interior: [0x26282d, 0.85, 0, 0], Seat: [0x1d1e21, 0.7, 0, 0], HeadLight: [0xdfe6ee, 0.08, 0.35, 0.30], Headlight: [0xdfe6ee, 0.08, 0.35, 0.30], Taillight: [0xb5121a, 0.2, 0.1, 0.4], TailLight: [0xb5121a, 0.2, 0.1, 0.4], Amber: [0xe58617, 0.25, 0.1, 0.25], Plate: [0xf0f0ec, 0.6, 0, 0], Grille: [0x15171a, 0.5, 0.3, 0],
 };
 const baseName = (m) => (m.name || '').replace(/\.\d+$/, '');
 export const restMaterial = pbrVertexMaterial();
@@ -76,19 +76,37 @@ export function carPaint(m, rust = false) { // rust: true – trochę rdzy (Rust
   m.customProgramCacheKey = () => 'carPaint' + rust; return m;
 }
 export function pbrVertexMaterial(flat = false) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, flatShading: flat, envMapIntensity: 1.5 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, flatShading: flat, envMapIntensity: 1.5 }), lamp = m.userData.lamp = { value: 0 };
   m.onBeforeCompile = (sh) => {
-    cPos(sh);
+    cPos(sh); sh.uniforms.uLamp = lamp;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 rme; varying vec3 vRme;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRme = rme;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRme;\n' + GRAIN).replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRme; uniform float uLamp;\n' + GRAIN).replace('#include <color_fragment>', `#include <color_fragment>
       if (vRme.x > 0.58 && vRme.z < 0.01) { // matowe: guma, plastik, tapicerka
         float k = vRme.x > 0.9 ? 70.0 : vRme.x > 0.8 ? 190.0 : 240.0, a = cFade(k), g = cHash(floor(vCp * k));
         diffuseColor.rgb *= 1.0 + a * (g - 0.5) * 0.5; if (vRme.x > 0.9) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.045, 0.038), 0.45 * cNoise(vCp * 11.0));
       }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRme.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRme.y;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vRme.z;');
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * vRme.z;
+      if (uLamp > 0.5) totalEmissiveRadiance += vRme.z > 0.35 ? vec3(0.95, 0.03, 0.02) * uLamp : vRme.z > 0.275 ? vec3(2.1, 1.85, 1.4) : vec3(0.0); // klosze: tył 0.4, przód 0.3 (LOOK)`);
   };
   m.customProgramCacheKey = () => 'rme' + flat;
   return m;
+}
+// Światła auta: 0 zgaszone, 1 włączone, 2 hamuje. Każdy stan to ten sam program z inną wartością uniformu uLamp, więc nic się nie kompiluje w trakcie gry.
+const lampMats = new Map(), lampOff = new WeakMap();
+export function lampMaterial(m, k) {
+  const base = lampOff.get(m) || m; if (!base.userData.lamp) return m; if (!k) return base;
+  if (!lampMats.has(base)) lampMats.set(base, []); const L = lampMats.get(base);
+  if (!L[k]) { const flat = base.flatShading, q = L[k] = pbrVertexMaterial(flat); q.side = base.side; q.shadowSide = base.shadowSide; q.userData.lamp.value = k; lampOff.set(q, base); }
+  return L[k];
+}
+// Klosze lamp: k 0 zgaszone, 1 włączone, 2 hamuje
+export function setLamps(obj, k) {
+  const u = obj.userData; if (!u.lens || (u.lampOn || 0) === k) return; u.lampOn = k; for (const o of u.lens) o.material = lampMaterial(o.material, k);
+}
+// Środek przedniego i tylnego klosza po jednej stronie auta: [x, y, z] w układzie nadwozia (null, gdy model ich nie ma)
+export function lampSpot(geoms, front) {
+  let n = 0, x = 0, y = 0, z = -Infinity; for (const g of geoms) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { n++; x += Math.abs(p.getX(i)); y += p.getY(i); z = Math.max(z, p.getZ(i) * (front ? 1 : -1)); } }
+  return n ? [x / n, y / n, front ? z : -z] : null;
 }
 export function paintGeometry(g, color, rough, metal, emi = 0) { // kolor + właściwości na wszystkie wierzchołki
   const n = g.attributes.position.count, c = new THREE.Color(color), col = new Float32Array(n * 3), rme = new Float32Array(n * 3);
@@ -143,7 +161,7 @@ function optimizeVehicle(scene, movingParts = true, flat = false, bodyId = '') {
   if (movingParts) scene.traverse((o) => { if (o !== scene && ANCHOR.test(o.name)) anchors.push(o); });
   const anchorOf = (o) => { let p = o; while (p) { if (anchors.includes(p)) return p; if (KEEP.test(p.name)) return null; p = p.parent; } return scene; };
   const groups = new Map(); // anchor -> { paint, rest }
-  const remove = []; let paintMat = null;
+  const remove = [], lamps = { head: [], tail: [] }; let paintMat = null;
   scene.traverse((o) => {
     if (!o.isMesh) return;
     const a = anchorOf(o), k = baseName(o.material), L = LOOK[k];
@@ -152,6 +170,7 @@ function optimizeVehicle(scene, movingParts = true, flat = false, bodyId = '') {
     for (const q of Object.keys(g.attributes)) if (q !== 'position' && q !== 'normal') g.deleteAttribute(q);
     if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().copy(a.matrixWorld).invert(), o.matrixWorld));
+    if (a === scene && /^(Head|Tail)light$/i.test(k)) lamps[/^H/.test(k) ? 'head' : 'tail'].push(g);
     if (!groups.has(a)) groups.set(a, { paint: [], rest: [], glass: [], cabin: [] });
     if (cabin && /^(Interior|Seat)$/.test(k)) { if (movingParts) groups.get(a).cabin.push(paintGeometry(g, L[0], L[1], L[2])); }
     else if (clear(o)) groups.get(a).glass.push(glassPanes(g, C, a.matrixWorld));
@@ -159,6 +178,7 @@ function optimizeVehicle(scene, movingParts = true, flat = false, bodyId = '') {
     else groups.get(a).rest.push(paintGeometry(g, L ? L[0] : o.material.color, L ? L[1] : Math.max(0.35, o.material.roughness ?? 0.7), L ? L[2] : Math.min(0.6, o.material.metalness ?? 0), L ? L[3] : 0));
     remove.push(o);
   });
+  scene.userData.lamps = { head: lampSpot(lamps.head, true), tail: lampSpot(lamps.tail, false) };
   for (const o of remove) if (!anchors.includes(o)) o.parent.remove(o); else o.geometry = new THREE.BufferGeometry();
   const shell = (a) => cabin && movingParts && (a === scene || /^Door_/.test(a.name)); // koła zostają jednostronne
   for (const [a, { paint, rest, glass, cabin: inner }] of groups) for (const [list, m, n] of [[paint, paintMat, 'merged_Paint'], [rest, shell(a) ? (flat ? restCabinFlat : restCabin) : flat ? restFlat : restMaterial, 'merged_Rest'], [glass, glassMaterial, 'CarGlass'], [inner, restMaterial, 'merged_Cabin']]) {

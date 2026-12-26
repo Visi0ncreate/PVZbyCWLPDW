@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { streetPropsOf } from '/shared/street.js';
 import { DAY } from './daytime.js';
 import { DUSK_WINDOWS } from './materials.js';
+import { setLamps } from './assets.js';
 import { LIGHTS, BEAMS, LAMP_Y0, LAMP_YK, setLampMap } from './atmosphere.js';
 
 const N = 2048, SODIUM = [1.0, 0.50, 0.17], COLD = [0.62, 0.86, 1.0], WHITE = [1.0, 0.86, 0.66];
@@ -124,21 +125,22 @@ export class MoodLights {
   update(cam, t, list) {
     const C = this.cars, lit = this.lit, sir = this.sirens; C.n = 0; lit.length = sir.length = 0;
     for (const v of list) {
-      const o = v.obj, u = o.userData, S = u.size; if (!v.on || !o.visible || !S) continue; const p = o.position, dx = cam.x - p.x, dz = cam.z - p.z, d = Math.hypot(dx, dz); if (d > 420) continue;
-      const s = Math.sin(o.rotation.y), c = Math.cos(o.rotation.y), moto = v.def.kind === 'moto', L = S.z / 2, W = moto ? 0 : S.x * 0.34, hy = p.y + (moto ? 0.92 : Math.min(1.05, 0.42 + S.y * 0.18));
-      const f = (dx * s + dz * c) / Math.max(d, 0.1), big = d > 90 ? 0.9 : 1.15; // przód albo tył w stronę kamery
-      for (const k of moto ? [0] : [-1, 1]) {
-        const ox = c * W * k, oz = -s * W * k;
-        if (f > -0.15) C.add(p.x + s * L + ox, hy, p.z + c * L + oz, HEAD, Math.min(1, (f + 0.15) * 1.6) * 1.1, big * 1.25);
-        if (f < 0.15) C.add(p.x - s * L + ox, hy + 0.08, p.z - c * L + oz, TAIL, Math.min(1, (0.15 - f) * 1.8) * (v.braking ? 1.3 : 0.6), big * 0.8);
+      const o = v.obj, u = o.userData, S = u.size; setLamps(o, v.on ? (v.braking ? 2 : 1) : 0); if (!v.on || !o.visible || !S) continue; const p = o.position, dx = cam.x - p.x, dz = cam.z - p.z, d = Math.hypot(dx, dz); if (d > 420) continue;
+      const s = Math.sin(o.rotation.y), c = Math.cos(o.rotation.y), moto = v.def.kind === 'moto', H = u.lamps?.head || [S.x * 0.34, 0.42 + S.y * 0.18, S.z / 2], T = u.lamps?.tail || [H[0], H[1], -S.z / 2], W = moto ? 0 : H[0], hy = p.y + H[1];
+      // z bliska świeci sam klosz (setLamps); poświata pojawia się dopiero daleko, gdzie klosz jest mniejszy od piksela
+      const f = (dx * s + dz * c) / Math.max(d, 0.1), far = THREE.MathUtils.smoothstep(d, 55, 130);
+      if (far > 0) for (const k of moto ? [0] : [-1, 1]) {
+        const hx = W * k, tx = moto ? 0 : T[0] * k;
+        if (f > 0) C.add(p.x + s * H[2] + c * hx, hy, p.z + c * H[2] - s * hx, HEAD, Math.min(1, f * 1.6) * far, 0.9);
+        if (f < 0) C.add(p.x + s * T[2] + c * tx, p.y + T[1], p.z + c * T[2] - s * tx, TAIL, Math.min(1, -f * 1.8) * far * (v.braking ? 1.2 : 0.6), 0.6);
       }
-      if (d < 110 || v.mine) lit.push({ d: v.mine ? -1 : d, x: p.x + s * L, y: hy, z: p.z + c * L, s, c });
+      if (d < 110 || v.mine) lit.push({ d: v.mine ? -1 : d, x: p.x + s * H[2], y: hy, z: p.z + c * H[2], s, c, w: W });
       if (v.siren) { const ph = (t * 3.5) % 1, k = Math.sin(ph * 2 * Math.PI), y = p.y + S.y + 0.1; sir.push({ d, x: p.x, y: y + 0.4, z: p.z, k }); C.add(p.x + c * 0.35, y, p.z - s * 0.35, RED, Math.max(0, k) * 1.5, 3.4); C.add(p.x - c * 0.35, y, p.z + s * 0.35, BLUE, Math.max(0, -k) * 1.7, 3.4); }
     }
     C.flush(); lit.sort(byD); sir.sort(byD);
     const A = LIGHTS.uBeamA.value, B = LIGHTS.uBeamB.value, ns = Math.min(2, sir.length); let i = 0;
     for (let k = 0; k < ns; k++, i++) { const q = sir[k]; A[i].set(q.x, q.y, q.z, Math.abs(q.k) * 0.55 * Math.max(0, 1 - q.d / 160)); B[i].set(0, 0, q.k > 0 ? 1 : 2, 0); }
-    for (const q of lit) { if (i >= BEAMS) break; A[i].set(q.x, q.y, q.z, 0.75 * (q.d < 0 ? 1 : 1 - THREE.MathUtils.smoothstep(q.d, 60, 110))); B[i++].set(q.s, q.c, 0, 0); }
+    for (const q of lit) { if (i >= BEAMS) break; A[i].set(q.x, q.y, q.z, (q.d < 0 ? 1.9 : 0.8) * (q.d < 0 ? 1 : 1 - THREE.MathUtils.smoothstep(q.d, 60, 110))); B[i++].set(q.s, q.c, 0, q.w); }
     for (; i < BEAMS; i++) A[i].w = 0;
   }
   dispose() { for (const a of LIGHTS.uBeamA.value) a.w = 0; this.still.dispose(); this.cars.dispose(); this.lampMap.dispose(); }

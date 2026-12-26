@@ -26,7 +26,7 @@ const dark = shared(new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1)); 
 export const LIGHTS = {
   uLampMap: { value: dark }, uLampK: { value: shared(new THREE.Vector4(1450, 2900, 1, 0)) }, // połowa i bok mapy, siła, wolne
   uBeamA: { value: Array.from({ length: BEAMS }, () => shared(new THREE.Vector4())) }, // x, y, z, siła
-  uBeamB: { value: Array.from({ length: BEAMS }, () => shared(new THREE.Vector4())) }, // kierunek x, z; rodzaj: 0 reflektor, 1 czerwony, 2 niebieski
+  uBeamB: { value: Array.from({ length: BEAMS }, () => shared(new THREE.Vector4())) }, // kierunek x, z; rodzaj: 0 reflektory, 1 czerwony, 2 niebieski; połowa rozstawu reflektorów
 };
 export function setLampMap(tex, half) { LIGHTS.uLampMap.value = tex ? shared(tex) : dark; LIGHTS.uLampK.value.x = half; LIGHTS.uLampK.value.y = half * 2; for (const u of libs) u.uLampMap.value = LIGHTS.uLampMap.value; }
 const libs = ['lambert', 'phong', 'standard', 'physical', 'toon'].map((k) => Object.assign(THREE.ShaderLib[k].uniforms, { uLampMap: { value: dark }, uLampK: LIGHTS.uLampK, uBeamA: LIGHTS.uBeamA, uBeamB: LIGHTS.uBeamB }));
@@ -59,7 +59,11 @@ ${LIT}
     vec4 bA = uBeamA[ i ], bB = uBeamB[ i ]; if ( bA.w <= 0.0 ) continue;
     vec3 bP = mP - bA.xyz; float bD = length( bP ); if ( bD > 55.0 ) continue;
     vec3 bV = bP / max( bD, 0.01 ); float bN = 0.30 + 0.70 * max( - dot( mN, ( viewMatrix * vec4( bV, 0.0 ) ).xyz ), 0.0 );
-    if ( bB.z < 0.5 ) { float bC = dot( bV, normalize( vec3( bB.x, -0.07, bB.y ) ) ); mL += vec3( 1.0, 0.86, 0.62 ) * bA.w * bN * smoothstep( 0.86, 0.985, bC ) * smoothstep( 55.0, 18.0, bD ) * smoothstep( 0.3, 3.0, bD ) * 7.0 / ( 3.0 + bD * 0.35 ); }
+    if ( bB.z < 0.5 ) { // para reflektorów: dwa stożki, każdy ze swojej lampy, lekko rozchylone (motocykl: oba w jednym miejscu)
+      float bC = 0.0; vec2 bS = vec2( bB.y, - bB.x );
+      for ( int k = -1; k <= 1; k += 2 ) { vec3 bQ = bP - vec3( bS.x, 0.0, bS.y ) * bB.w * float( k ); bC += smoothstep( 0.925, 0.992, dot( normalize( bQ ), normalize( vec3( bB.x, -0.09, bB.y ) + vec3( bS.x, 0.0, bS.y ) * 0.05 * float( k ) * step( 0.01, bB.w ) ) ) ); }
+      mL += vec3( 1.0, 0.86, 0.62 ) * bA.w * ( 0.35 + 0.65 * bN ) * bC * 1.15 * smoothstep( 55.0, 18.0, bD ) * smoothstep( 0.3, 1.6, bD ) * 7.0 / ( 3.0 + bD * 0.35 );
+    }
     else mL += ( bB.z < 1.5 ? vec3( 1.0, 0.05, 0.04 ) : vec3( 0.05, 0.18, 1.0 ) ) * bA.w * bN * smoothstep( 26.0, 2.0, bD ) * 6.0 / ( 2.0 + bD );
   }
   outgoingLight += diffuseColor.rgb * mL;
