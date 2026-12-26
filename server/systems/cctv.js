@@ -18,6 +18,8 @@ export function feed(g, p, common, s) {
   const near = (v) => (one ? [cam] : cams).some((c) => (v.x - c.x) ** 2 + (v.z - c.z) ** 2 < CCTV_RANGE ** 2);
   const have = new Set(s.v.map((v) => v.id));
   s.v = s.v.concat(common.v.filter((v) => !have.has(v.id) && near(v)));
+  const seen = new Set(s.p.map((q) => q.id));
+  s.p = s.p.concat(common.p.filter((q) => !seen.has(q.id) && near(q))); // v86
   const n = g.npcs.snapshot(cam.x, cam.z, true, one ? CCTV_RANGE : CCTV_WALL_NPC);
   s.n = { p: s.n.p.concat(n.p), c: s.n.c.concat(n.c) };
 }

@@ -12,6 +12,8 @@ import { rayPed, PED } from '../../shared/npcsim.js';
 import { ITEM_BY_ID } from '../../shared/items.js';
 import { hasItem, useOne } from './inventory.js';
 import * as heat from './heat.js'; // v69
+import { throughWall } from './moveGuard.js';
+const SHOT_SEND = 700; // m – dalej strzału nie widać ani nie słychać
 
 // v20b: hitbox postaci = pionowa kapsuła (większa niż dawna kula 0,85 m) – łatwiej trafić.
 // Stojący: oś 0,5–1,25 m nad stopami, promień hitBoxR (od stóp do ~2,2 m). Kucający: niższy i mniejszy cel.
@@ -117,6 +119,8 @@ export function shoot(g, p, m) {
     if (reach > 0.05) { const h = raycast(g, p, p.x, by, p.z, bx / reach, bh / reach, bz / reach, reach); if (h) { ox = p.x; oy = by; oz = p.z; } }
   }
 
+  if (veh && throughWall(g.map, p.x, p.z, p.y, ox, oz, p.y)) { ox = p.x; oz = p.z; } // v86: lufa za ścianą, przy której stoi auto – strzał zaczyna się od strzelca i trafia w ścianę
+
   p.lastShot = w.melee ? Math.max(now, Math.min(p.lastShot, now) + slot) : now;
   if (win) { p.windowUntil = now + (g.cfg.windowOutSec ?? 2.5); p.yaw = Math.atan2(dx, dz); } // wychylony przez okno – widać go i można go trafić; tułów w stronę celu
   if (!w.melee) a.mag--;
@@ -164,7 +168,7 @@ export function shoot(g, p, m) {
       g.send(p.id, { t: 'hit', vid: hit.vehicle.id });
     }
   }
-  for (const q of g.players.values()) if (q.connected && !q.npc) g.send(q.id, { t: 'shot', by: p.id, w: w.id, o: [r1(ox), r1(oy), r1(oz)], e: tracers });
+  for (const q of g.players.values()) if (q.connected && !q.npc && (g.same(q, p) || q.cctv != null || dist(q.x, q.z, p.x, p.z) < SHOT_SEND)) g.send(q.id, { t: 'shot', by: p.id, w: w.id, o: [r1(ox), r1(oy), r1(oz)], e: tracers });
   if (!w.melee) g.npcs?.panic(ox, oz, 70, now);
 }
 

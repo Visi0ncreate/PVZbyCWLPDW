@@ -17,6 +17,7 @@ export const dist2 = (ax, az, bx, bz) => { const dx = ax - bx, dz = az - bz; ret
 export const dist = (ax, az, bx, bz) => Math.sqrt(dist2(ax, az, bx, bz));
 
 export function wrapAngle(a) {
+  if (!(Math.abs(a) < 1e4)) return Number.isFinite(a) ? Math.atan2(Math.sin(a), Math.cos(a)) : 0; // v86: ogromny kąt zawiesiłby pętlę
   while (a > Math.PI) a -= Math.PI * 2;
   while (a < -Math.PI) a += Math.PI * 2;
   return a;

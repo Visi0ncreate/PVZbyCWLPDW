@@ -13,7 +13,7 @@ const lit = (n) => { // napis, szablon albo sklejanie „+” → tekst z PH w m
 const kids = (n) => Object.entries(n).filter(([k]) => k !== 'loc').flatMap(([, v]) => (Array.isArray(v) ? v : [v])).filter((v) => v?.type);
 function walk(n, cb) {
   if (/^(Import|ExportNamed|ExportAll)/.test(n.type) && n.source) return;
-  if (n.type === 'ThrowStatement' || (n.type === 'CallExpression' && n.callee.object?.name === 'console')) return; // błędy dla programisty
+  if (n.type === 'ThrowStatement' || (n.type === 'CallExpression' && (n.callee.object?.name === 'console' || n.callee.name === 'logError'))) return; // błędy dla programisty
   const s = lit(n); if (s == null || typeof n.value === 'number') { for (const k of kids(n)) walk(k, cb); return; }
   cb(s, n.loc.start.line); inner(n, cb);
 }

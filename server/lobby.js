@@ -4,6 +4,7 @@ import { CONFIG, TEAMS, MODES, DEFAULT_MODE, CREWS } from '../shared/config.js';
 import { Game } from './game.js';
 import { otherTeam, halfSummary, matchResult } from './match.js';
 import * as voice from './voice.js';
+import { LIMITS, Tries, cleanMsg, cleanText, logError, safely } from './guard.js'; // v86
 
 const CHAT_BURST = 4, CHAT_PER_SEC = 0.7; // v34: ochrona czatu przed zalewaniem
 
@@ -21,7 +22,7 @@ export function makeCode(len = CONFIG.codeLength) {
 }
 
 export function cleanName(n) {
-  const s = String(n ?? '').replace(/[<>&"'`]/g, '').trim().slice(0, NAME_MAX);
+  const s = cleanText(n).replace(/[<>&"'`]/g, '').trim().slice(0, NAME_MAX);
   return s || `Gracz${Math.floor(Math.random() * 900 + 100)}`;
 }
 
@@ -32,11 +33,12 @@ export class LobbyManager {
     this.tickRate = tickRate;
     this.configOverrides = configOverrides;
     this.autoTick = autoTick;
+    this.tries = new Tries(); // v86: nieudane kody z jednego adresu
   }
 
   // conn: { send(obj), close() } – abstrakcja nad WebSocketem
   handle(conn, msg) {
-    if (!msg || typeof msg.t !== 'string') return;
+    if (!cleanMsg(msg)) return;
     if (msg.t === 'create') return this.create(conn, msg.name);
     if (msg.t === 'join' && TEST_CODES[String(msg.code || '').toUpperCase().trim()]) return this.create(conn, msg.name, String(msg.code).toUpperCase().trim());
     if (msg.t === 'join') return this.join(conn, msg.code, msg.name);
@@ -65,9 +67,12 @@ export class LobbyManager {
 
   create(conn, name, testCode = null) {
     if (conn.ctx) this.leave(conn);
+    // v86: jeden komputer nie zapełni serwera pustymi grami
+    if (this.lobbies.size >= LIMITS.lobbies) return void conn.send({ t: 'error', text: 'Serwer jest pełny. Spróbuj za chwilę.' });
+    if (conn.ip && [...this.lobbies.values()].filter((l) => l.ip === conn.ip).length >= LIMITS.lobbiesPerIp) return void conn.send({ t: 'error', text: 'Z tego łącza otwarto już za dużo gier.' });
     let code; do code = makeCode(); while (this.lobbies.has(code) || TEST_CODES[code]);
     const lobby = {
-      code, hostId: null, test: testCode ? TEST_CODES[testCode].level : 0, testMoney: testCode ? TEST_CODES[testCode].startMoney : 0, testCar: !!TEST_CODES[testCode]?.topCar, state: 'lobby', players: new Map(), game: null, loop: null, lastResult: null,
+      code, ip: conn.ip || null, hostId: null, test: testCode ? TEST_CODES[testCode].level : 0, testMoney: testCode ? TEST_CODES[testCode].startMoney : 0, testCar: !!TEST_CODES[testCode]?.topCar, state: 'lobby', players: new Map(), game: null, loop: null, lastResult: null,
       match: null, settings: { mode: DEFAULT_MODE, crews: 2, roundMinutes: CONFIG.roundDurationSec / 60, allowMoneyTransfer: CONFIG.allowMoneyTransfer },
     };
     this.lobbies.set(code, lobby);
@@ -79,7 +84,10 @@ export class LobbyManager {
 
   join(conn, code, name) {
     code = String(code || '').toUpperCase().trim();
+    if (this.tries.blocked(conn.ip)) return conn.send({ t: 'error', text: 'Za dużo błędnych kodów. Odczekaj chwilę.' });
     const lobby = this.lobbies.get(code);
+    if (!lobby) this.tries.fail(conn.ip);
+    code = code.slice(0, 12);
     if (!lobby) return conn.send({ t: 'error', text: `Nie ma lobby o kodzie ${code}.` });
     if (lobby.state !== 'lobby') return conn.send({ t: 'error', text: 'Gra w tym lobby już trwa. Poczekaj na koniec rundy.' });
     if (lobby.players.size >= CONFIG.maxPlayers) return conn.send({ t: 'error', text: 'Lobby jest pełne.' });
@@ -131,9 +139,9 @@ export class LobbyManager {
     if ((lobby.state === 'game' && lobby.game) || lobby.state === 'half') { // v47: w przerwie między połowami tak samo
       if (lobby.state === 'game') lobby.game.setDisconnected(p.id, true);
       // Gracz ma chwilę na powrót (odświeżenie strony / zerwane łącze).
-      p.dropTimer = setTimeout(() => this.removePlayer(lobby, p.id), CONFIG.reconnectGraceSec * 1000);
+      p.dropTimer = setTimeout(safely('dropTimer', () => this.removePlayer(lobby, p.id)), CONFIG.reconnectGraceSec * 1000);
     } else {
-      p.dropTimer = setTimeout(() => this.removePlayer(lobby, p.id), 8000);
+      p.dropTimer = setTimeout(safely('dropTimer', () => this.removePlayer(lobby, p.id)), 8000);
     }
     this.broadcastLobby(lobby);
   }
@@ -251,6 +259,7 @@ export class LobbyManager {
       config,
       send: (pid, m) => { const p = lobby.players.get(pid); if (p && p.conn) p.conn.send(m); },
       onEnd: (result) => this.onGameEnd(lobby, result),
+      ready: (pid) => lobby.players.get(pid)?.conn?.ready?.() !== false,
     });
     lobby.state = 'game';
     // v47: kto zerwał łącze w przerwie, wchodzi do drugiej połowy jako rozłączony (ma czas na powrót)
@@ -299,7 +308,7 @@ export class LobbyManager {
     for (const p of lobby.players.values()) p.conn?.send(this.halfMessage(lobby, p));
     this.broadcastLobby(lobby);
     if (this.forfeitInBreak(lobby)) return;
-    lobby.breakTimer = setTimeout(() => { if (lobby.state === 'half') this.startHalf(lobby); }, sec * 1000);
+    lobby.breakTimer = setTimeout(safely('breakTimer', () => { if (lobby.state === 'half') this.startHalf(lobby); }), sec * 1000);
   }
 
   halfMessage(lobby, p) {
@@ -345,7 +354,7 @@ export class LobbyManager {
 
   // team = true: tylko do swojej drużyny (w trakcie rundy)
   chat(lobby, me, text, team = false) {
-    const t = String(text || '').replace(/[<>]/g, '').trim().slice(0, 140);
+    const t = cleanText(text || '').replace(/[<>]/g, '').trim().slice(0, 140);
     if (!t) return;
     const now = Date.now();
     me.chatBudget = Math.min(CHAT_BURST, (me.chatBudget ?? CHAT_BURST) + ((now - (me.chatAt || now)) / 1000) * CHAT_PER_SEC); me.chatAt = now;

@@ -64,7 +64,7 @@ test('lobby: kod, dołączanie, przypisanie drużyn, walidacja i start', async (
     assert.equal(gs.setup.lootThreshold, 100000); assert.equal(gs.setup.half.n, 1);
     assert.equal(gs.setup.players.filter((p) => p.team === 'thieves').length, 2);
     const snap = await a.wait((m) => m.t === 's');
-    assert.equal(snap.p.length, 3);
+    assert.equal(snap.p.length + (snap.far?.length || 0), 3); // v86: daleki rywal jest tylko na liście
     assert.ok(snap.tl > 0);
     // dołączenie w trakcie gry zablokowane
     c.send({ t: 'join', code: w.code, name: 'Spóźniony' });

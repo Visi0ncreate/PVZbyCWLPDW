@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { dist, wrapAngle } from '../shared/geom.js';
 import { NpcSim } from '../shared/npcsim.js';
 import { ROLL_SEC } from '../shared/stamina.js';
-import { WHEELIE_MAX, MAX_JUMP_H, PLANE_MAX_ALT, GLIDERS, SWIM_Y, CAR_WATER_Y } from '../shared/physics.js';
+import { SPRINT_SPEED, WHEELIE_MAX, MAX_JUMP_H, PLANE_MAX_ALT, GLIDERS, SWIM_Y, CAR_WATER_Y } from '../shared/physics.js';
 import * as vehicles from './systems/vehicles.js';
 import * as combat from './systems/combat.js';
 import * as economy from './systems/economy.js';
@@ -35,6 +35,8 @@ import * as crews from './systems/crews.js'; // v48
 import * as npcPolice from './systems/npcPolice.js';
 import * as heat from './systems/heat.js'; // v69
 import * as squads from './systems/squads.js'; // v74: ekipy z laptopa
+import * as guard from './systems/moveGuard.js'; // v86: wiarygodność ruchu
+import { cleanMsg } from './guard.js';
 import { PALLET_SPEED } from '../shared/rotex.js';
 import { HAUL_SPEED, inHome } from '../shared/kombajn.js';
 import { slowK } from '../shared/slowmo.js';
@@ -53,13 +55,14 @@ export class Game {
    * @param {()=>number} [o.clock] zegar w sekundach
    * @param {()=>number} [o.random]
    */
-  constructor({ players, send, config = {}, clock, random, onEnd }) {
+  constructor({ players, send, config = {}, clock, random, onEnd, ready }) {
     this.cfg = { ...CONFIG, ...(config.crews ? { thiefDownedSec: CONFIG.crewDownedSec } : null), ...config };
     this.side = null;                 // v48: ekipa, w której imieniu coś się teraz dzieje (sejf, zniżka, wiadomości)
     this.banks = new Array(this.cfg.crews || 1).fill(0); this.discounts = this.banks.slice();
     this.spent = this.banks.slice(); // v50: ile złodzieje (ekipa) wydali w salonie i sklepie z bronią
     this.gid = randomUUID().slice(0, 8); // v34: numer rundy – po zerwaniu łącza klient wie, że to ta sama gra
     this.send = send;
+    this.ready = ready || (() => true); // v86: czy łącze gracza nadąża (inaczej pomijamy snapshot)
     this.clock = clock || (() => performance.now() / 1000);
     this.random = random || Math.random;
     this.onEnd = onEnd || (() => {});
@@ -158,7 +161,7 @@ export class Game {
   // ---------------------------------------------------------------- wiadomości
   handle(pid, msg) {
     const p = this.players.get(pid);
-    if (!p || this.ended || !msg || typeof msg.t !== 'string') return;
+    if (!p || this.ended || !cleanMsg(msg)) return;
     if (p.npc) return;
     if (p.state === 'alive' && p.stunnedUntil > this.now && STUN_BLOCKED.has(msg.t)) return;
     return this.withSide(p.crew, () => this.dispatch(p, msg));
@@ -242,18 +245,19 @@ export class Game {
     }
     if (!veh && ladders.onMove(this, p, m)) return; // v42: drabina / pomost billboardu
     const def = veh ? vehicles.defOf(veh) : null; // v25: z tuningiem silnika
-    const dt = Math.max(0.05, now - p.lastMoveAt);
+    const real = now - p.lastMoveAt; // v86: prędkość rozlicza server/systems/moveGuard.js
     const flying = !veh && m.gl && (p.glide || deckAt(this.map, p.x, p.z)) && (inventory.hasItem(p, 'paraglider') || inventory.hasItem(p, 'hangglider')); // v43: lotnia w nurkowaniu jest szybsza niż bieg
-    const maxD = (flying ? GLIDERS.hang.max * 1.25 : !veh && p.pallet != null ? PALLET_SPEED * 1.5 : !veh && p.haul != null ? HAUL_SPEED * 1.5 : p.bailUntil > now - 0.3 && !veh ? 30 : vehicles.plausibleSpeed(def)) * dt + 2.5; // v29: z wózkiem paletowym wolniej
+    const rate = (flying ? GLIDERS.hang.max * 1.25 : !veh && p.pallet != null ? PALLET_SPEED * 1.5 : !veh && p.haul != null ? HAUL_SPEED * 1.5 : p.bailUntil > p.lastMoveAt - 0.3 && !veh ? 30 : veh ? vehicles.plausibleSpeed(def) : guard.FOOT_RATE); // v29: z wózkiem paletowym wolniej
     const d = dist(p.x, p.z, m.x, m.z);
     const lim = this.map.half;
-    if (d > maxD || Math.abs(m.x) > lim || Math.abs(m.z) > lim) {
+    if (Math.abs(m.x) > lim || Math.abs(m.z) > lim || !guard.spend(p, d, rate, now) || guard.throughWall(this.map, p.x, p.z, p.y, m.x, m.z, guard.nearY(p.y, m.y, !veh ? 0.6 : def.kind === 'heli' || def.kind === 'plane' ? 4 : 1.5), !!veh)) {
       this.teleport(p, p.x, p.y, p.z, p.yaw); // korekta – odrzucamy podejrzany ruch
       return;
     }
     const prev = { x: p.x, z: p.z };
     p.x = m.x; p.z = m.z; p.yaw = m.yaw; p.lastMoveAt = now;
     p.speed = Number.isFinite(m.speed) ? Math.min(Math.abs(m.speed), vehicles.plausibleSpeed(def)) : 0;
+    if (veh) guard.noteSpeed(p, d, real, now); else p.speed = Math.max(p.speed, Math.min(SPRINT_SPEED, 0.4 * d / Math.max(0.05, real))); // v86: kto idzie, nie udaje, że stoi
     // v20: piętra wieżowca jubilera; v40: przy schodach bazy piętro podaje klient (przy lagu krok przeskakuje całe schody)
     const yHint = !veh && Number.isFinite(m.y) && Math.abs(m.y - p.y) < 6 && nearStairs(this.map, p.x, p.z) ? m.y : p.y;
     let ground = veh ? heightAt(this.map, p.x, p.z, veh.flooded ? CAR_WATER_Y : undefined) : groundAt(this.map, p.x, p.z, yHint);
@@ -284,8 +288,8 @@ export class Game {
       p.glide = !!m.gl && (para || inventory.hasItem(p, 'hangglider')) && m.y > ground + 0.2;
       // v20: swobodny spadek (skok z dachu bez lotni) – też tylko w dół; po upadku z wysokości – śmierć
       const falling = !p.glide && !!m.fl && m.y > ground + 0.2;
-      if (p.glide) { p.y = Math.max(ground, Math.min(m.y, (p.y ?? ground) + 0.5)); p.fall = false; p.fallTop = null; }
-      else if (falling) { if (p.fallTop == null) p.fallTop = p.y ?? ground; p.fall = true; p.y = Math.max(ground, Math.min(m.y, (p.y ?? ground) + 0.5)); }
+      if (p.glide) { if (!wasGlide) { p.airTop = p.y ?? ground; p.airAt = now; } p.y = Math.max(ground, Math.min(m.y, (p.y ?? ground) + 0.5, guard.glideMax(p.airTop, now - p.airAt))); p.fall = false; p.fallTop = null; }
+      else if (falling) { if (p.fallTop == null) { p.fallTop = p.y ?? ground; p.airAt = now; } p.fall = true; p.y = Math.max(ground, Math.min(m.y, (p.y ?? ground) + 0.5, guard.fallMax(p.fallTop, now - p.airAt))); }
       else {
         const top = p.fallTop ?? p.y ?? ground;
         p.fall = false; p.fallTop = null;
@@ -450,6 +454,7 @@ export class Game {
   // ---------------------------------------------------------------- narzędzia
   teleport(p, x, y, z, yaw) {
     if (y == null) { y = heightAt(this.map, x, z); if (y < DEEP_WATER) y = Math.max(y, SWIM_Y); }
+    guard.moved(p, this.now); p.speeds = null;
     p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.tpSeq++; p.lastMoveAt = this.now; p.trail = null; p.speed = 0; p.jh = 0; p.crouch = false; p.rollUntil = 0; p.glide = false; p.fall = false; p.fallTop = null;
     this.send(p.id, { t: 'tp', x, y, z, yaw, seq: p.tpSeq });
   }
@@ -463,7 +468,7 @@ export class Game {
 
   notify(filter, ev) {
     const e = { ...ev, at: Math.round(this.elapsed) };
-    this.events.push(e);
+    this.events.push(e); if (this.events.length > 4000) this.events.splice(0, 2000); // v86: dziennik nie rośnie bez końca
     for (const p of this.players.values()) if (p.connected && !p.npc && filter(p)) this.send(p.id, { t: 'ev', ev: e });
   }
   notifyTeam(team, ev) {
@@ -603,9 +608,18 @@ export class Game {
     const R2 = VEHICLE_SEND_RANGE * VEHICLE_SEND_RANGE, ms = this.mission, tid = this.volcano?.truckId, rvid = this.rotex?.vanId, kvid = this.kombajn?.vid;
     const v = common.v.filter((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < R2 || q.own === p.id || q.id === p.vehicleId ||
       (p.crew != null ? this.players.get(q.own)?.crew === p.crew : VEHICLE_BY_ID[q.d]?.team === p.team) || q.id === ms?.vanId || q.id === ms?.boatId || q.id === ms?.planeId || q.id === tid || q.id === rvid || q.id === kvid);
-    const near = this.cfg.crews ? common.p.filter((q) => !q.np || (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < R2) : common.p; // v48: policjanci NPC tylko w pobliżu
+    // v86: rywale (i policjanci NPC) tylko w zasięgu wzroku. Inaczej zmieniona przeglądarka pokazałaby wszystkich na mapie.
+    // Wyjątek jak na minimapie: policja widzi złodzieja w reflektorze. Granica dla pieszych ma zapas, żeby nikt na niej nie migał.
+    const seen = p._seen || (p._seen = new Set()), far = [];
+    const near = common.p.filter((q) => {
+      const o = this.players.get(q.id); if (o === p || this.same(o, p)) return true;
+      const d2 = (q.x - p.x) ** 2 + (q.z - p.z) ** 2, ok = d2 < R2 || (!q.v && seen.has(q.id) && d2 < R2 * 1.2) || (q.sp && p.team === TEAMS.POLICE);
+      if (ok) seen.add(q.id); else { seen.delete(q.id); if (!q.np) far.push([q.id, q.st]); }
+      return ok;
+    });
     return {
-      t: 's', ...common, ...(p.crew != null && !p.npc ? { ly: turf.snapshot(this, p) } : {}), v, p: near, loot: p.crew != null ? this.banks[p.crew] : common.loot, ern: p.crew != null ? common.bk[p.crew] : common.ern,
+      t: 's', ...common, far: far.length ? far : undefined, // far: kto gra dalej poza zasięgiem wzroku (lista graczy pod klawiszem)
+      ...(p.crew != null && !p.npc ? { ly: turf.snapshot(this, p) } : {}), v, p: near, loot: p.crew != null ? this.banks[p.crew] : common.loot, ern: p.crew != null ? common.bk[p.crew] : common.ern,
       n: this.npcs.snapshot(p.x, p.z, ((p._snapN = (p._snapN || 0) + 1) & 1) === 0),
       me: {
         money: p.money, stolen: p.stolen, hp: p.hp, ar: r2(p.armor || 0), st: p.state, cur: p.cur, w,
@@ -633,6 +647,7 @@ export class Game {
     }
     for (const p of this.players.values()) {
       if (!p.connected || p.npc) continue;
+      if (!this.ready(p.id)) { p._sent = null; continue; } // v86: łącze się zatkało – nie dokładamy; potem dostanie pełny stan
       const s = this.snapshotFor(p, common);
       cctv.feed(this, p, common, s);
       const sent = p._sent || (p._sent = { top: {}, me: {} });
