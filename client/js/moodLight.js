@@ -22,6 +22,7 @@ export function lampList(map, fronts = []) {
     else if (p.type === 'fuelCanopy') out.push({ x: p.x, y: p.y + 5, z: p.z, r: 19, k: 1.1, c: COLD, glow: 0, id: -1 });
     else if (p.type === 'campfire') out.push({ x: p.x, y: p.y + 2.2, z: p.z, r: 11, k: 0.9, c: [1, 0.36, 0.08], glow: 2, id: -1 });
   }
+  for (const l of map.lysy?.villa.lamps || []) out.push({ x: l.x, y: l.y, z: l.z, r: l.kind === 'post' ? 13 : 10, k: l.kind === 'post' ? 0.85 : 0.7, c: SODIUM, glow: l.kind === 'wall' ? 1.2 : 1.6, id: -1 }); // v84: latarnie u Łysego
   for (const f of fronts) out.push({ x: f.x + f.fx * 1.6, y: f.y + 3.4, z: f.z + f.fz * 1.6, r: 7, k: 0.42, c: SHOP[f.hue % SHOP.length], glow: 0, len: f.len / 2, along: f.fz !== 0, id: -1 });
   return out;
 }
