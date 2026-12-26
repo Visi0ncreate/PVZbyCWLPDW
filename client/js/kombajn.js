@@ -44,7 +44,7 @@ export class KombajnClient {
     this.homeBeam = beam(0x22c55e); this.truckBeam = beam(0xf59e0b);
     const mk = new THREE.Group(), ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.05, 32), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.1; mk.add(ring);
     const cone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.6, 4), new THREE.MeshBasicMaterial({ color: 0x22c55e })); cone.rotation.x = Math.PI; mk.add(cone);
-    const tag = textSprite('Domek', { size: 32, color: '#dcfce7', bg: 'rgba(20,83,45,.85)', scale: 0.4 }); tag.position.y = 4; mk.add(tag);
+    const tag = textSprite('Domek', { size: 32, color: '#e2f1e7', bg: 'rgba(52,77,59,.85)', scale: 0.4 }); tag.position.y = 4; mk.add(tag);
     mk.visible = false; g.scene.add(mk); Object.assign(this, { mark: mk, markRing: ring, markCone: cone, markTag: tag });
     // kropki nad rzeczami w zasięgu wzroku i większa nad wybraną
     const pts = new THREE.BufferGeometry(); pts.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 48), 3));
@@ -58,8 +58,8 @@ export class KombajnClient {
     const o = buildCharacter('civ', { seed: 4404, look: { Skin: 0xe3b48f, Hair: 0x0b0a0a, Shirt: 0xf5f5f4, Pants: 0x101113, Shoes: 0xe5e7eb, Accent: 0xd6d3d1 }, spec: { sex: 'm', outfit: 'hoodie', hair: 'short', beard: '', glasses: 0, pack: 0 } });
     setCharacterWeapon(o, null); o.add(blobShadow(0.9, 0.9)); o.scale.set(0.86, 1.1, 0.86);
     o.position.set(n.x, n.y, n.z); o.rotation.y = n.yaw;
-    const t1 = textSprite('Włamywacz', { size: 34, color: '#bbf7d0', scale: 0.3 }); t1.position.y = 2.55; o.add(t1);
-    if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.08; o.add(t2); }
+    const t1 = textSprite('Włamywacz', { size: 34, color: '#d3eedc', scale: 0.3 }); t1.position.y = 2.55; o.add(t1);
+    if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#f1e7bd', scale: 0.22 }); t2.position.y = 2.08; o.add(t2); }
     g.scene.add(o); g.baseNpcs.push({ obj: o, b: { team: 'civ', npc: n } }); this.npc = o;
   }
 
@@ -98,7 +98,7 @@ export class KombajnClient {
     const phone = box(0.06, 0.13, 0.02, 0x111827, -0.12, 1.6, 0.04); phone.visible = false; o.add(phone); this.phone = phone;
     this.duvet = buildDuvet(H, false); this.duvetOpen = buildDuvet(H, true); for (const d of [this.duvet, this.duvetOpen]) { d.position.set(H.bed.u, 0, H.bed.v); L.add(d); }
     this.zzz = buildZzz(); L.add(this.zzz);
-    this.cry = textSprite('„Halo, policja?! Złodzieje w domu!”', { size: 30, color: '#fecaca', bg: 'rgba(127,29,29,.9)', scale: 0.075 }); this.cry.position.set(H.wake.u, 2.15, H.wake.v); L.add(this.cry);
+    this.cry = textSprite('„Halo, policja?! Złodzieje w domu!”', { size: 30, color: '#efd0d0', bg: 'rgba(106,53,48,.9)', scale: 0.075 }); this.cry.position.set(H.wake.u, 2.15, H.wake.v); L.add(this.cry);
     this.g.scene.add(root);
   }
 
@@ -373,7 +373,7 @@ export class KombajnClient {
     if (g.team === 'police') return m.al ? { title: '{alarm} WŁAMANIE DO DOMU', pct: n / K.N_ITEMS, html: `${kc.aw ? 'Domownik nie śpi i zablokował drzwi.' : 'Złodzieje wynoszą rzeczy z domu.'} Dom i pick-up z przyczepką są na mapie [M] (czerwone słupy). Złap złodziei albo <b>[E]</b> zabezpiecz pick-up.` } : null;
     const pk = this.myPocket(), cash = pk.filter((i) => ITEMS[i].cash).reduce((s, i) => s + ITEMS[i].v, 0);
     const own = [m.hl != null ? `w rękach: ${ITEMS[m.hl].name}` : '', pk.length ? `w kieszeniach: ${pk.filter((i) => !ITEMS[i].cash).length} szt.${cash ? ` i ${fmtM(cash)}` : ''}` : ''].filter(Boolean).join(', ');
-    const line = kc.aw ? '<b style="color:#fca5a5">Domownik obudzony, policja jedzie! Sprzedajcie to, co macie na aucie.</b>' : m.al ? '<b style="color:#fca5a5">Sąsiad wezwał policję!</b> Dom jest dalej otwarty.' : n ? `Policja nic nie wie. Cynk po ${K.ALERT_AT} rzeczach.` : this.inside() ? 'Cicho i na kucaka! Domownik śpi w sypialni. Zanieś rzeczy na pakę albo przyczepkę.' : 'Weź pick-upa z rynku i jedź pod domek (zielony słup, mapa [M]).';
+    const line = kc.aw ? '<b style="color:#e5b1b0">Domownik obudzony, policja jedzie! Sprzedajcie to, co macie na aucie.</b>' : m.al ? '<b style="color:#e5b1b0">Sąsiad wezwał policję!</b> Dom jest dalej otwarty.' : n ? `Policja nic nie wie. Cynk po ${K.ALERT_AT} rzeczach.` : this.inside() ? 'Cicho i na kucaka! Domownik śpi w sypialni. Zanieś rzeczy na pakę albo przyczepkę.' : 'Weź pick-upa z rynku i jedź pod domek (zielony słup, mapa [M]).';
     return { title: 'SKOK NA DOMEK', pct: n / K.N_ITEMS, html: `Wyniesione: <b>${n}/${K.N_ITEMS}</b> · na pick-upie: <b>${T.n} szt. (${fmtM(T.v)})</b>${own ? `<br>Ty: ${own}` : ''}<br>${line}${T.n ? ' Łup sprzedasz w lombardzie [E].' : ''}` };
   }
   bar() {
@@ -389,9 +389,9 @@ export class KombajnClient {
     const at = (x, z, fn) => { const [ex, ey] = P(x, z); if (inView(ex, ey)) upright(ex, ey, fn); };
     if (thief) at(this.M.npc.x, this.M.npc.z, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: !this.active && !m.cd ? 1 : 0.55 }));
     if (!this.active || g.rival('kombajn') || (!thief && !m.al)) return;
-    const col = thief ? (this.kc.aw ? '#ef4444' : '#22c55e') : '#ef4444';
-    if (H) at(H.b.x, H.b.z, () => { ctx.fillStyle = col; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(-7 * k, 0); ctx.lineTo(0, -8 * k); ctx.lineTo(7 * k, 0); ctx.lineTo(5 * k, 0); ctx.lineTo(5 * k, 6 * k); ctx.lineTo(-5 * k, 6 * k); ctx.lineTo(-5 * k, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 0.5 + 0.4 * Math.sin(now * 4); ctx.strokeStyle = col; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(0, -1 * k, 12 * k, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; });
-    const v = this.truck(); if (v) at(v.x, v.z, () => waypoint(ctx, k, thief ? '#f59e0b' : '#ef4444', now));
-    if (thief && this.onTruck().n) for (const t of g.map.targets) if (t.type === 'pawn') at(t.x, t.z, () => { ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(0, 0, (9 + 2 * Math.sin(now * 4)) * k, 0, 7); ctx.stroke(); });
+    const col = thief ? (this.kc.aw ? '#ca6c65' : '#7bb686') : '#ca6c65';
+    if (H) at(H.b.x, H.b.z, () => { ctx.fillStyle = col; ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(-7 * k, 0); ctx.lineTo(0, -8 * k); ctx.lineTo(7 * k, 0); ctx.lineTo(5 * k, 0); ctx.lineTo(5 * k, 6 * k); ctx.lineTo(-5 * k, 6 * k); ctx.lineTo(-5 * k, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 0.5 + 0.4 * Math.sin(now * 4); ctx.strokeStyle = col; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(0, -1 * k, 12 * k, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; });
+    const v = this.truck(); if (v) at(v.x, v.z, () => waypoint(ctx, k, thief ? '#d5ab7c' : '#ca6c65', now));
+    if (thief && this.onTruck().n) for (const t of g.map.targets) if (t.type === 'pawn') at(t.x, t.z, () => { ctx.strokeStyle = '#e5d092'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(0, 0, (9 + 2 * Math.sin(now * 4)) * k, 0, 7); ctx.stroke(); });
   }
 }

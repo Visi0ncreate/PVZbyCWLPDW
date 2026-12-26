@@ -484,6 +484,12 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v84 – blade kolory interfejsu
+
+- **Wyblakła paleta** w menu, lobby, ustawieniach, HUD, sklepach i laptopie: przygaszony niebieski i czerwony zamiast neonów, grafitowe tła zamiast granatu, kościana biel zamiast czystej. Znaczenia zostają: zdrowie czerwone, stamina żółta, obława fioletowa (najmniej wyblakła), policja niebieska, złodzieje czerwoni, ekipy zielona, bursztynowa i fioletowa (`CREWS` w `shared/config.js`).
+- **Mapa pod M i minimapa:** gotowy kafelek blaknie na końcu rysowania (`FADE`, `HAZE` w `client/js/mapBase.js`), więc kolory w tym pliku to barwy sprzed wyblaknięcia. Pinezki i ikony mają bledsze pliki w `client/img/map` i `client/img/icons`.
+- **Tło menu i portrety** blakną w CSS (`filter: saturate(...)`), pliki obrazów bez zmian. Lakiery aut też bez zmian. Test: `tests/v84-kolory.test.js`.
+
 ### Nowości v83 – ponury klimat
 
 - **Listopadowy zmierzch:** ciężkie chmury, rdzawa łuna nisko nad horyzontem, zimna mgła przy ziemi, wyblakłe kolory. Barwy zostają tam, gdzie coś świeci albo ostrzega. Kolory nieba i mgły: `client/js/sky.js`, `client/js/atmosphere.js`; korekcja, winieta i ziarno: `client/js/postfx.js`.

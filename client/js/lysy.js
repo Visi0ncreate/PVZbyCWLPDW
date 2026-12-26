@@ -330,8 +330,8 @@ export class LysyClient {
     setCharacterWeapon(o, null); o.add(blobShadow(1, 1));
     o.scale.setScalar(0.935); // pół głowy niższy od zwykłej postaci
     o.position.set(n.x, n.y ?? heightAt(g.map, n.x, n.z), n.z); o.rotation.y = n.yaw;
-    const t1 = textSprite('Łysy', { size: 34, color: '#fca5a5', scale: 0.32 }); t1.position.y = 2.65; o.add(t1);
-    if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.23 }); t2.position.y = 2.1; o.add(t2); }
+    const t1 = textSprite('Łysy', { size: 34, color: '#e5b1b0', scale: 0.32 }); t1.position.y = 2.65; o.add(t1);
+    if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#f1e7bd', scale: 0.23 }); t2.position.y = 2.1; o.add(t2); }
     g.scene.add(o); g.baseNpcs.push({ obj: o, b: { team: 'civ', npc: n } });
     this.npc = o;
   }
@@ -482,7 +482,7 @@ export class LysyClient {
   warPanel() {
     const g = this.g, lc = this.lc; if (!lc.st) return null;
     const n = this.warCount(), S = g.setup;
-    const list = this.LY.boards.map((b) => { const o = lc.k[b.i]; return `<b style="color:${CREWS[o]?.color || '#94a3b8'}">${o === g.crew ? '✓' : o < 0 ? '–' : '✗'}</b> ${b.town}${o >= 0 && o !== g.crew ? ` · <span style="color:${CREWS[o].color}">${CREWS[o].name}</span>` : ''}`; }).join('<br>');
+    const list = this.LY.boards.map((b) => { const o = lc.k[b.i]; return `<b style="color:${CREWS[o]?.color || '#9ca2aa'}">${o === g.crew ? '✓' : o < 0 ? '–' : '✗'}</b> ${b.town}${o >= 0 && o !== g.crew ? ` · <span style="color:${CREWS[o].color}">${CREWS[o].name}</span>` : ''}`; }).join('<br>');
     const pay = n ? `Każdy z was: ${fmtM(lc.rate * n)} co ${S.turfPaySec / 60} min · następna wypłata za ${fmtWait(lc.nx ?? 0)}` : 'Powieś plakat, żeby zarabiać na mieście.';
     return { title: 'STREFY WPŁYWÓW', pct: n / 5, html: `${list}<br>${lc.pz === 1 ? '<b>5 miast zdobyte! Jedźcie do Łysego</b> po pieniądze i traktor.' : pay}` };
   }
@@ -490,9 +490,9 @@ export class LysyClient {
   warMap(ctx, at, k, lc, full) {
     for (const b of this.LY.boards) at(b.x, b.z, () => {
       const o = lc.k[b.i], r = (o < 0 ? 4 : 6.5) * (full ? 1.25 : 1) * k; ctx.globalAlpha = o < 0 && !lc.st ? 0.55 : 1;
-      ctx.fillStyle = CREWS[o]?.color || '#e2e8f0'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2 * k;
+      ctx.fillStyle = CREWS[o]?.color || '#e5e8eb'; ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.2 * k;
       ctx.fillRect(-r, -r, r * 2, r * 2); ctx.strokeRect(-r, -r, r * 2, r * 2);
-      if (o >= 0) { const w = r * 0.62; ctx.fillStyle = '#0b1220'; ctx.beginPath(); ctx.moveTo(-w, w * 0.7); ctx.lineTo(-w, -w * 0.5); ctx.lineTo(-w * 0.45, 0); ctx.lineTo(0, -w * 0.85); ctx.lineTo(w * 0.45, 0); ctx.lineTo(w, -w * 0.5); ctx.lineTo(w, w * 0.7); ctx.closePath(); ctx.fill(); } // korona z plakatów
+      if (o >= 0) { const w = r * 0.62; ctx.fillStyle = '#0f1218'; ctx.beginPath(); ctx.moveTo(-w, w * 0.7); ctx.lineTo(-w, -w * 0.5); ctx.lineTo(-w * 0.45, 0); ctx.lineTo(0, -w * 0.85); ctx.lineTo(w * 0.45, 0); ctx.lineTo(w, -w * 0.5); ctx.lineTo(w, w * 0.7); ctx.closePath(); ctx.fill(); } // korona z plakatów
       ctx.globalAlpha = 1;
     });
   }
@@ -508,13 +508,13 @@ export class LysyClient {
     const g = this.g, LY = this.LY, lc = this.lc || {}; if (!LY) return;
     const at = (x, z, fn) => { const [ex, ey] = P(x, z); if (inView(ex, ey)) upright(ex, ey, fn); };
     // błotnista droga
-    ctx.strokeStyle = '#6b4f36'; ctx.lineWidth = 3 * k; ctx.lineCap = 'round'; ctx.beginPath();
+    ctx.strokeStyle = '#605347'; ctx.lineWidth = 3 * k; ctx.lineCap = 'round'; ctx.beginPath();
     LY.mud.forEach(([x, z], i) => { const q = P(x, z); if (i) ctx.lineTo(...q); else ctx.moveTo(...q); }); ctx.stroke();
     // v21: billboardy = małe kwadraty (zielony – plakat wisi), Łysy = ikona misji
     if (this.war) this.warMap(ctx, at, k, lc, full);
     const active = lc.st === 1 || lc.st === 2;
     if (!this.war) for (const b of LY.boards) at(b.x, b.z, () => {
-      const r = 3.2 * k; ctx.globalAlpha = active ? 1 : 0.55; ctx.fillStyle = this.posted(b.i) ? '#22c55e' : '#f59e0b'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2 * k;
+      const r = 3.2 * k; ctx.globalAlpha = active ? 1 : 0.55; ctx.fillStyle = this.posted(b.i) ? '#7bb686' : '#d5ab7c'; ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.2 * k;
       ctx.fillRect(-r, -r, r * 2, r * 2); ctx.strokeRect(-r, -r, r * 2, r * 2); ctx.globalAlpha = 1;
     });
     if (g.team === 'thieves') at(LY.npc.x, LY.npc.z, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: (this.war ? !lc.st || lc.pz === 1 : (lc.st === 0 && !lc.cd) || lc.st === 2) ? 1 : 0.6 }));

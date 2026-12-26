@@ -83,7 +83,7 @@ export class RotexClient {
     const beam = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3.2, 16, 1, true).translate(0, -1.6, 0).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
     beam.position.set(0.22, 1.12, 0.45); beam.rotation.x = 0.08; o.add(beam);
-    const tag = textSprite('Ochroniarz', { size: 30, color: '#fde68a', scale: 0.26 }); tag.position.y = 2.2; o.add(tag);
+    const tag = textSprite('Ochroniarz', { size: 30, color: '#f1e7bd', scale: 0.26 }); tag.position.y = 2.2; o.add(tag);
     g.scene.add(o); this.guard = o; this.gx = null;
     // plama światła latarki (wielokąt promieni – kończy się na ścianach i regałach)
     const pos = new Float32Array((RAYS + 2) * 3), idx = [];
@@ -135,7 +135,7 @@ export class RotexClient {
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.2; mk.add(ring);
     const col = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 120, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     col.position.y = 60; mk.add(col);
-    const t = textSprite('{paczka} Kierownik Sprzedaży – stań tu dostawczakiem', { size: 36, color: '#dcfce7', bg: 'rgba(20,83,45,.85)', scale: 0.8 }); t.position.y = 6; mk.add(t);
+    const t = textSprite('{paczka} Kierownik Sprzedaży – stań tu dostawczakiem', { size: 36, color: '#e2f1e7', bg: 'rgba(52,77,59,.85)', scale: 0.8 }); t.position.y = 6; mk.add(t);
     mk.position.set(D.x, gy, D.z); mk.visible = false; g.scene.add(mk); this.dropMark = mk; this.dropRing = ring;
     const vb = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 90, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     vb.visible = false; g.scene.add(vb); this.vanBeacon = vb;
@@ -151,7 +151,7 @@ export class RotexClient {
       return o;
     };
     const f = mk(R.fneg, 2929, { Shirt: 0xc8553d, Pants: 0x1f2937, Shoes: 0x111111, Hair: 0x57534e }, 'Właściciel sklepu', '#fecaca', { outfit: 'shirt', hair: 'side', beard: '', glasses: 1, pack: 0 });
-    if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.05; f.add(t2); }
+    if (g.team === 'thieves') { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#f1e7bd', scale: 0.22 }); t2.position.y = 2.05; f.add(t2); }
     const s = R.simon;
     mk({ x: s.x, z: s.z, yaw: s.yaw }, 7331, { Shirt: 0x111111, Pants: 0x374151, Shoes: 0xe5e7eb, Hair: 0x0c0a09 }, 'Kierownik Sprzedaży', '#bbf7d0', { outfit: 'hoodie', hair: 'beanie', beard: 'goatee', glasses: 0, pack: 0 });
   }
@@ -338,12 +338,12 @@ export class RotexClient {
     if (U) {
       const N = SH.PALLETS, pay = fmtM(S.rotexCaptureReward ?? 15000), cap = S.rotexCaptureSec ?? 15;
       if (pol) return { title: 'PRZEJMIJ DOSTAWCZAK', pct: U[2] / N, html: `Złodzieje rozpakowali <b>${U[2]}/${N}</b> palet. Stań <b>pieszo w kółku</b> na ${cap} s – <b>${pay}</b> dla policji.` };
-      return { title: '{paczka} ROZPAKUJCIE PALETY', pct: U[2] / N, html: `Rozpakowane: <b>${U[2]}/${N}</b> · [E] przy tylnych drzwiach. ${U[4] === 2 ? '<b style="color:#fca5a5">Policja w kółku – wygońcie ją!</b>' : `Nie wpuśćcie policji do kółka na ${cap} s.`}` };
+      return { title: '{paczka} ROZPAKUJCIE PALETY', pct: U[2] / N, html: `Rozpakowane: <b>${U[2]}/${N}</b> · [E] przy tylnych drzwiach. ${U[4] === 2 ? '<b style="color:#e5b1b0">Policja w kółku – wygońcie ją!</b>' : `Nie wpuśćcie policji do kółka na ${cap} s.`}` };
     }
     if (pol) return m.al ? { title: '{alarm} KRADZIEŻ Z CICHEGO SKLEPU', pct: n / SH.PALLETS, html: rc.al ? `Alarm w Cichym Sklepie! Złodzieje wynoszą palety z piwnicy do dostawczaka (${n}/${SH.PALLETS}). Zatrzymaj ich albo zniszcz dostawczak (czerwony słup).` : 'Dostawczak pełen palet z Cichego Sklepu jedzie na wschód (czerwony słup, mapa [M]). Zatrzymaj go!' } : null;
     const v = this.van(), hp = v ? Math.round((v.hp / (v.def.hp || 400)) * 100) : 100;
-    if (n < SH.PALLETS) return { title: '{paczka} DOSTAWA Z CICHEGO SKLEPU', pct: (n / SH.PALLETS) * 0.6, html: `Palety w dostawczaku: <b>${n}/${SH.PALLETS}</b>${m.pl != null ? ' · <b>pchasz wózek</b> – do windy towarowej, potem do auta' : ''}<br>${rc.al ? '<b style="color:#fca5a5">Alarm! Policja już jedzie – premia za cichą robotę przepadła.</b>' : 'Ochroniarz cię nie widział – policja nic nie wie. Unikaj żółtego światła latarki.'}` };
-    return { title: 'DOSTAWA DO KIEROWNIKA SPRZEDAŻY', pct: m.via ? 0.85 : 0.7, html: `${m.via ? '<b class="ok">✓</b> Zielone Pola' : 'Przejazd przez <b>Zielone Pola</b>'} · potem do <b>Kierownika Sprzedaży w Strefie Przemysłowej</b> (zielony słup)<br>Stan auta: <b>${hp}%</b> – każda rysa to mniej kasy. <b style="color:#fca5a5">Policja wie o dostawczaku!</b>` };
+    if (n < SH.PALLETS) return { title: '{paczka} DOSTAWA Z CICHEGO SKLEPU', pct: (n / SH.PALLETS) * 0.6, html: `Palety w dostawczaku: <b>${n}/${SH.PALLETS}</b>${m.pl != null ? ' · <b>pchasz wózek</b> – do windy towarowej, potem do auta' : ''}<br>${rc.al ? '<b style="color:#e5b1b0">Alarm! Policja już jedzie – premia za cichą robotę przepadła.</b>' : 'Ochroniarz cię nie widział – policja nic nie wie. Unikaj żółtego światła latarki.'}` };
+    return { title: 'DOSTAWA DO KIEROWNIKA SPRZEDAŻY', pct: m.via ? 0.85 : 0.7, html: `${m.via ? '<b class="ok">✓</b> Zielone Pola' : 'Przejazd przez <b>Zielone Pola</b>'} · potem do <b>Kierownika Sprzedaży w Strefie Przemysłowej</b> (zielony słup)<br>Stan auta: <b>${hp}%</b> – każda rysa to mniej kasy. <b style="color:#e5b1b0">Policja wie o dostawczaku!</b>` };
   }
   bar() {
     if (this.g.rival('rotex')) return null;
@@ -366,12 +366,12 @@ export class RotexClient {
       const line = () => { ctx.beginPath(); pts.forEach(([x, z], i) => { const q = P(x, z); if (i) ctx.lineTo(...q); else ctx.moveTo(...q); }); ctx.stroke(); };
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 7 * k; line();
-      ctx.strokeStyle = thief ? '#f59e0b' : '#ef4444'; ctx.lineWidth = 4 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; line(); ctx.setLineDash([]);
-      if (thief) at(R.drop.x, R.drop.z, () => waypoint(ctx, k, '#22c55e', now));
+      ctx.strokeStyle = thief ? '#d5ab7c' : '#ca6c65'; ctx.lineWidth = 4 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; line(); ctx.setLineDash([]);
+      if (thief) at(R.drop.x, R.drop.z, () => waypoint(ctx, k, '#7bb686', now));
       const v = this.van();
-      if (v) { const [vx, vy] = P(v.x, v.z); if (inView(vx, vy)) { ctx.strokeStyle = thief ? '#f59e0b' : '#ef4444'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
+      if (v) { const [vx, vy] = P(v.x, v.z); if (inView(vx, vy)) { ctx.strokeStyle = thief ? '#d5ab7c' : '#ca6c65'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
     if (thief) at(R.fneg.x, R.fneg.z, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: rc.st === 0 && !m.cd ? 1 : 0.55 }));
-    if (!thief && rc.al && active) at(R.b.x, R.b.z, () => waypoint(ctx, k, '#ef4444', now));
+    if (!thief && rc.al && active) at(R.b.x, R.b.z, () => waypoint(ctx, k, '#ca6c65', now));
   }
 }

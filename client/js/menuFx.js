@@ -14,7 +14,7 @@ export function startMenuFx() {
     for (const d of drops) {
       const len = 26 * d.z + 8; d.y += dt * 1350 * d.z; d.x -= dt * 230 * d.z;
       if (d.y > h + len) { d.y = -len; d.x = Math.random() * 1.2 * w; }
-      x.strokeStyle = `rgba(190,212,255,${0.05 + 0.15 * d.z * d.z})`; x.lineWidth = 0.6 + d.z * 0.8;
+      x.strokeStyle = `rgba(203,212,228,${0.05 + 0.15 * d.z * d.z})`; x.lineWidth = 0.6 + d.z * 0.8;
       x.beginPath(); x.moveTo(d.x, d.y); x.lineTo(d.x + len * 0.17, d.y - len); x.stroke();
     }
     px += (mx - px) * Math.min(1, dt * 3); py += (my - py) * Math.min(1, dt * 3);

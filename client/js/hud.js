@@ -97,7 +97,7 @@ export class Hud {
     const ready = this.base.draw(ctx, P, s, cx - HW / s, cz - HH / s, cx + HW / s, cz + HH / s, full ? 9 : 4);
     // v48: teren bazy w kolorze drużyny albo ekipy, zamknięta – szara
     for (const b of m.allBases) {
-      const cr = this.crewAt(b), col = b.team === 'police' ? '#3b82f6' : !this.crews ? '#ef4444' : cr ? cr.color : '#6b7280', [x, y] = P(b.x - b.halfW, b.z - b.halfD), w = b.halfW * 2 * s, h = b.halfD * 2 * s;
+      const cr = this.crewAt(b), col = b.team === 'police' ? '#6e88b3' : !this.crews ? '#ca6c65' : cr ? cr.color : '#6f7277', [x, y] = P(b.x - b.halfW, b.z - b.halfD), w = b.halfW * 2 * s, h = b.halfD * 2 * s;
       ctx.globalAlpha = 0.22; ctx.fillStyle = col; ctx.fillRect(x, y, w, h);
       ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 2 * k; ctx.strokeRect(x, y, w, h);
     }
@@ -116,7 +116,7 @@ export class Hud {
       const [x, y] = P(t.x, t.z); if (!inView(x, y)) continue;
       const active = g.heistByTarget.get(t.id), cd = g.cooldowns[t.id];
       upright(x, y, () => {
-        if (active) { ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(0, 0, (6 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); }
+        if (active) { ctx.strokeStyle = '#ca6c65'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(0, 0, (6 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); }
         pin(ctx, t.type === 'shop' ? 'maly-napad' : 'sredni-napad', t.type === 'shop' ? PIN * 0.6 : PIN * 0.7, { grey: !active && !!cd, alpha: !active && cd ? 0.7 : 1 }); // v27: trochę większe (v24: 0.425 / 0.5)
       });
     }
@@ -130,7 +130,7 @@ export class Hud {
     // przedmioty na ziemi (niebieskie romby)
     for (const gi of g.snap?.gi || []) {
       const [x, y] = P(gi.x, gi.z); if (!inView(x, y)) continue;
-      upright(x, y, () => { ctx.rotate(Math.PI / 4); square(ctx, 0, 0, 3.5 * k, '#38bdf8'); });
+      upright(x, y, () => { ctx.rotate(Math.PI / 4); square(ctx, 0, 0, 3.5 * k, '#8eb5cb'); });
     }
     // ikony baz (zawsze prosto)
     for (const b of m.allBases) {
@@ -141,7 +141,7 @@ export class Hud {
     // drzwi aresztu – cel odbijania dla złodziei
     if (team === 'thieves' && (g.snap?.me.bail || []).length) {
       const dd = m.bases.police.jailDoor; const [x, y] = P(dd.x, dd.z);
-      if (inView(x, y)) { ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(x, y, (6 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); }
+      if (inView(x, y)) { ctx.strokeStyle = '#f1e7bd'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(x, y, (6 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); }
     }
     // v11: misja przemytu – trasa GPS (złodzieje: od startu; policja: po zgłoszeniu), port i punkt oddania
     const MS = m.mission, ms = g.snap?.me.ms;
@@ -162,13 +162,13 @@ export class Hud {
         };
         ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 7 * k; path(done, MS.length);
-        ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 4 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; path(done, MS.length); ctx.setLineDash([]);
-        ctx.strokeStyle = 'rgba(148,163,184,.6)'; ctx.lineWidth = 3 * k; path(0, done);
+        ctx.strokeStyle = pol ? '#ca6c65' : '#d5ab7c'; ctx.lineWidth = 4 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; path(done, MS.length); ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(156,162,170,.6)'; ctx.lineWidth = 3 * k; path(0, done);
         const [dx, dy] = P(MS.drop.x, MS.drop.z);
-        if (inView(dx, dy)) upright(dx, dy, () => waypoint(ctx, k, pol ? '#ef4444' : '#f59e0b', now));
-        else if (!full && team === 'thieves') { const ang = Math.atan2(dy, dx), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(ang) * rr, Math.sin(ang) * rr); ctx.rotate(ang); ctx.fillStyle = '#22c55e'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+        if (inView(dx, dy)) upright(dx, dy, () => waypoint(ctx, k, pol ? '#ca6c65' : '#d5ab7c', now));
+        else if (!full && team === 'thieves') { const ang = Math.atan2(dy, dx), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(ang) * rr, Math.sin(ang) * rr); ctx.rotate(ang); ctx.fillStyle = '#7bb686'; ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
         const van = ms.vid != null ? g.vehicles.get(ms.vid) : null;
-        if (van) { const [vx, vy] = P(van.x, van.z); if (inView(vx, vy)) { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
+        if (van) { const [vx, vy] = P(van.x, van.z); if (inView(vx, vy)) { ctx.strokeStyle = pol ? '#ca6c65' : '#d5ab7c'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
       }
       if (team === 'thieves') {
         const [nx, ny] = P(MS.npc.x, MS.npc.z);
@@ -178,13 +178,13 @@ export class Hud {
     // v19: Ślusarz – etap morski (latarnia → pas startowy) i lot (pas → wieżowce w Jaśle)
     if (MS && ms && ms.st && ms.sg >= 2 && MS.runway) {
       const RW = MS.runway, rx0 = P(RW.x0, RW.z), rx1 = P(RW.x1, RW.z);
-      ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 4 * k; ctx.beginPath(); ctx.moveTo(...rx0); ctx.lineTo(...rx1); ctx.stroke();
-      if (MS.apron) { const a = MS.apron, q0 = P(a.x0, (a.z0 + a.z1) / 2), q1 = P(a.x1, (a.z0 + a.z1) / 2), u = P(a.x0, a.z0), d = P(a.x0, a.z1); ctx.save(); ctx.strokeStyle = 'rgba(203,213,225,.75)'; ctx.lineWidth = Math.hypot(u[0] - d[0], u[1] - d[1]); ctx.beginPath(); ctx.moveTo(...q0); ctx.lineTo(...q1); ctx.stroke(); ctx.restore(); }
-      const pol = team === 'police', guide = (pts) => { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 3 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(...P(q[0], q[1])) : ctx.moveTo(...P(q[0], q[1])))); ctx.stroke(); ctx.setLineDash([]); };
+      ctx.strokeStyle = '#e6e7e8'; ctx.lineWidth = 4 * k; ctx.beginPath(); ctx.moveTo(...rx0); ctx.lineTo(...rx1); ctx.stroke();
+      if (MS.apron) { const a = MS.apron, q0 = P(a.x0, (a.z0 + a.z1) / 2), q1 = P(a.x1, (a.z0 + a.z1) / 2), u = P(a.x0, a.z0), d = P(a.x0, a.z1); ctx.save(); ctx.strokeStyle = 'rgba(208,212,217,.75)'; ctx.lineWidth = Math.hypot(u[0] - d[0], u[1] - d[1]); ctx.beginPath(); ctx.moveTo(...q0); ctx.lineTo(...q1); ctx.stroke(); ctx.restore(); }
+      const pol = team === 'police', guide = (pts) => { ctx.strokeStyle = pol ? '#ca6c65' : '#d5ab7c'; ctx.lineWidth = 3 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(...P(q[0], q[1])) : ctx.moveTo(...P(q[0], q[1])))); ctx.stroke(); ctx.setLineDash([]); };
       if (ms.sg === 2 && !pol) guide([[MS.boat.x, MS.boat.z], [MS.boat.x + 40, MS.boat.z - 300], [MS.dock.x, MS.dock.z]]);
       if (ms.sg === 3 && !pol) { const t0 = MS.towers[MS.target ?? 0]; guide([[RW.x0, RW.z], [-520, -780], [-560, -200], [t0.x - 300, t0.z], [t0.x, t0.z]]); }
-      if (ms.sg === 2 && !pol) { const [bx, by] = P(MS.boat.x, MS.boat.z); if (inView(bx, by)) upright(bx, by, () => waypoint(ctx, k, '#f59e0b', now)); const [cx, cy] = P(MS.dock.x, MS.dock.z); if (inView(cx, cy)) upright(cx, cy, () => waypoint(ctx, k, '#22c55e', now)); }
-      for (const id of [ms.bid, ms.pid]) { const vv = id != null ? g.vehicles.get(id) : null; if (!vv) continue; const [vx, vy] = P(vv.x, vv.z); if (inView(vx, vy)) { ctx.strokeStyle = pol ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
+      if (ms.sg === 2 && !pol) { const [bx, by] = P(MS.boat.x, MS.boat.z); if (inView(bx, by)) upright(bx, by, () => waypoint(ctx, k, '#d5ab7c', now)); const [cx, cy] = P(MS.dock.x, MS.dock.z); if (inView(cx, cy)) upright(cx, cy, () => waypoint(ctx, k, '#7bb686', now)); }
+      for (const id of [ms.bid, ms.pid]) { const vv = id != null ? g.vehicles.get(id) : null; if (!vv) continue; const [vx, vy] = P(vv.x, vv.z); if (inView(vx, vy)) { ctx.strokeStyle = pol ? '#ca6c65' : '#d5ab7c'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
     // v19b: cel lądowania – wyższy wieżowiec (Wieża Zachodnia); v80: tylko w trakcie misji z samolotem
     if (MS && MS.towers && team === 'thieves' && ms && ms.st) {
@@ -193,13 +193,13 @@ export class Hud {
       if (inView(tx, ty)) upright(tx, ty, () => {
         const r = (full ? 11 : 8) * k * (hot ? 1 + 0.18 * Math.sin(now * 5) : 1);
         ctx.globalAlpha = hot ? 1 : 0.7;
-        ctx.fillStyle = 'rgba(6,78,59,.85)'; ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 2.5 * k;
+        ctx.fillStyle = 'rgba(47,72,63,.85)'; ctx.strokeStyle = '#7bb686'; ctx.lineWidth = 2.5 * k;
         ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke();
-        ctx.font = `${(full ? 15 : 11) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, r * 0.35, 0, 7); ctx.fill();
-        if (full || hot) { ctx.font = `700 ${(full ? 13 : 11) * k}px ${MAP_FONT}`; ctx.textBaseline = 'top'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(0,0,0,.8)'; const tl = `${T.name} ${T.h} m`; ctx.strokeText(tl, 0, r + 2 * k); ctx.fillStyle = '#bbf7d0'; ctx.fillText(tl, 0, r + 2 * k); }
+        ctx.font = `${(full ? 15 : 11) * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#eeece6'; ctx.beginPath(); ctx.arc(0, 0, r * 0.35, 0, 7); ctx.fill();
+        if (full || hot) { ctx.font = `700 ${(full ? 13 : 11) * k}px ${MAP_FONT}`; ctx.textBaseline = 'top'; ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(0,0,0,.8)'; const tl = `${T.name} ${T.h} m`; ctx.strokeText(tl, 0, r + 2 * k); ctx.fillStyle = '#d3eedc'; ctx.fillText(tl, 0, r + 2 * k); }
         ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
       });
-      else if (hot && !full) { const ang = Math.atan2(ty, tx), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(ang) * rr, Math.sin(ang) * rr); ctx.rotate(ang); ctx.fillStyle = '#22c55e'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+      else if (hot && !full) { const ang = Math.atan2(ty, tx), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(ang) * rr, Math.sin(ang) * rr); ctx.rotate(ang); ctx.fillStyle = '#7bb686'; ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
     }
     // v15: misja „Artur do wulkanu” – trasa GPS (1: garaż → szopa, 2: szopa → wulkan), wulkan, właściciel, Artur
     const VM = m.volcanoMission, vm = g.snap?.me.vm, vc = g.snap?.vm;
@@ -211,21 +211,21 @@ export class Hud {
         const line = () => { ctx.beginPath(); R0.route.forEach(([x, z], i) => { const q = P(x, z); if (i) ctx.lineTo(...q); else ctx.moveTo(...q); }); ctx.stroke(); };
         ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 7 * k; line();
-        ctx.strokeStyle = pol ? '#ef4444' : '#c084fc'; ctx.lineWidth = 4 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; line(); ctx.setLineDash([]);
+        ctx.strokeStyle = pol ? '#ca6c65' : '#b199cd'; ctx.lineWidth = 4 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; line(); ctx.setLineDash([]);
         const end = R0.route[R0.route.length - 1], [ex, ey] = P(end[0], end[1]);
-        if (!inView(ex, ey) && !full) { const ang = Math.atan2(ey, ex), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(ang) * rr, Math.sin(ang) * rr); ctx.rotate(ang); ctx.fillStyle = pol ? '#ef4444' : '#c084fc'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
-        if (ph === 1) at(VM.shed.x, VM.shed.z, () => waypoint(ctx, k, pol ? '#ef4444' : '#c084fc', now));
-        if (ph === 2) at(m.volcano.x, m.volcano.z, () => waypoint(ctx, k, pol ? '#ef4444' : '#c084fc', now));
+        if (!inView(ex, ey) && !full) { const ang = Math.atan2(ey, ex), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(ang) * rr, Math.sin(ang) * rr); ctx.rotate(ang); ctx.fillStyle = pol ? '#ca6c65' : '#b199cd'; ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+        if (ph === 1) at(VM.shed.x, VM.shed.z, () => waypoint(ctx, k, pol ? '#ca6c65' : '#b199cd', now));
+        if (ph === 2) at(m.volcano.x, m.volcano.z, () => waypoint(ctx, k, pol ? '#ca6c65' : '#b199cd', now));
       }
       // wywrotka w Święcanach – zleceniodawca (ikona misji)
       if (team === 'thieves' && vc && vc.st !== 2) at(VM.owner.x, VM.owner.z, () => {
         // na dużej mapie pinezka weszłaby na nazwę miasta – wtedy stoi nad napisem, a kreska prowadzi do właściwego miejsca
         const y0 = P(0, VM.owner.z)[1], T = m.towns.find((t) => VM.owner.x > t.minX && VM.owner.x < t.maxX && VM.owner.z > t.minZ - 5 && VM.owner.z < t.maxZ), ly = T ? townY(T) : 0, half = 10 * k;
         const up = full && T && y0 - PIN * MISSION_PIN < ly + half && y0 > ly - half ? y0 - ly + half : 0;
-        if (up) { ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -up); ctx.stroke(); dot(ctx, 0, 0, 3.5 * k, '#f59e0b', '#10151f'); }
+        if (up) { ctx.strokeStyle = '#d5ab7c'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -up); ctx.stroke(); dot(ctx, 0, 0, 3.5 * k, '#d5ab7c', '#131519'); }
         ctx.translate(0, -up); pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: vc.st === 0 && !vm?.cd ? 1 : 0.55 });
       });
-      if (vc && vc.st === 1 && ph) { const [mx, my] = P(vc.x, vc.z); if (inView(mx, my)) { ctx.strokeStyle = team === 'police' ? '#ef4444' : '#c084fc'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(mx, my, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
+      if (vc && vc.st === 1 && ph) { const [mx, my] = P(vc.x, vc.z); if (inView(mx, my)) { ctx.strokeStyle = team === 'police' ? '#ca6c65' : '#b199cd'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(mx, my, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
     g.lysy?.drawMap(ctx, P, inView, upright, k, full, PIN); // v17: billboardy, willa Łysego, błotnista droga
     g.jeweler?.drawMap(ctx, P, inView, upright, k, full, now, PIN); // v20: jubiler w Wieży Wschodniej
@@ -235,23 +235,23 @@ export class Hud {
     this.markers = this.markers.filter((mk) => mk.until > now);
     for (const mk of this.markers) {
       const [x, y] = P(mk.x, mk.z);
-      const col = mk.kind === 'camera' ? '#facc15' : mk.kind === 'spot' ? '#fde68a' : '#ef4444';
+      const col = mk.kind === 'camera' ? '#e5d092' : mk.kind === 'spot' ? '#f1e7bd' : '#ca6c65';
       if (!inView(x, y)) {
         if (full) continue;
         const ang = Math.atan2(y, x), rr = R - 14 * k;
         ctx.save(); ctx.translate(Math.cos(ang) * rr, Math.sin(ang) * rr); ctx.rotate(ang);
-        ctx.fillStyle = col; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k;
+        ctx.fillStyle = col; ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.5 * k;
         ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.restore(); continue;
       }
       const pulse = (6 + 5 * Math.abs(Math.sin(now * 4))) * k;
       ctx.strokeStyle = col; ctx.lineWidth = 2.5 * k;
       ctx.beginPath(); ctx.arc(x, y, pulse * (full ? 1.6 : 1), 0, Math.PI * 2); ctx.stroke();
-      if (mk.kind === 'camera' && mk.dir) upright(x, y, () => { ctx.fillStyle = '#facc15'; ctx.font = `bold ${12 * k}px system-ui`; ctx.fillText(mk.dir, 12 * k, -8 * k); });
+      if (mk.kind === 'camera' && mk.dir) upright(x, y, () => { ctx.fillStyle = '#e5d092'; ctx.font = `bold ${12 * k}px system-ui`; ctx.fillText(mk.dir, 12 * k, -8 * k); });
     }
     for (const v of g.vehicles.values()) {
       const def = VEHICLE_BY_ID[v.d]; if (def.team !== team || (this.crews && !g.ownVehicle(v))) continue;
-      const [x, y] = P(v.x, v.z); if (inView(x, y)) square(ctx, x, y, 3 * k, team === 'police' ? '#93c5fd' : '#fca5a5');
+      const [x, y] = P(v.x, v.z); if (inView(x, y)) square(ctx, x, y, 3 * k, team === 'police' ? '#b0c3d8' : '#e5b1b0');
     }
     for (const p of g.players.values()) {
       if (p.id === g.myId) continue;
@@ -259,34 +259,34 @@ export class Hud {
       const visible = mine || (team === 'police' && p.sp) || dist2(p.x, p.z, me.x, me.z) < 60 * 60; // z bliska i w reflektorze
       if (!visible || p.st === 'jailed' && !mine) continue;
       const [x, y] = P(p.x, p.z); if (!inView(x, y)) continue;
-      dot(ctx, x, y, (p.sp && !mine ? 6 : 4.5) * k, CREWS[p.crew]?.color || (p.team === 'police' ? '#3b82f6' : '#ef4444'), p.sp && !mine ? '#fde68a' : '#fff');
+      dot(ctx, x, y, (p.sp && !mine ? 6 : 4.5) * k, CREWS[p.crew]?.color || (p.team === 'police' ? '#6e88b3' : '#ca6c65'), p.sp && !mine ? '#f1e7bd' : '#eeece6');
     }
     // napisy zawsze prosto (mapa się obraca). kind: town – miasta, area – krainy, poi – miejsca, shop – podpisy pinezek z bliska
-    const STYLE = { town: [17, '#fff', '700', 1.5], area: [16, '#e8f5d8', '500', 5], poi: [13.5, '#ffe9ad', '700', 0.6], shop: [12, '#fff', '700', 0.2] };
+    const STYLE = { town: [17, '#eeece6', '700', 1.5], area: [16, '#e9efe2', '500', 5], poi: [13.5, '#f4eace', '700', 0.6], shop: [12, '#eeece6', '700', 0.2] };
     const label = (text, x, z, kind = 'poi', col = null, dy = 0) => {
       const [lx, ly0] = P(x, z), ly = ly0 + dy; if (full ? !inView(lx, ly) : Math.hypot(lx, ly) > R + 40 * k) return;
       const [fs, c, w, sp] = STYLE[kind], px = (full ? fs * (1 + 0.25 * zoom) : 12) * k;
       upright(lx, ly, () => {
         ctx.font = `${w} ${px}px ${MAP_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
         if ('letterSpacing' in ctx) ctx.letterSpacing = `${sp * k}px`;
-        const t = kind === 'shop' ? text : text.toUpperCase(); ctx.lineWidth = 3.6 * k; ctx.strokeStyle = 'rgba(12,18,28,.78)'; ctx.fillStyle = col || c; ctx.strokeText(t, 0, 0); ctx.fillText(t, 0, 0);
+        const t = kind === 'shop' ? text : text.toUpperCase(); ctx.lineWidth = 3.6 * k; ctx.strokeStyle = 'rgba(15,18,22,.78)'; ctx.fillStyle = col || c; ctx.strokeText(t, 0, 0); ctx.fillText(t, 0, 0);
       });
     };
     const mid = (a, i) => a.reduce((q, p) => q + p[i], 0) / a.length;
-    if (full) { for (const a of [m.mountains, m.forest]) label(a.name, mid(a.area, 0), mid(a.area, 1), 'area', a === m.mountains ? '#f1f5f9' : null); label(m.swamp.name, m.swamp.x, m.swamp.z, 'area'); }
+    if (full) { for (const a of [m.mountains, m.forest]) label(a.name, mid(a.area, 0), mid(a.area, 1), 'area', a === m.mountains ? '#ebedee' : null); label(m.swamp.name, m.swamp.x, m.swamp.z, 'area'); }
     for (const t of m.towns) { if (full) label(t.name, t.x, t.minZ, 'town', null, townY(t) - P(0, t.minZ)[1]); else label(t.name, t.x, t.z, 'town'); }
     if (full) {
       const above = (b) => [b.x, b.z, 'poi'], up = -PIN * 1.2 - 8 * k;
-      label('Policja', ...above(m.bases.police), '#a9cbff', up);
-      for (const b of m.thiefBases) label(this.crews ? this.crewAt(b)?.name || 'Zamknięta' : `Baza #${b.index + 1}`, ...above(b), this.crews ? this.crewAt(b)?.color || '#c3c9d4' : '#ffb3b3', up);
+      label('Policja', ...above(m.bases.police), '#bdcade', up);
+      for (const b of m.thiefBases) label(this.crews ? this.crewAt(b)?.name || 'Zamknięta' : `Baza #${b.index + 1}`, ...above(b), this.crews ? this.crewAt(b)?.color || '#c6c9cd' : '#eabdbd', up);
       for (const p of Object.values(m.pois)) if (p.name) label(p.name, p.x, p.z, 'poi', null, p.key === 'fuel' ? -PIN * 0.7 - 12 * k : 16 * k); // Orlen: nad ikoną, bo niżej jest napis Jasło
-      label('Pas startowy', m.mission?.runway ? (m.mission.runway.x0 + m.mission.runway.x1) / 2 : 0, m.mission?.runway?.z ?? -1e5, 'poi', '#dbeafe', 24 * k);
+      label('Pas startowy', m.mission?.runway ? (m.mission.runway.x0 + m.mission.runway.x1) / 2 : 0, m.mission?.runway?.z ?? -1e5, 'poi', '#e3e9f1', 24 * k);
       if (V.s > 1.5) { // z bliska: podpisy sklepów pod pinezkami
         const nm = (o, t, col) => label(t, o.x, o.z, 'shop', col, 9 * k);
         for (const t of m.targets) if (t.type !== 'fuel') nm(t, t.name.replace(/ \(.*/, ''));
-        for (const q of Object.values(m.cityShops || {})) nm(q, q.name, '#ffe08a');
-        for (const q of m.cityGarages || []) nm(q, 'Garaż miejski', '#bfe3ff');
-        if (m.jeweler) nm(m.jeweler, 'Jubiler', '#ffe08a');
+        for (const q of Object.values(m.cityShops || {})) nm(q, q.name, '#f0e2bb');
+        for (const q of m.cityGarages || []) nm(q, 'Garaż miejski', '#d2e0ea');
+        if (m.jeweler) nm(m.jeweler, 'Jubiler', '#f0e2bb');
       }
     }
     // ja
@@ -294,7 +294,7 @@ export class Hud {
     ctx.save(); ctx.translate(mx, my); ctx.rotate(-g.camYaw + Math.PI);
     if (full) ctx.scale(1.35, 1.35);
     ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 5 * k;
-    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#10151f'; ctx.lineWidth = 1.8 * k;
+    ctx.fillStyle = '#eeece6'; ctx.strokeStyle = '#131519'; ctx.lineWidth = 1.8 * k;
     ctx.beginPath(); ctx.moveTo(0, -9 * k); ctx.lineTo(6 * k, 7 * k); ctx.lineTo(0, 3.5 * k); ctx.lineTo(-6 * k, 7 * k); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
     ctx.restore();
@@ -302,20 +302,20 @@ export class Hud {
       // pierścień kompasu
       ctx.save(); ctx.translate(R, R);
       const ring = ctx.createRadialGradient(0, 0, R - 26 * k, 0, 0, R);
-      ring.addColorStop(0, 'rgba(10,14,22,0)'); ring.addColorStop(0.55, 'rgba(10,14,22,.55)'); ring.addColorStop(1, 'rgba(10,14,22,.85)');
+      ring.addColorStop(0, 'rgba(12,14,17,0)'); ring.addColorStop(0.55, 'rgba(12,14,17,.55)'); ring.addColorStop(1, 'rgba(12,14,17,.85)');
       ctx.fillStyle = ring; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
       ctx.font = `700 ${14 * k}px ${MAP_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const [lbl, a] of [['N', 0], ['E', Math.PI / 2], ['S', Math.PI], ['W', -Math.PI / 2]]) {
         // kierunek świata a (0 = północ, -z) po obrocie mapy
         const ang = a + rot - Math.PI / 2;
         const x = Math.cos(ang) * (R - 11 * k), y = Math.sin(ang) * (R - 11 * k);
-        ctx.fillStyle = lbl === 'N' ? '#f87171' : '#e2e8f0'; ctx.fillText(lbl, x, y);
+        ctx.fillStyle = lbl === 'N' ? '#d78986' : '#e5e8eb'; ctx.fillText(lbl, x, y);
       }
       for (let i = 0; i < 36; i++) {
         const ang = (i / 36) * Math.PI * 2 + rot - Math.PI / 2;
         if (i % 9 === 0) continue;
         const r0 = R - (i % 3 === 0 ? 7 : 4) * k;
-        ctx.strokeStyle = 'rgba(226,232,240,.55)'; ctx.lineWidth = 1 * k;
+        ctx.strokeStyle = 'rgba(229,232,235,.55)'; ctx.lineWidth = 1 * k;
         ctx.beginPath(); ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0); ctx.lineTo(Math.cos(ang) * (R - 1), Math.sin(ang) * (R - 1)); ctx.stroke();
       }
       ctx.restore();
@@ -331,24 +331,24 @@ export class Hud {
     const ang = (v) => a0 + (a1 - a0) * Math.min(1, v / top);
     ctx.lineCap = 'round';
     ctx.strokeStyle = 'rgba(255,255,255,.1)'; ctx.lineWidth = 14; ctx.beginPath(); ctx.arc(c, c, r, a0, a1); ctx.stroke();
-    const grd = ctx.createLinearGradient(0, S, S, 0); grd.addColorStop(0, '#22c55e'); grd.addColorStop(0.6, '#facc15'); grd.addColorStop(1, '#ef4444');
+    const grd = ctx.createLinearGradient(0, S, S, 0); grd.addColorStop(0, '#7bb686'); grd.addColorStop(0.6, '#e5d092'); grd.addColorStop(1, '#ca6c65');
     // v14: segmentowa (LED) skala prędkości z poświatą
-    ctx.lineCap = 'butt'; ctx.setLineDash([7, 4]); ctx.shadowColor = 'rgba(250,204,21,.55)'; ctx.shadowBlur = 10;
+    ctx.lineCap = 'butt'; ctx.setLineDash([7, 4]); ctx.shadowColor = 'rgba(229,208,146,.55)'; ctx.shadowBlur = 10;
     ctx.strokeStyle = grd; ctx.beginPath(); ctx.arc(c, c, r, a0, ang(Math.abs(kmh))); ctx.stroke();
     ctx.setLineDash([]); ctx.shadowBlur = 0; ctx.lineCap = 'round';
-    ctx.fillStyle = '#cbd5e1'; ctx.font = '700 19px Rajdhani, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#d0d4d9'; ctx.font = '700 19px Rajdhani, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let v = 0; v <= top; v += 20) {
       const a = ang(v), big = v % 40 === 0;
-      ctx.strokeStyle = big ? '#e2e8f0' : 'rgba(226,232,240,.5)'; ctx.lineWidth = big ? 4 : 2;
+      ctx.strokeStyle = big ? '#e5e8eb' : 'rgba(229,232,235,.5)'; ctx.lineWidth = big ? 4 : 2;
       ctx.beginPath(); ctx.moveTo(c + Math.cos(a) * (r - 20), c + Math.sin(a) * (r - 20)); ctx.lineTo(c + Math.cos(a) * (r - (big ? 34 : 28)), c + Math.sin(a) * (r - (big ? 34 : 28))); ctx.stroke();
       if (big && top <= 240 || v % 80 === 0) ctx.fillText(v, c + Math.cos(a) * (r - 54), c + Math.sin(a) * (r - 54));
     }
     const a = ang(Math.abs(kmh));
-    ctx.strokeStyle = '#f87171'; ctx.lineWidth = 5; ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 12;
+    ctx.strokeStyle = '#d78986'; ctx.lineWidth = 5; ctx.shadowColor = '#ca6c65'; ctx.shadowBlur = 12;
     ctx.beginPath(); ctx.moveTo(c - Math.cos(a) * 14, c - Math.sin(a) * 14); ctx.lineTo(c + Math.cos(a) * (r - 24), c + Math.sin(a) * (r - 24)); ctx.stroke();
-    ctx.shadowBlur = 0; ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#f87171'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c, c, 12, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#f8fafc'; ctx.font = '700 54px Rajdhani, system-ui'; ctx.fillText(Math.round(Math.abs(kmh)), c, c + 62);
-    ctx.fillStyle = '#94a3b8'; ctx.font = '700 17px Rajdhani, system-ui'; ctx.fillText(kind === 'heli' || kind === 'plane' ? `km/h · ${Math.round(alt)} m` : 'km/h', c, c + 98);
+    ctx.shadowBlur = 0; ctx.fillStyle = '#141820'; ctx.strokeStyle = '#d78986'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c, c, 12, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ecedee'; ctx.font = '700 54px Rajdhani, system-ui'; ctx.fillText(Math.round(Math.abs(kmh)), c, c + 62);
+    ctx.fillStyle = '#9ca2aa'; ctx.font = '700 17px Rajdhani, system-ui'; ctx.fillText(kind === 'heli' || kind === 'plane' ? `km/h · ${Math.round(alt)} m` : 'km/h', c, c + 98);
   }
 
   // v69: pasek obławy złodzieja – 5 odcinków, które ładują się i maleją płynnie
@@ -482,7 +482,7 @@ export class Hud {
       this.css('missionFill', 'width', prog * 100 + '%'); this.css('missionMark', 'display', 'none');
       this.html('missionText', pol ? 'Złodzieje ukradli samolot z pasa na morzu i lecą nad Jastrzębie Miasto. Zestrzel go albo czekaj na nich przy wieżowcach!'
         : ms.sg === 2 ? `Łódź przy pomoście latarni – kłódka: <b>${need(boat, 3)}</b> · samolot na pasie startowym – zamek: <b>${need(plane, 10)}</b><br>Uderzaj łomem [LPM]. Płyń łodzią na pas startowy na morzu i zacumuj w zielonym kręgu [E].`
-        : 'Przeleć nad dachem <b>Wieży Zachodniej</b> – wyższego wieżowca w Jastrzębim Mieście (zielony słup, zielone kółko na mapie) – a samolot sam zaparkuje. Niższa wieża się nie liczy. <b style="color:#fca5a5">Nie zahacz o żaden budynek!</b>');
+        : 'Przeleć nad dachem <b>Wieży Zachodniej</b> – wyższego wieżowca w Jastrzębim Mieście (zielony słup, zielone kółko na mapie) – a samolot sam zaparkuje. Niższa wieża się nie liczy. <b style="color:#e5b1b0">Nie zahacz o żaden budynek!</b>');
     } else if (showM) {
       const pct = Math.round(ms.pr * 100), alertAt = Math.round((g.setup.missionAlertShare ?? 0.3) * 100);
       this.html('missionTitle', g.team === 'police' ? '{alarm} PRZEMYT: BUS Z TAJNYM TOWAREM' : 'ROBOTA DLA RYBAKA: BUS DO LATARNI');
@@ -490,7 +490,7 @@ export class Hud {
       const inVan = g.myVehicle && g.myVehicle.id === ms.vid;
       this.html('missionText', g.team === 'police'
         ? `Bus jedzie z portu do latarni morskiej – trasa ${pct}% (czerwona linia na mapie [M]). Zatrzymaj go lub zniszcz!`
-        : `Trasa: ${pct}% · ${ms.al ? '<b style="color:#fca5a5">policja zna trasę!</b>' : `zgłoszenie do policji przy ${alertAt}%`}${ms.off ? '<br><b style="color:#fca5a5">Zjechałeś z trasy – wróć na pomarańczową linię.</b>' : ''}${!inVan && pct < 1 ? '<br>Bus czeka w hangarze w porcie.' : ''}${pct >= 90 ? '<br>Zaparkuj na zielonym znaczniku przy latarni i oddaj bus [E].' : ''}`);
+        : `Trasa: ${pct}% · ${ms.al ? '<b style="color:#e5b1b0">policja zna trasę!</b>' : `zgłoszenie do policji przy ${alertAt}%`}${ms.off ? '<br><b style="color:#e5b1b0">Zjechałeś z trasy – wróć na pomarańczową linię.</b>' : ''}${!inVan && pct < 1 ? '<br>Bus czeka w hangarze w porcie.' : ''}${pct >= 90 ? '<br>Zaparkuj na zielonym znaczniku przy latarni i oddaj bus [E].' : ''}`);
     }
     // v15: panel misji „Artur do wulkanu” (gdy nie trwa przemyt busem)
     const vm = mm.vm, vc = g.snap.vm;
@@ -505,8 +505,8 @@ export class Hud {
         ? `Złodzieje wiozą Artura w Gorące Szczyty, do wulkanu (czerwona linia na mapie [M]). ${at === 'ground' ? '<b>Artur leży na ziemi – podejdź i [E] odprowadź go do domu!</b>' : at === 'bed' ? 'Leży na pace żółtej wywrotki – zatrzymaj ją!' : carrier ? `Niesie go ${esc(carrier)}.` : ''}`
         : vm.ph === 1 ? 'Weź wywrotkę z garażu właściciela i jedź do szopy na Spokojnej Farmie (fioletowa linia). [E] przy Arturze – bierzesz go do ekwipunku.'
           : at === 'carried' ? (vc.pid === g.myId ? 'Niesiesz Artura. Podejdź do tylnej klapy wywrotki i [E] – na pakę.' : `Artura niesie ${esc(carrier || '?')} – trzeba go położyć na pace wywrotki.`)
-            : at === 'bed' ? 'Artur leży na pace. Jedź na parking przy kraterze, stań TYŁEM do wulkanu i [Y] – wywrot paki. <b style="color:#fca5a5">Policja zna trasę!</b>'
-              : at === 'ground' ? '<b style="color:#fca5a5">Artur leży na ziemi!</b> Podnieś go [E], zanim zrobi to policja.' : '');
+            : at === 'bed' ? 'Artur leży na pace. Jedź na parking przy kraterze, stań TYŁEM do wulkanu i [Y] – wywrot paki. <b style="color:#e5b1b0">Policja zna trasę!</b>'
+              : at === 'ground' ? '<b style="color:#e5b1b0">Artur leży na ziemi!</b> Podnieś go [E], zanim zrobi to policja.' : '');
     }
     // v17: panel misji „Na kopaninach” (gdy nie trwa inna misja)
     const lp = !boxOn ? g.kombajn?.panel() || g.rotex?.panel() || (g.crew != null ? g.jeweler?.panel() || g.lysy?.panel() : g.lysy?.panel() || g.jeweler?.panel()) : null; // v29: + dostawa z Rotexu // v20: panel napadu na jubilera
@@ -551,6 +551,6 @@ export class Hud {
 }
 
 function dot(ctx, x, y, r, fill, stroke) { ctx.fillStyle = fill; ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-function square(ctx, x, y, r, fill) { ctx.fillStyle = fill; ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.strokeRect(x - r, y - r, r * 2, r * 2); }
+function square(ctx, x, y, r, fill) { ctx.fillStyle = fill; ctx.strokeStyle = '#000000'; ctx.lineWidth = 1; ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.strokeRect(x - r, y - r, r * 2, r * 2); }
 function dist2(ax, az, bx, bz) { return (ax - bx) ** 2 + (az - bz) ** 2; }
 export function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }

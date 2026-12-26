@@ -269,9 +269,9 @@ export class GameClient {
       obj.position.set(b.npc.x, b.y + FLOOR_Y, b.npc.z);
       obj.rotation.y = b.npc.yaw;
       const own = this.isOwnBase(b);
-      const tag = textSprite(police ? 'Kwatermistrz' : 'Magazynier', { size: 34, color: police ? '#bfdbfe' : '#fecaca', scale: 0.36 });
+      const tag = textSprite(police ? 'Kwatermistrz' : 'Magazynier', { size: 34, color: police ? '#cfd9e7' : '#efd0d0', scale: 0.36 });
       tag.position.y = 2.60; obj.add(tag);
-      if (own) { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#fde68a', scale: 0.26 }); t2.position.y = 2.05; obj.add(t2); }
+      if (own) { const t2 = textSprite('[E] rozmowa', { size: 26, color: '#f1e7bd', scale: 0.26 }); t2.position.y = 2.05; obj.add(t2); }
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b });
     }
@@ -281,8 +281,8 @@ export class GameClient {
       setCharacterWeapon(obj, null);
       obj.add(blobShadow(1, 1));
       obj.position.set(s.npc.x, s.y + FLOOR_Y, s.npc.z); obj.rotation.y = s.npc.yaw;
-      const tag = textSprite(gun ? 'Rusznikarz' : 'Sprzedawca aut', { size: 34, color: '#fde68a', scale: 0.3 }); tag.position.y = 2.60; obj.add(tag);
-      const t2 = textSprite('[E] sklep', { size: 26, color: '#fde68a', scale: 0.22 }); t2.position.y = 2.05; obj.add(t2);
+      const tag = textSprite(gun ? 'Rusznikarz' : 'Sprzedawca aut', { size: 34, color: '#f1e7bd', scale: 0.3 }); tag.position.y = 2.60; obj.add(tag);
+      const t2 = textSprite('[E] sklep', { size: 26, color: '#f1e7bd', scale: 0.22 }); t2.position.y = 2.05; obj.add(t2);
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b: { team: 'civ', npc: s.npc } });
     }
@@ -296,8 +296,8 @@ export class GameClient {
       setCharacterWeapon(obj, null);
       obj.add(blobShadow(1, 1));
       obj.position.set(M.npc.x, heightAt(this.map, M.npc.x, M.npc.z), M.npc.z); obj.rotation.y = M.npc.yaw;
-      const tag = textSprite('Rybak', { size: 34, color: '#fde68a', scale: 0.26 }); tag.position.y = 2.55; obj.add(tag);
-      if (this.team === 'thieves') { const t2 = textSprite('[E] zlecenie', { size: 26, color: '#fde68a', scale: 0.2 }); t2.position.y = 2.02; obj.add(t2); }
+      const tag = textSprite('Rybak', { size: 34, color: '#f1e7bd', scale: 0.26 }); tag.position.y = 2.55; obj.add(tag);
+      if (this.team === 'thieves') { const t2 = textSprite('[E] zlecenie', { size: 26, color: '#f1e7bd', scale: 0.2 }); t2.position.y = 2.02; obj.add(t2); }
       this.scene.add(obj);
       this.baseNpcs.push({ obj, b: { team: 'civ', npc: M.npc } });
       this.buildMissionMarkers();
@@ -314,7 +314,7 @@ export class GameClient {
     fill.rotation.x = -Math.PI / 2; fill.position.y = 0.22; g.add(fill);
     const col = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 120, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     col.position.y = 60; g.add(col);
-    const tag = textSprite('{paczka} ODDAJ BUS TUTAJ', { size: 40, color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)', scale: 0.9 }); tag.position.y = 6; g.add(tag);
+    const tag = textSprite('{paczka} ODDAJ BUS TUTAJ', { size: 40, color: '#d3eedc', bg: 'rgba(47,72,63,0.85)', scale: 0.9 }); tag.position.y = 6; g.add(tag);
     g.position.set(d.x, heightAt(this.map, d.x, d.z), d.z); g.visible = false;
     this.scene.add(g); this.missionDrop = g;
     const vb = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 90, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, fog: false }));
@@ -324,7 +324,7 @@ export class GameClient {
       const tg = new THREE.Group();
       const c2 = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 160, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, fog: false }));
       c2.position.y = 80; tg.add(c2);
-      const lb = textSprite(`PRZELEĆ NAD DACHEM · ${t.name} ${t.h} m`, { size: 40, color: '#bbf7d0', bg: 'rgba(6,78,59,0.85)', scale: 1.6 }); lb.position.y = 14; tg.add(lb);
+      const lb = textSprite(`PRZELEĆ NAD DACHEM · ${t.name} ${t.h} m`, { size: 40, color: '#d3eedc', bg: 'rgba(47,72,63,0.85)', scale: 1.6 }); lb.position.y = 14; tg.add(lb);
       tg.position.set(t.x, t.y, t.z); tg.visible = false; this.scene.add(tg); return tg;
     });
     const deco = (def, pos, y) => { const o = buildVehicle(def); o.position.set(pos.x, y, pos.z); o.rotation.y = pos.yaw; if (o.userData.padlock) o.userData.padlock.visible = true; this.scene.add(o); return o; };
@@ -397,7 +397,7 @@ export class GameClient {
       const m = buildWeapon(def.model); m.scale.setScalar(1.8); m.position.y = 0.55; g.add(m);
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.8, 24), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75, side: THREE.DoubleSide }));
       ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; g.add(ring);
-      const tag = textSprite(`${def.name}${gi.q > 1 ? ' ×' + gi.q : ''}`, { size: 28, color: '#e0f2fe', scale: 0.26 }); tag.position.y = 1.25; g.add(tag);
+      const tag = textSprite(`${def.name}${gi.q > 1 ? ' ×' + gi.q : ''}`, { size: 28, color: '#e7eef2', scale: 0.26 }); tag.position.y = 1.25; g.add(tag);
       g.position.set(gi.x, gi.y, gi.z);
       g.userData = { spinner: m, ring, gi };
       this.scene.add(g); this.groundObjs.set(gi.id, g);
@@ -435,7 +435,7 @@ export class GameClient {
       let p = this.players.get(sp.id);
       if (!p) {
         p = { id: sp.id, team: sp.tm === 1 ? 'police' : 'thieves', crew: this.crewOf.get(sp.id) ?? null, npc: !!sp.np, obj: buildCharacter(sp.tm === 1 ? 'police' : CREWS[this.crewOf.get(sp.id)]?.model || 'thieves', { seed: [...sp.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) }), x: sp.x, y: sp.y, z: sp.z, yaw: sp.yaw, recoil: 0, melee: 0 };
-        const tag = textSprite(sp.np ? 'Policja' : raw(this.names.get(sp.id) || '?'), { size: 34, color: CREWS[p.crew]?.color || (p.team === 'police' ? '#bfdbfe' : '#fecaca'), scale: 0.55 });
+        const tag = textSprite(sp.np ? 'Policja' : raw(this.names.get(sp.id) || '?'), { size: 34, color: CREWS[p.crew]?.color || (p.team === 'police' ? '#cfd9e7' : '#efd0d0'), scale: 0.55 });
         tag.position.y = 2.3; p.obj.add(tag); p.tag = tag;
         p.shadow = blobShadow(1, 1); p.obj.add(p.shadow);
         const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.6, 20), new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.8 }));
@@ -592,7 +592,7 @@ export class GameClient {
       sfx.playLock(m.on, Math.max(0, 1 - d / 60));
       const v = this.vehicles.get(m.vid);
       if (v && d < 120) {
-        const s = textSprite(m.on ? '{klodka-zamknieta}' : '{klodka-otwarta}', { size: 64, scale: 0.9, bg: m.on ? 'rgba(127,29,29,0.85)' : 'rgba(21,128,61,0.85)' });
+        const s = textSprite(m.on ? '{klodka-zamknieta}' : '{klodka-otwarta}', { size: 64, scale: 0.9, bg: m.on ? 'rgba(106,53,48,0.85)' : 'rgba(79,118,87,0.85)' });
         s.position.set(v.x, v.y + 3.2, v.z); this.scene.add(s);
         this.beacons.push({ m: s, until: this.gameSec() + 1.6 });
       }

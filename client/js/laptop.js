@@ -10,7 +10,7 @@ import * as sfx from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'pvz_laptop', DEF = { theme: 'auto', wall: 'miasto', accent: 'bursztyn' };
-const ACCENTS = { bursztyn: '#ffb02e', malina: '#ff5277', mieta: '#2fd6a3', niebo: '#4aa8ff', fiolet: '#b07cff' };
+const ACCENTS = { bursztyn: '#e0bb8a', malina: '#da7986', mieta: '#8bc7ae', niebo: '#87a6c7', fiolet: '#a591ca' };
 const WALLS = [['miasto', 'Miasto'], ['wulkan', 'Wulkan'], ['morze', 'Morze']];
 const THEMES = [['dzien', 'Dzień'], ['noc', 'Noc'], ['auto', 'Jak na zegarze']];
 const APPS = [['misje', 'Misje', 'M4 5h16v14H4zM4 9h16M9 13h6'], ['napady', 'Napady', 'M3 9 12 4l9 5M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18'], ['staty', 'Portfel', 'M4 7h15v12H4zM4 7l11-3v3M15 13h4'], ['wyglad', 'Wygląd', 'M12 4v2M12 18v2M4 12h2M18 12h2M6.5 6.500l1.4 1.400M16.1 16.100l1.4 1.400M17.5 6.500l-1.4 1.400M7.9 16.100l-1.4 1.400M12 8.500a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z']];
@@ -206,16 +206,16 @@ export class Laptop {
     const c = this.circle();
     if (c) { // same brzegi: biała kreska na ciemnej, żeby było ją widać na śniegu i na drodze
       const [x, y] = P(c.x, c.z), out = this.me.so != null; ctx.save(); ctx.beginPath(); ctx.arc(x, y, c.r * s, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(8,12,20,.6)'; ctx.lineWidth = 5.5 * k; ctx.stroke();
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = (out ? 3 + Math.sin(now * 9) : 2.6) * k; ctx.stroke(); ctx.restore();
+      ctx.strokeStyle = 'rgba(10,12,15,.6)'; ctx.lineWidth = 5.5 * k; ctx.stroke();
+      ctx.strokeStyle = '#eeece6'; ctx.lineWidth = (out ? 3 + Math.sin(now * 9) : 2.6) * k; ctx.stroke(); ctx.restore();
       if (out && !full && !inView(x, y)) this.arrow(ctx, x, y, R, k);
     }
     const S = this.squad; if (!S || S.on) return; // zaplanowane zlecenie: biały punkt trasy
     const q = jobSpot(this.g.map, S.j); if (!q) return;
-    const [x, y] = P(q.x, q.z); if (inView(x, y)) upright(x, y, () => waypoint(ctx, k * 1.3, '#fff', now)); else if (!full) this.arrow(ctx, x, y, R, k);
+    const [x, y] = P(q.x, q.z); if (inView(x, y)) upright(x, y, () => waypoint(ctx, k * 1.3, '#eeece6', now)); else if (!full) this.arrow(ctx, x, y, R, k);
   }
   arrow(ctx, x, y, R, k) {
-    const a = Math.atan2(y, x), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(a) * rr, Math.sin(a) * rr); ctx.rotate(a); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k;
+    const a = Math.atan2(y, x), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(a) * rr, Math.sin(a) * rr); ctx.rotate(a); ctx.fillStyle = '#eeece6'; ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.5 * k;
     ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
   }
 }
