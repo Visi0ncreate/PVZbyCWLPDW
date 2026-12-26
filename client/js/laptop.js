@@ -206,16 +206,16 @@ export class Laptop {
     const c = this.circle();
     if (c) { // same brzegi: biała kreska na ciemnej, żeby było ją widać na śniegu i na drodze
       const [x, y] = P(c.x, c.z), out = this.me.so != null; ctx.save(); ctx.beginPath(); ctx.arc(x, y, c.r * s, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(10,12,15,.6)'; ctx.lineWidth = 5.5 * k; ctx.stroke();
-      ctx.strokeStyle = '#eeece6'; ctx.lineWidth = (out ? 3 + Math.sin(now * 9) : 2.6) * k; ctx.stroke(); ctx.restore();
+      ctx.strokeStyle = 'rgba(8,12,20,.6)'; ctx.lineWidth = 5.5 * k; ctx.stroke();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = (out ? 3 + Math.sin(now * 9) : 2.6) * k; ctx.stroke(); ctx.restore();
       if (out && !full && !inView(x, y)) this.arrow(ctx, x, y, R, k);
     }
     const S = this.squad; if (!S || S.on) return; // zaplanowane zlecenie: biały punkt trasy
     const q = jobSpot(this.g.map, S.j); if (!q) return;
-    const [x, y] = P(q.x, q.z); if (inView(x, y)) upright(x, y, () => waypoint(ctx, k * 1.3, '#eeece6', now)); else if (!full) this.arrow(ctx, x, y, R, k);
+    const [x, y] = P(q.x, q.z); if (inView(x, y)) upright(x, y, () => waypoint(ctx, k * 1.3, '#fff', now)); else if (!full) this.arrow(ctx, x, y, R, k);
   }
   arrow(ctx, x, y, R, k) {
-    const a = Math.atan2(y, x), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(a) * rr, Math.sin(a) * rr); ctx.rotate(a); ctx.fillStyle = '#eeece6'; ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.5 * k;
+    const a = Math.atan2(y, x), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(a) * rr, Math.sin(a) * rr); ctx.rotate(a); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k;
     ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
   }
 }

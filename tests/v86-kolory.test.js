@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SEA_COLOR, faded } from '../client/js/mapBase.js';
+import { CREWS } from '../shared/config.js';
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 // nasycenie koloru w OKLab (0 = szary, ok. 0,25 = neon)
@@ -11,9 +11,9 @@ function chroma(r, g, b) {
   return Math.hypot(1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s);
 }
 
-test('v86: interfejs nie ma neonowych kolorów', () => {
-  for (const f of ['client/style.css', 'client/menu.css', 'client/laptop.css', 'client/js/hud.js', 'client/js/laptop.js']) {
-    const css = read(f).split('\n').filter((l) => !/heat/i.test(l)).join('\n'), cols = []; // obława ma zostać wyraźnie fioletowa
+test('v86: interfejs w grze nie ma neonowych kolorów', () => {
+  for (const f of ['client/gra.css', 'client/laptop.css']) {
+    const css = read(f).split('\n').filter((l) => !/heat|#minimap/i.test(l)).join('\n'), cols = []; // obława ma zostać wyraźnie fioletowa
     for (const [, h] of css.matchAll(/(?<![&\w])#([0-9a-f]{6})\b/gi)) cols.push([1, 3, 5].map((i) => parseInt(h.slice(i - 1, i + 1), 16)));
     for (const [, r, g, b] of css.matchAll(/rgba?\((\d+), ?(\d+), ?(\d+)/g)) cols.push([+r, +g, +b]);
     assert.ok(cols.length, f);
@@ -21,8 +21,10 @@ test('v86: interfejs nie ma neonowych kolorów', () => {
   }
 });
 
-test('v86: morze poza mapą ma ten sam odcień co wyblakłe kafelki', () => {
-  const [r, g, b] = SEA_COLOR.match(/\d+/g).map(Number), want = faded([28, 95, 147]).map(Math.round);
-  assert.deepEqual([r, g, b], want);
-  assert.ok(chroma(r, g, b) < chroma(28, 95, 147) * 0.7);
+test('v86: blade są tylko elementy w grze, menu zachowuje swoje kolory', () => {
+  const gra = read('client/gra.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const [, sel] of gra.matchAll(/([^{}]+)\{/g)) for (const s of sel.split(/,(?![^(]*\))/)) assert.match(s.trim(), /^(body\.in-game|#minimap|#hud)/, s);
+  assert.match(read('client/menu.css'), /--blue: #2f7bff; --red: #ff2d45/);
+  const html = read('client/index.html'); assert.ok(html.indexOf('gra.css') > html.indexOf('menu.css'));
+  for (const c of CREWS) { const f = (h) => chroma(...[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))); assert.ok(f(c.pale) < f(c.color), c.id); }
 });

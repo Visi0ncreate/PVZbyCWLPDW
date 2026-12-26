@@ -15,7 +15,7 @@ export class BigMap {
   constructor(hud) {
     this.hud = hud; this.g = hud.g;
     this.el = $('bigmap'); this.cv = $('bigmapCv'); this.ctx = this.cv.getContext('2d');
-    this.el.style.setProperty('--team', this.g.team === 'police' ? '#6e88b3' : '#ca6c65');
+    this.el.style.setProperty('--team', this.g.team === 'police' ? '#3b82f6' : '#ef4444');
     this.view = new MapView(islandBounds(this.g.map));
     this.held = new Set(); this.goal = null; this.drag = null; this.acc = 1; this.dirty = true;
     $('bmLegend').innerHTML = LEGEND.filter((q) => !q[2] || q[2] === this.g.team).map(([n, t]) => `<span><img src="img/map/${n}.png" alt="">${t}</span>`).join('');

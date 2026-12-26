@@ -1,0 +1,49 @@
+/* v86: blade kolory interfejsu W TRAKCIE GRY (okna, przyciski, komunikaty). Menu, lobby, podsumowanie, mapa i ikony mają swoje zwykłe kolory.
+   Ładowany po menu.css. Blade kolory samego HUD-u są w style.css, laptopa w laptop.css. */
+body.in-game { --pol: #869ec3; --thf: #d97a7d; --blue: #6884b4; --red: #d66867; --gold: #e2bf8c; --text: #ebedf0; --muted: #a6abb6; --line: rgba(147, 158, 182, .24); --field: rgba(27, 32, 45, .55); --ok: #7bb686; --warn: #d5ab7c; }
+body.in-game .panel, body.in-game #clickToPlay { border-image-source: url(img/menu/ramka-gra.svg); }
+/* mapa i minimapa zachowują zwykły kolor drużyny */
+#minimapWrap, #minimap { --team: #3b82f6; } #hud.thieves #minimapWrap, #hud.thieves #minimap { --team: #ef4444; }
+body.in-game input::placeholder { color: #8c92a0; }
+body.in-game input:focus, body.in-game select:focus { border-color: #9eb1ce; box-shadow: 0 0 0 3px rgba(104, 132, 180, .28); }
+body.in-game .btn { background: linear-gradient(180deg, #6e8ab7, #475e8b); }
+body.in-game .btn.ghost { background: rgba(131, 143, 174, .2); color: #e5e8f1; }
+body.in-game .btn.ghost:hover:not(:disabled) { background: rgba(131, 143, 174, .36); }
+body.in-game .btn.red { background: linear-gradient(180deg, #d87477, #a34b4a); }
+body.in-game #missionAccept, body.in-game #pmResume { background: linear-gradient(100deg, #5874a7, #665ea0 55%, #c25d5d); }
+body.in-game .btn.green { background: linear-gradient(180deg, #7bb686, #4a7453); }
+body.in-game .icon-btn { color: #e5e8f1; background: rgba(131, 143, 174, .2); }
+body.in-game .icon-btn:hover { color: #eeece6; }
+body.in-game .switch { background: rgba(147, 158, 182, .3); }
+body.in-game .chk input:focus-visible + .switch { background: #9eb1ce; }
+body.in-game #settingsModal { background: rgba(5, 6, 10, .55); }
+body.in-game .set-tabs button, body.in-game .shop-tabs button { color: #cacfda; background: rgba(131, 143, 174, .15); }
+body.in-game .set-tabs button:hover, body.in-game .shop-tabs button:hover { background: rgba(131, 143, 174, .3); color: #eeece6; }
+body.in-game .set-tabs button.active, body.in-game .shop-tabs button.active { background: linear-gradient(180deg, #6e8ab7, #475e8b); color: #eeece6; }
+body.in-game .set-body { scrollbar-color: #424b5f transparent; }
+body.in-game .set-range { background: linear-gradient(90deg, var(--blue), #9eb1ce) 0 0 / var(--p, 50%) 100% no-repeat, rgba(147, 158, 182, .24); }
+body.in-game .set-range::-webkit-slider-thumb { background: #eeece6; }
+body.in-game .set-range::-moz-range-thumb { background: #eeece6; }
+body.in-game .set-val { color: #eeece6; }
+body.in-game .set-seg button { background: rgba(131, 143, 174, .15); }
+body.in-game .set-seg button.active { background: linear-gradient(180deg, #6e8ab7, #475e8b); }
+body.in-game .keys-list td { color: #dce0e8; }
+body.in-game .set-body h4 { color: #a8b7d3; }
+body.in-game .key-row { color: #dce0e8; }
+body.in-game .key-btn:hover, body.in-game .key-btn:focus-visible { border-color: #9eb1ce; background: rgba(131, 143, 174, .3); }
+body.in-game .key-btn.wait { color: #eeece6; }
+body.in-game .key-help { background: #10131b; }
+body.in-game .key-help.warn { color: #eabec3; }
+body.in-game .modal { background: rgba(5, 6, 10, .62); }
+body.in-game .card, body.in-game .islot, body.in-game .tuning, body.in-game #shopPreview { background-color: rgba(22, 27, 38, .8); }
+body.in-game .card:hover { border-color: #99a9cb; }
+body.in-game .card.sel { border-color: #9eb1ce; background-color: rgba(55, 69, 97, .6); }
+body.in-game .card.owned:not(.sel) { border-color: #6a9876; }
+body.in-game .mission-panel .row.end { background: #0a0c12; }
+body.in-game .toast { background: rgba(14, 17, 25, .96); }
+body.in-game .vh { background: rgba(10, 11, 14, .78); color: #b5b9c3; }
+body.in-game .vh b { color: #ebedee; }
+body.in-game .vh.on.team { color: #a5d9b7; }
+body.in-game .set-select { color: #eeece6; background: #1c222e; }
+body.in-game .set-meter { background: rgba(147, 158, 182, .24); }
+body.in-game .set-meter i { background: linear-gradient(90deg, #7fb68b, var(--gold)); }

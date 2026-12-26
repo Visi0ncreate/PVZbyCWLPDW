@@ -213,9 +213,9 @@ export const DEFAULT_MODE = 'halves'; // v69: tryb klasyczny (jedna runda z prog
 // v48: ekipy z trybu „Złodzieje kontra złodzieje”. base – numer kryjówki w map.thiefBases, model – postać (client/js/assets.js).
 // W grze na 2 ekipy działają dwie pierwsze (baza po lewej i po prawej u góry), trzecia baza jest zamknięta.
 export const CREWS = [
-  { id: 'kaptury', name: 'Kaptury', color: '#85b58c', base: 1, model: 'thieves', where: 'baza po lewej' },
-  { id: 'skory', name: 'Skóry', color: '#d2ad83', base: 0, model: 'skory', where: 'baza po prawej u góry' },
-  { id: 'dresy', name: 'Dresy', color: '#ad89e1', base: 2, model: 'dresy', where: 'baza po prawej na dole' },
+  { id: 'kaptury', name: 'Kaptury', color: '#4fc26b', pale: '#85b48c', base: 1, model: 'thieves', where: 'baza po lewej' },
+  { id: 'skory', name: 'Skóry', color: '#f0a236', pale: '#d3ad83', base: 0, model: 'skory', where: 'baza po prawej u góry' },
+  { id: 'dresy', name: 'Dresy', color: '#b57bff', pale: '#ad89e1', base: 2, model: 'dresy', where: 'baza po prawej na dole' },
 ];
 
 export const TEAMS = { POLICE: 'police', THIEVES: 'thieves' };

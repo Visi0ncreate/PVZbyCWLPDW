@@ -389,9 +389,9 @@ export class KombajnClient {
     const at = (x, z, fn) => { const [ex, ey] = P(x, z); if (inView(ex, ey)) upright(ex, ey, fn); };
     if (thief) at(this.M.npc.x, this.M.npc.z, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: !this.active && !m.cd ? 1 : 0.55 }));
     if (!this.active || g.rival('kombajn') || (!thief && !m.al)) return;
-    const col = thief ? (this.kc.aw ? '#ca6c65' : '#7bb686') : '#ca6c65';
-    if (H) at(H.b.x, H.b.z, () => { ctx.fillStyle = col; ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(-7 * k, 0); ctx.lineTo(0, -8 * k); ctx.lineTo(7 * k, 0); ctx.lineTo(5 * k, 0); ctx.lineTo(5 * k, 6 * k); ctx.lineTo(-5 * k, 6 * k); ctx.lineTo(-5 * k, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 0.5 + 0.4 * Math.sin(now * 4); ctx.strokeStyle = col; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(0, -1 * k, 12 * k, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; });
-    const v = this.truck(); if (v) at(v.x, v.z, () => waypoint(ctx, k, thief ? '#d5ab7c' : '#ca6c65', now));
-    if (thief && this.onTruck().n) for (const t of g.map.targets) if (t.type === 'pawn') at(t.x, t.z, () => { ctx.strokeStyle = '#e5d092'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(0, 0, (9 + 2 * Math.sin(now * 4)) * k, 0, 7); ctx.stroke(); });
+    const col = thief ? (this.kc.aw ? '#ef4444' : '#22c55e') : '#ef4444';
+    if (H) at(H.b.x, H.b.z, () => { ctx.fillStyle = col; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(-7 * k, 0); ctx.lineTo(0, -8 * k); ctx.lineTo(7 * k, 0); ctx.lineTo(5 * k, 0); ctx.lineTo(5 * k, 6 * k); ctx.lineTo(-5 * k, 6 * k); ctx.lineTo(-5 * k, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 0.5 + 0.4 * Math.sin(now * 4); ctx.strokeStyle = col; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(0, -1 * k, 12 * k, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; });
+    const v = this.truck(); if (v) at(v.x, v.z, () => waypoint(ctx, k, thief ? '#f59e0b' : '#ef4444', now));
+    if (thief && this.onTruck().n) for (const t of g.map.targets) if (t.type === 'pawn') at(t.x, t.z, () => { ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(0, 0, (9 + 2 * Math.sin(now * 4)) * k, 0, 7); ctx.stroke(); });
   }
 }

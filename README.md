@@ -484,11 +484,11 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
-### Nowości v86 – blade kolory interfejsu
+### Nowości v86 – blade kolory interfejsu w grze
 
-- **Wyblakła paleta** w menu, lobby, ustawieniach, HUD, sklepach i laptopie: przygaszony niebieski i czerwony zamiast neonów, grafitowe tła zamiast granatu, kościana biel zamiast czystej. Znaczenia zostają: zdrowie czerwone, stamina żółta, obława fioletowa (najmniej wyblakła), policja niebieska, złodzieje czerwoni, ekipy zielona, bursztynowa i fioletowa (`CREWS` w `shared/config.js`).
-- **Mapa pod M i minimapa:** gotowy kafelek blaknie na końcu rysowania (`FADE`, `HAZE` w `client/js/mapBase.js`), więc kolory w tym pliku to barwy sprzed wyblaknięcia. Pinezki i ikony mają bledsze pliki w `client/img/map` i `client/img/icons`.
-- **Tło menu i portrety** blakną w CSS (`filter: saturate(...)`), pliki obrazów bez zmian. Lakiery aut też bez zmian. Test: `tests/v86-kolory.test.js`.
+- **Tylko w trakcie gry** kolory są wyblakłe: panel pieniędzy, zegar, paski, broń, komunikaty, prędkościomierz, laptop, okna sklepów i menu pod Esc. Zdrowie dalej jest czerwone, stamina żółta, obława fioletowa (najmniej wyblakła).
+- **Bez zmian** zostają menu, lobby, podsumowanie, mapa pod M, minimapa i ikony.
+- **Gdzie co jest:** HUD w `client/style.css`, laptop w `client/laptop.css`, okna i przyciski w `client/gra.css` (reguły `body.in-game`, ładowane po `menu.css`; ramka `ramka-gra.svg`). Ekipy mają dwa kolory w `CREWS`: `color` (lobby, mapa) i `pale` (HUD). Test: `tests/v86-kolory.test.js`.
 
 ### Nowości v85 – dzień i noc
 

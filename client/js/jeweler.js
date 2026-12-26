@@ -309,7 +309,7 @@ export class JewelerClient {
     const [x, y] = P(J.x, J.z); if (!inView(x, y)) return;
     const al = !!this.st?.al;
     upright(x, y, () => {
-      if (al) { ctx.strokeStyle = '#ca6c65'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(0, 0, (9 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); }
+      if (al) { ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(0, 0, (9 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); }
       pin(ctx, 'jubiler', PIN * JEWELER_PIN); // v21: ikona z obrazka (napis JUBILER już na niej)
     });
   }

@@ -8,15 +8,11 @@ const TILE = 512;                    // bok kafelka w pikselach
 const LEVELS = 4;                    // skale: poziom 0 = cała wyspa w 2048 px, każdy następny 2× dokładniejszy
 const CACHE = 72;                    // ile kafelków dokładniejszych poziomów trzymać w pamięci
 const TAU = Math.PI * 2;
-const SEA_DEEP = [28, 95, 147];      // głębokie morze
-// v86: gotowy kafelek blaknie jednym ruchem, więc kolory niżej to barwy PRZED wyblaknięciem.
-const FADE = 0.55, HAZE = [70, 76, 84], HAZE_A = 0.16; // ile barwy znika; chłodna mgła na wierzchu i jej siła
-export const faded = (c) => { const l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return c.map((v, i) => (v + (l - v) * FADE) * (1 - HAZE_A) + HAZE[i] * HAZE_A); };
+export const SEA_COLOR = '#1c5f93';  // głębokie morze – także tło poza mapą
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const rgb = (c, k = 1) => `rgb(${c.map((v) => Math.max(0, Math.min(255, Math.round(v * k)))).join(',')})`;
-export const SEA_COLOR = rgb(faded(SEA_DEEP)); // tło poza mapą, takie samo jak morze na kafelkach
 const hex = (n) => [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -220,7 +216,7 @@ export class MapBase {
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
 
     // morze: głębokość, piana przy brzegu
-    ctx.fillStyle = rgb(SEA_DEEP); ctx.fillRect(x0, z0, size, size); relief(this.seaImg);
+    ctx.fillStyle = SEA_COLOR; ctx.fillRect(x0, z0, size, size); relief(this.seaImg);
     line(this.coast, 'rgba(214,246,240,.16)', 26); line(this.coast, 'rgba(226,250,244,.3)', 11); line(this.coast, 'rgba(255,255,255,.75)', Math.max(3.4, px(2.4)));
     // rozlewiska na bagnach
     const sw = m.swamp, inSwamp = sees(sw.x, sw.z, sw.rx + 20);
@@ -342,9 +338,6 @@ export class MapBase {
     const L = m.pois.lighthouse;
     if (L && sees(L.x, L.z, 12)) for (const [r, c] of [[5, '#fff'], [3.6, '#d8372f'], [2.2, '#fff'], [1.2, '#ffd34d']]) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(L.x, L.z, r, 0, TAU); ctx.fill(); }
 
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); // v86: wyblakłe barwy całego kafelka
-    ctx.globalCompositeOperation = 'saturation'; ctx.globalAlpha = FADE; ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, TILE, TILE);
-    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = HAZE_A; ctx.fillStyle = rgb(HAZE); ctx.fillRect(0, 0, TILE, TILE); ctx.restore();
     ctx.clip(this.coast, 'evenodd'); ctx.setTransform(1, 0, 0, 1, 0, 0); // ziarno tylko na lądzie
     ctx.fillStyle = ctx.createPattern(this.grain, 'repeat'); ctx.fillRect(0, 0, TILE, TILE);
   }

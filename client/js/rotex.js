@@ -366,12 +366,12 @@ export class RotexClient {
       const line = () => { ctx.beginPath(); pts.forEach(([x, z], i) => { const q = P(x, z); if (i) ctx.lineTo(...q); else ctx.moveTo(...q); }); ctx.stroke(); };
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 7 * k; line();
-      ctx.strokeStyle = thief ? '#d5ab7c' : '#ca6c65'; ctx.lineWidth = 4 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; line(); ctx.setLineDash([]);
-      if (thief) at(R.drop.x, R.drop.z, () => waypoint(ctx, k, '#7bb686', now));
+      ctx.strokeStyle = thief ? '#f59e0b' : '#ef4444'; ctx.lineWidth = 4 * k; ctx.setLineDash([10 * k, 6 * k]); ctx.lineDashOffset = -now * 30 * k; line(); ctx.setLineDash([]);
+      if (thief) at(R.drop.x, R.drop.z, () => waypoint(ctx, k, '#22c55e', now));
       const v = this.van();
-      if (v) { const [vx, vy] = P(v.x, v.z); if (inView(vx, vy)) { ctx.strokeStyle = thief ? '#d5ab7c' : '#ca6c65'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
+      if (v) { const [vx, vy] = P(v.x, v.z); if (inView(vx, vy)) { ctx.strokeStyle = thief ? '#f59e0b' : '#ef4444'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(vx, vy, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
     if (thief) at(R.fneg.x, R.fneg.z, () => pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: rc.st === 0 && !m.cd ? 1 : 0.55 }));
-    if (!thief && rc.al && active) at(R.b.x, R.b.z, () => waypoint(ctx, k, '#ca6c65', now));
+    if (!thief && rc.al && active) at(R.b.x, R.b.z, () => waypoint(ctx, k, '#ef4444', now));
   }
 }
