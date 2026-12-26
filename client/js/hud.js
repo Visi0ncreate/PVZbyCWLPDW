@@ -543,7 +543,7 @@ export class Hud {
     if (!show) return;
     const g = this.g;
     const rows = g.setup.players.map((p) => {
-      const live = g.players.get(p.id);
+      const far = g.snap?.far?.find((q) => q[0] === p.id), live = g.players.get(p.id) || (far && { st: far[1] }); // v88: far – rywal poza zasięgiem wzroku
       return `<tr><td class="${p.team === 'police' ? 'pol' : 'thf'}"${this.crews ? ` style="color:${CREWS[p.crew].color}"` : ''}>${this.crews ? CREWS[p.crew].name.toUpperCase() : p.team === 'police' ? 'POLICJA' : 'ZŁODZIEJE'}</td><td><span translate="no">${esc(p.name)}</span>${p.id === g.myId ? ' (ty)' : ''}</td><td>${live ? (live.st === 'jailed' ? 'areszt' : live.st === 'downed' ? 'powalony' : 'w grze') : 'rozłączony'}</td></tr>`;
     }).join('');
     el.innerHTML = `<h2>Gracze</h2><table><tr><th>${this.crews ? 'Ekipa' : 'Drużyna'}</th><th>Gracz</th><th>Stan</th></tr>${rows}</table>`;

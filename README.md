@@ -484,6 +484,16 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v88 – ochrona przed oszustami i atakami
+
+- **Ruch** (`server/systems/moveGuard.js`): serwer liczy metry z czasu, a nie z liczby wiadomości, więc przyspieszony klient nie biega ani nie jeździ szybciej. Krok przez mur jest cofany, „spadanie” nie utrzymuje w powietrzu, a potrącenie liczy się z prędkości, z jaką auto naprawdę jechało.
+- **Słabe łącze:** zapas metrów zbiera się w czasie przerwy, więc zaległe pozycje, które przychodzą naraz, przechodzą. Pilnuje tego `tests/v88-uczciwi.test.js`: prawdziwa fizyka klienta (pieszy i 7 pojazdów) i łącze z przerwami do 5 s.
+- **Rywale dalej niż 700 m** nie są wysyłani do przeglądarki, więc nie da się ich podejrzeć na mapie. Wyjątki: swoi, złodziej w reflektorze śmigłowca i okolica oglądanej kamery. Lista graczy bierze ich stan z pola `far`.
+- **Serwer** (`server/guard.js`): limity wiadomości na połączenie, połączeń i lobby na adres, nieudanych kodów lobby. Liczby spoza zakresu są odrzucane, a gracz, którego łącze nie nadąża, dostaje rzadsze stany gry zamiast zapychać pamięć. Błąd w zegarze jednego lobby nie wyłącza pozostałych gier.
+- Limity można zmienić zmiennymi `MAX_CONNECTIONS` (1000), `MAX_CONNECTIONS_PER_IP` (48), `MAX_LOBBIES` (200) i `MAX_LOBBIES_PER_IP` (10).
+- **Czego to nie łapie:** celowania wspomaganego programem i podglądania przez ściany rywali bliżej niż 700 m.
+- Testy: `tests/v88-ochrona.test.js`.
+
 ### Nowości v86 – blade kolory interfejsu w grze
 
 - **Tylko w trakcie gry** kolory są wyblakłe: panel pieniędzy, zegar, paski, broń, komunikaty, prędkościomierz, laptop, okna sklepów i menu pod Esc. Zdrowie dalej jest czerwone, stamina żółta, obława fioletowa (najmniej wyblakła).
@@ -1009,7 +1019,7 @@ Każdy złodziej ma własny pasek obławy 0–5 (fioletowy, pod minimapą). Pase
 |---|---|---|
 | Mapa z rysunku | Układ (wybrzeże, rzeki, góry, bagno, las, miasta, bazy, drogi) jest przepisany ręcznie z obrazka w `shared/island.js`. Skala: 1 piksel obrazka = 2,05 m, wyspa ma ok. 2,9 × 2,1 km. | Podziałka na rysunku sugeruje większą wyspę; przy pełnej skali przejazdy trwałyby kilka minut, a teren byłby ciężki dla przeglądarki. Rozmieszczenie i proporcje są zachowane. Drobne detale (położenie pojedynczych drzew, budynków w kwartałach) wynikają ze stałej funkcji skrótu – bez ziarna, identycznie u wszystkich. |
 | Trzecia duża strefa miejska | Na rysunku nie miała nazwy – nazwałem ją **Gamrat** (obok komendy). | Nazwę można zmienić w `shared/island.js`. |
-| Ruch postaci i pojazdów | Klient przewiduje ruch, **serwer go waliduje** (limit prędkości wg statystyk pojazdu, granice mapy, blokada ruchu w areszcie i po powaleniu) i odrzuca podejrzane skoki. | Pełna symulacja fizyki na serwerze z rekonsyliacją wejść to duży osobny moduł. Obecne rozwiązanie zatrzymuje teleporty i speedhacki, ale nie wykryje np. jazdy „przez” budynek. Wszystko, co dotyczy pieniędzy i wyniku, liczy serwer. Fizykę można przenieść na serwer później, bo `shared/physics.js` już działa w Node. |
+| Ruch postaci i pojazdów | Klient przewiduje ruch, **serwer go waliduje** (limit prędkości wg statystyk pojazdu, granice mapy, blokada ruchu w areszcie i po powaleniu) i odrzuca podejrzane skoki. | Pełna symulacja fizyki na serwerze z rekonsyliacją wejść to duży osobny moduł. Obecne rozwiązanie zatrzymuje teleporty, speedhacki i przechodzenie przez mury (v88). Wszystko, co dotyczy pieniędzy i wyniku, liczy serwer. Fizykę można przenieść na serwer później, bo `shared/physics.js` już działa w Node. |
 | Blender | Wtyczka Blendera nie była dostępna jako narzędzie w mojej sesji, więc użyłem Blendera 5.3 jako modułu Pythona (`bpy`, bez okna). Modele powstają ze skryptów w `tools/blender/` i są zapisane jako `client/models/*.glb`. | Możesz je wygenerować ponownie: `blender -b -P tools/blender/human.py` oraz `blender -b -P tools/blender/vehicles.py` (albo `python` z pakietem `bpy`). Modele można też otworzyć i poprawić w Blenderze, a potem wyeksportować jako .glb pod tą samą nazwą. |
 | Modele 3D | Postać ludzka ze szkieletem (≈1 500 trójkątów), 8 nadwozi aut, 6 motocykli i helikopter z .glb. 26 pojazdów gry korzysta z tych nadwozi (kolor lakieru, pasy i koguty zależą od drużyny). Bronie są nadal z brył. | Jeśli pliki .glb się nie wczytają, gra użyje starych modeli z brył (gra dalej działa). |
 | Animacje | Szkieletowe z Blendera: bezczynność, chód, bieg, celowanie, przeładowanie, cios, siedzenie (motocykl), machanie (NPC). Nogi i ręce są animowane osobno, więc postać celuje w biegu. | Powalenie to obrócenie modelu (bez osobnej animacji upadku). |
