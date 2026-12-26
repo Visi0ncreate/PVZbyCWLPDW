@@ -490,6 +490,13 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Mapa pod M i minimapa:** gotowy kafelek blaknie na końcu rysowania (`FADE`, `HAZE` w `client/js/mapBase.js`), więc kolory w tym pliku to barwy sprzed wyblaknięcia. Pinezki i ikony mają bledsze pliki w `client/img/map` i `client/img/icons`.
 - **Tło menu i portrety** blakną w CSS (`filter: saturate(...)`), pliki obrazów bez zmian. Lakiery aut też bez zmian. Test: `tests/v84-kolory.test.js`.
 
+### Nowości v84 – willa Łysego
+
+- **Dwór emerytowanego bossa** (`client/js/lysyVilla.js`): ceglane ściany z kamiennymi narożnikami, wieżyczka, łupkowy dach z lukarnami, portyk z kolumnami i balkonem, okna z opaskami. Część okien świeci (`DUSK_WINDOWS`), w jednym widać cień gospodarza na zasłonie. Garaże, mur, brama, fontanna z popiersiem i basen są w tym samym stylu.
+- **Latarnie** na podwórku świecą jak miejskie (lista `lysy.villa.lamps` w `shared/map.js`, czyta ją `client/js/moodLight.js`).
+- **Kostka bez trawy:** `lysy.villa.bare` to miejsca, które pomija maska trawy w `client/js/nature.js`.
+- Wieżyczka, kolumny, cyprysy i latarnie są bryłami, przez które się nie przechodzi. Podgląd bez serwera gry: `/dev/swiat.html`. Testy: `tests/v84-willa.test.js`.
+
 ### Nowości v83 – ponury klimat
 
 - **Listopadowy zmierzch:** ciężkie chmury, rdzawa łuna nisko nad horyzontem, zimna mgła przy ziemi, wyblakłe kolory. Barwy zostają tam, gdzie coś świeci albo ostrzega. Kolory nieba i mgły: `client/js/sky.js`, `client/js/atmosphere.js`; korekcja, winieta i ziarno: `client/js/postfx.js`.
