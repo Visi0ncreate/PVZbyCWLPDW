@@ -37,8 +37,6 @@ const TIPS = [
   '‹map› otwiera dużą mapę, ‹inventory› ekwipunek, Esc – menu gry i ustawienia.',
   'Policja: w pokoju monitoringu na piętrze komendy [E] włącza kamery miejskie na żywo.',
   'Fotoradarów nie ma na mapie – uprzedza o nich niebieski znak „Kontrola prędkości” z obu stron drogi.',
-  'Złodzieje: im wyższa obława, tym częściej i dokładniej policja widzi cię na mapie. Na poziomie 5 widzi cię cały czas.',
-  'Złodzieje: zgub pościg, a pasek obławy zacznie spadać. Przy zerze nie ma cię na mapie policji.',
   'Złodzieje: za szybka jazda obok fotoradaru zdradza policji twoją pozycję.',
 ];
 // v48: podpowiedzi do trybu z ekipami

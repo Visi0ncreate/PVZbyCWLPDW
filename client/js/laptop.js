@@ -1,7 +1,7 @@
 // v74: laptop złodzieja [X] – misje, napady, ekipa i zaproszenia, statystyki i wygląd pulpitu.
 // O tym, kto ma jakie zlecenie, decyduje serwer (server/systems/squads.js). Tu tylko obraz: me.sq = { s: moja ekipa, iv: zaproszenia,
 // jb: zlecenia zajęte przez kolegów }, me.so = sekundy na powrót do koła szefa.
-import { MISSIONS, isMission, jobName, jobSpot, targetOf, lootMul } from '/shared/squads.js';
+import { MISSIONS, isMission, jobName, jobSpot, targetOf, lootMul, circleR } from '/shared/squads.js';
 import { fmtWait } from '/shared/config.js';
 import { TOTAL } from '/shared/kombajn.js';
 import { esc, money } from './hud.js';
@@ -153,8 +153,8 @@ export class Laptop {
   wallet() {
     const lv = Math.max(0, Math.min(5, Math.floor(this.me.ht || 0)));
     return `<header><h2>Portfel</h2><p>Pieniądze przy sobie można stracić. Bezpieczne są dopiero w sejfie.</p></header><div class="lp-money"><div><span>Przy sobie</span><b data-live="cash"></b></div><div><span>W sejfie</span><b data-live="safe"></b></div></div>
-      <section class="lp-heat"><h3>Obława</h3><div class="lp-bars">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= lv ? 'on' : ''}"></i>`).join('')}</div><p>${LEVELS[lv]}</p></section>
-      <section class="lp-rules"><h3>Zasady ekipy</h3><ul><li>Koło ma ${this.g.setup.squadRadius} m wokół szefa. Widać je w świecie, na minimapie i na mapie.</li><li>Kto z niego wyjdzie, ma ${this.g.setup.squadReturnSec} s na powrót.</li><li>Po skończonym zleceniu ekipa się rozchodzi.</li><li>Nagrodę za misję dostaje szef. Łup z napadu dzieli się po równo.</li></ul></section>`;
+      ${this.me.ht == null ? '' : `<section class="lp-heat"><h3>Obława</h3><div class="lp-bars">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= lv ? 'on' : ''}"></i>`).join('')}</div><p>${LEVELS[lv]}</p></section>`}
+      <section class="lp-rules"><h3>Zasady ekipy</h3><ul><li>Koło wokół szefa ma ${this.g.setup.squadMissionRadius} m w misji i ${this.g.setup.squadRadius} m przy napadzie. Widać je na minimapie i na mapie.</li><li>Kto z niego wyjdzie, ma ${this.g.setup.squadReturnSec} s na powrót.</li><li>Po skończonym zleceniu ekipa się rozchodzi.</li><li>Nagrodę za misję dostaje szef. Łup z napadu dzieli się po równo.</li></ul></section>`;
   }
   look() {
     const p = this.pref, pick = (a, v, cur, inner) => `<button data-a="${a}" data-v="${v}" class="${v === cur ? 'on' : ''}"${a === 'accent' ? ` style="--c:${ACCENTS[v]}" aria-label="Kolor"` : ''}>${inner}</button>`;
@@ -192,14 +192,17 @@ export class Laptop {
     if (this.open) { if (this.pref.theme === 'auto' && this.el.dataset.theme !== (this.night ? 'noc' : 'dzien')) this.skin(); this.render(); }
     for (const q of this.sq.iv || []) if (!this.seen.has(q.id + '|' + q.u)) { this.seen.add(q.id + '|' + q.u); sfx.playLock(true); }
     const hud = this.g.hud, out = this.me.so, iv = this.sq.iv?.[0], S = this.squad, ring = S?.c;
-    hud.cls('squadChip', 'hidden', this.open || (out == null && !iv && !ring)); hud.cls('squadChip', 'out', out != null);
-    if (out != null) hud.html('squadChip', `<b>${out}</b><span>Wróć do koła szefa!</span><small>Inaczej wypadasz z ekipy</small>`);
+    hud.cls('squadChip', 'hidden', out == null && (this.open || (!iv && !ring))); hud.cls('squadChip', 'out', out != null);
+    if (out != null) { // v77: koła nie widać na ziemi, więc powiadomienie (także nad otwartym laptopem) mówi, jak daleko do brzegu
+      const c = this.circle(), far = c ? Math.max(1, Math.ceil(Math.hypot(c.x - this.g.me.x, c.z - this.g.me.z) - c.r)) : 0;
+      hud.html('squadChip', `<b>${out}</b><span>Jesteś poza obszarem ekipy!</span>${far ? `<small>Do białego koła: ${far} m</small>` : ''}<small>Inaczej wypadasz z ekipy</small>`);
+    }
     else if (iv) hud.html('squadChip', `<span><b translate="no">${esc(this.name(iv.b))}</b> zaprasza cię do ekipy</span><small><span>${esc(jobName(this.g.map, iv.j))}</span> · [X] laptop</small>`);
     else if (ring) hud.html('squadChip', `<small><span>Ekipa:</span> ${S.m.length} · <span>${S.b === this.g.myId ? 'jesteś szefem' : `szef: ${esc(this.name(S.b))}`}</span></small>`);
   }
 
   // gdzie jest środek koła (szef) albo null, gdy koła nie ma
-  circle() { const S = this.squad; if (!S?.c) return null; const p = S.b === this.g.myId ? this.g.me : this.g.players.get(S.b); return p ? { x: p.x, z: p.z, r: this.g.setup.squadRadius } : null; }
+  circle() { const S = this.squad; if (!S?.c) return null; const p = S.b === this.g.myId ? this.g.me : this.g.players.get(S.b); return p ? { x: p.x, z: p.z, r: circleR(this.g.setup, S.j) } : null; }
 
   drawMap(ctx, P, inView, upright, k, full, now, s, R) {
     const c = this.circle();

@@ -253,13 +253,10 @@ export class Hud {
       const def = VEHICLE_BY_ID[v.d]; if (def.team !== team || (this.crews && !g.ownVehicle(v))) continue;
       const [x, y] = P(v.x, v.z); if (inView(x, y)) square(ctx, x, y, 3 * k, team === 'police' ? '#93c5fd' : '#fca5a5');
     }
-    // v69: obława – policja widzi złodziei zależnie od poziomu: 0 wcale, 1–4 koło z ostatniego meldunku, 5 na żywo
-    const wl = team === 'police' && !this.crews ? g.snap?.me.wl || [] : null, lvOf = new Map((wl || []).map((w) => [w.id, w.lv]));
-    if (wl) this.drawWanted(ctx, wl, P, s, k, full, inView, upright, now, R);
     for (const p of g.players.values()) {
       if (p.id === g.myId) continue;
-      const mine = g.same(p), near = dist2(p.x, p.z, me.x, me.z) < 60 * 60, lv = lvOf.get(p.id) || 0;
-      const visible = mine || (wl ? lv === 5 || (lv > 0 && (p.sp || near)) : near);
+      const mine = g.same(p);
+      const visible = mine || (team === 'police' && p.sp) || dist2(p.x, p.z, me.x, me.z) < 60 * 60; // z bliska i w reflektorze
       if (!visible || p.st === 'jailed' && !mine) continue;
       const [x, y] = P(p.x, p.z); if (!inView(x, y)) continue;
       dot(ctx, x, y, (p.sp && !mine ? 6 : 4.5) * k, CREWS[p.crew]?.color || (p.team === 'police' ? '#3b82f6' : '#ef4444'), p.sp && !mine ? '#fde68a' : '#fff');
@@ -352,30 +349,6 @@ export class Hud {
     ctx.shadowBlur = 0; ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#f87171'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c, c, 12, 0, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#f8fafc'; ctx.font = '700 54px Rajdhani, system-ui'; ctx.fillText(Math.round(Math.abs(kmh)), c, c + 62);
     ctx.fillStyle = '#94a3b8'; ctx.font = '700 17px Rajdhani, system-ui'; ctx.fillText(kind === 'heli' || kind === 'plane' ? `km/h · ${Math.round(alt)} m` : 'km/h', c, c + 98);
-  }
-
-  // v69: meldunki o poszukiwanych. Koło blednie, aż przyjdzie następne; na poziomie 5 zamiast koła pulsuje sam złodziej.
-  drawWanted(ctx, wl, P, s, k, full, inView, upright, now, R) {
-    const seen = this.pings || (this.pings = new Map());
-    for (const id of seen.keys()) if (!wl.some((w) => w.id === id)) seen.delete(id);
-    for (const w of wl) {
-      const p = this.g.players.get(w.id), live = w.lv === 5; if (live && !p) continue;
-      let q = seen.get(w.id); if (!q || q.n !== w.n) seen.set(w.id, q = { n: w.n, at: now });
-      const age = now - q.at, [x, y] = live ? P(p.x, p.z) : P(w.x, w.z), r = live ? (8 + 3 * Math.sin(now * 5)) * k : w.r * s;
-      if (inView(x, y) || (!full && Math.hypot(x, y) < R + r)) {
-        ctx.save(); ctx.globalAlpha = live ? 1 : Math.max(0.55, 1 - age / 90);
-        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-        if (!live) { ctx.fillStyle = 'rgba(239,68,68,.34)'; ctx.fill(); ctx.setLineDash([6 * k, 5 * k]); }
-        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 3 * k; ctx.stroke(); ctx.restore();
-      } else if (!full && live) { // strzałka na brzegu minimapy
-        const a = Math.atan2(y, x), rr = R - 14 * k; ctx.save(); ctx.translate(Math.cos(a) * rr, Math.sin(a) * rr); ctx.rotate(a); ctx.fillStyle = '#ef4444'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k;
-        ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
-      }
-      if (full && inView(x, y)) upright(x, y, () => {
-        const t = raw(`${this.g.names.get(w.id) || '?'} · ${tr(`obława ${w.lv}`)}`), ty = live ? -18 * k : 0;
-        ctx.font = `700 ${12.5 * k}px ${MAP_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3.6 * k; ctx.strokeStyle = 'rgba(12,18,28,.85)'; ctx.fillStyle = '#fecaca'; ctx.strokeText(t, 0, ty); ctx.fillText(t, 0, ty);
-      });
-    }
   }
 
   // v69: pasek obławy złodzieja – 5 odcinków, które ładują się i maleją płynnie

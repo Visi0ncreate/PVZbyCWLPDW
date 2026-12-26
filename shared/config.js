@@ -46,7 +46,8 @@ export const CONFIG = {
   // --- Ekipy z laptopa złodziei (v74) ---
   squadMax: 5,
   squadLoot: [1, 1, 1.15, 1.25, 1.4, 1.5], // łup z napadu × tyle przy 1, 2, 3, 4 i 5 osobach
-  squadRadius: 120,             // koło wokół szefa podczas zlecenia (m)
+  squadRadius: 120,             // koło wokół szefa podczas napadu (m)
+  squadMissionRadius: 250,      // …i podczas misji (v77)
   squadReturnSec: 15,           // tyle sekund na powrót do koła
   squadGatherSec: 60,           // …a tyle na pierwszy dojazd, gdy zlecenie rusza albo ktoś dołącza z daleka
   squadInviteSec: 60,           // tak długo ważne jest zaproszenie
@@ -132,7 +133,7 @@ export const CONFIG = {
   // --- Pościg / helikopter ---
   chaseRadius: 70,
 
-  // --- Obława (v69) --- każdy złodziej ma swój pasek 0–5; poziom = zaczęty odcinek paska (0 = czysty, 4,2 = poziom 5)
+  // --- Obława (v69, od v77 tylko tryb 2) --- każdy złodziej ma swój pasek 0–5; poziom = zaczęty odcinek paska (0 = czysty, 4,2 = poziom 5)
   heatFillPerSec: 0.4,      // przestępstwo nie wskakuje na pasek od razu – tyle poziomu na sekundę dolewa się do paska
   heatDecaySec: 40,         // poza pościgiem jeden poziom schodzi w tyle sekund (z 5 do 0: 200 s)
   heatCalmSec: 8,           // tyle sekund po ostatnim przestępstwie pasek jeszcze stoi
@@ -150,9 +151,6 @@ export const CONFIG = {
     pedKill: 0.6,           // v70: zastrzelenie przechodnia
     breakout: 1,            // odbicie kolegi z aresztu (dostaje też uwolniony)
   },
-  // Co policja (gracze) widzi na mapie na danym poziomie: co `every` s koło o promieniu `r` m, w którym jest złodziej.
-  // Poziom 0: nic. Poziom 5: złodziej widoczny cały czas.
-  heatMap: [null, { every: 45, r: 180 }, { every: 30, r: 120 }, { every: 18, r: 70 }, { every: 8, r: 30 }, { live: true }],
   // Policja NPC: units – ile patroli ściga jednego złodzieja, giveUp – po ilu s bez kontaktu odpuszcza, sight / far – mnożnik wzroku
   // i zasięgu pościgu, spread – rozrzut strzałów, pause – przerwy między strzałami, search – co ile s centrala śle patrol tam, gdzie jest
   heatPolice: [null,

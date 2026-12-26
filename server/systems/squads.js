@@ -7,7 +7,7 @@
 // S = { id, side, boss, m: Set graczy, job, on: trwa, at, no: numer misji, inv: gracz → do kiedy ważne, out: gracz → do kiedy ma wrócić, life }
 import { TEAMS } from '../../shared/config.js';
 import { dist } from '../../shared/geom.js';
-import { isMission, jobOk, jobName, lootMul } from '../../shared/squads.js';
+import { isMission, jobOk, jobName, lootMul, circleR } from '../../shared/squads.js';
 
 export function init(g) { g.squads = new Map(); g.squadNo = 0; }
 const busy = (M) => !!M && (M.state === 'active' || M.state === 'return');
@@ -161,7 +161,7 @@ function heir(g, S, force = false) {
 
 // ---------------------------------------------------------------- koło wokół szefa
 export function circleOn(g, S) { return S.on && S.m.size > 1 && !(S.job === 'mission' && g.mission.stage === 'plane'); } // samolot ma dwa miejsca – reszta i tak nie nadąży
-function inCircle(g, S, q) { const b = g.players.get(S.boss); return !!q && !!b && dist(q.x, q.z, b.x, b.z) <= g.cfg.squadRadius; }
+function inCircle(g, S, q) { const b = g.players.get(S.boss); return !!q && !!b && dist(q.x, q.z, b.x, b.z) <= circleR(g.cfg, S.job); }
 function watch(g, S, now, dt) {
   if (!circleOn(g, S)) { S.out.clear(); return; }
   for (const id of [...S.m]) {

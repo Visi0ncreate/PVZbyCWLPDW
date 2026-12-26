@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeGame, squadUp } from './helpers.js';
-import { jobOk, jobSpot, MISSIONS } from '../shared/squads.js';
+import { circleR, jobOk, jobSpot, MISSIONS } from '../shared/squads.js';
 
 const sq = (c, id, a, o = {}) => c.game.handle(id, { t: 'sq', a, ...o });
 const S = (c, id) => c.game._squads.of(c.game, c.P(id));
@@ -79,10 +79,10 @@ test('napad: liczą się tylko ci w kole; w trakcie nikogo się nie dobierze; pr
   assert.equal(c.P('t2').stolen, 0); assert.equal(c.P('t0').stolen + c.P('t1').stolen, Math.round(base * 1.15));
 });
 
-test('koło: 15 s na powrót, potem wypada; powrót kasuje licznik', () => {
-  const c = makeGame({ thieves: 2 }), R = c.game.cfg.squadRadius; owner(c, 't0'); const b = c.P('t0'); c.place('t1', b.x + 5, b.z); take(c, 't0', 'volcano', 't1');
+test('koło: 15 s na powrót, potem wypada; powrót kasuje licznik; w misji jest większe niż przy napadzie', () => {
+  const c = makeGame({ thieves: 2 }), R = circleR(c.game.cfg, 'volcano'); assert.equal(R, 250); assert.equal(circleR(c.game.cfg, 't0'), 120); assert.equal(circleR(c.game.cfg, 'jeweler'), 120); owner(c, 't0'); const b = c.P('t0'); c.place('t1', b.x + 5, b.z); take(c, 't0', 'volcano', 't1');
   c.advance(0.2); assert.equal(c.game._squads.outLeft(c.game, c.P('t1')), undefined);
-  c.place('t1', b.x + R + 20, b.z); c.advance(0.1); assert.equal(c.game._squads.outLeft(c.game, c.P('t1')), 15);
+  c.place('t1', b.x + R + 20, b.z); c.advance(0.1); assert.equal(c.game._squads.outLeft(c.game, c.P('t1')), 15); assert.ok(c.evs('t1', 'warn').some((e) => /poza kołem szefa/.test(e.text)), 'powiadomienie');
   c.advance(10); c.place('t1', b.x + R - 5, b.z); c.advance(0.1); assert.equal(c.game._squads.outLeft(c.game, c.P('t1')), undefined);
   c.place('t1', b.x + R + 20, b.z); c.advance(14.5); assert.equal(S(c, 't1'), S(c, 't0'));
   c.advance(1); assert.equal(S(c, 't1'), null); assert.ok(S(c, 't0')); assert.equal(c.game.volcano.state, 'active');

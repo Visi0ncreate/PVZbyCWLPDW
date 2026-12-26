@@ -7,7 +7,7 @@ import { PED, PED_RISE, packPed, unpackPed, rayPed } from '../shared/npcsim.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} ≈ ${b}`);
 function setup(id = 't0', cur = 'crowbar') { // gracz stoi 1,4 m przed przechodniem i patrzy na niego (+z)
-  const c = makeGame({ thieves: 1, police: 1, config: { npcPedestrians: 1, npcCars: 0 } }), g = c.game, p = c.P(id), b = c.P(id === 't0' ? 'c0' : 't0'), q = g.npcs.peds[0], x = q.rect.x0 + 6, z = q.rect.z0;
+  const quiet = { npcPedestrians: 1, npcCars: 0 }, c = id === 'a0' ? makeGame({ crews: [1, 1], config: { ...quiet, npcPoliceUnits: { 2: 0 } } }) : makeGame({ thieves: 1, police: 1, config: quiet }), g = c.game, p = c.P(id), b = c.P({ a0: 'b0', t0: 'c0', c0: 't0' }[id]), q = g.npcs.peds[0], x = q.rect.x0 + 6, z = q.rect.z0;
   b.x = b.z = 1300;
   Object.assign(q, { d: 6, dir: 1, x, z, yaw: 0, st: PED.STAND, vx: 0, vz: 0 });
   Object.assign(p, { x, z: z - 1.4, y: q.rect.y, cur });
@@ -17,10 +17,10 @@ function setup(id = 't0', cur = 'crowbar') { // gracz stoi 1,4 m przed przechodn
 }
 
 test('łom przewraca przechodnia, ten wstaje i ucieka; obława rośnie raz', () => {
-  const { g, p, q, hit, msgs } = setup();
+  const { g, p, q, hit, msgs } = setup('a0');
   hit();
   assert.ok(q.fallUntil > g.now); assert.ok(!q.deadUntil); near(q.fallDir, 0); near(p.heatIn, CONFIG.heat.pedHit);
-  assert.ok(msgs('t0', 'hit').some((m) => m.ped === 0));
+  assert.ok(msgs('a0', 'hit').some((m) => m.ped === 0));
   g.npcs.step(0.05, g.now); assert.equal(q.st, PED.DOWN);
   hit(); near(p.heatIn, CONFIG.heat.pedHit);
   g.npcs.step(0.05, q.fallUntil + 0.1); assert.equal(q.st, PED.STAND, 'najpierw się podnosi');
@@ -28,7 +28,7 @@ test('łom przewraca przechodnia, ten wstaje i ucieka; obława rośnie raz', () 
 });
 
 test('kula powala na dobre, a po chwili ktoś inny pojawia się z dala od graczy', () => {
-  const { g, p, q, hit } = setup('t0', 'revolver');
+  const { g, p, q, hit } = setup('a0', 'revolver');
   hit(); assert.ok(q.deadUntil > g.now); assert.ok(q.fallShot); near(p.heatIn, CONFIG.heat.pedKill);
   hit(-0.6); near(p.heatIn, CONFIG.heat.pedKill);
   const v = [{ x: q.x, z: q.z }];
@@ -37,7 +37,7 @@ test('kula powala na dobre, a po chwili ktoś inny pojawia się z dala od graczy
 });
 
 test('leżącego od łomu kula dobija, a obława nie liczy się podwójnie', () => {
-  const { g, p, q, hit } = setup();
+  const { g, p, q, hit } = setup('a0');
   hit(); g.npcs.step(0.05, g.now); p.cur = 'revolver'; p.weapons.revolver = { mag: 5, reserve: 5 };
   hit(-0.75); assert.ok(q.deadUntil, 'trafiony leżący'); near(p.heatIn, CONFIG.heat.pedKill);
 });

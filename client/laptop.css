@@ -83,7 +83,7 @@
 
 /* ---------- pasek na ekranie gry ---------- */
 #squadChip { position: absolute; left: 50%; top: 142px; transform: translateX(-50%); display: grid; justify-items: center; gap: 1px; padding: 6px 20px; color: #fff; font: 700 18px/1.2 'Rajdhani', system-ui, sans-serif; background: rgba(10, 14, 24, .74); border-radius: 8px; text-align: center; } #squadChip small { font-size: 15px; color: #cdd5e6; font-weight: 600; }
-#squadChip.out { padding: 8px 28px 10px; background: rgba(150, 18, 38, .92); box-shadow: inset 0 0 0 2px #fff; font-size: 22px; } #squadChip.out > b { font-size: 50px; line-height: .9; font-variant-numeric: tabular-nums; } #squadChip.out small { color: #ffe1e5; }
+#squadChip.out { z-index: 31; pointer-events: none; padding: 8px 28px 10px; background: rgba(150, 18, 38, .92); box-shadow: inset 0 0 0 2px #fff; font-size: 22px; } #squadChip.out > b { font-size: 50px; line-height: .9; font-variant-numeric: tabular-nums; } #squadChip.out small { color: #ffe1e5; }
 .fe.squad, .fe.squadInvite { border-color: #fff; box-shadow: inset 4px 0 0 #fff; }
 
 @media (max-width: 980px), (max-height: 600px) { .lp-desk { grid-template-columns: 62px minmax(0, 1fr) 220px; gap: 8px; padding: 8px; } #lpDock span { font-size: 11px; } #lpMain, #lpSide { padding: 12px; } .lp-list li { grid-template-columns: 28px minmax(80px, 1fr) auto auto; } .lp-list .lp-loc { display: none; } .lp-time > span { display: none; } }

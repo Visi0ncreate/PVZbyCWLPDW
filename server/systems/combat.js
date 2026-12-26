@@ -319,7 +319,7 @@ export function applyDamage(g, q, amount, byId, info = {}) {
   if (q.vehicleId) g._vehicles.exit(g, q, true);
   const who = by ? by.name : 'wypadek';
   if (q.team === TEAMS.THIEVES) {
-    g.notifyTeam(TEAMS.POLICE, { kind: 'downed', text: `${q.name} powalony (${who}). Skuj go lub traf ponownie!`, ...(by || heat.level(q) ? { x: q.x, z: q.z } : null), pid: q.id });
+    g.notifyTeam(TEAMS.POLICE, { kind: 'downed', text: `${q.name} powalony (${who}). Skuj go lub traf ponownie!`, ...(by || !g.cfg.crews || heat.level(q) ? { x: q.x, z: q.z } : null), pid: q.id });
     g.notifyPlayer(q, { kind: 'downed', text: `Jesteś powalony! ${g.cfg.crews ? 'Wróg może cię dobić i zabrać część gotówki.' : 'Policja może cię skuć.'} Za ${g.cfg.thiefDownedSec} s wrócisz do bazy.` });
   } else {
     g.notifyPlayer(q, { kind: 'downed', text: `Jesteś powalony. Powrót do siedziby za ${g.cfg.policeDownedSec} s.` });
