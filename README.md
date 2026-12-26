@@ -484,6 +484,13 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Stamina** (`shared/stamina.js`): zużywa ją sprint (pełny pasek to ok. 12 s), szybkie pływanie i przewrót. Po wyczerpaniu biegnie się zwykłym tempem, aż wróci jedna czwarta paska.
 - **Paski w lewym dolnym rogu** (układ z obrazka Patryka): czerwone zdrowie z jasnym śladem tego, co właśnie ubyło, niebieski pancerz i żółta stamina, każdy z liczbą. Poniżej 30 zdrowia pasek i serce pulsują. Testy: `tests/v68-ruch.test.js`, podgląd animacji: `/dev/ruch.html?a=roll`.
 
+### Nowości v84 – willa Łysego
+
+- **Dwór emerytowanego bossa** (`client/js/lysyVilla.js`): ceglane ściany z kamiennymi narożnikami, wieżyczka, łupkowy dach z lukarnami, portyk z kolumnami i balkonem, okna z opaskami. Część okien świeci (`DUSK_WINDOWS`), w jednym widać cień gospodarza na zasłonie. Garaże, mur, brama, fontanna z popiersiem i basen są w tym samym stylu.
+- **Latarnie** na podwórku świecą jak miejskie (lista `lysy.villa.lamps` w `shared/map.js`, czyta ją `client/js/moodLight.js`).
+- **Kostka bez trawy:** `lysy.villa.bare` to miejsca, które pomija maska trawy w `client/js/nature.js`.
+- Wieżyczka, kolumny, cyprysy i latarnie są bryłami, przez które się nie przechodzi. Podgląd bez serwera gry: `/dev/swiat.html`. Testy: `tests/v84-willa.test.js`.
+
 ### Nowości v83 – ponury klimat
 
 - **Listopadowy zmierzch:** ciężkie chmury, rdzawa łuna nisko nad horyzontem, zimna mgła przy ziemi, wyblakłe kolory. Barwy zostają tam, gdzie coś świeci albo ostrzega. Kolory nieba i mgły: `client/js/sky.js`, `client/js/atmosphere.js`; korekcja, winieta i ziarno: `client/js/postfx.js`.
