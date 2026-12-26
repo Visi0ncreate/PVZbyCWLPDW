@@ -1,4 +1,4 @@
-// v84: dzień i noc – 10 minut dnia, 10 minut nocy, od nowa. Tylko wygląd: serwer o porze dnia nic nie wie, a klient liczy ją
+// v85: dzień i noc – 10 minut dnia, 10 minut nocy, od nowa. Tylko wygląd: serwer o porze dnia nic nie wie, a klient liczy ją
 // z czasu rundy, więc wszyscy gracze widzą to samo. Trzy zestawy kolorów: ponury dzień, zmierzch (klimat z v83) i noc;
 // pośrednie chwile to ich mieszanka. Wartości niżej są wspólnymi uniformami – czytają je mgła, niebo, woda, mokry asfalt, liście i dym.
 import * as THREE from 'three';

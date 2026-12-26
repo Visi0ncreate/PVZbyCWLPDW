@@ -1,4 +1,4 @@
-// v84: dzień i noc – zegar z czasu rundy, ciągłe przejścia, wspólne uniformy i to, że reguły gry nic o porze dnia nie wiedzą.
+// v85: dzień i noc – zegar z czasu rundy, ciągłe przejścia, wspólne uniformy i to, że reguły gry nic o porze dnia nie wiedzą.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';

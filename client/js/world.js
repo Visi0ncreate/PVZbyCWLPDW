@@ -306,7 +306,7 @@ function buildWater(root, map) {
   for (let k = 0; k < 14; k++) {
     const a = k * 2.399, r = Math.sqrt((k + 0.5) / 14);
     const x = sw.x + Math.cos(a) * sw.rx * 0.75 * r, z = sw.z + Math.sin(a) * sw.rz * 0.75 * r;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: fogTex, transparent: true, depthWrite: false, opacity: 0.5 })); m.material.color = AMBIENT.value; // v84: ta sama barwa co deszcz i dym
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: fogTex, transparent: true, depthWrite: false, opacity: 0.5 })); m.material.color = AMBIENT.value; // v85: ta sama barwa co deszcz i dym
     m.position.set(x, heightAt(map, x, z) + 2.5 + (k % 3), z); m.renderOrder = 2; root.add(m);
   }
   return mat;
