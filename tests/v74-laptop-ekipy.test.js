@@ -92,7 +92,7 @@ test('koło: kto dołącza z daleka, ma minutę na dojazd; ginący szef oddaje d
   const c = makeGame({ thieves: 2 }), g = c.game; owner(c, 't0'); g.handle('t0', { t: 'volcano', a: 'accept' });
   assert.equal(S(c, 't0').m.size, 1, 'samotny wykonawca też ma ekipę');
   c.place('t1', c.P('t0').x + 400, c.P('t0').z); squadUp(c, 't0', 't1'); c.advance(0.1);
-  assert.ok(g._squads.outLeft(g, c.P('t1')) > 50);
+  assert.ok(g._squads.outLeft(g, c.P('t1')) > 50); assert.ok(c.evs('t1', 'warn').some((e) => /Szef jest daleko/.test(e.text)));
   c.P('t0').life++; c.advance(0.1); assert.equal(S(c, 't1').boss, 't1'); assert.ok(g._squads.outLeft(g, c.P('t0')) <= 60);
 });
 

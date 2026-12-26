@@ -488,7 +488,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 
 - **Obława** działa tylko w trybie 2 (ekipy złodziei). W trybie 1 (Zamiana stron) nie ma paska ani kół obławy, a policja widzi złodzieja na mapie jak przed v69: z odległości do 60 m i gdy oświetli go reflektor helikoptera. Zgłoszenia o napadach, misjach i fotoradary działają jak dotąd.
 - **Białe koło ekipy** ma w misji 250 m (`squadMissionRadius`), przy napadzie nadal 120 m (`squadRadius`). Widać je tylko na minimapie i na mapie, na ziemi już nie.
-- **Wyjście z obszaru:** duże powiadomienie z odliczaniem i odległością do koła, widoczne także przy otwartym laptopie.
+- **Wyjście z obszaru:** wpis pod minimapą, widoczny przez cały czas na powrót (15 s). Taki sam dostaje ktoś, kto dołącza z daleka i ma 60 s na dojazd.
 
 ### Nowości v76 – wypukłe okna i drzwi, okrągłe lampy
 
