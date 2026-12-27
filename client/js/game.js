@@ -685,8 +685,13 @@ export class GameClient {
       keyup: (e) => this.onKey(e, false),
       blur: () => this.releaseKeys(),
       lock: () => {
-        if (document.pointerLockElement === canvas) { this.freeLook = false; this.mapUnlock = false; return; }
-        if (this.mapUnlock) { this.mapUnlock = false; return; } // v51: duża mapa sama oddała kursor (przeciąganie i kółko)
+        const had = this.locked; this.locked = document.pointerLockElement === canvas;
+        if (this.locked) { // przeglądarka bywa spóźniona: gdy w międzyczasie otwarto okno albo mapę, kursor od razu wraca
+          const map = this.hud.bigMap.open; this.freeLook = false; this.mapUnlock = map;
+          if (map || this.laptop.open || this.shop.open || this.inv.open) document.exitPointerLock?.();
+          return;
+        }
+        if (this.mapUnlock || !had) { this.mapUnlock = false; return; } // (!had: drugie zdarzenie o tym samym oddaniu nie zamyka mapy) v51: duża mapa sama oddała kursor (przeciąganie i kółko)
         this.unlockAt = performance.now();
         if (this.closeOverlay()) this.freeLook = true; // mapa, kamery i czat działają z przechwyconą myszą – Esc zamyka najpierw je
       },
