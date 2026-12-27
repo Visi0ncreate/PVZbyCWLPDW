@@ -2,7 +2,7 @@
 import { GARAGE_R } from '../../shared/bases.js';
 import { VEHICLE_BY_ID, vehicleRadius, vehicleSize, freeVehicleFor, isAir, underCar } from '../../shared/vehicles.js';
 import { maxPlausibleSpeed, CAR_AIR_MAX, CAR_GRAVITY, CAR_WATER_Y, BOAT_HOP } from '../../shared/physics.js';
-import { tunedDef, normTune, tunePrice, tunable, PAINTS, ENGINE_LEVELS, ARMOR_LEVELS } from '../../shared/tuning.js';
+import { tunedDef, normTune, tunePrice, tunable, canNitro, NITRO, PAINTS, ENGINE_LEVELS, ARMOR_LEVELS } from '../../shared/tuning.js';
 import { dist, sameFloor } from '../../shared/geom.js';
 import { civMass } from '../../shared/npcsim.js';
 import { slideStep } from '../../shared/collide.js';
@@ -78,17 +78,17 @@ function garageBaseNear(g, p) {
 // Płaci się gotówką przy sobie (złodzieje ze zniżką po wulkanie). Jeśli ten model właśnie jeździ – zmiana od razu.
 export function tune(g, p, defId, part, value) {
   const def = VEHICLE_BY_ID[defId];
-  if (!def || p.state !== 'alive' || !['e', 'a', 'c'].includes(part)) return;
-  if (!tunable(def) || def.team !== p.team) return g.notifyPlayer(p, { kind: 'error', text: 'Tego pojazdu nie da się tuningować.' });
+  if (!def || p.state !== 'alive' || !['e', 'a', 'c', 'n'].includes(part)) return;
+  if (!tunable(def) || def.team !== p.team || (part === 'n' && !canNitro(def))) return g.notifyPlayer(p, { kind: 'error', text: 'Tego pojazdu nie da się tuningować.' });
   if (!p.garage.has(defId)) return g.notifyPlayer(p, { kind: 'error', text: 'Tuning tylko dla pojazdów z twojego garażu.' });
   if (!garageBaseNear(g, p)) return g.notifyPlayer(p, { kind: 'error', text: 'Tuning zrobisz w garażu swojej bazy.' });
   const cur = tuneOf(p, defId);
   const base = tunePrice(cur, part, value);
-  if (base == null) return g.notifyPlayer(p, { kind: 'error', text: part === 'c' ? 'Ten lakier już jest.' : 'To już najwyższy poziom.' });
+  if (base == null) return g.notifyPlayer(p, { kind: 'error', text: part === 'c' ? 'Ten lakier już jest.' : part === 'n' ? 'Ten pojazd ma już nitro.' : 'To już najwyższy poziom.' });
   const price = g._economy ? g._economy.priceFor(g, p, base) : base;
   if (!g.spend(p, price)) return g.notifyPlayer(p, { kind: 'error', text: `Za mało gotówki (${fmt(price)}).${p.team === 'thieves' ? ' Wypłać pieniądze z sejfu drużyny.' : ''}` });
   const next = { ...cur };
-  if (part === 'e') next.e++; else if (part === 'a') next.a++; else next.c = value | 0;
+  if (part === 'e') next.e++; else if (part === 'a') next.a++; else if (part === 'n') next.n = 1; else next.c = value | 0;
   (p.tuning || (p.tuning = {}))[defId] = next;
   p.tuneSpent = (p.tuneSpent || 0) + price;
   // pojazd tego modelu, który gracz ma teraz na mapie – od razu po tuningu (HP rośnie o różnicę maksimum)
@@ -101,10 +101,23 @@ export function tune(g, p, defId, part, value) {
   }
   const what = part === 'e' ? `silnik – poziom ${next.e} (+${Math.round((ENGINE_LEVELS[next.e - 1].speed - 1) * 100)}% prędkości)`
     : part === 'a' ? `pancerz – poziom ${next.a} (+${Math.round((ARMOR_LEVELS[next.a - 1].hp - 1) * 100)}% wytrzymałości)`
+    : part === 'n' ? 'nitro (w aucie klawisz ‹nitro›)'
     : `lakier „${PAINTS[next.c].name}”`;
   g.notifyPlayer(p, { kind: 'buy', text: `Tuning ${def.name}: ${what}${price ? ` (−${fmt(price)})` : ''}.` });
   return true;
 }
+
+// Nitro: kierowca odpala je w aucie, które je ma. Przerwa należy też do właściciela i modelu, więc wyjęcie auta z garażu od nowa jej nie skraca.
+export function nitroWait(g, v) { return Math.max(0, (v.nitroReady || 0) - g.now, (g.players.get(v.owner)?.nitroAt?.[v.def] || 0) - g.now); }
+export function nitro(g, p) {
+  const v = p.vehicleId && g.vehicles.get(p.vehicleId);
+  if (!v || v.driver !== p.id || p.state !== 'alive' || !v.tune?.n || v.flooded || nitroWait(g, v) > 0.5) return; // 0,5 s zapasu na opóźnienia łącza
+  v.nitroUntil = g.now + NITRO.sec; v.nitroReady = v.nitroUntil + NITRO.cooldown;
+  const o = g.players.get(v.owner); if (o) (o.nitroAt ||= {})[v.def] = v.nitroReady;
+  return true;
+}
+// Najwyższa prędkość, w którą serwer wierzy. Po nitrze jeszcze 3 s zapasu: auto zwalnia stopniowo, a pakiety bywają spóźnione.
+export const topSpeed = (v, since) => plausibleSpeed(defOf(v)) * (v.nitroUntil > since - 3 ? NITRO.boost : 1);
 const fmt = (n) => '$' + Math.round(n).toLocaleString('pl-PL');
 
 // Wolne stanowisko w bazie: najpierw namalowane miejsca (albo lądowisko), a gdy są zajęte – wolny kawałek placu obok
@@ -442,7 +455,7 @@ export function npcHit(g, p, m) {
   } else if (m.k === 'c') {
     const c = g.npcs.cars[i];
     if (!c || dist(v.x, v.z, c.x, c.z) > vehicleRadius(def) + 7) return;
-    const imp = Math.min(Math.abs(+m.imp || 0), sp + 4, plausibleSpeed(def));
+    const imp = Math.min(Math.abs(+m.imp || 0), sp + 4, topSpeed(v, now));
     let dx = +m.dx, dz = +m.dz; // kierunek odepchnięcia auta NPC (od mojego pojazdu)
     if (!Number.isFinite(dx) || !Number.isFinite(dz) || Math.hypot(dx, dz) < 1e-3) { dx = vx; dz = vz; }
     // v66: pchnięcie i obrót z fizyki kierowcy, ale najwyżej tyle, ile daje pęd jego auta
@@ -491,7 +504,7 @@ export function ram(g, p, m) {
   const v = p.vehicleId && g.vehicles.get(p.vehicleId);
   if (!v || v.driver !== p.id) return;
   const def = defOf(v); // v25: z tuningiem silnika
-  const imp = Math.min(Math.abs(+m.impact || 0), trueSpeed(p, v.speed, g.now) + 3, plausibleSpeed(def));
+  const imp = Math.min(Math.abs(+m.impact || 0), trueSpeed(p, v.speed, g.now) + 3, topSpeed(v, g.now));
   if (imp < 4) return;
   if (m.kind === 'v' ? !g.vehicles.has(m.id) : m.kind !== 'p' || !g.players.has(m.id)) return;
   const key = `${m.kind}:${m.id}`;

@@ -28,6 +28,7 @@ export const GROUPS = [
   ]],
   ['Pojazdy', [
     ['brake', 'hamulec ręczny (drift)', 'c', ['Space']],
+    ['nitro', 'nitro z tuningu: 3 s szybszej jazdy', 'c', ['KeyQ']],
     ['vehicle', 'tylko wsiadanie i wysiadanie', 'fca', ['KeyF'], ['F']],
     ['lock', 'kluczyki: zamknij / otwórz swój pojazd (do 40 m)', 'fca', ['KeyU'], ['U']],
     ['horn', 'klakson', 'c', ['KeyG'], ['G']],

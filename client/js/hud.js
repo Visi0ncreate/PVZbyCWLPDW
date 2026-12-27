@@ -12,6 +12,7 @@ import { mapBase, SEA_COLOR } from './mapBase.js';
 import { BigMap } from './bigMap.js';
 import { MapRoute } from './mapRoute.js';
 import { settings, setSetting } from './settings.js';
+import { NITRO } from '/shared/tuning.js';
 import { STAMINA } from '/shared/stamina.js';
 
 const $ = (id) => document.getElementById(id);
@@ -421,10 +422,16 @@ export class Hud {
       const alt = vy - heightAt(g.map, vx, vz);
       const air = def.kind === 'heli' || def.kind === 'plane';
       const sk = `${Math.round(Math.abs(spd || 0) / KMH)}|${def.id}|${air ? Math.round(alt) : 0}`;
-      if (sk !== this.speedoSig) { this.speedoSig = sk; this.drawSpeedo((spd || 0) / KMH, def.maxSpeed, def.kind, alt); } // tylko gdy wskazanie się zmienia
+      if (sk !== this.speedoSig) { this.speedoSig = sk; this.drawSpeedo((spd || 0) / KMH, def.maxSpeed * (def.tune?.n ? NITRO.boost : 1), def.kind, alt); } // tylko gdy wskazanie się zmienia
       this.html('vehName', def.name + (v.lk ? ' {klodka-zamknieta}' : ''));
       const stallW = def.kind === 'plane' && alt > 2 && Math.abs(spd || 0) < (def.stall || 70) * KMH;
       this.html('vehAlt', stallW ? '{ostrzezenie} ZA WOLNO – SAMOLOT OPADA!' : air ? `wysokość ${Math.round(alt)} m` : g.driving && def.kind === 'boat' && g.local.aground > 0.15 && Math.abs(spd) < 2 ? 'NA BRZEGU – [S] DO WODY' : g.driving && g.local.air && g.local.airT > 0.35 ? 'SKOK!' : (g.driving && g.local.drift > 0.3 ? 'POŚLIZG!' : ''));
+      const nOn = !!def.tune?.n && g.driving; this.cls('nitroRow', 'hidden', !nOn);
+      if (nOn) {
+        const t = g.gameSec(), act = g.nitro.active(v.id, t), w = g.nitro.wait(v.id, t, mm.nr);
+        this.css('nitroFill', 'width', `${Math.round(100 * (act ? (g.nitro.until - t) / NITRO.sec : 1 - Math.min(1, w / NITRO.cooldown)))}%`);
+        this.cls('nitroRow', 'act', act); this.cls('nitroRow', 'ready', w <= 0); this.html('nitroKey', act ? '' : w > 0 ? `${Math.ceil(w)} s` : '[‹nitro›]');
+      }
       this.css('vhpFill', 'width', Math.max(0, (v.hp / def.hp) * 100) + '%');
     }
     // broń

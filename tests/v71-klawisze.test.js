@@ -30,7 +30,7 @@ clean('zajęty klawisz: czynności zamieniają się klawiszami, a gdy nie można
   assert.deepEqual(assign('map', 0, 'KeyP'), [{ id: 'score', code: 'KeyM' }]); assert.deepEqual(bindsOf('score'), ['KeyM', null]);
   // hamulec (auto) zabiera W gazowi; Spacja nie może przejść na gaz, bo pieszo jest skokiem
   assert.deepEqual(assign('brake', 0, 'KeyW'), [{ id: 'fwd', code: null }]); assert.deepEqual(bindsOf('fwd'), [null, null]);
-  assert.deepEqual(assign('interact', 0, 'KeyQ').map((m) => m.id), ['roll'], 'E i ruch w bok helikoptera mogą mieć wspólny klawisz');
+  assert.deepEqual(assign('interact', 0, 'KeyQ').map((m) => m.id), ['roll', 'nitro'], 'E i ruch w bok helikoptera mogą mieć wspólny klawisz');
 });
 clean('po dowolnych zmianach żaden klawisz nie robi dwóch rzeczy w tym samym miejscu', () => {
   const ids = [...ACTIONS.keys()], codes = [...ids.flatMap((i) => ACTIONS.get(i).def), 'KeyJ', 'KeyK', 'Mouse3'].filter(Boolean); let r = 7; const rnd = (n) => (r = (r * 48271) % 2147483647) % n;
