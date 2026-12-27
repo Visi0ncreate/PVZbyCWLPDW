@@ -1,7 +1,7 @@
 // Klient rundy: render Three.js, sterowanie, przewidywanie ruchu, interpolacja innych graczy,
 // strzelanie (wysyłane na serwer), efekty, HUD. Serwer ma ostatnie słowo we wszystkim.
 import { actionsOf, isHeld, mouseKey } from './keys.js';
-import { raw } from './tr.js';
+import { tr } from './tr.js';
 import * as THREE from 'three';
 import { PostFX } from './postfx.js';
 import { VIEW } from './lod.js';
@@ -30,6 +30,7 @@ import { roadsideTouching } from '/shared/roadside.js';
 import { smashOf } from '/shared/smash.js';
 import { bodyOf, hitBodies, keepOut, NPC_CAR_GAP, slideStep } from '/shared/collide.js';
 import { buildWorld, textSprite, SWAY_TIME } from './world.js';
+import { nickSprite } from './signs.js';
 import { SKY_TIME, HORIZON, makeEnvironment } from './sky.js';
 import { Rain, RAIN } from './rain.js';
 import { DAY, nightAt, setDaytime } from './daytime.js';
@@ -443,8 +444,8 @@ export class GameClient {
       let p = this.players.get(sp.id);
       if (!p) {
         p = { id: sp.id, team: sp.tm === 1 ? 'police' : 'thieves', crew: this.crewOf.get(sp.id) ?? null, npc: !!sp.np, obj: buildCharacter(sp.tm === 1 ? 'police' : CREWS[this.crewOf.get(sp.id)]?.model || 'thieves', { seed: [...sp.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) }), x: sp.x, y: sp.y, z: sp.z, yaw: sp.yaw, recoil: 0, melee: 0 };
-        const tag = textSprite(sp.np ? 'Policja' : raw(this.names.get(sp.id) || '?'), { size: 34, color: CREWS[p.crew]?.pale || (p.team === 'police' ? '#cfd9e7' : '#efd0d0'), scale: 0.55 });
-        tag.position.y = 2.3; p.obj.add(tag); p.tag = tag;
+        const tag = nickSprite(sp.np ? tr('Policja') : this.names.get(sp.id) || '?');
+        tag.position.y = 1.95; p.obj.add(tag); p.tag = tag;
         p.shadow = blobShadow(1, 1); p.obj.add(p.shadow);
         const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.6, 20), new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.8 }));
         ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15; ring.visible = false; p.obj.add(ring); p.spotRing = ring;

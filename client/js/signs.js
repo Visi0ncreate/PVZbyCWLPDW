@@ -1,9 +1,8 @@
-// v35: napisy w świecie gry. textSprite – małe tabliczki nad postaciami i punktami [E]; placeSign – duże znaki nad
-// miastami, bazami, sklepami i napadami (pinezka z mapy + tablica ze ściętymi rogami); boardSprite – szyld nad witryną.
+// v35: napisy w świecie gry. textSprite – małe tabliczki nad postaciami i punktami [E]; nickSprite – nick nad graczem;
+// boardSprite – szyld nad witryną. Nazw miejsc unoszących się nad ziemią nie ma: miejsca są podpisane na mapie i szyldami na ścianach.
 // v72: znaki, szyldy i tabliczki miejsc (world: true) są zawsze po angielsku, podpowiedzi i podpisy postaci – w języku gracza.
-import { trWorld } from './tr.js';
+import { trWorld, raw } from './tr.js';
 import * as THREE from 'three';
-import { pinImage } from './mapIcons.js';
 import { parts, iconImage } from './uiIcons.js';
 
 const F = (w, px) => `${w} ${px}px Rajdhani, system-ui, sans-serif`;
@@ -48,20 +47,15 @@ export function textSprite(text, { size = 48, color = '#fff', bg = 'rgba(0,0,0,0
   }, P.filter((q) => q.icon).map((q) => iconImage(q.icon)));
 }
 
-// Znak miejsca: pinezka z mapy, nazwa wielkimi literami, podpis i strzałka w dół. scale = wysokość tablicy (m).
-export function placeSign(name, { icon = null, sub = '', accent = '#f2b632', scale = 4 } = {}) {
-  sub = trWorld(sub); const im = icon ? pinImage(icon) : null, T = trWorld(name).toLocaleUpperCase('pl');
-  return live((c, s) => {
-    const f1 = F(700, 92), f2 = F(700, 36), top = im ? 150 : 8, H = sub ? 176 : 132, w = Math.ceil(Math.max(measure(f1, T, 5), measure(f2, sub, 8) + 130, 200) + 110), h = top + H + 46; c.width = w; c.height = h; const x = c.getContext('2d'), m = w / 2;
-    cut(x, 6, top, w - 12, H, 30); const g = x.createLinearGradient(0, top, 0, top + H); g.addColorStop(0, 'rgba(27,34,46,.94)'); g.addColorStop(1, 'rgba(9,12,18,.94)'); x.fillStyle = g; x.fill();
-    x.save(); x.clip(); x.globalAlpha = 0.3; const q = x.createLinearGradient(0, 0, w, 0); q.addColorStop(0, accent); q.addColorStop(0.45, 'rgba(0,0,0,0)'); x.fillStyle = q; x.fillRect(0, top, w, H); x.globalAlpha = 1; x.fillStyle = accent; x.fillRect(0, top, w, 9); x.restore();
-    cut(x, 6, top, w - 12, H, 30); x.lineWidth = 3; x.strokeStyle = 'rgba(255,255,255,.3)'; x.stroke();
-    x.fillStyle = accent; x.beginPath(); x.moveTo(m - 28, top + H + 5); x.lineTo(m + 28, top + H + 5); x.lineTo(m, top + H + 38); x.closePath(); x.fill();
-    x.textBaseline = 'middle'; x.font = f1; x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 10; x.shadowOffsetY = 4; x.fillStyle = '#fff'; spaced(x, T, m, top + 72, 5); x.shadowColor = 'transparent';
-    if (sub) { x.font = f2; x.fillStyle = accent; spaced(x, sub, m, top + 141, 8); const sw = measure(f2, sub, 8) / 2 + 16; for (const k of [-1, 1]) x.fillRect(k < 0 ? m - sw - 44 : m + sw, top + 138, 44, 3); }
-    if (im && im.complete && im.naturalWidth) x.drawImage(im, m - 74, 0, 148, 148);
-    const u = scale / H; s.scale.set(w * u, h * u, 1); s.center.set(0.5, 0);
-  }, im ? [im] : []);
+// Nick nad graczem: sam biały napis z cienkim obrysem, bez tła. Na ekranie ma stałą, małą wysokość niezależnie od odległości.
+export const NICK_SIZE = 0.044; // wysokość płótna (litery to ok. połowa); 1 = ekran przy polu widzenia 53°
+export function nickSprite(name) {
+  const T = raw(name), s = live((c, o) => { // raw: nicku się nie tłumaczy ani nie zamienia na ikony
+    const f = F(700, 44), w = Math.ceil(measure(f, T, 0, uiMeter)) + 16, h = 64; c.width = w; c.height = h; c.uiText = true; const x = c.getContext('2d');
+    x.font = f; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 4; x.lineJoin = 'round'; x.strokeStyle = 'rgba(0,0,0,.6)'; x.strokeText(T, w / 2, h / 2 + 2); x.fillStyle = '#fff'; x.fillText(T, w / 2, h / 2 + 2);
+    o.scale.set((w / h) * NICK_SIZE, NICK_SIZE, 1);
+  });
+  s.material.sizeAttenuation = false; s.center.set(0.5, 0); return s;
 }
 
 // Szyld (kaseton) nad wejściem – tekst na kolorowym tle; w świecie wisi na ścianie (world.js → signBoard).
