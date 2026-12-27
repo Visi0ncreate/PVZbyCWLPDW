@@ -149,6 +149,7 @@ export const CONFIG = {
     copKill: 1.5,           // powalenie policjanta
     rivalKill: 0.75,        // powalenie złodzieja z innej ekipy
     pedHit: 0.3,            // potrącenie przechodnia, powalenie go łomem (v70)
+    carTheft: 0.4,          // kradzież auta NPC (carjack.js)
     pedKill: 0.6,           // v70: zastrzelenie przechodnia
     breakout: 1,            // odbicie kolegi z aresztu (dostaje też uwolniony)
   },

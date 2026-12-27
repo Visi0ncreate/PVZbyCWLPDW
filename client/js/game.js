@@ -44,7 +44,8 @@ import { DoorRun } from './doorRun.js';
 import { armLimits, shoulderRoom, snapToTexels, stepCut } from './cameraArm.js';
 import { BAIL_MIN, bailDamage, bailFade } from '/shared/bail.js';
 import { buildParaglider, buildHangGlider, GLIDER_PIVOT } from './gliders.js';
-import { Npcs } from './npc.js';
+import { Npcs, stolenDef, taxiSign } from './npc.js';
+import { atFront, JACK_HITS, JACK_SPEED, JACK_WEAPONS } from '/shared/carjack.js';
 import { Effects } from './fx.js';
 import { civMass, PED, rayPed } from '/shared/npcsim.js';
 import { Hud } from './hud.js';
@@ -171,7 +172,8 @@ export class GameClient {
     cullShadowCasters(sun, this.camera);
     const w = buildWorld(this.map, this.team);
     scene.add(w.root); this.world = w;
-    this.npcs = new Npcs(scene, this.map);
+    this.npcs = new Npcs(scene, this.map); this.npcs.vehicles = this.vehicles;
+    this.npcs.onDoor = (v) => { const d = dist(v.x, v.z, this.me.x, this.me.z); if (d < 40) sfx.playDoor(1 - d / 40, v); };
     this.breakables = new Breakables(scene, w.root, this.map); this.breakables.onFall = (q) => this.signFx(q); this._signs = [];
     const fence0 = smashOf(this.map).fence0; this.jets = []; // v66: hydranty, z których tryska woda
     this.map.panelDown = (k) => this.breakables.isDown(fence0 + k);
@@ -469,8 +471,9 @@ export class GameClient {
         Object.assign(v, { def, obj, tk });
       }
       if (!v) {
-        const def = tunedDef(VEHICLE_BY_ID[sv.d], unpackTune(sv.tn));
+        let def = tunedDef(VEHICLE_BY_ID[sv.d], unpackTune(sv.tn)); if (sv.ci != null) { def = stolenDef(def, sv.ci); this.npcs.hideCar(sv.ci); } // ukradzione auto NPC
         v = { id: sv.id, d: sv.d, def, tk, obj: buildVehicle(def), x: sv.x, y: sv.y, z: sv.z, yaw: sv.yaw, track: new Track(), animAcc: 0 };
+        if (def.taxi) v.obj.userData.body?.add(taxiSign());
         this.scene.add(v.obj); this.vehicles.set(sv.id, v);
       }
       Object.assign(v, { tx: sv.x, ty: sv.y, tz: sv.z, tyaw: sv.yaw, s: sv.s, ln: sv.ln, pt: sv.pt, rl: sv.rl, twl: sv.wl || 0, hp: sv.hp, drv: sv.drv, occ: sv.occ, sir: sv.sir, own: sv.own, lk: sv.lk, tp: sv.tp, kh: sv.kh, fl: sv.fl, gb: sv.gb || 0 });
@@ -850,7 +853,7 @@ export class GameClient {
       if (boat && dock && dist(bl.x, bl.z, dock.x, dock.z) <= dock.r) return { text: '[E] Zacumuj i wyjdź na pas startowy', action: () => this.net.send({ t: 'exit' }) };
       if (boat && v.drv === this.myId) return { text: '[E] Wysiądź (przy brzegu / pomoście / pasie) · ‹fwd›/‹back› gaz, ‹left›/‹right› ster', action: () => this.net.send({ t: 'exit' }) };
       const sp = Math.abs(this.local ? this.local.speed : v.s || 0), jump = (v.def.kind === 'car' || v.def.kind === 'moto') && sp >= BAIL_MIN; // v68
-      return { text: `[E] ${jump ? `Wyskocz (−${bailDamage(sp)} HP)` : 'Wysiądź'}${car ? ' · [‹brake›] ręczny' : ''}${car && this.team === 'police' ? ' · [H] Syrena' : ''}${heli && v.drv === this.myId ? ' (po wylądowaniu) · ‹up*› ↑ · ‹down*› ↓ · ‹strafeL›/‹strafeR› bok' : ''}${this.volcano.vehicleHint(v)}`, action: () => this.net.send({ t: 'exit' }) };
+      return { text: `[E] ${jump ? `Wyskocz (−${bailDamage(sp)} HP)` : 'Wysiądź'}${car ? ' · [‹brake›] ręczny' : ''}${car && this.team === 'police' && !v.def.civ ? ' · [H] Syrena' : ''}${heli && v.drv === this.myId ? ' (po wylądowaniu) · ‹up*› ↑ · ‹down*› ↓ · ‹strafeL›/‹strafeR› bok' : ''}${this.volcano.vehicleHint(v)}`, action: () => this.net.send({ t: 'exit' }) };
     }
     const d = (z) => dist(this.me.x, this.me.z, z.x, z.z);
     // przedmiot na ziemi ma pierwszeństwo (inaczej nie dałoby się podnieść rzeczy wyrzuconej przy NPC)
@@ -936,6 +939,7 @@ export class GameClient {
       if (this.ownBase) return { text: '{klodka-zamknieta} To nie jest baza twojej ekipy' };
       return { text: '{klodka-zamknieta} Drzwi zamknięte – wejście tylko w pościgu' + (this.team === 'thieves' ? ' albo po kolegę z aresztu' : '') };
     }
+    const jack = this.jackHint(me); if (jack) return jack;
     const v = this.nearestVehicle();
     if (v) {
       const mine = v.own === this.myId, enemy = !v.def.free && v.def.team !== this.team || (this.crew != null && !!v.own && this.crewOf.get(v.own) !== this.crew);
@@ -946,6 +950,7 @@ export class GameClient {
         if (me.cur !== 'crowbar') { const sl = (me.inv || []).findIndex((e) => e && e[0] === 'crowbar'); return { text: `{klodka-zamknieta} ${nm} ${k} · weź łom${sl >= 0 && sl < HOTBAR ? ` [${sl + 1}]` : ''} i uderzaj [LPM]` }; }
         return { text: `{klodka-zamknieta} ${nm} ${k} · uderzaj łomem [LPM]` };
       }
+      if (v.lk && v.def.civ) return { text: 'Kierowca wysiada…' };
       if (v.lk) return { text: v.def.tipper ? 'Wywrotka – zamknięta. Pogadaj z właścicielem przed garażem.' : `${v.def.name} – zamknięty${mine ? ' · [U] otwórz kluczykami' : ''}` };
       const foe = (v.occ || []).some((id) => { const q = id && this.players.get(id); return id && !this.same(q) && !(q?.npc && q.st === 'downed'); });
       if (foe) return { text: `${v.def.name} – w środku jest przeciwnik` };
@@ -958,6 +963,19 @@ export class GameClient {
     if (this.idleBoat?.visible && d(this.idleBoat.position) < 6.5 && Math.abs(this.me.y) < 4) return { text: '{klodka-zamknieta} Łódź Rybaka – otworzysz ją dopiero w jego robocie. Wolne łódki: port i rzeka' };
     // v20: dach wieżowca – bez lotni / paralotni skok to śmierć
     return this.jeweler.roofHint();
+  }
+
+  // Kradzież auta NPC: podpowiedź dla kogoś, kto stoi przed maską stojącego auta (shared/carjack.js)
+  jackHint(me) {
+    for (const c of this.npcs.liveCars(this.gameSec())) {
+      if (c.def.type.bus || Math.abs(c.speed) > JACK_SPEED || Math.abs(this.me.y - c.y) > 2 || atFront(c, c.def.type, this.me.x, this.me.z) < 0) continue;
+      const n = c.flags >> 2, id = this.team === 'police' ? 'baton' : 'crowbar';
+      if (!n && this.nearestVehicle()) return null; // obok stoi pojazd, do którego można wsiąść – ważniejsze jest [E]
+      if (JACK_WEAPONS.includes(me.cur)) return { text: `${me.cur === 'baton' ? 'Uderzaj pałką w maskę [LPM]' : 'Uderzaj łomem w maskę [LPM]'} · ${n}/${JACK_HITS}` };
+      const sl = (me.inv || []).findIndex((e) => e && e[0] === id); if (sl < 0 || sl >= HOTBAR) return null;
+      return { text: `${id === 'baton' ? 'Kradzież auta: weź pałkę' : 'Kradzież auta: weź łom'} [${sl + 1}]` };
+    }
+    return null;
   }
 
   // Przejście przez drzwi bazy: krótkie ściemnienie, serwer stawia gracza po drugiej stronie.
