@@ -104,7 +104,7 @@ export class Hud {
       ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 2 * k; ctx.strokeRect(x, y, w, h);
     }
     this.route.drawLine(ctx, P, k, s, me);
-    if (full) trackPins(this.bigMap.pins = []); // gdzie są pinezki – kliknięcie w pinezkę wybiera jej miejsce
+    if (full) trackPins(big.pins = []); // gdzie są pinezki – kliknięcie w pinezkę wybiera jej miejsce (mapa w tablecie ma własną listę)
     const now = this.g.gameSec();
     const team = g.team;
     const inView = (x, y) => (full ? Math.abs(x) < HW + 60 * k && Math.abs(y) < HH + 60 * k : Math.hypot(x, y) < R - 10 * k);
@@ -529,8 +529,8 @@ export class Hud {
       const my = (mm.bail || []).find((b) => b.id === g.myId);
       const mmss = `${Math.floor(mm.jl / 60)}:${String(mm.jl % 60).padStart(2, '0')}`;
       this.cls('overlay', 'hidden', false);
-      this.html('overlay', mm.jl < 0 ? `{klodka-zamknieta} WIĘZIEŃ<div class="sm">Siedzisz bez limitu czasu · kaucja ${my ? fmt(my.amount) : '-'} [B] (gotówką lub z sejfu drużyny)<br>Koledzy mogą cię odbić przy drzwiach aresztu${s.bo ? ` – <b>odbijanie trwa ${Math.round(s.bo.pr * 100)}%</b>` : ''}.</div>`
-        : `{klodka-zamknieta} WIĘZIEŃ · ${mmss}<div class="sm">Do końca odsiadki: ${mmss} · kaucja ${my ? fmt(my.amount) : '-'} [B] (gotówką lub z sejfu drużyny)<br>Koledzy mogą cię odbić przy drzwiach aresztu${s.bo ? ` – <b>odbijanie trwa ${Math.round(s.bo.pr * 100)}%</b>` : ''}.</div>`);
+      this.html('overlay', mm.jl < 0 ? `{klodka-zamknieta} WIĘZIEŃ<div class="sm">Siedzisz bez limitu czasu · kaucja ${my ? fmt(my.amount) : '-'} [N] (gotówką lub z sejfu drużyny)<br>Koledzy mogą cię odbić przy drzwiach aresztu${s.bo ? ` – <b>odbijanie trwa ${Math.round(s.bo.pr * 100)}%</b>` : ''}.</div>`
+        : `{klodka-zamknieta} WIĘZIEŃ · ${mmss}<div class="sm">Do końca odsiadki: ${mmss} · kaucja ${my ? fmt(my.amount) : '-'} [N] (gotówką lub z sejfu drużyny)<br>Koledzy mogą cię odbić przy drzwiach aresztu${s.bo ? ` – <b>odbijanie trwa ${Math.round(s.bo.pr * 100)}%</b>` : ''}.</div>`);
     } else this.cls('overlay', 'hidden', true);
     // podpowiedź
     const hint = this.el('hint');

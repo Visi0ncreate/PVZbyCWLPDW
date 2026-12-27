@@ -344,6 +344,7 @@ net.on('error', (m) => { $('menuError').textContent = m.text; if ($('joinBox').c
 net.on('info', (m) => toast(m.text));
 net.on('chat', (m) => chat.add(m));
 net.on('lobby', (m) => { renderLobby(m); voice.onLobby(); });
+net.on('_audio', (m) => voice.onAudio(m.data));
 net.on('rtc', (m) => voice.onRtc(m));
 net.on('vt', (m) => voice.onTalk(m));
 // v24: wiadomości gry, które przyjdą w trakcie wczytywania (zanim powstanie GameClient), czekają w kolejce.

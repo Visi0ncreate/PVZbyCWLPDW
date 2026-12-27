@@ -3,7 +3,7 @@
 //  • 'vehicle' – salon pojazdów w Jaśle (tylko modele własnej drużyny; pojazd trafia do garażu),
 //  • 'npc'     – kwatermistrz / magazynier w bazie: wydaje kupioną broń (też po śmierci), magazynki, sprzęt policji,
 //  • 'city'    – v36: garaż miejski: wyjmij dowolne swoje auto / motocykl, bez tuningu,
-//  • 'garage'  – garaż w bazie (wyjmij + v25: tuning silnika / pancerza / lakieru), 'safe' – sejf drużyny. Kaucja i przelewy [B].
+//  • 'garage'  – garaż w bazie (wyjmij + v25: tuning silnika / pancerza / lakieru), 'safe' – sejf drużyny. Kaucja i przelewy [N].
 import { magPrice, WEAPON_BY_ID, weaponsForTeam } from '/shared/weapons.js';
 import { ITEM_BY_ID, POLICE_FREE_GEAR, GUN_SHOP_STOCK } from '/shared/items.js';
 import { vehiclesForTeam, VEHICLE_BY_ID, LIMITED_VEHICLES, freeVehicleFor } from '/shared/vehicles.js';

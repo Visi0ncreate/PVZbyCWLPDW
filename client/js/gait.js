@@ -367,6 +367,38 @@ export function solveRoll(S, G, dt, u, turn) {
   for (let i = 0; i < SLOTS.length; i++) low = Math.min(low, (i ? joint(i) : P[0]).y - (GROUND_R[i] || S.ankle));
   P[HIPS].y = -low; applyPose(S);
 }
+// ---------------------------------------------------------------- taniec (klawisz B)
+// t – sekundy, 120 uderzeń na minutę. Pętla 16 uderzeń: krok w bok z pracą rąk (8), młynek dłońmi (4), ręce w górze i biodra (4).
+// Wszystko wynika z samego t, więc każdy gracz widzi ten sam ruch. Głowa zostaje w strefie trafień stojącej postaci.
+const BEAT = 0.5, LOOP = 16, _d1 = V(), _d2 = V(), _d3 = V(), _p2 = V();
+const part = (b, from, to) => sstep(from - 0.4, from + 0.4, b) * (1 - sstep(to - 0.4, to + 0.4, b));
+export function solveDance(S, G, dt, t) {
+  S0 = S; G.t += clamp(dt, 0, 0.25); G.vx = G.vz = 0;
+  const b = ((t / BEAT) % LOOP + LOOP) % LOOP, B = part(b, 4, 8), C = part(b, 8, 12), A = Math.max(0, 1 - B - C); // pętla zamyka się w środku kroku w bok, więc szwu nie widać
+  const g = Math.sin(PI * b), hit = Math.cos(TAU * b) * 0.5 + 0.5, roll = TAU * 0.75 * b; // g – ciężar na lewej (+) i prawej (−) nodze, hit – ugięcie w rytm
+  const pel = P[HIPS].copy(S.pelvis); pel.x += lerp(0.075, 0.1, C) * g; pel.y -= 0.04 + (0.03 + 0.02 * B) * hit; pel.z -= 0.015;
+  const cy = (0.2 * A + 0.08 * C) * g;
+  eul(D[HIPS], 0.03, -0.12 * g * A, lerp(0.05, 0.13, C) * -g); eul(D[SPINE], 0.05, cy * 0.4, 0.05 * g); eul(D[CHEST], 0.05 + 0.05 * hit, cy, lerp(0.05, 0.1, C) * g);
+  eul(D[NECK], 0.03 + 0.05 * hit, cy * 0.4, 0.03 * g); eul(D[HEAD], 0.02 + 0.1 * hit, 0.05 * g, 0.05 * g);
+  for (const i of [SPINE, CHEST, NECK, HEAD]) joint(i);
+  for (const s of SIDES) {
+    const k = s === 'L' ? 1 : -1; let i = LEG[s]; joint(i);
+    // nogi: ta bez ciężaru unosi się i dostawia do drugiej; gdy ręce są w górze, tylko pięta odrywa się od ziemi
+    const free = sstep(0.1, 0.95, -k * g), up = free * (1 - C); foot.pitch = 0.3 * up + 0.42 * free * C; foot.yaw = k * 0.2;
+    const cp = Math.cos(foot.pitch), sn = Math.sin(foot.pitch), az = 0.125 - 0.125 * cp + S.ankle * sn, ay = 0.125 * sn + S.ankle * cp;
+    _T.set(k * (S.w + 0.07 - 0.08 * up) + Math.sin(foot.yaw) * az, 0.09 * up + ay, 0.02 + 0.05 * up + Math.cos(foot.yaw) * az);
+    ik(i, _T, _pole.set(k * (0.25 + 0.15 * free), 0.05, 1), false); D[i].copy(_q); D[i + 1].copy(_q2); eul(D[i + 2], foot.pitch, foot.yaw, 0);
+    // ręce: na zmianę w górę i w dół z ugiętymi łokciami / dłonie krążą wokół siebie przed klatką / w górze, falują z biodrami
+    i = ARM[s]; joint(i); const al = S.len[i] + S.len[i + 1], q = roll + (k > 0 ? 0 : PI);
+    _d1.set(k * 0.16, -0.28 + 0.36 * k * g, 0.6 - 0.08 * k * g).multiplyScalar(al).add(P[i]);
+    _d2.set(k * 0.05, -0.02 + 0.1 * Math.sin(q), 0.34 + 0.1 * Math.cos(q)).add(P[CHEST]);
+    _d3.set((k * 0.26 + 0.24 * g) * al, 0.84 * al - 0.05 * hit, 0.2 * al).add(P[i]);
+    _T.set(0, 0, 0).addScaledVector(_d1, A).addScaledVector(_d2, B).addScaledVector(_d3, C);
+    _p2.set(k * (0.7 * A + 0.95 * B + 0.9 * C), -0.75 * A - 0.45 * B - 0.1 * C, -0.4 * A - 0.1 * B + 0.1 * C);
+    ik(i, _T, _p2, true); D[i].copy(_q); D[i + 1].copy(_q2); D[i + 2].copy(_q2).multiply(eul(_u1, -0.12 - 0.15 * hit * C, 0, 0));
+  }
+  applyPose(S);
+}
 // ---------------------------------------------------------------- v70: upadek po trafieniu albo ciosie
 // f: { t – sekundy od trafienia, dir – kierunek pchnięcia względem przodu postaci (0 = do przodu, czyli trafiony w plecy), shot – postrzał
 //      (nogi się uginają, ręka łapie się za brzuch) albo cios / potrącenie (pada sztywniej i szybciej), seed – odmiana pozy }.

@@ -455,7 +455,7 @@ export class GameClient {
       if (sp.st !== 'downed') p.downAt = null; else if (p.downAt == null) { p.downAt = p.st === 'alive' ? this.gameSec() : -9; p.thud = p.st === 'alive'; } // v70: od kiedy pada
       if (sp.st === 'alive' && sp.hp < p.hp - 0.5) p.hurtAt = this.gameSec();
       if (sp.fd != null) { p.fd = sp.fd; p.fs = sp.fs; } else if (sp.st !== 'downed') p.fd = null;
-      Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch, wo: sp.wo, stn: sp.stn, cr: sp.cr, ro: sp.ro, gl: sp.gl, fl: sp.fl, bl: sp.bl });
+      Object.assign(p, { tx: sp.x, ty: sp.y, tz: sp.z, tyaw: sp.yaw, s: sp.s, v: sp.v, hp: sp.hp, st: sp.st, w: sp.w, rl: sp.rl, sp: sp.sp, ch: sp.ch, wo: sp.wo, stn: sp.stn, cr: sp.cr, ro: sp.ro, gl: sp.gl, fl: sp.fl, bl: sp.bl, dn: sp.dn });
       p.track.push(ts, sp.x, sp.y, sp.z, sp.yaw);
     }
     for (const [id, p] of this.players) if (!seen.has(id)) { this.scene.remove(p.obj); p.tag.material.map.dispose(); p.tag.material.dispose(); this.players.delete(id); }
@@ -772,6 +772,8 @@ export class GameClient {
     if (is('horn') && this.myVehicle) this.net.send({ t: 'horn' });
     if (is('tip')) this.volcano.onKeyY(); // v15: wywrotka – podnieś / opuść pakę
     if (is('lock')) this.net.send({ t: 'lock' }); // v12: kluczyki – zamknij / otwórz auto
+    if (is('interact', 'vehicle', 'reload')) this.dancing = false;
+    if (is('dance') && !this.myVehicle) { if (this.dancing) this.dancing = false; else if (this.canDance()) { this.dancing = true; this.crouched = false; this.danceFrom = this.gameSec(); } }
     if (is('fwd', 'back', 'left', 'right', 'crouch', 'roll', 'jump')) this.doorRun.cancel(); // v68: własny ruch przerywa bieg do drzwi
     // E: akcja; w pojeździe – wysiadanie (w helikopterze w powietrzu E to ruch w bok)
     if (is('interact') && !(this.driving && this.local && isAir(VEHICLE_BY_ID[this.local.defId]) && this.local.y - heightAt(this.map, this.local.x, this.local.z) > 1.5)) this.interact();
@@ -782,7 +784,7 @@ export class GameClient {
 
   // Klawisze 1–5: miejsce na pasku (pusty slot = schowanie broni).
   selectSlot(slot) {
-    const me = this.snap?.me; if (!me) return;
+    const me = this.snap?.me; if (!me) return; this.dancing = false;
     const e = (me.inv || [])[slot];
     const cur = e ? e[0] : null;
     this.net.send({ t: 'select', slot });
@@ -828,7 +830,7 @@ export class GameClient {
   interactionContext() {
     const myP = this.players.get(this.myId); const me = this.snap?.me;
     if (!myP || !me) return null;
-    if (me.st === 'jailed') return this.team === 'thieves' ? { text: me.jl < 0 ? '[B] Kaucja · czekaj na odbicie przez kolegów' : `[B] Kaucja · odsiadka jeszcze ${me.jl} s` } : null;
+    if (me.st === 'jailed') return this.team === 'thieves' ? { text: me.jl < 0 ? '[N] Kaucja · czekaj na odbicie przez kolegów' : `[N] Kaucja · odsiadka jeszcze ${me.jl} s` } : null;
     if (me.st !== 'alive' || this.bail) return null;
     if (this.doorRun.on) return { text: '[E] Przerwij wsiadanie', action: () => this.doorRun.cancel() };
     if (myP.v) {
@@ -1213,11 +1215,33 @@ export class GameClient {
     const M = this.me, go = M.speed > 0.7 && M.moveYaw != null && !(myP.melee > 0), d = wrapAngle((go ? M.moveYaw : this.camYaw) - M.yaw);
     return wrapAngle(M.yaw + d * (1 - Math.exp(-(go ? 5 : 3) * dt)));
   }
+  // W tańcu postać stoi przodem tam, gdzie zaczęła, a kamerą można ją obejrzeć z każdej strony; potem szybko odwraca się za kamerą.
+  danceYaw(dt) {
+    if (this.dancing) { this.danceTurn = true; return this.me.yaw; }
+    if (!this.danceTurn) return this.camYaw;
+    const d = wrapAngle(this.camYaw - this.me.yaw); if (Math.abs(d) < 0.06 || this.mouseDown || this.aiming) { this.danceTurn = false; return this.camYaw; }
+    return wrapAngle(this.me.yaw + d * (1 - Math.exp(-18 * dt)));
+  }
   // v68: przewrót – swój z fizyki, cudzy liczony od chwili, w której przyszedł (p.ro = kierunek w świecie)
   rollOf(p, isMe, now) {
     if (isMe) { const R = this.me.dodge; return R ? { u: R.t / ROLL_SEC, turn: wrapAngle(R.dir - this.me.yaw) } : null; }
     if (p.ro == null) { p.rollAt = null; return null; }
     p.rollAt ??= now; return { u: Math.min(1, (now - p.rollAt) / ROLL_SEC), turn: wrapAngle(p.ro - p.yaw) };
+  }
+
+  // Taniec: tylko stojąc na ziemi z wolnymi rękami. Przerywa go ruch, broń, trafienie i każda inna czynność.
+  canDance() {
+    const M = this.me, S = this.snap?.me;
+    return S?.st === 'alive' && !(S.stun > 0) && !this.myVehicle && !this.boarding && !this.bail && !this.doorRun.on && this.gameSec() >= (this.lockUntil || 0)
+      && !M.swim && !M.glide && !M.fall && !M.ladder && !M.perch && !M.dodge && !(M.jh > 0.05) && !this.rotex.carrying() && this.kombajn.hauling() == null;
+  }
+  stepDance(inp, myP) {
+    if (this.dancing && (!this.canDance() || inp.f || inp.r || inp.jump || inp.roll || inp.crouch || this.mouseDown || this.aiming || (myP?.hurtAt ?? -9) > this.danceFrom)) this.dancing = false;
+  }
+  // Chwila tańca liczona od zegara serwera, więc tańczący obok siebie ruszają się równo; na końcu rundy zwalnia jak reszta gry.
+  danceTime(now) {
+    if (this.danceOff == null) { const s = this.clock.now(performance.now()); if (s == null) return now; this.danceOff = s - now; }
+    return now + this.danceOff;
   }
 
   // v70: powalony pada w stronę ciosu; broń zostaje w dłoni, dopóki nie uderzy o ziemię
@@ -1240,6 +1264,7 @@ export class GameClient {
     let myVeh = this.myVehicle, face = null; if (myVeh || meS.st !== 'alive') { this.bail = null; this.doorRun.cancel(); }
     this.jumpQueued = this.rollQueued = false;
     if (myVeh || this.bail || meS.st !== 'alive') { this.me.dodge = null; inp.roll = false; }
+    this.stepDance(inp, myP);
     if (meS.st === 'downed') this.me.sta = STAMINA.max;
     if (this.crouched && (inp.sprint || myVeh || meS.st !== 'alive' && meS.st !== 'jailed')) this.crouched = false;
 
@@ -1303,7 +1328,7 @@ export class GameClient {
           if (this.blockedBase(px, pz, this.me.x, this.me.z, now)) { this.me.x = px; this.me.z = pz; this.me.vx = 0; this.me.vz = 0; }
         }
         // v42: na drabinie przodem do szczebli; v43: w locie kierunek wyznacza skrzydło
-        this.me.yaw = this.me.ladder ? this.me.moveYaw : this.me.glide && this.me.gYaw != null ? this.me.gYaw : face ?? (this.me.swim ? this.swimYaw(dt, myP) : this.camYaw);
+        this.me.yaw = this.me.ladder ? this.me.moveYaw : this.me.glide && this.me.gYaw != null ? this.me.gYaw : face ?? (this.me.swim ? this.swimYaw(dt, myP) : this.danceYaw(dt));
         if (this.me.jumped) { this.me.jumped = false; sfx.playStep(true, 0.7); }
         if (this.me.landed) { sfx.playStep(true, 1.6); sfx.playThud(0.25); this.shake = Math.max(this.shake, 0.06); }
       }
@@ -1323,9 +1348,10 @@ export class GameClient {
       const m = { t: 'st', seq: this.seq, x: +L.x.toFixed(2), y: +((L.y || 0) - (this.driving && myVeh?.def?.kind === 'boat' ? L.wY || 0 : 0)).toFixed(2), z: +L.z.toFixed(2), yaw: +L.yaw.toFixed(3), speed: +(L.speed || 0).toFixed(2), lean: +(L.lean || 0).toFixed(2), pitch: +(L.pitch || 0).toFixed(2), roll: +(L.roll || 0).toFixed(2),
         jh: this.driving ? 0 : +(this.me.jh || 0).toFixed(2), cr: !this.driving && (this.me.crouch || this.me.dodge) ? 1 : 0, ro: !this.driving && this.me.dodge ? +this.me.dodge.dir.toFixed(2) : undefined, gl: !this.driving && this.me.glide ? 1 : 0, fl: !this.driving && this.me.fall ? 1 : 0,
         wl: this.driving && this.local.wh > 0.02 ? +this.local.wh.toFixed(2) : undefined, tw: this.kombajn.reportYaw(), // v50: jedno koło / kąt przyczepki
+        dn: this.dancing ? 1 : undefined,
         ld: this.me.ladder?.id, pc: this.me.perch?.i }; // v42: drabina, której się trzymam / billboard, na którego pomoście stoję
       // stojąc w miejscu nie wysyłamy tego samego co 50 ms – wystarczy raz na pół sekundy
-      const sig = `${m.seq}|${m.x}|${m.y}|${m.z}|${m.yaw}|${m.speed}|${m.jh}|${m.cr}|${m.lean}|${m.pitch}|${m.roll}|${m.ld}|${m.pc}|${m.wl}|${m.tw}|${m.ro}`;
+      const sig = `${m.seq}|${m.x}|${m.y}|${m.z}|${m.yaw}|${m.speed}|${m.jh}|${m.cr}|${m.lean}|${m.pitch}|${m.roll}|${m.ld}|${m.pc}|${m.wl}|${m.tw}|${m.ro}|${m.dn}`;
       if (sig !== this.lastSt || sendT - this.lastSend >= 0.5) { this.lastSend = sendT; this.lastSt = sig; this.net.send(m); }
     }
 
@@ -1428,14 +1454,14 @@ export class GameClient {
       // v19: paralotnia, v20: lotnia (delta) – zależnie od tego, czym gracz leci
       const gl = !veh && (isMe ? !!this.me.glide : !!p.gl), hang = gl && (isMe ? !!this.me.hang : p.gl === 2);
       if (gl) this.tiltGlider(p, isMe, hang, dt); else p.gB = p.gP = p.gR = 0;
-      const wid = isMe ? meS.cur : p.w;
+      const wid = isMe ? meS.cur : p.w, dance = !veh && !gl && p.st === 'alive' && (isMe ? this.dancing : p.dn) && !(p.recoil > 0 || p.melee > 0) ? { t: this.danceTime(now) } : null;
       // v55: drabina – obie ręce na szczeblach; gdy strzela, bije albo celuje, bierze broń do rąk jak dotąd
       if (p.recoil > 0 || p.melee > 0 || isMe && this.aiming) p.armsT = now;
       const L = !veh && !gl && p.st === 'alive' && p.onLadder && now - (p.armsT ?? -9) > 0.9 ? p.onLadder : null;
       const climb = bp?.edge ? { edge: bp.edge } : L ? { h: p.y - L.y0, top: L.y1 - L.y0, d: L.d, r0: L.r0, rs: L.rs, rail: L.rail } : null;
       const w = WEAPON_BY_ID[wid];
       const fall = this.fallOf(p, now), hurt = p.hurtAt ? Math.max(0, 1 - (now - p.hurtAt) / 0.35) : 0;
-      setCharacterWeapon(p.obj, fall?.t > 0.66 || gl || inside || climb || p.alight || p.tumble || bp || (!veh && isSwimming(this.map, p) && !(p.melee > 0 && wid === 'crowbar')) || this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id) ? null : w ? w.model : ITEM_BY_ID[wid]?.model || null); // v29: z wózkiem – ręce na dyszlu
+      setCharacterWeapon(p.obj, fall?.t > 0.66 || dance || gl || inside || climb || p.alight || p.tumble || bp || (!veh && isSwimming(this.map, p) && !(p.melee > 0 && wid === 'crowbar')) || this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id) ? null : w ? w.model : ITEM_BY_ID[wid]?.model || null); // v29: z wózkiem – ręce na dyszlu
       p.recoil = Math.max(0, (p.recoil || 0) - dt * 8);
       p.melee = Math.max(0, (p.melee || 0) - dt * 3);
       const reloadLeft = isMe ? this.reloadingUntil - now : (p.rl ? 1 : -1);
@@ -1456,7 +1482,7 @@ export class GameClient {
       const crouch = !veh && (isMe ? !!this.me.crouch : !!p.cr);
       p.animAcc += dt;
       if (!inDark && isMe || (p.obj.visible && !inDark && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
-        animateCharacter(p.obj, p.animAcc, { climb, speed: bp?.swim || bp?.run || (veh || bp ? 0 : spd), recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: !!fall, fall, hurt, seated: (!!veh && !lean || !!bp) && (!bp || !!bp.sit), noAim: stn || inside || !!bp || !!p.tumble, tumble: p.tumble ? (now - p.tumble.t0) / p.tumble.dur : 0, tumbleDur: p.tumble?.dur,
+        animateCharacter(p.obj, p.animAcc, { climb, dance: bp ? null : dance, speed: bp?.swim || bp?.run || (veh || bp ? 0 : spd), recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: !!fall, fall, hurt, seated: (!!veh && !lean || !!bp) && (!bp || !!bp.sit), noAim: stn || inside || !!bp || !!p.tumble, tumble: p.tumble ? (now - p.tumble.t0) / p.tumble.dur : 0, tumbleDur: p.tumble?.dur,
           car: p.alight && !p.alight.ride && bp?.sit ? 'ride' : inside && (!bp || bp.sit) ? (seatI ? 'ride' : 'drive') : null, steer: isMe && !seatI && inside ? (this.local?.st ?? inp.steer ?? 0) : 0, recline: 0.12, low: inside ? seatLow(vdef, seatI) : p.alight && !p.alight.ride ? seatLow(p.alight.v.def, p.alight.seat) : 0,
           driver: !!veh && veh.drv === p.id, crouch: crouch || !!bp?.crouch, roll: !veh && !bp && p.st === 'alive' ? this.rollOf(p, isMe, now) : null, air: air && !swim || !!bp?.air, turn: veh ? 0 : turn, fly: p.tumble ? 'tumble' : gl ? (hang ? 'hang' : 'para') : swim && p.st === 'alive' || bp?.swim ? 'swim' : null, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0, aim: isMe && this.aiming || lean, carry: !veh && (this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id)) });
         p.animAcc = 0;

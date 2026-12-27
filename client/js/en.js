@@ -1136,6 +1136,7 @@ export default {
   'kluczyki: zamknij / otwórz swój pojazd (do 40 m)': 'keys: lock / unlock your vehicle (up to 40 m)',
   'wywrotka: podnieś / opuść pakę (kierowca, na postoju)': 'dump truck: raise / lower the bed (driver, when stopped)',
   'kaucja (złodzieje)': 'bail (thieves)',
+  'taniec (przełącznik)': 'dance (toggle)',
   'zamyka otwarte okno; w grze – menu gry: ustawienia, sterowanie, wyjście z gry': 'closes an open window; in the game – game menu: settings, controls, leaving the game',
   'Łączenie z serwerem…': 'Connecting to the server…',
   // ---- Teksty bez polskich znaków
@@ -2083,8 +2084,6 @@ export default {
   'Lobby widać na liście gier. Gdy zbiorą się gracze, kliknij Rozpocznij grę.': 'The lobby is in the game list. Once players have joined, click Start game.',
   'Wybierz drużynę i czekaj, aż host rozpocznie grę.': 'Pick a team and wait for the host to start the game.',
   'Wybierz ekipę i czekaj, aż host rozpocznie grę.': 'Pick a crew and wait for the host to start the game.',
-  'W publicznych lobby czat głosowy jest wyłączony. Możesz pisać na czacie.': 'Voice chat is off in public lobbies. You can use the text chat.',
-  'W publicznych lobby czat głosowy jest wyłączony, żeby obcy gracze nie poznali twojego adresu IP. Działa w prywatnych.': 'Voice chat is off in public lobbies so that strangers cannot find out your IP address. It works in private ones.',
   // v92: tablet policji i blokada wyjazdu
   'Policja może wyjechać z komendy dopiero za {0} s.': 'Police can leave headquarters in {0} s.',
   'Wyjazd z komendy za': 'Leaving headquarters in',
@@ -2148,4 +2147,8 @@ export default {
   'Następne wezwanie za {0} s.': 'Next request in {0} s.',
   'WSPARCIE! {0} prosi o pomoc (okolica: {1}).': 'BACKUP! {!0} needs help (near: {1}).',
   'Wezwano wsparcie. Koledzy widzą cię na tablecie.': 'Backup called. Your team can see you on the tablet.',
+  'Ta przeglądarka nie obsługuje rozmów w publicznych lobby. Zaktualizuj ją albo użyj Chrome.': 'This browser does not support voice in public lobbies. Update it or use Chrome.',
+  'Połączono z graczami: {0} z {1}. W publicznym lobby głos idzie przez serwer gry, więc nikt nie pozna twojego adresu IP.': 'Connected to players: {0} of {1}. In a public lobby voice goes through the game server, so nobody can find out your IP address.',
+  'Wycisz gracza': 'Mute player',
+  'Włącz głos gracza': 'Unmute player',
 };

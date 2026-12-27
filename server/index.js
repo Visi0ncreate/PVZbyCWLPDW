@@ -87,13 +87,15 @@ export function createServer({ port = Number(process.env.PORT) || 3000, host = p
         if (ws.bufferedAmount > LIMITS.dropBytes) return ws.terminate(); // odbiorca nie czyta – inaczej zjadłby pamięć serwera
         ws.send(JSON.stringify(obj));
       },
+      sendBin: (buf) => { if (ws.readyState === 1 && ws.bufferedAmount < LIMITS.voiceBytes) ws.send(buf); },
       ready: () => ws.bufferedAmount < LIMITS.skipBytes,
       close: () => ws.close(),
     };
     const limit = new ConnLimiter();
-    ws.on('message', (data) => {
+    ws.on('message', (data, bin) => {
       // ~200 wiadomości/s na połączenie, a cięższe rodzaje osobno (server/guard.js)
       if (!limit.allow()) { if (limit.flooding) ws.terminate(); return; }
+      if (bin) { if (limit.allowType('_audio')) manager.audio(conn, data); return; }
       let msg; try { msg = JSON.parse(data); } catch { return; }
       if (!limit.allowType(msg?.t)) return;
       try { manager.handle(conn, msg); } catch (e) { logError('Błąd obsługi wiadomości', String(msg?.t).slice(0, 20), e); }
