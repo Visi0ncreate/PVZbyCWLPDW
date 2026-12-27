@@ -71,10 +71,10 @@ export function boardingPose(p, v, B, now, onDoor) {
 }
 // v68: wysiadanie – drzwi otwierają się, postać wysuwa nogi, wstaje obok auta i drzwi się zamykają. Koniec = miejsce, które podał serwer.
 export const OUT = 0.62;
-export function startAlighting(p, v, seat, now, to) { // to – { x, z } miejsce obok auta
+export function startAlighting(p, v, seat, now, to, len = OUT) { // to – { x, z } miejsce obok auta
   const rides = v.def.kind === 'moto' || v.def.open, S = seatPos(v.def, seat); if (!rides && !S || v.def.kind === 'boat') return null;
   const at = toCar(v, to.x, to.z); if (Math.hypot(at.l, at.f) > vehicleRadius(v.def) + 3) return null; // przeniesiony gdzie indziej (baza, areszt)
-  const A = { v, seat, S, t0: now, len: rides ? 0.42 : OUT, ride: rides, side: at.l >= 0 ? 1 : -1, pos: p.obj.position.clone(), q: p.obj.quaternion.clone() }; A.k = A.side > 0 ? 0 : 1;
+  const A = { v, seat, S, t0: now, len: rides ? 0.42 : len, ride: rides, side: at.l >= 0 ? 1 : -1, pos: p.obj.position.clone(), q: p.obj.quaternion.clone() }; A.k = A.side > 0 ? 0 : 1;
   A.pos.sub(_v.set(v.x, v.y, v.z)); return A;
 }
 // ground – wysokość, na której postać ma stanąć. Zwraca stan ciała albo null po zakończeniu.

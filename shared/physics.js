@@ -281,6 +281,7 @@ function groundStep(s, def, input, dt, map) {
   const slopeF = sl.dx * fx + sl.dz * fz, slopeR = sl.dx * rx + sl.dz * rz;
   accel -= G * slopeF * 0.75;
   vF += accel * c * dt;
+  if (def.limiter && !s.kick) vF = clamp(vF, -vref, vref); // ukradzione auto NPC: nawet z górki nie szybciej niż maxSpeed
   // przyczepność boczna: wysoka normalnie, niska na ręcznym i poza drogą -> poślizg
   let grip = (moto ? 12 : 10) * (0.6 + def.handling * 0.6) * (0.65 + 0.35 * s.rd) * (1 - WET.grip * wet);
   grip *= 1 - (moto ? 0.6 : 0.88) * s.slip;

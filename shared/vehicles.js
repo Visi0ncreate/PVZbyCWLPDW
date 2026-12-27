@@ -95,7 +95,15 @@ export const FREE_BOAT = V({ id: 'w_boat', team: 'free', kind: 'boat', name: 'Ł
 export const MISSION_PLANE = V({ id: 'm_plane', team: 'thieves', kind: 'plane', name: 'Samolot Rybaka', price: null, mission: true, lockHits: 10, paint: 0xf1f5f9,
   maxSpeed: 230, accel: 7.5, handling: 0.7, hp: 220, seats: 2, mass: 1.4, offroad: 1, stall: 70, body: 'plane', desc: 'Mały samolot z pasa startowego na morzu.' });
 
-export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, MISSION_VAN, MISSION_ROTEX_VAN, MISSION_PICKUP, MISSION_TRUCK, MISSION_BOAT, FREE_BOAT, MISSION_PLANE, ...LIMITED_VEHICLES].map((v) => [v.id, v]));
+// Auta cywilne ukradzione kierowcom NPC (shared/carjack.js): id = 'n_' + typ z shared/traffic.js (bez autobusów), najwyżej 45 km/h także z górki (limiter).
+const civ = (id, name, body, seats, hp, mass, handling = 0.7) => V({ id: 'n_' + id, team: 'civ', kind: 'car', name, price: null, free: true, civ: true, limiter: true, maxSpeed: 45, accel: 4.5, offroad: 0.8, handling, hp, seats, mass, body, desc: '' });
+export const CIV_VEHICLES = [
+  civ('hatch', 'Hatchback', 'hatch', 2, 140, 1.0, 0.76), civ('sedan', 'Sedan', 'sedan', 4, 160, 1.2), civ('kombi', 'Kombi', 'kombi', 4, 160, 1.2), civ('mikro', 'Miejskie autko', 'mikro', 2, 110, 0.85, 0.8),
+  civ('suv', 'SUV', 'suv', 4, 220, 1.6, 0.6), civ('pickup', 'Pick-up', 'pickup', 2, 220, 1.7, 0.6), civ('coupe', 'Coupe', 'coupe', 2, 150, 1.1, 0.74), civ('van', 'Dostawczak', 'van', 2, 240, 2.0, 0.5),
+  civ('taxi', 'Taksówka', 'sedan', 4, 160, 1.2), civ('kontener', 'Ciężarówka', 'kontener', 2, 280, 2.4, 0.45), civ('muscle', 'Muscle car', 'muscle', 2, 180, 1.4, 0.62),
+];
+
+export const VEHICLE_BY_ID = Object.fromEntries([...VEHICLES, ...CIV_VEHICLES, MISSION_VAN, MISSION_ROTEX_VAN, MISSION_PICKUP, MISSION_TRUCK, MISSION_BOAT, FREE_BOAT, MISSION_PLANE, ...LIMITED_VEHICLES].map((v) => [v.id, v]));
 
 export function vehiclesForTeam(team) {
   return VEHICLES.filter((v) => v.team === team);
@@ -158,6 +166,9 @@ export const CABINS = {
   wicher: { w: 0.77, y0: 0.9, y1: 1.35, zf: 0.6, zr: -1.4, split: -0.64, seat: [0.37, 0.42, -0.12], roof: [1.33] },
   astra: { w: 0.73, y0: 0.93, y1: 1.42, zf: 0.54, zr: -1.5, split: -0.28, seat: [0.35, 0.46, -0.04], back: -0.9, roof: [1.42, 1.34] },
   taran: { w: 0.78, y0: 1.27, y1: 1.88, zf: 0.85, zr: -2.15, split: -0.14, seat: [0.36, 0.95, -0.02], back: -0.95, roof: [1.95, 1.95] },
+  kombi: { w: 0.75, y0: 0.94, y1: 1.5, zf: 0.7, zr: -2.05, split: -0.31, seat: [0.36, 0.48, -0.06], back: -1.0, roof: [1.48, 1.5] },
+  mikro: { w: 0.68, y0: 0.95, y1: 1.55, zf: 0.75, zr: -1.45, split: -0.42, seat: [0.33, 0.55, 0.02], roof: [1.54] },
+  kontener: { w: 0.93, y0: 1.18, y1: 2.16, zf: 2.45, zr: 0.85, split: 1.0, seat: [0.45, 1.0, 1.45], solid: true, roof: [2.18] },
   wywrotka: { w: 1.2, y0: 2.1, y1: 2.95, zf: 3.45, zr: 1.75, split: 1.95, seat: [0.55, 1.72, 2.4], solid: true, roof: [2.88] },
 };
 export const cabinOf = (def) => (def && def.kind === 'car' && !def.open && CABINS[def.body]) || null;
@@ -216,7 +227,7 @@ export function seatHit(def, v, seat, ox, oy, oz, dx, dy, dz) {
 }
 
 // v42: rzeczywiste wymiary nadwozi bez lusterek (połowa szerokości i długości, m; zmierzone na modelach) – zderzenia z autami NPC i znakami.
-const BODY_SIZE = { hatch: [0.92, 2.0], sedan: [0.94, 2.42], coupe: [0.95, 2.32], muscle: [0.98, 2.58], suv: [1.0, 2.44], van: [1.03, 2.7], pickup: [1.0, 2.7], armored: [1.1, 2.65], super: [0.98, 2.34], lancer: [0.94, 2.32], fiesta: [0.92, 2.0], wicher: [0.98, 2.4], astra: [0.9, 2.06], taran: [0.98, 2.4], wywrotka: [1.4, 3.7] };
+const BODY_SIZE = { hatch: [0.92, 2.0], sedan: [0.94, 2.42], coupe: [0.95, 2.32], muscle: [0.98, 2.58], suv: [1.0, 2.44], van: [1.03, 2.7], pickup: [1.0, 2.7], armored: [1.1, 2.65], super: [0.98, 2.34], lancer: [0.94, 2.32], fiesta: [0.92, 2.0], wicher: [0.98, 2.4], astra: [0.9, 2.06], taran: [0.98, 2.4], wywrotka: [1.4, 3.7], kombi: [0.94, 2.4], mikro: [0.86, 1.75], kontener: [1.07, 3.3] };
 export function vehicleSize(def) { const [hw, hl] = BODY_SIZE[def.body] || (def.kind === 'moto' ? [0.4, 1.1] : [1.0, 2.2]); return { hw, hl }; }
 
 export function vehicleRadius(def) {
