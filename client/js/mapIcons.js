@@ -8,7 +8,11 @@ const IMG = {};
 for (const n of NAMES) { const im = new Image(); im.src = `img/map/${n}.png`; IMG[n] = im; }
 
 
-export function pin(ctx, name, size, { alpha = 1, grey = false } = {}) {
+let track = null;
+export const trackPins = (list) => { track = list; }; // lista [x, y, wysokość] pinezek narysowanych od tej chwili (piksele płótna)
+
+export function pin(ctx, name, size, { alpha = 1, grey = false, up = 0 } = {}) { // up – o ile pinezka stoi nad swoim miejscem
+  if (track) { const t = ctx.getTransform(); track.push([t.e, t.f, size, up]); }
   const im = IMG[name]; if (!im || !im.complete || !im.naturalWidth) return;
   ctx.save();
   ctx.globalAlpha *= alpha;
