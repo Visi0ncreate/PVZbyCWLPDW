@@ -131,7 +131,7 @@ export function animateRig(ch, dt, a) {
   else if (a.fly && !seat) restPose(S); // lotnia: dalej ustawia flyPose
   else {
     const yaw = Math.abs(ch.rotation.x) + Math.abs(ch.rotation.z) < 1e-3 && key === 'foot' ? ch.rotation.y : null; // w aucie i na motorze stopy nie „zostają” na ziemi
-    if (key === 'foot' || seat && armed) solveGait(S, G, dt, seat ? { gun: true, aim: a.aim, recoil: a.recoil, pitch: 0, reload: rel ? a.reload : -1, small, sit: true } : { ...a, gun: armed, reload: rel ? a.reload : -1, small }, u.gun && { W: u.hold, ...u.gun }, yaw);
+    if (key === 'foot' || seat && armed) solveGait(S, G, dt, seat ? { gun: true, aim: a.aim, recoil: a.recoil, pitch: 0, reload: rel ? a.reload : -1, small, sit: true } : { ...a, tool: u.melee && !!u.weaponModel, gun: armed, reload: rel ? a.reload : -1, small }, u.gun && { W: u.hold, ...u.gun }, yaw);
     if (seat) overlayClip(u, C[armed ? 'Sit:lower' : 'Sit'], G.t, 1); // pasażer z bronią: nogi siedzą, ręce trzymają broń
     if (seat && !armed) G.t += dt;
     if (down) solveFall(S, G, dt, a.fall || { t: 9, dir: Math.PI }); // v70: upadek liczony na bieżąco, w stronę, z której przyszedł cios
@@ -139,7 +139,7 @@ export function animateRig(ch, dt, a) {
   if (key !== 'foot') { G.vx = G.vz = 0; G.airT = 0; G.air = 0; G.step = -1; G.lag.L = G.lag.R = 0; }
   // ręce: cios, kajdanki, salut – wchodzą i schodzą płynnie
   const o = u.ov, arm = (n, on, time, rate = 14, out = rate) => { o[n] = approach(o[n] || 0, on ? 1 : 0, dt * (on ? rate : out)); if (on) o[n + 'T'] = time; if (!down) overlayClip(u, C[n + ':arms'], o[n + 'T'] || 0, o[n] > 0.98 ? 1 : o[n]); };
-  arm('Melee', a.melee > 0, (1 - clamp01(a.melee)) * (C.Melee?.duration || 1) * 0.999, 30, 9);
+  arm('Melee', a.melee > 0 && !(a.eyes && u.weaponModel), (1 - clamp01(a.melee)) * (C.Melee?.duration || 1) * 0.999, 30, 9);
   arm('Cuffed', a.jailed, G.t); arm('Salute', a.salute && !rel && !(a.melee > 0), o.sal = a.salute ? Math.min((o.sal || 0) + dt, C.Salute?.duration || 0) : 0);
   // odrzut i błysk
   if (u.weapon) {

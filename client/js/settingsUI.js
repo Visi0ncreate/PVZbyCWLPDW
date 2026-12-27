@@ -1,4 +1,4 @@
-// v14: okno Ustawień (menu główne i w grze): dźwięk, sterowanie, obraz, lista klawiszy.
+// v14: okno Ustawień (menu główne i w grze): gra (język, widok), dźwięk, sterowanie, obraz, lista klawiszy.
 import { settings, setSetting, resetSettings, onSettings } from './settings.js';
 import { GROUPS, ACTIONS, bindsOf, assign, resetBinds, keyName, capture, capturing, cancelCapture } from './keys.js';
 import { tr } from './tr.js';
@@ -8,7 +8,7 @@ import { voice } from './voice.js';
 import { getQuality, getQualityMode, setQualityMode, QUALITY_PL, gfxFlags, setGfxFlag, PRESETS } from './perf.js';
 
 const $ = (id) => document.getElementById(id);
-let tab = 'audio', shown = '';
+let tab = 'game', shown = '';
 let onQuality = null; // ustawiane przez grę, żeby zmiana jakości działała od razu
 
 export function setQualityHook(f) { onQuality = f; }
@@ -113,7 +113,13 @@ function render() {
   const s = settings(); document.body.dataset.set = tab;
   for (const b of document.querySelectorAll('#setTabs button')) b.classList.toggle('active', b.dataset.tab === tab);
   let html = '';
-  if (tab === 'audio') {
+  if (tab === 'game') {
+    html = `<div class="set-row"><span class="set-label">Język gry</span><div class="set-seg" translate="no">${LANGS.map(([k, n]) => `<button class="${lang() === k ? 'active' : ''}" data-lang="${k}" lang="${k}">${n}</button>`).join('')}</div></div>` +
+      '<p class="muted set-note">Zmiana działa od razu. Napisy na budynkach i znakach zmienią się od następnej gry. Każdy gracz w lobby może mieć inny język.</p>' +
+      `<div class="set-row"><span class="set-label">Widok</span><div class="set-seg">${[['third', 'Trzecia osoba'], ['first', 'Pierwsza osoba']].map(([k, n]) => `<button class="${s.view === k ? 'active' : ''}" data-view="${k}">${n}</button>`).join('')}</div></div>` +
+      (s.view === 'first' ? `<label class="set-row set-check"><span class="set-label">Kołysanie kamery przy chodzeniu</span><input type="checkbox" data-key="bob" ${s.bob ? 'checked' : ''}><span class="switch"></span></label>` : '') +
+      '<p class="muted set-note">Pierwsza osoba działa pieszo. Pojazdami zawsze jeździsz w trzeciej osobie.</p>';
+  } else if (tab === 'audio') {
     html = SLIDERS.audio.map(slider).join('') +
       `<div class="set-row"><span class="set-label">Szybko</span><div class="set-btns">
         <button class="btn small ghost" data-quick="mute-music">Wycisz muzykę</button>
@@ -122,9 +128,6 @@ function render() {
   } else if (tab === 'controls') {
     html = SLIDERS.controls.map(slider).join('') +
       `<label class="set-row set-check"><span class="set-label">Odwróć oś Y myszy</span><input type="checkbox" data-key="invertY" ${s.invertY ? 'checked' : ''}><span class="switch"></span></label>`;
-  } else if (tab === 'lang') {
-    html = `<div class="set-row"><span class="set-label">Język gry</span><div class="set-seg" translate="no">${LANGS.map(([k, n]) => `<button class="${lang() === k ? 'active' : ''}" data-lang="${k}" lang="${k}">${n}</button>`).join('')}</div></div>` +
-      '<p class="muted set-note">Zmiana działa od razu. Napisy na budynkach i znakach zmienią się od następnej gry. Każdy gracz w lobby może mieć inny język.</p>';
   } else if (tab === 'voice') {
     html = voiceHtml(s);
   } else if (tab === 'video') {
@@ -156,6 +159,7 @@ function render() {
   if (tab === 'voice') bindVoice();
   if (tab === 'keys') bindKeys();
   for (const b of $('setBody').querySelectorAll('[data-q]')) b.onclick = () => { setQualityMode(b.dataset.q); onQuality?.(b.dataset.q); render(); };
+  for (const b of $('setBody').querySelectorAll('[data-view]')) b.onclick = () => { setSetting('view', b.dataset.view); render(); };
   for (const b of $('setBody').querySelectorAll('[data-lang]')) b.onclick = () => { setLang(b.dataset.lang); render(); };
   for (const c of $('setBody').querySelectorAll('[data-gfx]')) c.onchange = () => { setGfxFlag(c.dataset.gfx, c.checked); onQuality?.(c.dataset.gfx === 'fps' ? 'fps' : getQualityMode()); };
   for (const b of $('setBody').querySelectorAll('[data-quick]')) b.onclick = () => {

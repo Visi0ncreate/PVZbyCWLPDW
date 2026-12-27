@@ -1,6 +1,8 @@
 // v14: ustawienia gracza (zapisywane w przeglądarce): głośności, sterowanie, obraz.
 const KEY = 'pvz_settings';
 export const DEFAULTS = {
+  view: 'third', // widok pieszo: 'third' = zza pleców, 'first' = oczami postaci (pojazdy zawsze zza pleców)
+  bob: true,     // pierwsza osoba: kamera lekko kołysze się w rytm kroków
   master: 80,   // głośność ogólna 0–100
   music: 50,    // muzyka
   sfx: 80,      // efekty (strzały, silniki, syreny…)
