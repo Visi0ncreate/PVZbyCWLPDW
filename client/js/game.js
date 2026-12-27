@@ -66,6 +66,8 @@ import { Wrecks } from './wreck.js';
 import { RotexClient } from './rotex.js';
 import { KombajnClient } from './kombajn.js';
 import { Laptop } from './laptop.js'; // v74
+import { Tablet } from './tablet.js'; // v92
+import { inRect } from '/shared/dispatch.js';
 
 const SEND_HZ = 20;
 const $ = (id) => document.getElementById(id);
@@ -73,7 +75,7 @@ const $ = (id) => document.getElementById(id);
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _s = { x: 0, y: 0, z: 0, yaw: 0 };
 const _s3 = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(); // v27: wychylenie przez okno
 const TRACERS = 24;
-const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'], DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb', 'sq']; // jak w server/game.js
+const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'], DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb', 'sq', 'dp']; // jak w server/game.js
 // Animacja postaci i pojazdów rzadziej z daleka: [odległość, odstęp między aktualizacjami w s]
 const ANIM_LOD = [[30, 0], [70, 1 / 30], [120, 1 / 15], [Infinity, 1 / 8]];
 const animStep = (d) => { for (const [r, s] of ANIM_LOD) if (d < r) return s; return 1 / 8; };
@@ -111,7 +113,7 @@ export class GameClient {
     this.shop = new Shop(this);
     this.inv = new Inventory(this);
     this.inv.sendSavedLayout();
-    this.laptop = new Laptop(this); // v74
+    this.laptop = this.team === 'police' ? new Tablet(this) : new Laptop(this); // v74; v92: policja ma pod tym samym klawiszem tablet
     this.bindInput();
     this.lastFrame = performance.now();
     this.loop = this.loop.bind(this);
@@ -558,7 +560,19 @@ export class GameClient {
 
   // Wstęp do baz przeciwnika (v9): serwer podaje w snapshocie, do których wolno wejść (pościg / kolega w areszcie).
   // Granica zamkniętej bazy działa jak ściana; serwer i tak to sprawdza.
+  // v92: ile sekund policja musi jeszcze zostać w komendzie
+  holdLeft() { return this.team === 'police' && this.snap ? Math.max(0, (this.setup.policeStartSec || 0) - (this.setup.roundDurationSec - this.snap.tl)) : 0; }
+  blockedExit(px, pz, x, z, now) {
+    const left = this.holdLeft(), b = this.map.bases.police; if (!left || !inRect(b, px, pz) || inRect(b, x, z)) return false;
+    if (!(this.baseToastAt > now - 3)) {
+      this.baseToastAt = now;
+      const el = document.createElement('div'); el.className = 'toast'; el.textContent = `Policja może wyjechać z komendy dopiero za ${Math.ceil(left)} s.`;
+      $('toasts')?.appendChild(el); setTimeout(() => el.remove(), 2500);
+    }
+    return true;
+  }
   blockedBase(px, pz, x, z, now) {
+    if (this.blockedExit(px, pz, x, z, now)) return true;
     const list = this.foreignBases(), eb = this.snap?.me?.eb || [];
     const idx = (ax, az) => list.findIndex((b) => Math.abs(ax - b.x) < b.halfW && Math.abs(az - b.z) < b.halfD);
     const i = idx(x, z);
@@ -618,7 +632,7 @@ export class GameClient {
     this.hud.feed(ev);
     this.hud.addMarker(ev);
     this.cctv.onEvent(ev);
-    if (ev.x != null && ['heistAlert', 'camera', 'spot', 'downed', 'missionAlert'].includes(ev.kind)) this.addBeacon(ev);
+    if (ev.x != null && ['heistAlert', 'camera', 'spot', 'downed', 'missionAlert'].includes(ev.kind) && !ev.src?.startsWith('help:')) this.addBeacon(ev);
     if (ev.kind === 'heistAlert' || ev.kind === 'missionAlert') sfx.playAlert();
     else if (ev.kind === 'missionDone') sfx.playCash();
     else if (ev.kind === 'camera') { sfx.playFlash(); this.camFlash.set(ev.cam, this.gameSec() + 1.5); }

@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="menu.css">
   <link rel="stylesheet" href="gra.css">
   <link rel="stylesheet" href="laptop.css">
+  <link rel="stylesheet" href="tablet.css">
   <script type="importmap">{ "imports": { "three": "/three/three.module.js", "three/addons/": "/three-addons/" } }</script>
   <!-- v34: wszystkie moduły gry pobierane od razu, a nie jeden po drugim (lista sprawdzana w tests/v34.test.js) -->
   <link rel="modulepreload" href="/js/relief.js">
@@ -153,6 +154,8 @@
   <link rel="modulepreload" href="/js/mapView.js">
   <link rel="modulepreload" href="/js/bigMap.js">
   <link rel="modulepreload" href="/js/laptop.js">
+  <link rel="modulepreload" href="/js/tablet.js">
+  <link rel="modulepreload" href="/shared/dispatch.js">
   <link rel="modulepreload" href="/shared/squads.js">
   <link rel="modulepreload" href="/js/lod.js">
   <link rel="modulepreload" href="/three-addons/postprocessing/Pass.js">
@@ -403,6 +406,17 @@
         </div>
         <div class="lp-base"><i></i></div>
       </div>
+    </div>
+
+    <!-- v92: tablet policji [X] -->
+    <div id="tablet" class="hidden">
+      <div class="tb-case"><div class="tb-screen">
+        <div class="tb-bar"><b class="tb-os" translate="no">ISPD Dispatch</b><nav id="tbTabs"></nav><span class="tb-time"><span>Do końca rundy</span> <b data-live="clock"></b></span><button id="tbTheme" data-a="theme" title="Dzień albo noc" aria-label="Dzień albo noc"></button><button class="tb-close" data-a="close" title="Zamknij [X]" aria-label="Zamknij"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+        <div class="tb-body">
+          <div id="tbMain"></div>
+          <div class="tb-right"><div class="tb-map"><canvas id="tbMap"></canvas><button data-a="whole" class="tb-whole">Cała wyspa</button></div><div id="tbUnits"></div></div>
+        </div>
+      </div></div>
     </div>
 
     <!-- Kaucja -->

@@ -35,12 +35,14 @@ import * as crews from './systems/crews.js'; // v48
 import * as npcPolice from './systems/npcPolice.js';
 import * as heat from './systems/heat.js'; // v69
 import * as squads from './systems/squads.js'; // v74: ekipy z laptopa
+import * as dispatch from './systems/dispatch.js'; // v92: tablet policji i blokada wyjazdu
 import * as guard from './systems/moveGuard.js'; // v88: wiarygodność ruchu
 import { cleanMsg } from './guard.js';
 import { PALLET_SPEED } from '../shared/rotex.js';
 import { HAUL_SPEED, inHome } from '../shared/kombajn.js';
 import { slowK } from '../shared/slowmo.js';
 import { rainAt } from '../shared/weather.js';
+import { holdSec } from '../shared/dispatch.js';
 
 // v34: czego nie robi się sparaliżowanym (taser). Ruch, jazdę i strzelanie blokują osobne sprawdzenia.
 const STUN_BLOCKED = new Set(['interact', 'door', 'enter', 'drop', 'pickup', 'deposit', 'withdraw', 'claimGear', 'issue', 'buyItem', 'buyWeapon', 'buyAmmo',
@@ -91,6 +93,7 @@ export class Game {
     // referencje między systemami (unikamy cyklicznych importów)
     this._vehicles = vehicles; this._combat = combat; this._heists = heists; this._arrests = arrests; this._inventory = inventory; this._mission = mission; this._jeweler = jeweler; this._economy = economy; this._rotex = rotex; this._kombajn = kombajn; this._npcPolice = npcPolice; this._squads = squads;
     squads.init(this);
+    dispatch.init(this);
     if (this.cfg.crews) crews.init(this);
     roadside.init(this);
     boats.init(this); // v55: łódki dla każdego
@@ -208,6 +211,7 @@ export class Game {
       case 'kombajn': if (msg.a === 'door' && this.map.home && inHome(this.map.home, p.x, p.z)) return kombajn.handle(this, p, msg); // v48: wyjść z domku można zawsze
         return job('kombajn', () => kombajn.handle(this, p, msg), msg.a === 'accept'); // v44
       case 'sq': return squads.handle(this, p, msg); // v74: laptop złodziei
+      case 'dp': return dispatch.handle(this, p, msg); // v92: tablet policji
       case 'jw': return msg.a === 'take' ? jeweler.collect(this, p) : jeweler.use(this, p); // v20: schody / winda, v42: zbieranie z rozbitej gabloty
       case 'pawn': return jeweler.sell(this, p); // v42: sprzedaż biżuterii w lombardzie
       case 'cctv': return cctv.watch(this, p, msg.i); // v45: monitoring miejski w komendzie
@@ -339,6 +343,7 @@ export class Game {
     crews.step(this, 'kombajn', () => kombajn.update(this, now, dt));
     crews.step(this, 'rotex', () => rotex.update(this, now));
     squads.update(this, now, dt);
+    dispatch.update(this);
     npcPolice.update(this, now, slow);
     roadside.update(this, now);
     this.updateWeather();
@@ -473,6 +478,7 @@ export class Game {
   }
   notifyTeam(team, ev) {
     if (this.cfg.crews && team === TEAMS.POLICE) npcPolice.onReport(this, ev); // v48: zgłoszenia odbiera policja NPC
+    else if (team === TEAMS.POLICE) dispatch.onEvent(this, ev); // v92: lista zgłoszeń w tablecie
     this.notify((p) => p.team === team && (team !== TEAMS.THIEVES || this.side == null || p.crew === this.side), ev);
   }
   notifyAll(ev) { this.notify(() => true, ev); }
@@ -514,6 +520,13 @@ export class Game {
   enemyBaseAccess(p) { return this.foreignBases(p).map((b) => (this.canEnterBase(p, b) ? 1 : 0)); }
   // Ruch do obcej bazy bez pozwolenia jest cofany (jak ściana na granicy bazy).
   enforceBases(p, prev) {
+    if (prev && dispatch.blocks(this, p, prev)) { // v92: policja nie wyjeżdża przed czasem
+      const veh = p.vehicleId ? this.vehicles.get(p.vehicleId) : null;
+      if (veh) Object.assign(veh, { x: prev.x, z: prev.z, speed: 0 });
+      this.teleport(p, prev.x, null, prev.z, p.yaw);
+      if (!(p.baseWarnAt > this.now - 3)) { p.baseWarnAt = this.now; this.notifyPlayer(p, { kind: 'error', text: dispatch.holdText(this) }); }
+      return;
+    }
     const b = this.foreignBaseAt(p, p.x, p.z);
     if (!b || this.canEnterBase(p, b)) return;
     if (prev && !this.foreignBaseAt(p, prev.x, prev.z)) {
@@ -631,6 +644,7 @@ export class Game {
         eb: this.enemyBaseAccess(p), ms: rival.mission >= 0 ? { st: 0, cd: 0 } : mission.snapshot(this, p), vm: rival.volcano >= 0 ? { cd: 0 } : volcano.snapshot(this, p), rx: rival.rotex >= 0 ? { cd: 0 } : rotex.snapshot(this, p), kb: rival.kombajn >= 0 ? {} : kombajn.snapshot(this, p), mb: this.cfg.crews ? rival : undefined, lt: lysy.copCanClaim(this, p) ? 1 : undefined,
         disc: p.team === TEAMS.THIEVES && this.discounts[p.crew ?? 0] ? this.discounts[p.crew ?? 0] : undefined,
         sq: squads.snapshot(this, p), so: squads.outLeft(this, p), // v74: moja ekipa, zaproszenia, zajęte zlecenia; sekundy na powrót do koła
+        dp: dispatch.snapshot(this, p), // v92: tablet policji
         ht: this.cfg.crews && p.team === TEAMS.THIEVES ? r2(p.heat) : undefined, // v69: obława – mój pasek (tylko tryb 2)
         seq: p.tpSeq, salaryIn: p.team === TEAMS.POLICE ? Math.max(0, Math.ceil(this.nextSalaryAt - this.now)) : undefined,
         bail: p.team === TEAMS.THIEVES ? team.filter((q) => q.state === 'jailed').map((q) => ({ id: q.id, name: q.name, amount: arrests.bailAmount(this, q), left: q.jailUntil ? Math.max(0, Math.ceil(q.jailUntil - this.now)) : -1 })) : undefined,
@@ -670,6 +684,7 @@ export class Game {
     const c = this.cfg;
     return {
       gid: this.gid, endSlowSec: c.endSlowSec, half: c.half || null, crews: c.crews || 0, roundDurationSec: c.roundDurationSec, rainEverySec: c.rainEverySec, rainDurationSec: c.rainDurationSec, lootThreshold: c.lootThreshold, heistDurationSec: c.heistDurationSec,
+      policeStartSec: holdSec(c), // v92
       cameraSpeedLimitKmh: c.cameraSpeedLimitKmh, allowMoneyTransfer: c.allowMoneyTransfer,
       cuffRange: c.cuffRange, taserStunSec: c.taserStunSec, policeSalary: c.policeSalary, policeSalaryIntervalSec: c.policeSalaryIntervalSec, cuffHpThreshold: c.cuffHpThreshold, bailShare: c.bailShare, bailMin: c.bailMin, bailOfThreshold: c.bailOfThreshold, jailUnlimited: c.jailUnlimited,
       arrestCashShare: c.arrestCashShare, killCashShare: c.killCashShare, safeRadius: c.safeRadius, npcRadius: c.npcRadius,
@@ -693,7 +708,7 @@ export const VEHICLE_SEND_RANGE = 700;
 // v50: miejsca zostają na swoich numerach (pusty fotel = null), bez pustych na końcu
 const trimSeats = (o) => { let n = o.length; while (n && !o[n - 1]) n--; return o.slice(0, n); };
 const DELTA_TOP = ['gi', 'cd', 'h', 'bo', 'vm', 'jw', 'rb', 'kb', 'bk'];
-const DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb', 'sq'];
+const DELTA_ME = ['garage', 'tune', 'own', 'inv', 'eb', 'ms', 'vm', 'bail', 'disc', 'mb', 'sq', 'dp'];
 function omitSame(obj, k, last) {
   const j = JSON.stringify(obj[k]) ?? 'u';
   if (last[k] === j) { delete obj[k]; return; }
