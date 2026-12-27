@@ -108,6 +108,8 @@ export function stride(v, cr = 0) {
 }
 
 const SMALL = V().set(0, 0.17, 0.57), SMALL_AIM = V().set(0, 0.25, 0.57); // lekka broń – położenie względem klatki: obie ręce wyciągnięte przed siebie, broń na środku
+// pierwsza osoba: broń względem oczu (x – w prawo ujemne, y – w dół, z – do przodu); [długa, lekka], biodro i celowanie
+export const EYE = V().set(0, 0.07, 0.11), EYE_GUN = [[V().set(-0.13, -0.24, 0.3), V().set(0, -0.15, 0.27)], [V().set(-0.09, -0.2, 0.44), V().set(0, -0.11, 0.44)]], _eg = V();
 const GUN_POLE = { L: V().set(0.35, -0.7, 0), R: V().set(-0.45, -0.6, -0.1) }, SHOULDER = V().set(0, 0.12, 0.02);
 const _W = V(), _Wq = Q(), _belt = V(), _gp = V(), _gq = Q();
 const foot = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0 }, _R = Q(), _u1 = Q(), _u2 = Q(), _u3 = Q(), _pole = V(), _t = V();
@@ -120,7 +122,7 @@ export function solveGait(S, G, dt, a, hold, yaw) {
   G.vx = damp(G.vx, Math.sin(tr) * sp, 13, dt); G.vz = damp(G.vz, Math.cos(tr) * sp, 13, dt);
   const v = Math.hypot(G.vx, G.vz), move = sstep(0.15, 0.9, v), dy = G.yaw == null || yaw == null ? 0 : wrap(yaw - G.yaw); G.yaw = yaw;
   if (dt > 0) { G.turnV = damp(G.turnV, clamp(dy / dt, -8, 8), 8, dt); G.ax = damp(G.ax, clamp((G.vx - ox) / dt, -30, 30) + G.vz * G.turnV, 7, dt); G.az = damp(G.az, clamp((G.vz - oz) / dt, -30, 30), 7, dt); }
-  G.cr = damp(G.cr, a.crouch ? 1 : 0, 10, dt); G.gun = damp(G.gun, hold && a.gun ? 1 : 0, 12, dt); G.carry = damp(G.carry, a.carry ? 1 : 0, 9, dt);
+  G.cr = damp(G.cr, a.crouch ? 1 : 0, 10, dt); G.gun = damp(G.gun, hold && a.gun ? 1 : 0, 12, dt); G.carry = damp(G.carry, a.carry ? 1 : 0, 9, dt); G.eyes = damp(G.eyes || 0, a.eyes ? 1 : 0, 14, dt);
   const cr = G.cr, gun = G.gun, st = stride(v, cr), run = st.run, sprint = sstep(5.8, 8.3, v) * run;
   // --- skok i lądowanie
   if (a.air) { G.airT += dt; } else if (G.airT > 0) { if (G.airT > 0.15) { G.ld = 0; G.ldK = Math.min(1, 0.4 + G.airT * 0.5); } G.airT = 0; }
@@ -149,7 +151,7 @@ export function solveGait(S, G, dt, a, hold, yaw) {
   // --- tułów. Wszystkie kąty podane względem modelu, więc klatka i głowa nie dziedziczą skrętu bioder
   const p = G.ph, mid = p - st.duty / 2, side = Math.cos(TAU * mid) * move * (1 - air), bob = Math.cos(2 * TAU * mid) * move * (1 - air), reach = Math.cos(TAU * p) * move * (1 - air) * (along >= 0 ? 1 : -1);
   const br = Math.sin(G.t * 1.75), idle = (1 - move) * (1 - air), shift = Math.sin(G.t * 0.62) * idle * (1 - 0.6 * gun) * (1 - cr);
-  const pitchTo = clamp(a.pitch || 0, -0.9, 0.9) * gun; G.pitch = damp(G.pitch, pitchTo, 25, dt);
+  const pitchTo = clamp(a.pitch || 0, a.eyes ? -1.35 : -0.9, a.eyes ? 1.35 : 0.9) * gun; G.pitch = damp(G.pitch, pitchTo, 25, dt);
   const lean = (lerp(0.025, 0.09, run) + 0.1 * sprint) * move * dz + clamp(G.az * 0.011, -0.13, 0.13) * (1 - air), bank = clamp(-G.ax * 0.009, -0.13, 0.13) * (1 - air) - dx * 0.05 * run;
   const rec = a.recoil || 0, mel = a.melee > 0 ? 1 - a.melee : -1, hit = mel < 0 ? 0 : mel < 0.3 ? -mel / 0.3 : mel < 0.62 ? lerp(-1, 1, (mel - 0.3) / 0.32) : (1 - mel) / 0.38;
   const ouch = Math.sin(PI * Math.sqrt(clamp(a.hurt || 0, 0, 1))); // v70: trafiony kuli się na chwilę
@@ -204,7 +206,7 @@ export function solveGait(S, G, dt, a, hold, yaw) {
   // --- ręce: swobodny wymach (przeciwny do nogi) i/lub chwyt broni
   const rl = a.reload >= 0 ? clamp(a.reload, 0, 1) : -1, rk = rl < 0 ? 0 : sstep(0, 0.16, rl) * (1 - sstep(0.86, 1, rl)); // v70: przeładowanie
   G.hot = rec > 0.05 || a.aim ? 0.9 : Math.max(0, G.hot - dt);
-  G.low = damp(G.low, G.hot > 0 || a.aim || rl >= 0 ? 0 : a.small ? 0.05 + 0.3 * sprint : lerp(0.34, 0.62, sprint) * (1 - 0.6 * cr), G.hot > 0 ? 22 : 5, dt); // broń opuszczona, dopóki nie strzela / nie celuje
+  G.low = damp(G.low, G.hot > 0 || a.aim || a.eyes || rl >= 0 ? 0 : a.small ? 0.05 + 0.3 * sprint : lerp(0.34, 0.62, sprint) * (1 - 0.6 * cr), G.hot > 0 ? 22 : 5, dt); // broń opuszczona, dopóki nie strzela / nie celuje
   G.up = damp(G.up, a.aim && rl < 0 ? 1 : 0, 14, dt); // celowanie: broń wyżej, bliżej oka
   // v64: po ciosie prawa ręka spokojnie wraca do wymachu; od razu wracała do przodu i przy chodzeniu wyglądało to na drugi cios
   G.mel = a.melee > 0 ? 1 : Math.max(0, (G.mel || 0) - dt / 0.7);
@@ -214,8 +216,13 @@ export function solveGait(S, G, dt, a, hold, yaw) {
     const sm = a.small ? 1 : 0; eul(_Wq, G.pitch + G.low - (0.07 + 0.09 * sm) * rec - 0.3 * rk, G.low * 0.5 * (1 - sm) + 0.25 * rk, 0.45 * rk);
     if (sm) _W.copy(SMALL).lerp(SMALL_AIM, G.up); else _W.copy(hold.W).add(_a.set(0.05, 0.06 + 0.06 * G.up, 0));
     _W.z -= rk * (sm ? 0.2 : 0.05); _W.y -= rk * 0.06 * sm; _W.sub(SHOULDER).applyQuaternion(eul(_R, G.pitch + G.low, G.low * 0.5 * (1 - sm), 0)).add(SHOULDER).add(P[CHEST]);
+    if (G.eyes > 0.005) { // własna postać oglądana jej oczami: broń w polu widzenia, a nie przy biodrze
+      const E = EYE_GUN[sm]; _eg.copy(E[0]).lerp(E[1], G.up).add(EYE); _eg.y -= 0.05 * rk; _eg.z -= 0.04 * sprint;
+      _W.lerp(_eg.applyQuaternion(eul(_R, G.pitch, 0, 0)).add(P[HEAD]), G.eyes);
+    }
     _W.z -= (0.035 + 0.025 * sm) * rec; _W.y += 0.006 * bob + 0.003 * br;
   }
+  G.tool = damp(G.tool || 0, a.eyes && a.tool ? 1 : 0, 12, dt);
   for (const s of SIDES) {
     const k = s === 'L' ? 1 : -1, i = ARM[s], gun = G.gun; joint(i);
     if (gun < 0.995) {
@@ -225,6 +232,9 @@ export function solveGait(S, G, dt, a, hold, yaw) {
       const lead = (p < 0.5) === (s === 'R'), m = Math.min(1, v / 4);
       sw = lerp(sw, lerp(-0.35, lead ? 0.55 : -0.95, m) + fl * 0.6, air); el = lerp(el, -0.75, air); out = lerp(out, 0.42 + 0.35 * Math.abs(fl), air) + 0.3 * land;
       sw = lerp(sw, -0.62 + 0.04 * c * move, G.carry); el = lerp(el, -0.85, G.carry); out = lerp(out, 0.02, G.carry);
+      if (k < 0 && G.tool > 0.005) { // pierwsza osoba: łom albo pałka w uniesionej ręce; cios – zamach w górę i w dół
+        const up = Math.max(0, -hit), dn = Math.max(0, hit), tp = clamp(a.pitch || 0, -1, 1); sw = lerp(sw, -0.68 + tp * 0.8 + 0.05 * c * move - 0.8 * up - 0.75 * dn, G.tool); el = lerp(el, -0.95 - 0.5 * up + 0.85 * dn, G.tool); out = lerp(out, 0.14 - 0.2 * dn, G.tool);
+      }
       D[i].copy(_u1).multiply(eul(_u2, 0, 0, k * out)).multiply(eul(_u3, sw, 0, 0));
       D[i + 1].copy(D[i]).multiply(eul(_u3, el, 0, 0)).multiply(eul(_u2, 0, 0, -k * lerp(0.05, 0.3, run * move)));
       D[i + 2].copy(D[i + 1]).multiply(eul(_u3, -0.08 + 0.12 * c * move, 0, 0)).multiply(S.al[i + 1]); D[i + 1].multiply(S.al[i + 1]); D[i].multiply(S.al[i]);

@@ -9,6 +9,7 @@ import { QUALITY, QUALITY_PL, getQuality, getQualityMode, setQualityMode, setAut
 import { ServerClock, Track, INTERP_DELAY } from './interp.js';
 import { settings } from './settings.js';
 import { openSettings, settingsOpen, setQualityHook } from './settingsUI.js';
+import { FirstPerson, PITCH, seesFirst } from './firstPerson.js';
 import { setMusicMood } from './music.js';
 import { generateMap, resolveCircle, inBase, heightAt, groundAt, terrainAt, collidersInBox, baseAt, isOnRoad, basesOf, deckAt, baseDoorNear } from '/shared/map.js';
 import { waveHeight, hullOnWave } from '/shared/waves.js';
@@ -99,7 +100,7 @@ export class GameClient {
     this.snap = null;
     // kamera startowa: patrzymy w stronę bramy własnej bazy (poprawiane po pierwszym snapshocie dla kryjówki złodzieja)
     this.ownBase = this.crew != null ? this.map.thiefBases[CREWS[this.crew].base] : null; // v48: jedyna baza mojej ekipy
-    this.camYaw = (this.ownBase || this.map.bases[this.team]).facing; this.camPitch = 0.25; this.camInit = false;
+    this.camYaw = (this.ownBase || this.map.bases[this.team]).facing; this.camPitch = 0.25; this.camInit = false; this.fp = new FirstPerson();
     this.groundObjs = new Map();
     this.keys = new Set(); this.mouseDown = false;
     this.lastSend = 0; this.lastShotT = -9; this.reloadingUntil = 0; this.localMag = null;
@@ -664,7 +665,7 @@ export class GameClient {
     $('missionClose').onclick = $('missionCancel').onclick = () => this.closeMission();
     // v14: menu gry (Esc) – powrót, ustawienia, klawisze
     $('pmResume').onclick = () => { sfx.initAudio(); this.freeLook = true; this.requestLock(); };
-    $('pmSettings').onclick = () => openSettings('audio');
+    $('pmSettings').onclick = () => openSettings('game');
     $('pmKeys').onclick = () => openSettings('keys');
     setQualityHook((q) => this.onGfxChange(q));
     $('missionModal').onclick = (e) => { if (e.target.id === 'missionModal') this.closeMission(); };
@@ -675,7 +676,7 @@ export class GameClient {
         const st = settings();
         const sens = (this.camera.fov / (st.fov || 70)) * (st.sens || 1); // przy przybliżeniu mysz jest proporcjonalnie wolniejsza
         this.camYaw -= e.movementX * 0.0025 * sens;
-        this.camPitch = Math.max(-0.6, Math.min(1.2, this.camPitch + e.movementY * 0.0022 * sens * (st.invertY ? -1 : 1)));
+        const [lo, hi] = this.fpOn ? PITCH.first : PITCH.third; this.camPitch = Math.max(lo, Math.min(hi, this.camPitch + e.movementY * 0.0022 * sens * (st.invertY ? -1 : 1)));
         this.lastMouseMove = this.gameSec();
       },
       // v71: przyciski myszy działają jak klawisze; boczne także przy wolnym kursorze (np. zamknięcie mapy), bez „wstecz” w przeglądarce
@@ -1046,7 +1047,7 @@ export class GameClient {
     this.net.send({ t: 'shoot', ox: o.x, oy: o.y, oz: o.z, dx: d.x, dy: d.y, dz: d.z, ads: this.zoom > 0.6 ? 1 : 0, vt: this.viewT ?? undefined }); // vt (v67): z jakiej chwili są postacie na ekranie
     if (!w.melee) { // odrzut: kamera lekko podskakuje (mniej przy celowaniu)
       const kick = Math.min(0.05, 0.006 + w.damage * 0.0004) * (this.zoom > 0.6 ? 0.5 : 1);
-      this.camPitch = Math.max(-0.6, this.camPitch - kick); this.camYaw += (Math.random() - 0.5) * kick * 0.4;
+      this.camPitch = Math.max((this.fpOn ? PITCH.first : PITCH.third)[0], this.camPitch - kick); this.camYaw += (Math.random() - 0.5) * kick * 0.4;
     }
     if (myP) { if (w.melee) myP.melee = 1; else myP.recoil = 1; }
     sfx.playShot(w.id, 1);
@@ -1395,7 +1396,7 @@ export class GameClient {
         v.animAcc = 0;
       }
     }
-    this.boarding = null;
+    this.boarding = null; this.fpOn = this.firstNow(myP);
     for (const p of this.players.values()) {
       const isMe = p.id === this.myId;
       if (isMe && (meS.st === 'alive' || meS.st === 'jailed')) { p.x = this.me.x; p.y = this.me.y; p.z = this.me.z; p.yaw = this.me.yaw; }
@@ -1490,7 +1491,7 @@ export class GameClient {
       if (!inDark && isMe || (p.obj.visible && !inDark && p.animAcc >= animStep(Math.hypot(p.x - cam.x, p.z - cam.z)))) {
         animateCharacter(p.obj, p.animAcc, { climb, dance: bp ? null : dance, speed: bp?.swim || bp?.run || (veh || bp ? 0 : spd), recoil: p.recoil, reload: reloadPhase, melee: p.melee, downed: !!fall, fall, hurt, seated: (!!veh && !lean || !!bp) && (!bp || !!bp.sit), noAim: stn || inside || !!bp || !!p.tumble, tumble: p.tumble ? (now - p.tumble.t0) / p.tumble.dur : 0, tumbleDur: p.tumble?.dur,
           car: p.alight && !p.alight.ride && bp?.sit ? 'ride' : inside && (!bp || bp.sit) ? (seatI ? 'ride' : 'drive') : null, steer: isMe && !seatI && inside ? (this.local?.st ?? inp.steer ?? 0) : 0, recline: 0.12, low: inside ? seatLow(vdef, seatI) : p.alight && !p.alight.ride ? seatLow(p.alight.v.def, p.alight.seat) : 0,
-          driver: !!veh && veh.drv === p.id, crouch: crouch || !!bp?.crouch, roll: !veh && !bp && p.st === 'alive' ? this.rollOf(p, isMe, now) : null, air: air && !swim || !!bp?.air, turn: veh ? 0 : turn, fly: p.tumble ? 'tumble' : gl ? (hang ? 'hang' : 'para') : swim && p.st === 'alive' || bp?.swim ? 'swim' : null, jailed: p.st === 'jailed', pitch: isMe && this.aiming && !lean ? this.camPitch : 0, aim: isMe && this.aiming || lean, carry: !veh && (this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id)) });
+          driver: !!veh && veh.drv === p.id, crouch: crouch || !!bp?.crouch, roll: !veh && !bp && p.st === 'alive' ? this.rollOf(p, isMe, now) : null, air: air && !swim || !!bp?.air, turn: veh ? 0 : turn, fly: p.tumble ? 'tumble' : gl ? (hang ? 'hang' : 'para') : swim && p.st === 'alive' || bp?.swim ? 'swim' : null, jailed: p.st === 'jailed', pitch: isMe && (this.aiming || this.fpOn) && !lean ? this.camPitch : 0, eyes: isMe && this.fpOn, aim: isMe && this.aiming || lean, carry: !veh && (this.rotex.carrierIds().has(p.id) || this.kombajn.carrierIds().has(p.id)) });
         p.animAcc = 0;
       }
       if (stn && !veh) { p.obj.rotation.z = Math.sin(now * 40) * 0.05; p.obj.rotation.x = 0.25; }
@@ -1889,6 +1890,9 @@ export class GameClient {
     return me.st === 'alive' && !!w && !w.melee && !this.driving && !this.shop.open && !this.inv.open && !this.laptop.open;
   }
 
+  // Ustawienie „Widok”: czy w tej chwili patrzymy oczami postaci (tylko pieszo, w pojazdach zawsze trzecia osoba)
+  firstNow(p) { return !!p && !this.cctv.on && seesFirst(settings().view, { st: this.snap.me.st, vehicle: this.myVehicle || p.v, board: p.board, alight: p.alight, tumble: p.tumble, bail: this.bail, glide: this.me.glide, dance: this.dancing }); }
+
   updateCamera(dt = 0.016) {
     const v = this.myVehicle;
     let distC = 5.2, h = 1.65, shoulder = 0.7;
@@ -1918,7 +1922,7 @@ export class GameClient {
       const y0 = this.camY ?? this.me.y;
       this.camY = Math.max(this.me.y - 0.9, Math.min(this.me.y + 0.9, y0 + (this.me.y - y0) * (1 - Math.exp(-9 * dt))));
     } else this.camY = null;
-    const swell = !v && isSwimming(this.map, this.me) ? this.seaY(this.me.x, this.me.z) : v && !this.driving && v.def.kind === 'boat' ? v.lift || 0 : 0; // v50: kamera na fali
+    const swimming = !v && isSwimming(this.map, this.me), swell = swimming ? this.seaY(this.me.x, this.me.z) : v && !this.driving && v.def.kind === 'boat' ? v.lift || 0 : 0; // v50: kamera na fali
     const target = _t.set(this.me.x, (this.camY ?? this.me.y) + h + swell, this.me.z);
     if (!v && shoulder > 0.01) shoulder = shoulderRoom(this.cameraBoxes(target, { x: target.x + right.x * shoulder, z: target.z + right.z * shoulder }), [target.x, target.y, target.z], [right.x, 0, right.z], shoulder);
     target.addScaledVector(right, shoulder);
@@ -1947,6 +1951,17 @@ export class GameClient {
     if (pos.y < gy) pos.y = gy;
     if (pos.y < 1.6 && this.me.y < 3 && heightAt(this.map, pos.x, pos.z) < 0.3) pos.y = Math.max(pos.y, 0.45 + this.seaY(pos.x, pos.z)); // v46: kamera nie zanurza się pod taflę
     if (this.shake > 0.01) { const k = this.shake * 0.35; pos.x += (Math.random() - 0.5) * k; pos.y += (Math.random() - 0.5) * k; pos.z += (Math.random() - 0.5) * k; }
+    const myP = this.players.get(this.myId), fk = this.fp.step(this.fpOn, dt); // widok z pierwszej osoby: płynne przejście kamery do oczu i z powrotem
+    if (fk > 0 && myP) {
+      const eye = this.fp.eye(_s3, myP.obj, this.camYaw, this.camPitch, settings().bob, dt, (a, b) => this.cameraBoxes(a, b));
+      if (swimming) eye.y = Math.max(eye.y, this.me.y + swell + 0.4);
+      if (this.shake > 0.01) { const k = this.shake * 0.12; eye.x += (Math.random() - 0.5) * k; eye.y += (Math.random() - 0.5) * k; eye.z += (Math.random() - 0.5) * k; }
+      pos.lerp(eye, fk);
+    }
+    if (!this.fpOn && this.camPitch < PITCH.third[0]) this.camPitch += (PITCH.third[0] - this.camPitch) * Math.min(1, dt * 12); // w trzeciej osobie kamera nie wchodzi pod ziemię
+    else if (!this.fpOn && this.camPitch > PITCH.third[1]) this.camPitch = PITCH.third[1];
+    this.fp.hideHead(pos);
+    if (myP?.obj.userData.model && fk > 0.5 && scope && this.zoom > 0.5) myP.obj.userData.model.visible = false; // luneta: broń nie zasłania obrazu
     this.camera.position.copy(pos);
     this.camera.lookAt(pos.add(f));
   }

@@ -126,7 +126,7 @@ const toggleSettings = (tab) => { if (settingsOpen() && (tab === 'keys') === (do
 $('joinOpen').onclick = () => toggleBox('join');
 $('createBtn').onclick = () => toggleBox('create');
 for (const id of ['joinClose', 'createClose']) $(id).onclick = () => openBox(null);
-for (const id of ['menuSettings', 'lobbySettings']) $(id).onclick = () => toggleSettings('audio');
+for (const id of ['menuSettings', 'lobbySettings']) $(id).onclick = () => toggleSettings('game');
 for (const id of ['menuKeys', 'lobbyKeys']) $(id).onclick = () => toggleSettings('keys');
 document.addEventListener('keydown', (e) => { if (e.code === 'Escape' && !settingsOpen()) openBox(null); });
 $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
