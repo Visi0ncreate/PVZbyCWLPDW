@@ -57,10 +57,19 @@ function voiceHtml(s) {
     (ready ? '<div class="set-row"><span class="set-label">Powiedz coś</span><div class="set-meter"><i id="voiceMeter"></i></div></div>' : '') +
     SLIDERS.voice.map(slider).join('') +
     `<p class="muted set-note">${s.voiceMode === 'open' ? 'Mikrofon nadaje cały czas na wybranym kanale. Klawisz przełącza kanał, dopóki go trzymasz: ' : 'Przytrzymaj i mów: '}<kbd>‹voiceTeam›</kbd> drużyna, z każdej odległości · <kbd>‹voiceNear›</kbd> wszyscy w pobliżu, także przeciwnicy.</p>` +
-    '<p class="muted set-note" id="voiceStatus"></p>';
+    '<p class="muted set-note" id="voiceStatus"></p><div id="voicePeople"></div>';
 }
 const inBody = (id) => $('setBody').querySelector('#' + id);
-function voiceStatus() { const el = inBody('voiceStatus'); if (el) el.textContent = voice.statusText(); }
+function voiceStatus() { const el = inBody('voiceStatus'); if (el) el.textContent = voice.statusText(); people(); }
+// Gracze z włączonym głosem: każdego można wyciszyć tylko u siebie
+let peopleKey = '';
+function people() {
+  const el = inBody('voicePeople'); if (!el) return;
+  const list = voice.others(), key = JSON.stringify(list.map((p) => [p.id, p.name, voice.silenced.has(p.id)]));
+  if (key === peopleKey && el.childElementCount === list.length) return; peopleKey = key;
+  el.innerHTML = list.map((p) => { const off = voice.silenced.has(p.id); return `<div class="set-row"><span class="set-label" translate="no">${escAttr(p.name)}</span><div class="set-btns"><button class="btn small ${off ? '' : 'ghost'}" data-hush="${p.id}">${off ? 'Włącz głos gracza' : 'Wycisz gracza'}</button></div></div>`; }).join('');
+  for (const b of el.querySelectorAll('[data-hush]')) b.onclick = () => { voice.silence(b.dataset.hush, !voice.silenced.has(b.dataset.hush)); people(); };
+}
 let meterTimer = null;
 function bindVoice() {
   const mic = inBody('voiceMic'), allow = inBody('voiceAllow');

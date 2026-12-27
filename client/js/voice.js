@@ -1,8 +1,10 @@
-// Czat głosowy. Dźwięk idzie bezpośrednio między przeglądarkami (WebRTC, każdy z każdym); serwer gry tylko pomaga się połączyć.
+// Czat głosowy. W prywatnych lobby dźwięk idzie bezpośrednio między przeglądarkami (WebRTC, każdy z każdym), a serwer gry tylko
+// pomaga się połączyć. W publicznych idzie przez serwer (voiceRelay.js), żeby obcy nie poznali swoich adresów IP.
 // O tym, kto dostaje głos, decyduje nadawca: przeciwnik nie dostaje rozmów drużyny, a daleki gracz kanału „W pobliżu”.
 import { settings, onSettings } from './settings.js';
 import { actionsOf, mouseKey, capturing } from './keys.js';
 import { audioCtx } from './audio.js';
+import { Uplink, Downlink, canSpeak } from './voiceRelay.js';
 import { teamHears, nearGain, VOICE_RANGE } from '/shared/voice.js';
 
 const KEYS = { voiceTeam: 'team', voiceNear: 'near' }; // czynności z keys.js
@@ -23,7 +25,9 @@ const newId = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b
 
 class Voice {
   constructor() {
-    this.sid = newId(); this.ice = [];
+    this.sid = newId(); this.ice = []; this.relay = false;
+    this.silenced = new Set(); // id graczy wyciszonych tylko u mnie
+    this.up = new Uplink((b) => this.net.sendAudio(b));
     this.peers = new Map();  // id gracza -> { id, sid, n, pc, sender, audio, track, ch, sp, … }
     this.held = [];          // wciśnięte klawisze mówienia, ostatni wygrywa
     this.tail = null;        // { ch, until }
@@ -48,7 +52,6 @@ class Voice {
 
   // ---------------- lobby i ustawienia
   get lobby() { return this.app.lobby; }
-  get muted() { return !!this.lobby?.mute; } // publiczne lobby na serwerze bez TURN (server/voice.js)
   playerOf(id) { return this.lobby?.players.find((p) => p.id === id); }
   onWelcome(m) { this.ice = m.ice || []; this.relay = !!m.relay; this.net.send({ t: 'voice', sid: this.on ? this.sid : null }); }
   onSettings() {
@@ -71,10 +74,10 @@ class Voice {
       if (this.peers.has(id)) continue;
       const p = { id, sid, n: 0, tries: 0, pc: null, ch: null, sp: 0, track: null, q: Promise.resolve() };
       this.peers.set(id, p);
-      if (this.offers(p)) this.dial(p);
+      if (this.relay) { p.rx = new Downlink(); p.ok = true; } else if (this.offers(p)) this.dial(p);
     }
     if (joined && this.micState === 'off') this.openMic();
-    if (!this.on || ((!this.lobby || this.muted) && !this.testing)) this.closeMic();
+    if (!this.on || (!this.lobby && !this.testing)) this.closeMic();
     this.sent = ''; // drużyny albo skład mogły się zmienić – powtórz, kto na czym nadaje
     this.tick(); this.onChange?.(false);
   }
@@ -113,7 +116,7 @@ class Voice {
   // Podgląd mikrofonu w ustawieniach, także poza lobby; zamknięcie okna w menu głównym wyłącza mikrofon
   testMic(on) {
     if (on) { this.testing = true; if (this.micState !== 'on') this.openMic(); return; }
-    if (this.testing && (!this.lobby || this.muted)) { this.testing = false; this.closeMic(); }
+    if (this.testing && !this.lobby) { this.testing = false; this.closeMic(); }
     this.testing = false;
   }
   async listMics() {
@@ -152,8 +155,8 @@ class Voice {
     }
     const el = e.target, typing = el?.tagName === 'SELECT' || el?.tagName === 'TEXTAREA' || (el?.tagName === 'INPUT' && el.type !== 'range' && el.type !== 'checkbox');
     if (e.repeat || typing || !this.on || !this.lobby) return;
-    if (this.muted) {
-      if (performance.now() - (this.mutedAt ?? -1e9) > 10000) { this.mutedAt = performance.now(); this.toast('W publicznych lobby czat głosowy jest wyłączony. Możesz pisać na czacie.', 5000); }
+    if (this.relay && !canSpeak()) {
+      if (performance.now() - (this.oldAt ?? -1e9) > 10000) { this.oldAt = performance.now(); this.toast('Ta przeglądarka nie obsługuje rozmów w publicznych lobby. Zaktualizuj ją albo użyj Chrome.', 6000); }
       return;
     }
     if (this.micState !== 'on') { // po odmowie pytamy ponownie dopiero, gdy ktoś naprawdę chce mówić
@@ -164,7 +167,7 @@ class Voice {
     this.tick();
   }
   channel(now) {
-    if (!this.on || !this.lobby || this.muted || !this.track) return null;
+    if (!this.on || !this.lobby || !this.track) return null;
     if (this.held.length) return this.held.at(-1);
     if (this.tail && now < this.tail.until) return this.tail.ch;
     return settings().voiceMode === 'open' ? settings().voiceCh : null;
@@ -182,30 +185,43 @@ class Voice {
     const sp = !!ch && (this.held.length > 0 || settings().voiceMode === 'ptt' || now - this.loudAt < SPEAK_HOLD_MS);
     const st = `${ch}|${sp}`;
     if (st !== this.sent) { this.sent = st; if (this.peers.size) this.net.send({ t: 'vt', ch, sp: sp ? 1 : 0 }); }
+    let heard = false;
     for (const p of this.peers.values()) {
       const who = this.playerOf(p.id);
       const to = ch === 'team' ? teamHears(me, who, mode) : ch === 'near' ? this.dist(p.id) < VOICE_RANGE + 5 : false;
+      heard ||= to;
       const track = to ? this.track : null;
       if (p.sender && p.track !== track) { p.track = track; p.sender.replaceTrack(track).catch(() => {}); }
       p.gain = p.ch === 'team' ? (teamHears(who, me, mode) ? 1 : 0) : p.ch === 'near' ? nearGain(this.dist(p.id)) : 0;
+      if (this.silenced.has(p.id)) p.gain = 0;
+      if (p.ch || this.silenced.has(p.id)) p.rx?.setGain(p.gain * vol); // po puszczeniu klawisza niech dogra to, co już przyszło
       if (p.audio) p.audio.volume += (Math.min(1, p.gain * vol) - p.audio.volume) * (p.gain ? 0.6 : 1);
     }
+    if (this.relay) { this.up.live = heard && sp; this.up.keep = !!ch; this.up.tap(this.meterCtx, this.lobby && this.on ? this.src : null); }
+    else if (this.up.src) this.up.tap(null, null);
     this.drawHud(ch, sp);
   }
+  // Paczka głosu z serwera: 8 znaków id mówiącego i dźwięk
+  onAudio(buf) {
+    const p = this.peers.get(String.fromCharCode(...new Uint8Array(buf, 0, 8)));
+    if (this.relay) p?.rx?.push(audioCtx(), new Uint8Array(buf, 8));
+  }
+  others() { return this.on && this.lobby ? this.lobby.players.filter((p) => p.vc && p.id !== this.app.pid) : []; }
+  silence(id, on) { if (on) this.silenced.add(id); else this.silenced.delete(id); this.tick(); }
   onTalk(m) { const p = this.peers.get(m.from); if (p) { p.ch = m.ch; p.sp = m.sp; this.tick(); } }
 
   // ---------------- połączenia: dzwoni gracz z mniejszym id, drugi odbiera
   offers(p) { return this.app.pid < p.id; }
   signal(p, o) { this.net.send({ t: 'rtc', to: p.id, sid: p.sid, n: p.n, ...o }); }
   closePc(p) {
-    clearTimeout(p.timer);
+    clearTimeout(p.timer); p.rx?.close(); p.rx = null;
     if (p.pc) { p.pc.onicecandidate = p.pc.ontrack = p.pc.onconnectionstatechange = null; p.pc.close(); }
     if (p.audio) { p.audio.pause(); p.audio.srcObject = null; }
     p.pc = p.sender = p.audio = p.track = null; p.ok = false; p.cands = [];
   }
   newPc(p, n) {
     this.closePc(p); p.n = n;
-    const pc = p.pc = new RTCPeerConnection({ iceServers: this.ice, iceTransportPolicy: this.relay ? 'relay' : 'all' });
+    const pc = p.pc = new RTCPeerConnection({ iceServers: this.ice });
     pc.onicecandidate = (e) => { if (e.candidate?.candidate) this.signal(p, { c: e.candidate.toJSON() }); };
     pc.ontrack = (e) => {
       const a = p.audio = new Audio(); a.autoplay = true; a.volume = 0; a.srcObject = new MediaStream([e.track]);
@@ -240,7 +256,7 @@ class Voice {
   }
   onRtc(m) {
     const p = this.peers.get(m.from);
-    if (!p || p.sid !== m.sid) return;
+    if (!p || this.relay || p.sid !== m.sid) return;
     p.q = p.q.then(() => this.handleRtc(p, m)).catch((e) => console.warn('Czat głosowy: błąd połączenia', e)); // po kolei
   }
   async handleRtc(p, m) {
@@ -262,9 +278,9 @@ class Voice {
   // ---------------- co widać
   statusText() {
     if (!this.lobby) return 'Połączenia z graczami powstaną po wejściu do lobby.';
-    if (this.muted) return 'W publicznych lobby czat głosowy jest wyłączony, żeby obcy gracze nie poznali twojego adresu IP. Działa w prywatnych.';
     const n = this.peers.size, ok = [...this.peers.values()].filter((p) => p.ok).length;
     if (!n) return 'Nikt inny w lobby nie ma teraz włączonego czatu głosowego.';
+    if (this.relay) return `Połączono z graczami: ${n} z ${n}. W publicznym lobby głos idzie przez serwer gry, więc nikt nie pozna twojego adresu IP.`;
     return `Połączono z graczami: ${ok} z ${n}.${ok < n ? ' Jeśli liczba nie rośnie, sieć któregoś gracza (np. internet mobilny) blokuje bezpośrednie połączenie.' : ''}`;
   }
   drawHud(ch, sp) {

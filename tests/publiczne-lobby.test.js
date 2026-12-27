@@ -1,8 +1,7 @@
-// Publiczne lobby: lista w menu, samodzielny wybór strony, wyrzucanie i czat głosowy bez ujawniania adresów IP.
+// Publiczne lobby: lista w menu, samodzielny wybór strony i wyrzucanie. Głos: glos-publiczne-lobby.test.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LobbyManager } from '../server/lobby.js';
-import { setup, allowed } from '../server/voice.js';
 import { CONFIG } from '../shared/config.js';
 
 const conn = (ip = null) => { const c = { ctx: null, ip, out: [], send: (m) => c.out.push(m), close() {}, last: (t) => c.out.filter((m) => m.t === t).at(-1) }; return c; };
@@ -72,41 +71,4 @@ test('publiczne lobby: wyrzucony nie wraca, także po odświeżeniu strony', () 
   assert.equal(lobby.players.size, 2);
   m.handle(conn('1.1.1.9'), { t: 'join', code, name: 'Nowy' });
   assert.equal(lobby.players.size, 3);
-});
-
-test('publiczne lobby: bez TURN głos jest wyłączony, w prywatnym działa', () => {
-  const old = process.env.TURN_URL; delete process.env.TURN_URL;
-  try {
-    const { m, cs, me } = room(2);
-    m.handle(cs[1], { t: 'voice', sid: 'sid-0001' });
-    assert.equal(me(1).voice ?? null, null);
-    assert.equal(cs[0].last('lobby').mute, true);
-    assert.deepEqual(cs[0].last('welcome').ice, []);
-    const p = room(2, false);
-    p.m.handle(p.cs[1], { t: 'voice', sid: 'sid-0001' });
-    assert.equal(p.me(1).voice, 'sid-0001');
-    assert.equal(p.cs[0].last('lobby').mute, false);
-  } finally { if (old != null) process.env.TURN_URL = old; }
-});
-
-test('publiczne lobby: z TURN głos idzie tylko przez pośrednika, a serwer wycina prawdziwe adresy', () => {
-  const env = { TURN_URL: 'turn:a:3478' };
-  assert.ok(allowed({ pub: true }, env));
-  assert.deepEqual(setup({ pub: true }, env), { ice: [{ urls: ['turn:a:3478'], username: '', credential: '' }], relay: 1 });
-  const old = process.env.TURN_URL; process.env.TURN_URL = env.TURN_URL;
-  try {
-    const { m, cs, me } = room(2);
-    cs.forEach((c, i) => m.handle(c, { t: 'voice', sid: `sid-000${i}` }));
-    const to = { t: 'rtc', to: me(1).id, sid: 'sid-0001', n: 1 }, relay = 'candidate:1 1 udp 1 9.9.9.9 5000 typ relay raddr 8.8.8.8 rport 1234';
-    const rtc = () => cs[1].out.filter((x) => x.t === 'rtc');
-    m.handle(cs[0], { ...to, c: { candidate: 'candidate:1 1 udp 1 8.8.8.8 5000 typ srflx raddr 10.0.0.1 rport 1' } });
-    m.handle(cs[0], { ...to, c: { candidate: 'candidate:1 1 udp 1 10.0.0.1 5000 typ host' } });
-    assert.equal(rtc().length, 0);
-    m.handle(cs[0], { ...to, c: { candidate: relay } });
-    m.handle(cs[0], { ...to, d: { type: 'offer', sdp: `v=0\r\na=candidate:1 1 udp 1 8.8.8.8 5 typ host\r\na=${relay}\r\n` } });
-    assert.equal(rtc().length, 2);
-    assert.match(JSON.stringify(rtc()), /9\.9\.9\.9/);
-    assert.doesNotMatch(JSON.stringify(rtc()), /8\.8\.8\.8/);
-    assert.ok(rtc()[1].d.sdp.endsWith('\r\n'));
-  } finally { if (old == null) delete process.env.TURN_URL; else process.env.TURN_URL = old; }
 });

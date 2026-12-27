@@ -59,12 +59,18 @@ export class LobbyManager {
       case 'kick': return this.kick(lobby, me, msg.pid);
       case 'leave': return this.leave(conn);
       case 'chat': return this.chat(lobby, me, msg.text, !!msg.team);
-      case 'voice': return void (voice.join(me, voice.allowed(lobby) ? msg.sid : null) && this.broadcastLobby(lobby));
+      case 'voice': return void (voice.join(me, msg.sid) && this.broadcastLobby(lobby));
       case 'rtc': return voice.relay(lobby, me, msg);
       case 'vt': return voice.talk(lobby, me, msg);
       default:
         if (lobby.state === 'game' && lobby.game) lobby.game.handle(me.id, msg);
     }
+  }
+
+  // Ramka binarna = paczka głosu (publiczne lobby)
+  audio(conn, data) {
+    const lobby = conn.ctx && this.lobbies.get(conn.ctx.code), me = lobby?.players.get(conn.ctx.pid);
+    if (me) voice.audio(lobby, me, data);
   }
 
   create(conn, name, testCode = null, pub = false) {
@@ -401,7 +407,7 @@ export class LobbyManager {
 
   broadcastLobby(lobby) {
     const base = {
-      t: 'lobby', code: lobby.code, pub: lobby.pub, mute: !voice.allowed(lobby), test: lobby.test, hostId: lobby.hostId, state: lobby.state, settings: lobby.settings,
+      t: 'lobby', code: lobby.code, pub: lobby.pub, test: lobby.test, hostId: lobby.hostId, state: lobby.state, settings: lobby.settings,
       players: [...lobby.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, crew: p.crew, connected: p.connected, vc: p.voice || undefined })),
       errors: this.validate(lobby),
     };
