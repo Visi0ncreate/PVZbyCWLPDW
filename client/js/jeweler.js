@@ -6,7 +6,7 @@ import { buildFoldedGlider } from './gliders.js';
 import { dist, sameFloor } from '/shared/geom.js';
 import { deckAt } from '/shared/map.js';
 import * as JW from '/shared/jeweler.js';
-import { textSprite, placeSign } from './signs.js';
+import { textSprite } from './signs.js';
 import { box, bake } from './models.js';
 import * as sfx from './audio.js';
 import { jewelerRoom, caseBase, caseGlass, caseShards, caseLoot } from './interiorsHeist.js';
@@ -76,8 +76,6 @@ export class JewelerClient {
     // szyld nad drzwiami (południowa ściana)
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(SIGN.w, SIGN.h), new THREE.MeshBasicMaterial({ map: signTex() }));
     sign.position.set(J.x, J.y0 + JW.FH - 0.7, J.z + J.half + 0.4); g.add(sign);
-    const tag = placeSign('Jubiler „Diament”', { icon: 'jubiler', sub: 'DUŻY NAPAD · 1.–4. PIĘTRO', accent: '#ffd34d', scale: 3.4 });
-    tag.position.set(J.x, J.y0 + JW.FH + 2.8, J.z + J.half + 2); g.add(tag); this.tag = tag;
     // kiosk windy na dachu
     const L = J.lift, k = new THREE.Group();
     const kx0 = L.x - 3.15, kx1 = L.x + 0.4, kz0 = L.z + 1.2, kz1 = L.z + 3.15;
@@ -90,8 +88,6 @@ export class JewelerClient {
       const w = buildFoldedGlider(i); w.rotation.y = Math.PI / 2; w.position.set(kx0 - 1.2, J.roofY + 0.6 + i * 0.45, (kz0 + kz1) / 2); k.add(w);
     }
     g.add(bake(k));
-    const lt = textSprite('{winda} WINDA · {lotnia} LOTNIE', { size: 36, color: '#fde68a', bg: 'rgba(17,24,39,0.85)', scale: 0.7, world: true });
-    lt.position.set((kx0 + kx1) / 2, J.roofY + 4.4, (kz0 + kz1) / 2); g.add(lt);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.7 }));
     ring.position.set(L.x, J.roofY + 0.05, L.z); g.add(ring);
     this.root.add(g);
@@ -188,8 +184,6 @@ export class JewelerClient {
   update(dt, now) {
     if (!this.J) return;
     const g = this.g, eye = g.cctv.eye, f = JW.floorAt(this.J, eye.x, eye.z, eye.y); // v45: piętro, na które patrzę (także przez kamerę miejską)
-    const tg = this.tag, dx = eye.x - tg.position.x, wall = this.J.z + this.J.half, dz = eye.z - wall; // v72: tablica obraca się do kamery – im bardziej z boku, tym dalej od ściany, żeby jej nie ucinała
-    tg.position.z = wall + 0.8 + tg.scale.x / 2 * Math.abs(dx) / Math.max(1, Math.hypot(dx, dz));
     for (let k = 1; k < JW.FLOORS; k++) this.floors[k].visible = f === k;
     // v35: wystrój piętra powstaje, gdy ktoś podejdzie do wieży (po jednym na raz, żeby gra nie przycinała)
     const J = this.J, near = Math.max(Math.abs(eye.x - J.x), Math.abs(eye.z - J.z)) < J.half + 45, cam = g.camera.position, low = cam.y < J.y0 + 60;

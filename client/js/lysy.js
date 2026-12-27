@@ -240,11 +240,10 @@ export class LysyClient {
       poster.position.set(0, Y0 + H / 2, 0.02); root.add(poster);
       const glue = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); // błysk przy zawieszeniu
       glue.position.set(0, Y0 + H / 2, 0.04); root.add(glue);
-      const tag = textSprite(`Billboard · ${b.town}`, { size: 34, color: '#fde68a', scale: 0.5, world: true }); tag.position.set(0, Y0 + H + 1.6, 0); root.add(tag);
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 120, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false }));
       beam.position.set(0, Y0 + H + 2 + 60, 0); beam.visible = false; root.add(beam);
       g.scene.add(root);
-      this.boards.push({ b, root, poster, glue, beam, tag, on: -1, flash: 0 });
+      this.boards.push({ b, root, poster, glue, beam, on: -1, flash: 0 });
     }
   }
 
