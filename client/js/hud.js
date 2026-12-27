@@ -7,9 +7,10 @@ import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
 import { VEHICLE_BY_ID, KMH } from '/shared/vehicles.js';
 import { heightAt } from '/shared/map.js';
 import { weaponIcon, itemIcon } from './icons.js';
-import { pin, waypoint, MISSION_PIN } from './mapIcons.js';
+import { pin, waypoint, trackPins, MISSION_PIN } from './mapIcons.js';
 import { mapBase, SEA_COLOR } from './mapBase.js';
 import { BigMap } from './bigMap.js';
+import { MapRoute } from './mapRoute.js';
 import { settings, setSetting } from './settings.js';
 import { STAMINA } from '/shared/stamina.js';
 
@@ -41,6 +42,7 @@ export class Hud {
     this.mapAcc = 1;
     this.base = mapBase(game.map); // v51: teren, drogi i budynki mapy (kafelki)
     this.miniView = settings().miniView; // średnica minimapy w metrach
+    this.route = new MapRoute(game.map); // punkt kliknięty na dużej mapie i trasa do niego
     this.bigMap = new BigMap(this);
   }
 
@@ -81,8 +83,8 @@ export class Hud {
 
   // Rysuje mapę: minimapa okrągła, obracana zgodnie z kamerą (kierunek patrzenia = góra); duża mapa – całość, północ u góry.
   // Zwraca false, gdy część kafelków terenu jeszcze się rysuje.
-  drawMap(ctx, size, full) {
-    const g = this.g, m = g.map, me = g.me, V = full ? this.bigMap.view : null, dpr = full ? this.bigMap.dpr : 1;
+  drawMap(ctx, size, full, big = this.bigMap) { // big: skąd kadr dużej mapy (v92: także mapa w tablecie policji)
+    const g = this.g, m = g.map, me = g.me, V = full ? big.view : null, dpr = full ? big.dpr : 1;
     const HW = size / 2, HH = full ? ctx.canvas.height / 2 : HW, R = HW; // połowa płótna; R – promień minimapy
     const k = full ? dpr * Math.max(0.95, Math.min(1.3, V.h / 760)) : size / 220; // skala elementów (canvas minimapy ma 2× rozdzielczość)
     const s = full ? V.s * dpr : size / this.miniView;
@@ -101,6 +103,8 @@ export class Hud {
       ctx.globalAlpha = 0.22; ctx.fillStyle = col; ctx.fillRect(x, y, w, h);
       ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 2 * k; ctx.strokeRect(x, y, w, h);
     }
+    this.route.drawLine(ctx, P, k, s, me);
+    if (full) trackPins(this.bigMap.pins = []); // gdzie są pinezki – kliknięcie w pinezkę wybiera jej miejsce
     const now = this.g.gameSec();
     const team = g.team;
     const inView = (x, y) => (full ? Math.abs(x) < HW + 60 * k && Math.abs(y) < HH + 60 * k : Math.hypot(x, y) < R - 10 * k);
@@ -223,7 +227,7 @@ export class Hud {
         const y0 = P(0, VM.owner.z)[1], T = m.towns.find((t) => VM.owner.x > t.minX && VM.owner.x < t.maxX && VM.owner.z > t.minZ - 5 && VM.owner.z < t.maxZ), ly = T ? townY(T) : 0, half = 10 * k;
         const up = full && T && y0 - PIN * MISSION_PIN < ly + half && y0 > ly - half ? y0 - ly + half : 0;
         if (up) { ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -up); ctx.stroke(); dot(ctx, 0, 0, 3.5 * k, '#f59e0b', '#10151f'); }
-        ctx.translate(0, -up); pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: vc.st === 0 && !vm?.cd ? 1 : 0.55 });
+        ctx.translate(0, -up); pin(ctx, 'misja', PIN * MISSION_PIN, { alpha: vc.st === 0 && !vm?.cd ? 1 : 0.55, up });
       });
       if (vc && vc.st === 1 && ph) { const [mx, my] = P(vc.x, vc.z); if (inView(mx, my)) { ctx.strokeStyle = team === 'police' ? '#ef4444' : '#c084fc'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(mx, my, (7 + 3 * Math.sin(now * 5)) * k, 0, 7); ctx.stroke(); } }
     }
@@ -232,6 +236,7 @@ export class Hud {
     g.kombajn?.drawMap(ctx, P, inView, upright, k, full, now, PIN); // v44
     g.rotex?.drawMap(ctx, P, inView, upright, k, full, now, PIN); // v29: dostawa z Rotexu – T. Fnęg, trasa, Simon
     g.laptop?.drawMap(ctx, P, inView, upright, k, full, now, s, R); // v74: koło szefa ekipy i zaplanowane zlecenie
+    trackPins(null);
     this.markers = this.markers.filter((mk) => mk.until > now);
     for (const mk of this.markers) {
       const [x, y] = P(mk.x, mk.z);
@@ -289,6 +294,7 @@ export class Hud {
         if (m.jeweler) nm(m.jeweler, 'Jubiler', '#ffe08a');
       }
     }
+    this.route.drawPin(ctx, P, inView, upright, k, full, R);
     // ja
     const [mx, my] = P(me.x, me.z);
     ctx.save(); ctx.translate(mx, my); ctx.rotate(-g.camYaw + Math.PI);
@@ -530,6 +536,7 @@ export class Hud {
     const hint = this.el('hint');
     this.css('hint', 'display', g.hintText ? 'block' : 'none');
     if (hint.dataset.t !== g.hintText) { hint.dataset.t = g.hintText || ''; hint.innerHTML = rich(esc(g.hintText || '').replace(/\[([^\]]+)\]/g, '<kbd>$1</kbd>')); }
+    const kind = g.myVehicle && VEHICLE_BY_ID[g.myVehicle.d]?.kind; this.route.update(dt, g.me, kind === 'heli' || kind === 'plane' || kind === 'boat');
     // minimapa 20 razy na sekundę; duża mapa odświeża się sama, gdy jest otwarta
     this.mapAcc += dt;
     const want = settings().miniView, far = Math.abs(want - this.miniView) > 1; if (far) this.miniView += (want - this.miniView) * Math.min(1, dt * 10); else this.miniView = want;

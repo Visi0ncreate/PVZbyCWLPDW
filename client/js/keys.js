@@ -48,7 +48,7 @@ export const GROUPS = [
     ['chatTeam', 'czat do drużyny', 'fca', ['KeyT'], ['T']],
     ['voiceTeam', 'czat głosowy do drużyny (przytrzymaj)', 'fca', ['KeyV'], ['V']],
     ['voiceNear', 'czat głosowy do wszystkich w pobliżu (przytrzymaj)', 'fca', ['KeyZ'], ['Z']], // v74: było X, teraz tam jest laptop
-    ['laptop', 'laptop: misje, napady i ekipa (złodzieje)', 'fca', ['KeyX'], ['X']],
+    ['laptop', 'laptop złodziei: misje, napady i ekipa / tablet policji: zgłoszenia', 'fca', ['KeyX'], ['X']],
     ['bail', 'kaucja (złodzieje)', 'fca', ['KeyB'], ['B']],
   ]],
   ['Obraz gry', [

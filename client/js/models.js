@@ -264,7 +264,7 @@ function liveryMaterial(text) {
 export function buildVehicle(def) {
   if (def.kind === 'boat') return buildSpeedboat(def); // v19: misja Ślusarza
   if (def.kind === 'plane') return buildPlane(def);
-  const src = (def.team === 'civ' && def.id !== 'civwreck' && !def.wreck && ASSETS.vehiclesFlat[def.body]) || ASSETS.vehicles[def.body];
+  const src = (def.team === 'civ' && def.id !== 'civwreck' && !def.civ && !def.wreck && ASSETS.vehiclesFlat[def.body]) || ASSETS.vehicles[def.body];
   if (!src) return buildVehicleBox(def);
   const g = new THREE.Group();
   const body = src.clone(true);

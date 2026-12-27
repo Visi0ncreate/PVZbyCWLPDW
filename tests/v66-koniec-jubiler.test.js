@@ -81,7 +81,7 @@ test('misje: każdy alarm dla policji ma swój koniec', () => {
   for (const f of readdirSync(dir)) {
     const s = readFileSync(new URL(f, dir), 'utf8'), src = new Set(), end = new Set();
     for (const m of s.matchAll(/kind: '(?:missionAlert|heistAlert)',( src: ([^,]+),)?/g)) { assert.ok(m[1], `${f}: alarm bez src`); src.add(m[2]); }
-    for (const m of s.matchAll(/ end: (?:last \? )?('[a-z]+'(?: \+ t\.id)?)/g)) end.add(m[1]);
+    for (const m of s.matchAll(/ end: (?:last \? )?('[a-z]+'(?: \+ t\.id)?|key)/g)) end.add(m[1]);
     assert.deepEqual([...src].filter((q) => !end.has(q)), [], f);
   }
 });

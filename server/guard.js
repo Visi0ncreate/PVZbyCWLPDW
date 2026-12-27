@@ -29,7 +29,7 @@ const TYPE = {
   settings: [20, 60], assign: [20, 60], voice: [2, 20], vt: [20, 60],
   rtc: [60, 900], // wejście do pełnego lobby to kilkaset opisów połączeń naraz
   _audio: [60, 150], // paczki głosu: 17 na sekundę, w niektórych przeglądarkach 50
-  resync: [2, 10], interact: [15, 40], enter: [15, 40], spawnVehicle: [5, 20], cityCar: [5, 20], sq: [10, 40],
+  resync: [2, 10], interact: [15, 40], enter: [15, 40], spawnVehicle: [5, 20], cityCar: [5, 20], sq: [10, 40], dp: [10, 40],
 };
 export class ConnLimiter {
   constructor(now = Date.now()) { this.all = new Bucket(200, 800, now); this.by = new Map(); this.drops = 0; this.at = now; }

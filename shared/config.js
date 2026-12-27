@@ -9,6 +9,7 @@ export const CONFIG = {
   maxRoundMinutes: 120,     // v57: najdłuższa gra, jaką host może ustawić w lobby (domyślnie roundDurationSec)
   lootThreshold: 100000,   // od tej kwoty liczą się nagrody za misje i kaucja (v69: progu wygranej w lobby już nie ma)
   endSlowSec: 5,           // v66: przez tyle ostatnich sekund gra powoli zwalnia, a auta hamują (0 = bez zwalniania)
+  policeStartSec: 45,      // v92: tyle sekund od początku gry (każdej połowy) policja nie może wyjechać z komendy (0 = bez blokady)
   halfBreakSec: 12,        // v47: przerwa między połowami w trybie „Zamiana stron”
   tickRate: 20,
   snapshotRate: 15,        // snapshotów na sekundę wysyłanych graczom (klient interpoluje między nimi)
@@ -148,6 +149,7 @@ export const CONFIG = {
     copKill: 1.5,           // powalenie policjanta
     rivalKill: 0.75,        // powalenie złodzieja z innej ekipy
     pedHit: 0.3,            // potrącenie przechodnia, powalenie go łomem (v70)
+    carTheft: 0.4,          // kradzież auta NPC (carjack.js)
     pedKill: 0.6,           // v70: zastrzelenie przechodnia
     breakout: 1,            // odbicie kolegi z aresztu (dostaje też uwolniony)
   },

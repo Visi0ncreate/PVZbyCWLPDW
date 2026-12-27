@@ -35,7 +35,7 @@ import { buildCombine, buildTractor } from './farm.js';
 import { buildViewpointProps } from './viewpoint.js';
 import { waterGeometry, waveUniforms, WAVE_VERT, WAVE_FRAG } from './water.js';
 import { terrainMaterial, buildBoulders, TERRAIN_Q } from './terrainMat.js';
-import { textSprite, placeSign, boardSprite } from './signs.js';
+import { boardSprite } from './signs.js';
 
 export { textSprite } from './signs.js';
 
@@ -68,24 +68,14 @@ export function buildWorld(map, myTeam) {
   const sky = buildSky(); sky.userData.dynamic = true; sky.userData.noCull = true; root.add(sky);
   const sunDir = DAY.dir; // słońce albo księżyc (daytime.js)
 
-  // Nazwy miejsc poza miastami (miasta mają nazwy tylko na mapie i na znakach drogowych)
-  for (const p of Object.values(map.pois)) {
-    if (!p.name) continue;
-    const s = placeSign(p.name, { accent: '#86efac', scale: 4.6 }); s.position.set(p.x, (p.y ?? hAt(p.x, p.z)) + 23, p.z); root.add(s);
-  }
-  for (const [name, x, z, y] of [[map.swamp.name, map.swamp.x, map.swamp.z, 22], [map.forest.name, ...center(map.forest.area), 40], [map.mountains.name, map.mountains.peaks[1].x, map.mountains.peaks[1].z + 120, 230], ...(map.volcano ? [[map.volcano.name, map.volcano.x, map.volcano.z, 70]] : [])]) {
-    const s = placeSign(name, { accent: name === map.volcano?.name ? '#ff8a4c' : '#86efac', scale: 8 }); s.position.set(x, hAt(x, z) + y, z); root.add(s);
-  }
-
   // Cele napadów: szyld nad witryną + pierścień strefy
   const rings = new Map();
   for (const tg of map.targets) {
     const b = map.buildings[tg.buildingId];
     const [fx, fz] = tg.face || [0, 1];
-    const bg = { pawn: '#a06e08', fuel: '#c0181f', store: '#1e50a0' }[tg.type] || '#176b35', big = tg.type !== 'shop';
+    const bg = { pawn: '#a06e08', fuel: '#c0181f', store: '#1e50a0' }[tg.type] || '#176b35';
     const label = boardSprite(tg.shortName, { color: bg, scale: tg.townId == null ? 2 : 1.4 });
     label.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + (tg.townId == null ? 5.6 : 4.3), b.z + fz * (b.d / 2 + 0.6)); root.add(signBoard(label, fx, fz, (fx ? b.d : b.w) * 0.94));
-    const icon = placeSign(tg.shortName, { icon: big ? 'sredni-napad' : 'maly-napad', sub: big ? 'ŚREDNI NAPAD' : 'MAŁY NAPAD', accent: big ? '#ffb020' : '#4ade80', scale: 2.3 }); icon.position.set(b.x, b.y0 + b.h + 2.6, b.z); root.add(icon);
     const ring = new THREE.Mesh(new THREE.RingGeometry(tg.r - 0.35, tg.r, 40), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.6, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(tg.x, (tg.y ?? 0) + 0.245, tg.z);
     root.add(ring); rings.set(tg.id, ring);
@@ -94,23 +84,21 @@ export function buildWorld(map, myTeam) {
   // v35: szyld Rotexu (nie jest celem napadu, więc wcześniej nie miał napisu na budynku)
   for (const b of map.buildings) if (b.kind === 'store') { const [fx, fz] = b.facing, sg = boardSprite('Cichy Sklep', { color: '#b5452f', scale: 1.15 }); sg.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + 5.3, b.z + fz * (b.d / 2 + 0.6)); root.add(signBoard(sg, fx, fz, 20)); }
 
-  // v13: sklepy w miastach – szyld nad wejściem, ikona na dachu, krąg przy ladzie
+  // v13: sklepy w miastach – szyld nad wejściem, krąg przy ladzie
   for (const cs of Object.values(map.cityShops || {})) {
     const b = map.buildings[cs.buildingId];
     const [fx, fz] = cs.face;
     const gun = cs.key === 'weapons', bg = gun ? '#8c2020' : '#1e40af';
     if (gun) { const label = boardSprite(cs.short, { color: bg, scale: 1.4 });
     label.position.set(b.x + fx * (b.w / 2 + 0.6), b.y0 + 4.6, b.z + fz * (b.d / 2 + 0.6)); root.add(signBoard(label, fx, fz, (fx ? b.d : b.w) * 0.94)); }
-    const icon = placeSign(cs.short, { icon: gun ? 'sklep-bron' : 'salon', sub: gun ? 'BROŃ I AMUNICJA' : 'WICHER · ISKRA · TARAN', accent: gun ? '#ff6b5e' : '#5cc8ff', scale: 2.8 }); icon.position.set(b.x, b.y0 + b.h + 2.8, b.z); root.add(icon);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.7 }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(cs.zone.x, b.y0 + 0.24, cs.zone.z); ring.userData.cull = 'detail'; root.add(ring);
   }
 
-  // v24: garaże miejskie – szyld, ikona na dachu, krąg przed bramą (bryła i brama: cityGarage.js)
+  // v24: garaże miejskie – szyld, krąg przed bramą (bryła i brama: cityGarage.js)
   for (const cg of map.cityGarages || []) {
     const b = map.buildings[cg.buildingId];
     cityGarageSigns(root, b, cg, signBoard);
-    const icon = placeSign('Garaż', { icon: 'garaz', sub: 'TWOJE AUTA', accent: '#ff6b5e', scale: 2.6 }); icon.position.set(b.x, b.y0 + b.h + 2.8, b.z); root.add(icon);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.75 }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(cg.zone.x, b.y0 + 0.24, cg.zone.z); ring.userData.cull = 'detail'; root.add(ring);
   }
@@ -175,7 +163,6 @@ function buildLava(p) {
 }
 
 // ------------------------------------------------------------------ teren
-const center = (poly) => [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
 // Paleta low-poly: kilka płaskich kolorów z wąskimi przejściami i drobną losową różnicą
 // jasności na wierzchołek (daje "fasetki" zamiast szumu).
 const PAL = { // v31: naturalne, stonowane barwy; detal (źdźbła, skały, piasek) dokłada shader terenu

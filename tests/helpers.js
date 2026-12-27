@@ -6,6 +6,7 @@ import { boardWorld, platY } from '../shared/lysy.js';
 // v48: crews = [2, 1] – tryb z ekipami; gracze ekipy k to `a0, a1…`, `b0…`, `d0…`
 export function makeGame({ thieves = 2, police = 2, crews = null, config = {} } = {}) {
   if (crews) { police = 0; thieves = 0; config = { crews: crews.length, ...config }; }
+  config = { policeStartSec: 0, ...config }; // v92: blokadę wyjazdu policji sprawdza tests/tablet-policji.test.js
   const clock = { t: 1000 };
   const inbox = new Map();
   const players = [];

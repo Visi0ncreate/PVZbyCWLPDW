@@ -8,6 +8,8 @@ import { raySphere, rayCollider, rayCapsuleY, dist } from '../../shared/geom.js'
 import { collidersInBox, terrainBlocks } from '../../shared/map.js';
 import { swimPose, bodyAt, riderAt, leanAt, zoneOf, crouchHead } from '../../shared/hitzones.js';
 import { TEAMS } from '../../shared/config.js';
+import * as carjack from './carjack.js';
+import { JACK_WEAPONS } from '../../shared/carjack.js';
 import { rayPed, PED } from '../../shared/npcsim.js';
 import { ITEM_BY_ID } from '../../shared/items.js';
 import { hasItem, useOne } from './inventory.js';
@@ -147,6 +149,7 @@ export function shoot(g, p, m) {
     const t = ped ? ped.t : hit ? hit.t : w.range;
     tracers.push([r1(ox + ddx * t), r1(oy + ddy * t), r1(oz + ddz * t)]);
     if (ped) { strikePed(g, p, ped.i, w, dx, dz); continue; }
+    if (JACK_WEAPONS.includes(w.id) && !veh && !p.npc && !hit?.player && !hit?.wall && carjack.strike(g, p, dx, dz)) continue;
     if (!hit) continue;
     const thick = hit.pane != null && !paneOpen(hit.car, hit.pane); // v50: cała szyba – pęka i osłabia ten pocisk
     if (thick) breakPane(g, hit.car, hit.pane);
