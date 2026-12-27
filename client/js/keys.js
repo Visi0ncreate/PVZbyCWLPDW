@@ -16,6 +16,7 @@ export const GROUPS = [
     ['jump', 'skok', 'f', ['Space'], ['Spacja', 'Space']],
     ['crouch', 'kucanie (przełącznik)', 'f', ['KeyC'], ['C']],
     ['roll', 'przewrót w stronę, w którą idziesz (zużywa staminę)', 'f', ['KeyQ']],
+    ['dance', 'taniec (przełącznik)', 'f', ['KeyB'], ['B']],
   ]],
   ['Walka i przedmioty', [
     ['fire', 'strzał / cios / użycie', 'fca', ['Mouse0'], ['LPM', 'LMB']],
@@ -49,7 +50,7 @@ export const GROUPS = [
     ['voiceTeam', 'czat głosowy do drużyny (przytrzymaj)', 'fca', ['KeyV'], ['V']],
     ['voiceNear', 'czat głosowy do wszystkich w pobliżu (przytrzymaj)', 'fca', ['KeyZ'], ['Z']], // v74: było X, teraz tam jest laptop
     ['laptop', 'laptop złodziei: misje, napady i ekipa / tablet policji: zgłoszenia', 'fca', ['KeyX'], ['X']],
-    ['bail', 'kaucja (złodzieje)', 'fca', ['KeyB'], ['B']],
+    ['bail', 'kaucja (złodzieje)', 'fca', ['KeyN'], ['N']], // było B, teraz tam jest taniec
   ]],
   ['Obraz gry', [
     ['quality', 'zmiana jakości grafiki w trakcie gry', 'fca', ['F8'], ['F8']],
@@ -66,8 +67,11 @@ let src = null, binds = null, byCode = null, changed = null;
 function load() {
   const s = settings().binds; if (binds && s === src) return;
   src = s; binds = new Map(); byCode = new Map(); changed = new Set();
+  // Klawisz wybrany przez gracza ma pierwszeństwo przed domyślnym: gdy nowa wersja gry zajmie go inną czynnością, nie robi dwóch rzeczy naraz.
+  const mine = [...ACTIONS.keys()].flatMap((id) => (Array.isArray(s?.[id]) ? s[id].filter((c) => typeof c === 'string').map((c) => [c, id]) : []));
+  const free = (a) => (mine.length ? a.def.map((c) => (c && mine.some(([k, o]) => k === c && clash(a.id, o)) ? null : c)) : a.def);
   for (const a of ACTIONS.values()) {
-    const own = s?.[a.id], b = Array.isArray(own) ? [0, 1].map((i) => (typeof own[i] === 'string' && !RESERVED.test(own[i]) ? own[i] : null)) : a.def;
+    const own = s?.[a.id], b = Array.isArray(own) ? [0, 1].map((i) => (typeof own[i] === 'string' && !RESERVED.test(own[i]) ? own[i] : null)) : free(a);
     binds.set(a.id, b); if (b[0] !== a.def[0] || b[1] !== a.def[1]) changed.add(a.id);
     for (const c of b) if (c) { const l = byCode.get(c); if (!l) byCode.set(c, [a.id]); else if (!l.includes(a.id)) l.push(a.id); }
   }

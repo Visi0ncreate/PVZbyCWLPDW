@@ -1136,6 +1136,7 @@ export default {
   'kluczyki: zamknij / otwórz swój pojazd (do 40 m)': 'keys: lock / unlock your vehicle (up to 40 m)',
   'wywrotka: podnieś / opuść pakę (kierowca, na postoju)': 'dump truck: raise / lower the bed (driver, when stopped)',
   'kaucja (złodzieje)': 'bail (thieves)',
+  'taniec (przełącznik)': 'dance (toggle)',
   'zamyka otwarte okno; w grze – menu gry: ustawienia, sterowanie, wyjście z gry': 'closes an open window; in the game – game menu: settings, controls, leaving the game',
   'Łączenie z serwerem…': 'Connecting to the server…',
   // ---- Teksty bez polskich znaków
