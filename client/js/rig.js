@@ -6,7 +6,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { ASSETS } from './assets.js';
 import { tumblePose } from './tumble.js';
 import { WEAPON_GRIPS, TOOL_GRIPS } from './weapons.js';
-import { TEAM_BONES, makeSkeleton, newGait, gunHold, solveGait, solveClimb, solveSwim, solveRoll, solveFall, overlayClip, restPose, fadeFrom, applyFade } from './gait.js';
+import { TEAM_BONES, makeSkeleton, newGait, gunHold, solveGait, solveClimb, solveSwim, solveRoll, solveDance, solveFall, overlayClip, restPose, fadeFrom, applyFade } from './gait.js';
 
 const SKINS = [0xffffff, 0xf0e2d6, 0xdcc0aa, 0xae917c, 0x7c6355, 0xfff6ee].map((c) => new THREE.Color(c)); // mnożniki tekstury skóry
 const tonedCache = new WeakMap(); // geometria → wersje z odcieniem (wspólne dla wszystkich graczy o tym odcieniu)
@@ -90,7 +90,7 @@ export function setRigWeapon(ch, model, buildFn) {
 //      crouch, air (w powietrzu), jailed (skute ręce), salute, pitch (pochylenie kamery – celowanie w górę/dół), aim (celuje PPM),
 //      climb (drabina albo burta łodzi – patrz solveClimb w gait.js),
 //      fall ({ t, dir, shot, seed } – v70: jak pada powalony, patrz solveFall), hurt (1..0 – drgnięcie po trafieniu),
-//      roll ({ u: 0..1, turn } – v68: przewrót),
+//      roll ({ u: 0..1, turn } – v68: przewrót), dance ({ t } – taniec, t w sekundach),
 //      turn (kierunek ruchu względem przodu), carry (niesie / pcha coś przed sobą), snap (bez płynnego przejścia) }
 // v43: poza w locie (a.fly) – 'hang': leży pod lotnią, ręce na drążku; 'para': siedzi w uprzęży, ręce na sterówkach.
 // Kości: obrót ramienia wokół X od „ręka w dół” (0) przez „do przodu” (−90°) do „w górę” (−180°).
@@ -121,11 +121,12 @@ function flyPose(u, kind) {
 // Cała postać: ruch pieszy liczy gait.js, a klipy z pliku (siedzenie, leżenie, przeładowanie, cios, kajdanki, salut) nakładamy na wierzch.
 export function animateRig(ch, dt, a) {
   const u = ch.userData, small = SMALL.has(u.weaponModel), S = u.skel, C = u.clips, G = u.gait, down = a.downed && !a.seated && !a.fly, seat = !!a.seated || a.fly === 'para';
-  const roll = !a.climb && !a.fly && !down && !seat ? a.roll : null, key = a.climb ? 'climb' : roll ? 'roll' : a.fly || (seat ? 'sit' + (a.car || '') : down ? 'down' : 'foot');
+  const roll = !a.climb && !a.fly && !down && !seat ? a.roll : null, dance = !a.climb && !a.fly && !down && !seat && !roll && !a.jailed && !a.air ? a.dance : null, key = a.climb ? 'climb' : roll ? 'roll' : dance ? 'dance' : a.fly || (seat ? 'sit' + (a.car || '') : down ? 'down' : 'foot');
   fadeFrom(u, S, key, a.snap ? 0 : down ? 0.1 : roll || key === 'tumble' ? 0.12 : key === 'swim' ? 0.45 : key === 'foot' ? 0.3 : 0.22);
-  const armed = !u.melee && !a.noAim && !a.driver && !down && !a.jailed && !a.fly && !a.climb && !roll, rel = a.reload >= 0 && armed;
+  const armed = !u.melee && !a.noAim && !a.driver && !down && !a.jailed && !a.fly && !a.climb && !roll && !dance, rel = a.reload >= 0 && armed;
   if (a.climb) solveClimb(S, G, dt, a.climb); // v55: drabina, burta łodzi
   else if (roll) solveRoll(S, G, dt, roll.u, roll.turn || 0);
+  else if (dance) solveDance(S, G, dt, dance.t);
   else if (a.fly === 'swim') solveSwim(S, G, dt, a.speed || 0); // v68: kraul, żabka albo utrzymywanie się w miejscu
   else if (a.fly && !seat) restPose(S); // lotnia: dalej ustawia flyPose
   else {

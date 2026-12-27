@@ -92,7 +92,7 @@ export function arrest(g, thief, cop) {
   g.notifyTeam(TEAMS.POLICE, { kind: 'arrest', text: `${cop.name} zatrzymał: ${thief.name}. Przejęto ${seizedText(s)}, ${rewardText(g, { ...s, reward: s.reward + bonus }, g.cfg.arrestCashShare, g.cfg.heistArrestShare)}.` });
   const term = unlimited ? 'bez limitu czasu' : `na ${sentence} s`;
   g.notifyPlayer(thief, { kind: 'arrest', text: `Zostałeś zatrzymany! Straciłeś ${s.jewels ? seizedText(s) : `${fmt(s.seized)} gotówki`}. Siedzisz ${term}${unlimited ? ' – wyjdziesz tylko, gdy' : '. Wcześniej, jeśli'} koledzy cię odbiją albo wpłacą kaucję ${fmt(bailAmount(g, thief))}.` });
-  g.notifyTeam(TEAMS.THIEVES, { kind: 'arrest', text: `${thief.name} trafił do aresztu ${term}! Kaucja: ${fmt(bailAmount(g, thief))} [B] albo odbij go przy drzwiach aresztu w komendzie.`, pid: thief.id });
+  g.notifyTeam(TEAMS.THIEVES, { kind: 'arrest', text: `${thief.name} trafił do aresztu ${term}! Kaucja: ${fmt(bailAmount(g, thief))} [N] albo odbij go przy drzwiach aresztu w komendzie.`, pid: thief.id });
 }
 
 // Eliminacja złodzieja (dobity przez policję albo wykrwawił się): traci gotówkę przy sobie,

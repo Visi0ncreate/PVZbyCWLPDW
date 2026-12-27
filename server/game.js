@@ -171,7 +171,7 @@ export class Game {
     switch (msg.t) {
       case 'st': return this.onState(p, msg);
       case 'resync': p._sent = null; return; // v24: klient nie ma poprzedniego snapshotu – następny pełny
-      case 'shoot': return combat.shoot(this, p, msg);
+      case 'shoot': p.dance = false; return combat.shoot(this, p, msg);
       case 'reload': return combat.startReload(this, p);
       case 'weapon': return combat.switchWeapon(this, p, msg.id);
       case 'interact': return this.onInteract(p);
@@ -243,6 +243,7 @@ export class Game {
       if (dist(p.x, p.z, m.x, m.z) > 1.5) this.teleport(p, p.x, p.y, p.z, p.yaw);
       return;
     }
+    p.dance = false;
     if (!veh && ladders.onMove(this, p, m)) return; // v42: drabina / pomost billboardu
     const def = veh ? vehicles.defOf(veh) : null; // v25: z tuningiem silnika
     const real = now - p.lastMoveAt; // v88: prędkość rozlicza server/systems/moveGuard.js
@@ -301,6 +302,7 @@ export class Game {
         this.notifyPlayer(p, { kind: 'info', text: 'Wylądowałeś – jednorazowa lotnia zużyta.' });
         jeweler.landed(this, p); // v24: lądowanie kończy napad na jubilera z tym, co złodziej zebrał
       }
+      p.dance = !!m.dn && p.speed < 1 && !p.jh && !p.crouch && !p.glide && !p.fall && p.pallet == null && p.haul == null; // taniec pod B widzą wszyscy
       this.enforceBases(p, prev);
     }
   }
@@ -575,7 +577,7 @@ export class Game {
         id: p.id, tm: p.team === TEAMS.POLICE ? 1 : 2, np: p.npc ? 1 : undefined,
         x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), s: r2(p.speed),
         v: p.vehicleId, hp: Math.round(p.hp), st: p.state, w: p.cur, fd: p.state === 'downed' && p.fallDir != null ? r2(p.fallDir) : undefined, fs: p.state === 'downed' && p.fallShot ? 1 : undefined, // v70: kierunek upadku, postrzał
-        rl: p.reloadUntil > now ? 1 : 0, stn: p.stunnedUntil > now ? 1 : 0, cr: p.crouch && !p.vehicleId ? 1 : 0, ro: p.rollUntil > now && !p.vehicleId && p.state === 'alive' ? r2(p.rollDir) : undefined, gl: p.glide && !p.vehicleId ? (inventory.hasItem(p, 'paraglider') ? 1 : 2) : 0, fl: p.fall && !p.vehicleId ? 1 : 0,
+        rl: p.reloadUntil > now ? 1 : 0, stn: p.stunnedUntil > now ? 1 : 0, cr: p.crouch && !p.vehicleId ? 1 : 0, ro: p.rollUntil > now && !p.vehicleId && p.state === 'alive' ? r2(p.rollDir) : undefined, dn: p.dance && !p.vehicleId && p.state === 'alive' && !(p.stunnedUntil > now) ? 1 : undefined, gl: p.glide && !p.vehicleId ? (inventory.hasItem(p, 'paraglider') ? 1 : 2) : 0, fl: p.fall && !p.vehicleId ? 1 : 0,
         wo: p.vehicleId && p.windowUntil > now ? 1 : undefined, // v27: pasażer wychylony przez okno
         bl: p.bailUntil > now && !p.vehicleId && p.state === 'alive' ? r2(p.bailDur) : undefined, // v68: koziołkuje po wyskoku z auta
         sp: p.spottedUntil > now ? 1 : 0,
