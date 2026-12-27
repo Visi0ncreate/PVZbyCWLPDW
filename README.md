@@ -60,10 +60,11 @@ Klawisze domyślne – każdy gracz może je zmienić w **Ustawienia → Klawisz
 | F | wsiądź / wysiądź (stary klawisz, nadal działa) |
 | H | syrena (policja) |
 | G | klakson |
-| X | laptop złodzieja: misje, napady, ekipa i zaproszenia |
+| X | laptop złodzieja: misje, napady, ekipa i zaproszenia · tablet policji: zgłoszenia, poszukiwani, wezwanie wsparcia |
 | V / Z | czat głosowy: drużyna / wszyscy w pobliżu (przytrzymaj) |
-| B | kaucja (gotówką lub z sejfu) i przelewy (złodzieje) |
-| M | duża mapa (kółko przybliża, przeciąganie lub strzałki przesuwają) |
+| B | taniec (pieszo, przełącznik) |
+| N | kaucja (gotówką lub z sejfu) i przelewy (złodzieje) |
+| M | duża mapa (kółko przybliża, przeciąganie lub strzałki przesuwają, klik wyznacza trasę, prawy klik ją usuwa) |
 | + / − | zasięg minimapy |
 | P | tabela graczy (przytrzymaj) |
 | Esc | zamknij otwarte okno i wróć do gry; w grze – menu gry |
@@ -377,7 +378,7 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Drzwi baz pod [E]**: `server/systems/doors.js`, wiadomość `door`. Drzwi są zamknięte; [E] przenosi na drugą stronę. Przeciwnik wejdzie tylko wtedy, gdy wolno mu wejść na teren bazy, wyjść można zawsze.
 - **Jubiler w wieży** i **piwnica Rotexu**: nowy wystrój (`client/js/interiorsHeist.js`), układ ścian, skrzynek i laserów bez zmian.
 - **Salon**: Fiesta stoi obok Lancera (każda drużyna widzi swoje wersje).
-- **Napisy**: nowe znaki nad miastami, bazami, napadami i sklepami oraz szyldy nad wejściami (`client/js/signs.js`).
+- **Napisy**: szyldy nad wejściami (`client/js/signs.js`); dawne znaki nad miastami, bazami, napadami i sklepami usunięto w v91 i v92.
 - **Jak to działa**: `interiors.js` (motywy) → `interiorProps.js` (meble) → `interiorKit.js` (światło lamp wypiekane w kolory, bez dodatkowych świateł) → `interiorTextures.js` (tekstury rysowane w kodzie). Wnętrze powstaje, gdy podejdziesz na ok. 55 m, i jest rysowane tylko z bliska.
 
 ### Nowości v36 – własne auta w garażach miejskich i deszcz
@@ -490,6 +491,41 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - Do trwającej rundy nie da się dołączyć; takie gry są na liście z opisem „Gra trwa”.
 - **Głos** w publicznych lobby: patrz „Czat głosowy”.
 - Kod: `publicList` i `autoAssign` w `server/lobby.js`, `renderList` w `client/js/main.js`. Testy: `tests/publiczne-lobby.test.js`.
+
+### Nowości v92 – tablet policji i wyjazd po 45 s
+
+- **Start policji:** przez pierwsze 45 s gry policja nie wyjedzie z komendy (`policeStartSec` w `shared/config.js`, 0 = bez blokady), w trybie „Zamiana stron” w każdej połowie od nowa. W komendzie można w tym czasie brać broń i auta. Pilnuje tego serwer, na ekranie widać odliczanie. Gdy połowa jest krótsza niż 90 s, blokada trwa połowę jej czasu. W trybie z ekipami policja sterowana przez komputer działa bez zmian.
+- **Tablet [X]:** *Zgłoszenia* (napady, jubiler, misje, fotoradary, powalony złodziej, odbijanie więźniów) z przyciskiem „Jadę”, *Poszukiwani* (stan złodziei i ostatnie miejsce, w którym widziała ich policja), *Służba* (gotówka, wypłata, zatrzymania, regulamin), do tego mapa, lista patroli i „Wezwij wsparcie” (znika po 90 s, ponownie po 30 s).
+- Zgłoszenia powstają z powiadomień, które policja i tak dostaje. Nowe jest tylko zapamiętane ostatnie miejsce złodzieja: z 60 m albo z reflektora helikoptera.
+- Kod: `server/systems/dispatch.js`, `shared/dispatch.js`, `client/js/tablet.js`, `client/tablet.css`. Testy: `tests/tablet-policji.test.js` (pozostałe testy mają blokadę wyłączoną w `tests/helpers.js`).
+
+### Nowości v92 – kradzież aut NPC
+
+- **Jak ukraść:** stań przed maską stojącego auta NPC i uderz 3 razy łomem albo pałką (przerwa między uderzeniami najwyżej 10 s). Kierowca wysiada przez 1,5 s, potem do auta może wsiąść każdy z obu drużyn. Gołe ręce, broń palna i ciosy z boku lub z tyłu się nie liczą, autobusów nie da się ukraść.
+- **Ukradzione auto** jedzie najwyżej 45 km/h, także z górki, i zachowuje lakier. Porzucone znika po 90 s, gdy nikogo nie ma w promieniu 80 m; pustych jest najwyżej 14 naraz.
+- **Kierowca** schodzi na pobocze i znika po minucie.
+- W trybie z ekipami kradzież podnosi obławę (`heat.carTheft`).
+- Kod: `shared/carjack.js`, `server/systems/carjack.js`. Testy: `tests/kradziez-aut-npc.test.js`.
+
+### Nowości v92 – trasa na mapie
+
+- **Kliknięcie na mapie pod [M]** stawia biały punkt i rysuje do niego najkrótszą trasę po drogach, z długością przy punkcie. Trasa jest też na minimapie (poza jej zasięgiem: strzałka przy krawędzi) i na mapie w tablecie policji. Widzi ją tylko ten gracz.
+- Odcinki poza drogą są kropkowane, a w helikopterze, samolocie i łodzi trasa to linia prosta. Liczy się na nowo w czasie jazdy i znika około 22 m od celu.
+- Kliknięcie pinezki wybiera jej miejsce. Prawy klik albo kliknięcie punktu usuwa trasę, przeciąganie i podwójny klik go nie stawiają.
+- Kod: `client/js/route.js` (graf dróg), `client/js/mapRoute.js` (rysowanie). Testy: `tests/trasa-na-mapie.test.js`.
+
+### Nowości v92 – nicki i latające napisy
+
+- **Nick nad graczem** to mały biały napis z cienkim obrysem, bez czarnego tła, tej samej wielkości z każdej odległości (`nickSprite` w `client/js/signs.js`). Swoich widać zawsze, przeciwników do 45 m.
+- **Latające nazwy miejsc** zniknęły z całej wyspy. Zostają nazwy na mapie, szyldy na ścianach, podpisy NPC, znaczniki misji oraz „Sejf” i „Areszt” w budynkach.
+- Testy: `tests/nicki-i-napisy.test.js`.
+
+### Nowości v92 – taniec
+
+- **[B]** pieszo włącza i wyłącza taniec, w obu drużynach i wszystkich ekipach. Widzą go inni, a tańczący obok siebie ruszają się równo. W tańcu można obracać kamerę dookoła postaci.
+- Przerywa go ruch, skok, kucnięcie, strzał, celowanie, trafienie i każda inna akcja. Na czas tańca broń znika z rąk.
+- **Kaucja przeszła z B na N.** Oba klawisze można zmienić w Ustawieniach; własne przypisania gracza zostają.
+- Kod: `solveDance` w `client/js/gait.js`, pole `dn` w stanie gracza. Podgląd: `/dev/ruch.html?a=dance`. Testy: `tests/taniec.test.js`.
 
 ### Nowości v91 – auta NPC tylko po asfalcie, zaokrąglone drogi w bazach
 
@@ -989,11 +1025,12 @@ Każdy złodziej ma własny pasek obławy 0–5 (fioletowy, pod minimapą). Pase
 - **Dwa kanały, klawisz trzeba przytrzymać:** `V` = drużyna (albo ekipa), słychać z każdej odległości; `Z` (do v73 `X`) = wszyscy w pobliżu, także przeciwnicy. Do 5 m pełna głośność, potem coraz ciszej, od 50 m cisza (`shared/voice.js`). W lobby, w przerwie i na wynikach „w pobliżu” słyszą wszyscy.
 - **Ustawienia → Głos:** włącznik, mówienie po wciśnięciu klawisza albo stale włączone (z wyborem kanału), wybór mikrofonu z podglądem poziomu, głośność rozmów.
 - Kto mówi, widać nad panelem broni (w lobby w lewym dolnym rogu).
-- **Jak to działa:** dźwięk idzie bezpośrednio między przeglądarkami (WebRTC, `client/js/voice.js`), serwer tylko pomaga się połączyć (`server/voice.js`). O odbiorcach decyduje nadawca, więc przeciwnik nie dostaje rozmów drużyny. Gracze połączeni bezpośrednio mogą technicznie poznać swoje adresy IP.
+- **Jak to działa w prywatnym lobby:** dźwięk idzie bezpośrednio między przeglądarkami (WebRTC, `client/js/voice.js`), serwer tylko pomaga się połączyć (`server/voice.js`). O odbiorcach decyduje nadawca, więc przeciwnik nie dostaje rozmów drużyny. Gracze połączeni bezpośrednio mogą technicznie poznać swoje adresy IP.
 - Mikrofon wymaga strony z `https://` albo `localhost`.
 - **Gdy ktoś nie może się połączyć** (np. internet mobilny), potrzebny jest serwer pośredniczący TURN. Wystarczy ustawić na serwerze zmienne `TURN_URL` (kilka adresów po przecinku), `TURN_USER` i `TURN_PASS`. Te dane trafiają do przeglądarek graczy.
-- **Publiczne lobby:** bez TURN czat głosowy jest w nich wyłączony, żeby obcy nie poznali swoich adresów IP. Z ustawionym `TURN_URL` włącza się sam i idzie wyłącznie przez pośrednika.
-- Testy: `tests/voice.test.js`.
+- **Publiczne lobby:** dźwięk (Opus, paczki po 60 ms) idzie przez serwer gry tym samym WebSocketem, a serwer nie przekazuje tam opisów połączeń WebRTC, więc obcy nie poznają swoich adresów IP. O odbiorcach decyduje serwer (`audio` w `server/voice.js`; w przeglądarce `client/js/voiceRelay.js` i `client/js/voiceWorklet.js`). Klawisze i kanały są te same. Potrzebny jest Chrome lub Edge 94+, Firefox 130+ albo Safari 26+; w starszej przeglądarce przy próbie mówienia jest komunikat. `TURN_URL` dotyczy tylko prywatnych lobby.
+- **Wyciszanie:** Ustawienia → Głos → „Wycisz gracza” przy nicku. Działa tylko u siebie, w obu rodzajach lobby.
+- Testy: `tests/voice.test.js`, `tests/glos-publiczne-lobby.test.js`.
 
 ### Nowości – rekwizyty z fakturą, pomost przy latarni, Spokojna Farma
 
