@@ -12,6 +12,7 @@ export class Net {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     clearTimeout(this.timer);
     const ws = this.ws = new WebSocket(`${proto}://${location.host}/ws`);
+    ws.binaryType = 'arraybuffer';
     ws.onopen = () => {
       this.retry = 0;
       const token = sessionStorage.getItem('pvz_token');
@@ -20,7 +21,7 @@ export class Net {
       this.queue = [];
       this.emit({ t: '_open' });
     };
-    ws.onmessage = (e) => { if (ws !== this.ws) return; let m; try { m = JSON.parse(e.data); } catch { return; } this.emit(m); };
+    ws.onmessage = (e) => { if (ws !== this.ws) return; if (typeof e.data !== 'string') return this.emit({ t: '_audio', data: e.data }); let m; try { m = JSON.parse(e.data); } catch { return; } this.emit(m); };
     ws.onclose = () => {
       if (ws !== this.ws) return; // zamknęło się stare połączenie, nowe już działa
       this.emit({ t: '_close' });
@@ -40,5 +41,6 @@ export class Net {
     // bez połączenia czekają tylko wiadomości z menu; akcje z gry sprzed kilku sekund nie mają już sensu (v34)
     else if (KEEP.has(obj.t)) this.queue.push(s);
   }
+  sendAudio(buf) { if (this.ws?.readyState === 1 && this.ws.bufferedAmount < 32768) this.ws.send(buf); }
   forget() { sessionStorage.removeItem('pvz_token'); }
 }

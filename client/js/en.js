@@ -2074,6 +2074,8 @@ export default {
   'Lobby widać na liście gier. Gdy zbiorą się gracze, kliknij Rozpocznij grę.': 'The lobby is in the game list. Once players have joined, click Start game.',
   'Wybierz drużynę i czekaj, aż host rozpocznie grę.': 'Pick a team and wait for the host to start the game.',
   'Wybierz ekipę i czekaj, aż host rozpocznie grę.': 'Pick a crew and wait for the host to start the game.',
-  'W publicznych lobby czat głosowy jest wyłączony. Możesz pisać na czacie.': 'Voice chat is off in public lobbies. You can use the text chat.',
-  'W publicznych lobby czat głosowy jest wyłączony, żeby obcy gracze nie poznali twojego adresu IP. Działa w prywatnych.': 'Voice chat is off in public lobbies so that strangers cannot find out your IP address. It works in private ones.',
+  'Ta przeglądarka nie obsługuje rozmów w publicznych lobby. Zaktualizuj ją albo użyj Chrome.': 'This browser does not support voice in public lobbies. Update it or use Chrome.',
+  'Połączono z graczami: {0} z {1}. W publicznym lobby głos idzie przez serwer gry, więc nikt nie pozna twojego adresu IP.': 'Connected to players: {0} of {1}. In a public lobby voice goes through the game server, so nobody can find out your IP address.',
+  'Wycisz gracza': 'Mute player',
+  'Włącz głos gracza': 'Unmute player',
 };

@@ -8,6 +8,7 @@ export const LIMITS = {
   lobbies: num(process.env.MAX_LOBBIES, 200),
   lobbiesPerIp: num(process.env.MAX_LOBBIES_PER_IP, 10),
   skipBytes: 256 * 1024,      // tyle zaległych danych do gracza = pomijamy snapshot, aż łącze odetchnie
+  voiceBytes: 32 * 1024,      // tyle = głos i tak przyszedłby spóźniony, pomijamy go
   dropBytes: 8 * 1024 * 1024, // tyle = połączenie nie żyje
   floodDrops: 3000,           // tyle odrzuconych wiadomości w kilka sekund = to nie jest gra
 };
@@ -27,6 +28,7 @@ const TYPE = {
   list: [1, 10], create: [1, 10], join: [1, 10], resume: [1, 10], start: [2, 10],
   settings: [20, 60], assign: [20, 60], voice: [2, 20], vt: [20, 60],
   rtc: [60, 900], // wejście do pełnego lobby to kilkaset opisów połączeń naraz
+  _audio: [60, 150], // paczki głosu: 17 na sekundę, w niektórych przeglądarkach 50
   resync: [2, 10], interact: [15, 40], enter: [15, 40], spawnVehicle: [5, 20], cityCar: [5, 20], sq: [10, 40],
 };
 export class ConnLimiter {
