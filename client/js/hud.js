@@ -104,7 +104,7 @@ export class Hud {
       ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 2 * k; ctx.strokeRect(x, y, w, h);
     }
     this.route.drawLine(ctx, P, k, s, me);
-    if (full) trackPins(this.bigMap.pins = []); // gdzie są pinezki – kliknięcie w pinezkę wybiera jej miejsce
+    if (full) trackPins(big.pins = []); // gdzie są pinezki – kliknięcie w pinezkę wybiera jej miejsce (mapa w tablecie ma własną listę)
     const now = this.g.gameSec();
     const team = g.team;
     const inView = (x, y) => (full ? Math.abs(x) < HW + 60 * k && Math.abs(y) < HH + 60 * k : Math.hypot(x, y) < R - 10 * k);
