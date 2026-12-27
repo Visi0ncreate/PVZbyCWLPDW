@@ -81,8 +81,8 @@ export class Hud {
 
   // Rysuje mapę: minimapa okrągła, obracana zgodnie z kamerą (kierunek patrzenia = góra); duża mapa – całość, północ u góry.
   // Zwraca false, gdy część kafelków terenu jeszcze się rysuje.
-  drawMap(ctx, size, full) {
-    const g = this.g, m = g.map, me = g.me, V = full ? this.bigMap.view : null, dpr = full ? this.bigMap.dpr : 1;
+  drawMap(ctx, size, full, big = this.bigMap) { // big: skąd kadr dużej mapy (v92: także mapa w tablecie policji)
+    const g = this.g, m = g.map, me = g.me, V = full ? big.view : null, dpr = full ? big.dpr : 1;
     const HW = size / 2, HH = full ? ctx.canvas.height / 2 : HW, R = HW; // połowa płótna; R – promień minimapy
     const k = full ? dpr * Math.max(0.95, Math.min(1.3, V.h / 760)) : size / 220; // skala elementów (canvas minimapy ma 2× rozdzielczość)
     const s = full ? V.s * dpr : size / this.miniView;
