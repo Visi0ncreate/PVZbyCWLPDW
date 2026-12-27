@@ -6,6 +6,7 @@ import { heightAt } from '/shared/map.js';
 import { roadLift } from '/shared/surface.js';
 import { easeLift } from './drawnGround.js';
 import { PED, PED_RISE, unpackPed } from '/shared/npcsim.js';
+import { alightingPose, seatLow, startAlighting } from './boarding.js';
 import { FALL_SEC } from './gait.js';
 import { civType } from '/shared/traffic.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, buildVehicle, animateVehicle, blobShadow, vehicleDetail, personDetail } from './models.js';
@@ -18,9 +19,11 @@ export function civDef(i) {
   const type = civType(i);
   return { id: 'civ' + i, team: 'civ', kind: 'car', body: type.body, type, paint: type.id === 'taxi' ? 0xf2b705 : type.paint ?? CIV_PAINTS[(i * 5 + 1) % CIV_PAINTS.length] };
 }
+// Auto ukradzione kierowcy NPC: ten sam lakier (i kogut taksówki), co przed kradzieżą. i – numer auta NPC.
+export const stolenDef = (def, i) => ({ ...def, paint: civDef(i).paint, taxi: civType(i).id === 'taxi' });
 // Kogut taksówki: podświetlana lampa z napisem TAXI i pas w szachownicę na drzwiach.
 let taxiParts = null;
-function taxiSign() {
+export function taxiSign() {
   if (!taxiParts) {
     const cv = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.userData.shared = true; return t; };
     const face = new THREE.MeshBasicMaterial({ map: cv(128, 48, (x) => { x.fillStyle = '#fff3b0'; x.fillRect(0, 0, 128, 48); x.fillStyle = '#111'; x.font = '700 40px Rajdhani, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('TAXI', 64, 26); }) }), side = new THREE.MeshLambertMaterial({ color: 0xfff3b0 });
@@ -31,6 +34,7 @@ function taxiSign() {
   for (const k of [-1, 1]) { const m = new THREE.Mesh(s, sm); m.position.set(k * 0.935, 0.71, -0.02); m.rotation.y = k * Math.PI / 2; g.add(m); }
   return g;
 }
+const DRIVER_OUT = 1.25; // s – tyle trwa wysiadanie kierowcy (mieści się w JACK_OPEN z shared/carjack.js)
 const PED_VIS = 170, CAR_VIS = 480;
 // odstęp między aktualizacjami animacji wg odległości od kamery (z bliska co klatkę)
 const animStep = (d) => (d < 30 ? 0 : d < 70 ? 1 / 30 : d < 120 ? 1 / 15 : 1 / 8);
@@ -41,6 +45,7 @@ export class Npcs {
     this.peds = new Map(); this.cars = new Map();
     this.pedVis = PED_VIS; this.carVis = CAR_VIS; // zasięg rysowania (preset grafiki)
     this._cars = []; this._peds = []; // tablice wielokrotnego użytku (bez alokacji co klatkę)
+    this.vehicles = null; // pojazdy graczy (game.js) – z ukradzionego auta wysiada kierowca
     this.onPedDown = null; // (ped) => void – dźwięk / efekt przy upadku
   }
 
@@ -82,7 +87,8 @@ export class Npcs {
       const p = this.ped(P[k]);
       const gone = p.seen < now - 1 || Math.hypot(P[k + 1] / 10 - p.tx, P[k + 3] / 10 - p.tz) > 15; // także nowy przechodzień w innym miejscu
       p.tx = P[k + 1] / 10; p.ty = P[k + 2] / 10; p.tz = P[k + 3] / 10; p.tyaw = P[k + 4] / 100;
-      const { st, dir, shot, car } = unpackPed(P[k + 5]);
+      const { st, dir, shot, car, vid } = unpackPed(P[k + 5]);
+      if (st === PED.OUT) p.vid = vid; else if (!p.alight) p.vid = null;
       if (st === PED.DOWN && !(p.localDown > now)) {
         p.fall.dir = dir; p.fall.shot = shot; p.car = car;
         if (gone || p.fresh) p.downAt = -9; else if (p.st !== PED.DOWN) { p.downAt = now; p.thudAt = now + (car ? 0.02 : 0.62); }
@@ -99,6 +105,16 @@ export class Npcs {
       if (gone || c.fresh) { c.x = c.tx; c.z = c.tz; c.yaw = c.tyaw; c.fresh = false; }
       c.seen = now;
     }
+  }
+
+  // auto NPC przejął gracz: stoi tu już jako zwykły pojazd
+  hideCar(i) { const c = this.cars.get(i); if (c) { c.seen = -1; c.obj.visible = false; } }
+
+  // Kierowca wysiada z ukradzionego auta: otwiera drzwi, wysuwa się z fotela i zamyka je za sobą. Zwraca stan ciała albo null.
+  stepOut(p, now, y) {
+    const v = p.vid != null && this.vehicles?.get(p.vid); if (!v) { p.alight = null; return null; }
+    if (!p.alight) { if (p.outOf === p.vid) return null; p.outOf = p.vid; p.obj.position.set(p.tx, y, p.tz); p.alight = startAlighting(p, v, 0, now, { x: p.tx, z: p.tz }, DRIVER_OUT); if (!p.alight) return null; }
+    v.boardN = 1; const s = alightingPose(p, p.alight, now, y, () => this.onDoor?.(v)); if (!s) { p.alight = null; p.vid = null; } return s;
   }
 
   setRange(ped, car) { this.pedVis = ped; this.carVis = car; }
@@ -129,11 +145,12 @@ export class Npcs {
       const fl = now - p.downAt, hop = down && p.car && fl < 0.55 ? Math.sin((fl / 0.55) * Math.PI) * 0.9 : 0;
       const G = this.ground, gy = G && d < 80 ? heightAt(this.map, p.x, p.z) : 0, want = G && d < 80 ? gy + G.lift(p.x, gy, p.z) - p.y : 0; // v62: wysokość z serwera jest zaokrąglona i nie zna asfaltu ani placów
       p.obj.position.set(p.x, p.y + easeLift(p, Math.abs(want) < 0.3 ? want : 0, dt) + hop, p.z);
-      p.obj.rotation.y = p.yaw;
+      p.obj.rotation.set(0, p.yaw, 0);
+      const out = down || rise ? (p.vid = p.alight = null) : p.vid != null ? this.stepOut(p, now, p.obj.position.y) : null; if (!out && p.wasOut) p.obj.scale.setScalar(1); p.wasOut = !!out;
       const speed = down || rise ? 0 : p.st === PED.RUN ? 4.6 : p.st === PED.WALK ? 1.4 : 0;
       p.acc = (p.acc || 0) + dt;
-      if (p.acc < animStep(d)) continue; // dalej od kamery animacja rzadziej
-      animateCharacter(p.obj, p.acc, { speed, look: down || rise || speed > 3 ? 0 : glance(p, me), recoil: 0, reload: -1, melee: 0, downed: down || rise > 0, fall: p.fall, seated: false, wave: p.st === PED.WAVE && !rise, noAim: true });
+      if (p.acc < animStep(d) && !out) continue; // dalej od kamery animacja rzadziej
+      animateCharacter(p.obj, p.acc, { speed: out ? 0 : speed, look: out || down || rise || speed > 3 ? 0 : glance(p, me), recoil: 0, reload: -1, melee: 0, downed: down || rise > 0, fall: p.fall, seated: !!out?.sit, crouch: !!out?.crouch, car: out?.sit ? 'ride' : null, low: out ? seatLow(p.alight.v.def, 0) : 0, wave: p.st === PED.WAVE && !rise, noAim: true });
       p.acc = 0;
     }
     for (const c of this.cars.values()) {
