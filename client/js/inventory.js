@@ -4,12 +4,13 @@
 import { ITEM_BY_ID, INV_SIZE, HOTBAR } from '/shared/items.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { jewelPrice } from '/shared/jeweler.js';
+import { HOUSE_ITEM_VALUE } from '/shared/houseLoot.js';
 import { itemIcon } from './icons.js';
 import { esc } from './hud.js';
 export { itemIcon };
 
 const $ = (id) => document.getElementById(id);
-const KIND_PL = { weapon: 'Broń', tool: 'Narzędzie', consumable: 'Jednorazowe', jewel: 'Łup od jubilera' };
+const KIND_PL = { weapon: 'Broń', tool: 'Narzędzie', consumable: 'Jednorazowe', jewel: 'Łup od jubilera', loot: 'Łup z domku' };
 
 export class Inventory {
   constructor(game) {
@@ -121,7 +122,7 @@ export class Inventory {
       const w = WEAPON_BY_ID[def.id], a = me.w?.[def.id];
       $('invInfo').innerHTML = `<h3>${esc(def.name)}</h3><div class="muted">${KIND_PL[def.kind] || ''}${e[1] > 1 ? ` · ${e[1]} szt.` : ''}</div>
         <p>${esc(def.desc || '')}</p>
-        ${def.kind === 'jewel' ? `<p>W lombardzie: <b>$${(e[1] * jewelPrice(def.id, this.g.setup.jewelerCrateValue)).toLocaleString('pl-PL')}</b></p>` : ''}
+        ${def.kind === 'jewel' || def.kind === 'loot' ? `<p>W lombardzie: <b>$${(e[1] * (def.kind === 'loot' ? HOUSE_ITEM_VALUE : jewelPrice(def.id, this.g.setup.jewelerCrateValue))).toLocaleString('pl-PL')}</b></p>` : ''}
         ${w && !w.melee && a ? `<p>Amunicja: <b>${a[0]}</b> / ${a[1] < 0 ? '∞' : a[1]}</p>` : ''}
         <div class="row">
           ${this.sel >= HOTBAR ? `<button class="btn small" id="invToBar">Na pasek</button>` : ''}

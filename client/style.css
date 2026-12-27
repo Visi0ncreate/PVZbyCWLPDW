@@ -79,6 +79,11 @@ input, select { width: 100%; padding: 10px 12px; margin-top: 4px; background: #0
 #crosshair .l, #crosshair .r { height: 2px; width: 8px; top: -1px; }
 #crosshair .t { top: calc(-8px - var(--gap)); } #crosshair .b { top: var(--gap); }
 #crosshair .l { left: calc(-8px - var(--gap)); } #crosshair .r { left: var(--gap); }
+/* kółko ładowania przy zabieraniu rzeczy z domku; --p: 0–1 */
+#takeRing { position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; transform: rotate(-90deg); --p: 0; filter: drop-shadow(0 0 3px rgba(0,0,0,.7)); }
+#takeRing circle { fill: none; stroke-width: 6; }
+#takeRing .bg { stroke: rgba(20,22,25,.6); }
+#takeRing .fg { stroke: #eeece6; stroke-dasharray: var(--p) 1; }
 #crosshair b { position: absolute; left: -1.5px; top: -1.5px; width: 3px; height: 3px; border-radius: 50%; background: #eeece6; box-shadow: 0 0 2px #000000; }
 #hitmarker { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; transition: opacity .2s; }
 #hitmarker i { position: absolute; width: 10px; height: 2px; background: #e5b1b0; box-shadow: 0 0 3px #000000; left: -5px; top: -1px; }

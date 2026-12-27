@@ -39,7 +39,7 @@ export function addItem(p, id, qty = 1, ammo = null) {
   }
   while (qty > 0) {
     const pref = p.prefSlots?.[id];
-    let slot = pref != null && pref >= 0 && pref < INV_SIZE && !p.inv[pref] ? pref : p.inv.findIndex((e, i) => !e && (def.kind === 'jewel' ? i >= HOTBAR : i < HOTBAR)); // v42: biżuteria do plecaka, nie na pasek
+    let slot = pref != null && pref >= 0 && pref < INV_SIZE && !p.inv[pref] ? pref : p.inv.findIndex((e, i) => !e && (def.kind === 'jewel' || def.kind === 'loot' ? i >= HOTBAR : i < HOTBAR)); // v42: biżuteria do plecaka, nie na pasek
     if (slot < 0) slot = p.inv.findIndex((e) => !e);
     if (slot < 0) return false;
     const k = Math.min(qty, def.stack);
@@ -148,7 +148,7 @@ export function pickup(g, p, gid) {
   if (p.state !== 'alive' || p.vehicleId) return;
   if (dist(p.x, p.z, gi.x, gi.z) > PICKUP_RANGE + 0.5 || !sameFloor(p, gi)) return g.notifyPlayer(p, { kind: 'error', text: 'Podejdź bliżej.' });
   const def = ITEM_BY_ID[gi.item];
-  if (def.kind === 'jewel' && p.team === TEAMS.POLICE) { // v42: policja zabezpiecza skradzioną biżuterię
+  if ((def.kind === 'jewel' || def.kind === 'loot') && p.team === TEAMS.POLICE) { // v42: policja zabezpiecza skradzioną biżuterię
     g.groundItems.delete(gi.id);
     g.notifyPlayer(p, { kind: 'info', text: `Zabezpieczono skradziony łup: ${def.name}${gi.qty > 1 ? ` ×${gi.qty}` : ''}.` });
     return true;

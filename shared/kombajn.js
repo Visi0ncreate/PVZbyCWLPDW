@@ -3,34 +3,35 @@
 // ruch przyczepki za pick-upem i miejsca rzeczy na pace.
 // Układ domku: u – w prawo, v – w stronę drzwi (stojąc tyłem do drzwi wejściowych patrzy się w −v).
 import { heightAt, resolveCircle, isOnRoad } from './map.js';
+import { HOUSE_ITEM_VALUE, LIGHT_LOOT } from './houseLoot.js';
 
 export const NPC_R = 3;          // rozmowa z Kombajnem
 export const DOOR_R = 1.7;       // [E] przy drzwiach domku
 export const REACH = 1.55;       // zasięg brania rzeczy (m)
-export const POCKET_MAX = 6;     // tyle drobiazgów naraz w kieszeniach
 export const LOAD_R = 2.7;       // ładowanie: tyle od środka paki albo przyczepki
 export const HAUL_SPEED = 3.3, HAUL_CROUCH = 1.75; // chód z dużą rzeczą w rękach (m/s)
 export const FLOOR_Y = 0.2, CEIL = 2.65, WALL = 0.28;
 const TILE_W = 4;                // szerokość segmentu elewacji (geo.js TILE.w) – od niej zależy, gdzie są drzwi
 
 // ---------------------------------------------------------------- 20 przedmiotów po 1000 $ = dokładnie 20 000 $
-// big: niesione w rękach po jednej, reszta do kieszeni; loud: hałas przy zabieraniu; s: czas zabierania; w,h,d: wymiary
-export const ITEM_VALUE = 1000;
+// big: ciężkie – niesione w rękach po jednej na pakę; lekkie idą do ekwipunku; hid: leży w szafce (gdzie – losuje serwer),
+// cash: gotówka, od razu do portfela; loud: hałas przy zabieraniu; s: czas zabierania; w,h,d: wymiary
+export const ITEM_VALUE = HOUSE_ITEM_VALUE;
 const B = (id, name, w, h, d, s, loud) => ({ id, name, v: ITEM_VALUE, big: true, w, h, d, s, loud });
-const S = (id, name) => ({ id, name, v: ITEM_VALUE, big: false, w: 0.3, h: 0.2, d: 0.2, s: 1.4, loud: 3 });
-const C = () => ({ id: 'cash', name: 'Gotówka', v: ITEM_VALUE, big: false, cash: true, w: 0.2, h: 0.1, d: 0.1, s: 0, loud: 0 });
+const S = (id, o) => ({ id, name: LIGHT_LOOT.find((q) => q[0] === id)[1], v: ITEM_VALUE, big: false, hid: true, w: 0.3, h: 0.2, d: 0.2, s: 0, loud: 0, ...o });
+const C = () => ({ id: 'cash', name: 'Gotówka', v: ITEM_VALUE, big: false, hid: true, cash: true, w: 0.2, h: 0.1, d: 0.1, s: 0, loud: 0 });
 export const ITEMS = [
   B('tv', 'Telewizor', 1.3, 0.78, 0.12, 3, 9), B('fridge', 'Lodówka', 0.7, 1.75, 0.66, 4.5, 15), B('washer', 'Pralka', 0.6, 0.85, 0.58, 4, 14),
   B('pc', 'Komputer', 0.6, 0.52, 0.42, 3, 8), B('stereo', 'Wieża stereo', 0.5, 0.36, 0.34, 2.4, 7), B('painting', 'Obraz', 0.95, 0.7, 0.06, 2.6, 6),
-  B('laptop', 'Laptop', 0.38, 0.04, 0.27, 1.6, 4), B('guitar', 'Gitara', 0.4, 1.05, 0.14, 2, 9), B('clock', 'Zegar stojący', 0.5, 1.75, 0.34, 4, 13), B('bike', 'Rower', 1.6, 1.0, 0.42, 3, 10),
-  S('jewels', 'Szkatułka z biżuterią'), S('ring', 'Złoty pierścionek'), S('watch', 'Zegarek'), S('phone', 'Telefon'), S('tablet', 'Tablet'), S('camera', 'Aparat'),
+  S('laptop', { hid: false, w: 0.38, h: 0.04, d: 0.27, s: 1.6, loud: 4 }), B('guitar', 'Gitara', 0.4, 1.05, 0.14, 2, 9), B('clock', 'Zegar stojący', 0.5, 1.75, 0.34, 4, 13), B('bike', 'Rower', 1.6, 1.0, 0.42, 3, 10),
+  S('jewels'), S('ring'), S('watch'), S('phone'), S('tablet'), S('camera'),
   C(), C(), C(), C(),
 ];
-export const TOTAL = ITEMS.reduce((s, i) => s + i.v, 0), N_ITEMS = ITEMS.length, N_OBJ = ITEMS.filter((i) => !i.cash).length;
+export const TOTAL = ITEMS.reduce((s, i) => s + i.v, 0), N_ITEMS = ITEMS.length, N_OBJ = ITEMS.filter((i) => !i.hid).length, N_BIG = ITEMS.filter((i) => i.big).length; // N_OBJ – widoczne w domku
 export const ALERT_AT = Math.ceil(N_ITEMS * 3 / 4); // tyle rzeczy poza domem = ktoś dzwoni na policję (bez pobudki)
 const idx = Object.fromEntries(ITEMS.map((it, i) => [it.id, i]));
 
-// Miejsca do przeszukania: w czterech z dziesięciu leży gotówka (gdzie – losuje serwer i nie zdradza klientom)
+// Miejsca do przeszukania: w każdym leży jedna rzecz – lekki łup albo gotówka (co i gdzie – losuje serwer i nie zdradza klientom)
 export const SEARCH = [['komodę', 3], ['szafę', 4], ['pod materacem', 9], ['szafkę nocną', 4], ['szufladę biurka', 3], ['regał', 3], ['szufladę w kuchni', 4], ['słoik na szafce', 3], ['szafkę pod telewizorem', 3], ['kanapę', 3]]
   .map(([name, loud]) => ({ name, loud, s: 2.2 }));
 
@@ -118,18 +119,18 @@ export function buildHome(b) {
   const wV = Math.min(cV + cL / 2 + 0.34, hd - 0.32);
   item('washer', hw - 0.31, wV, 0, -R); col(hw - 0.6, hw, wV - 0.3, wV + 0.3, 0.85, { furn: true, item: idx.washer });
   const tU = Math.min((du + 0.75 + hw - 0.65) / 2, hw - 0.65 - 1.35);
-  put('table', tU, hd - 0.42, 0.95, 0.75, 0.76, 0); item('tablet', tU - 0.28, hd - 0.5, 0.76); seek(7, tU + 0.32, hd - 0.4, 0.8);
+  put('table', tU, hd - 0.42, 0.95, 0.75, 0.76, 0); seek(7, tU + 0.32, hd - 0.4, 0.8);
   // --- sypialnia (tył, po lewej) – tu śpi domownik ---
   const bedU = -hw + 0.76, bedV = -hd + 1.06;
   put('bed', bedU, bedV, 1.4, 2.05, 0.6, 0); seek(2, bedU + 0.45, bedV + 0.55, 0.5);
-  put('night', bedU + 1.0, -hd + 0.23, 0.46, 0.42, 0.55, 0); item('watch', bedU + 0.9, -hd + 0.3, 0.55); item('ring', bedU + 1.12, -hd + 0.24, 0.55); seek(3, bedU + 1.0, -hd + 0.44, 0.35);
-  put('dresser', -hw + 0.7, vm - T - 0.21, 1.25, 0.42, 0.85, Math.PI); item('jewels', -hw + 0.45, vm - T - 0.2, 0.85); seek(0, -hw + 0.7, vm - T - 0.42, 0.5);
+  put('night', bedU + 1.0, -hd + 0.23, 0.46, 0.42, 0.55, 0); seek(3, bedU + 1.0, -hd + 0.44, 0.35);
+  put('dresser', -hw + 0.7, vm - T - 0.21, 1.25, 0.42, 0.85, Math.PI); seek(0, -hw + 0.7, vm - T - 0.42, 0.5);
   put('wardrobe', um - T - 0.27, -hd + 0.75, 1.3, 0.52, 2.05, -R); seek(1, um - T - 0.5, -hd + 0.75, 1.1);
   // --- gabinet (tył, po prawej) ---
   const dU = hw - 0.95;
   put('desk', dU, -hd + 0.34, 1.7, 0.66, 0.75, 0); item('pc', dU - 0.42, -hd + 0.3, 0.75); item('laptop', dU + 0.4, -hd + 0.36, 0.75); seek(4, dU + 0.62, -hd + 0.62, 0.5);
   const shV = Math.min(vm - T - 0.62, -hd + 2.5);
-  put('shelf', hw - 0.18, shV, 1.1, 0.34, 1.9, -R); item('camera', hw - 0.2, shV + 0.3, 1.16, -R); item('phone', hw - 0.2, shV - 0.34, 0.8, -R); seek(5, hw - 0.3, shV, 1.4);
+  put('shelf', hw - 0.18, shV, 1.1, 0.34, 1.9, -R); seek(5, hw - 0.3, shV, 1.4);
   item('guitar', um + T + 0.2, -hd + 0.42, 0, R);
 
   const y = y0, w = (o) => o && { ...o, ...toWorld(F, o.u, o.v) };
@@ -187,12 +188,10 @@ export const atTruck = (p, v, tr) => { const b = bedPoint(v); return Math.min(Ma
 // plecach, od z w stronę tyłu. v50: nic się nie przenika ani nie wystaje przez burty (pilnuje tego test v50).
 const LIE = -Math.PI / 2;
 export const SLOTS = {
-  fridge: [0, -0.42, -1.06, 0.34, 0, LIE], washer: [0, 0.5, -1.38, 0, 0, 0], pc: [0, 0.5, -1.95, 0, 0, 0], laptop: [0, 0.62, -2.41, 0, 0, 0],
+  fridge: [0, -0.42, -1.06, 0.34, 0, LIE], washer: [0, 0.5, -1.38, 0, 0, 0], pc: [0, 0.5, -1.95, 0, 0, 0],
   tv: [1, 0, 1.27, 0, 0, 0], painting: [1, 0, 1.08, 0, 0, 0], clock: [1, 0.62, 0.98, 0.17, 0, LIE], guitar: [1, 0.62, 0.8, 0.45, 0, LIE], stereo: [1, 0.0, 0.8, 0, 0, 0],
   bike: [1, -0.66, -0.5, 0, Math.PI / 2, 0],
 };
-// kartony: [t, x, z, y]
-export const BOX_SLOTS = [[1, 0.62, -1.1, 0], [1, 0.08, -1.1, 0], [1, 0.08, -0.52, 0]];
 
 // ---------------------------------------------------------------- rynek w Szerzynach
 // Kombajn i pick-up na placu z billboardem (map.lysy.boards), zwanym rynkiem.

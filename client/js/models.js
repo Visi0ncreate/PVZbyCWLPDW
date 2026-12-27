@@ -40,6 +40,9 @@ export function cyl(rt, rb, h, color, x = 0, y = 0, z = 0, seg = 8, m) {
   return mesh;
 }
 
+// lekkie rzeczy z okradanego domku: modele daje kombajnHome.js (import w drugą stronę zapętliłby pliki)
+export const lootModels = { build: null };
+export const isHandTool = (m) => m.startsWith('jw_') || m.startsWith('hl_');
 // v42: biżuteria od jubilera (ikona w ekwipunku, w ręce i na ziemi), ok. 15 cm
 const shiny = (color, metalness = 0.9, roughness = 0.22) => new THREE.MeshStandardMaterial({ color, metalness, roughness });
 function jewelModel(id) {
@@ -73,7 +76,7 @@ export function buildWeapon(model) {
       const m = buildArtur(0.06); m.rotation.y = Math.PI / 2; add(m); break;
     }
     case 'jw_diamonds': case 'jw_gold': case 'jw_watches': case 'jw_rings': case 'jw_pearls': case 'jw_necklaces': add(jewelModel(model.slice(3))); break; // v42
-    default: add(box(0.05, 0.05, 0.2, GUN));
+    default: add(model?.startsWith('hl_') && lootModels.build ? lootModels.build(model.slice(3)) : box(0.05, 0.05, 0.2, GUN));
   }
   // płomień wylotowy (ukryty)
   const flash = new THREE.Mesh(new THREE.OctahedronGeometry(0.09), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
@@ -185,7 +188,7 @@ export function setCharacterWeapon(ch, model, buildFn = buildWeapon) {
   u.weapon = model ? buildFn(model) : null;
   if (u.weapon) u.mount.add(u.weapon);
   u.weaponModel = model;
-  u.melee = !model || ['baton', 'crowbar', 'cuffs', 'medkit', 'lockpick', 'key'].includes(model) || model.startsWith('jw_');
+  u.melee = !model || ['baton', 'crowbar', 'cuffs', 'medkit', 'lockpick', 'key'].includes(model) || isHandTool(model);
 }
 
 // a: { speed, recoil, reload (0..1 lub -1), melee (0..1), downed, seated, wave }

@@ -140,6 +140,7 @@ export class GameClient {
   // v48: czy zlecenie robi teraz inna ekipa
   rival(key) { return (this.snap?.me?.mb?.[key] ?? -1) >= 0; }
   jobCtx(key, ctx) {
+    if (ctx?.free) return ctx; // nie należy do zlecenia (sprzedaż rzeczy z ekwipunku)
     const c = ctx?.action ? this.snap?.me?.mb?.[key] : null; if (c == null) return this.laptop.block(key, ctx);
     return { text: c < 0 ? `Twoja ekipa niedawno zrobiła to zlecenie – następne za ${fmtWait(-c)}` : `To zlecenie robi teraz ekipa ${CREWS[c].name} – poczekaj albo im przeszkodź` };
   }

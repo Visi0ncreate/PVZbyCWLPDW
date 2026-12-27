@@ -1,12 +1,12 @@
 // v44: wygląd misji „Skok na domek”: wnętrze okradanego domku (układ: shared/kombajn.js → buildHome),
-// modele 20 rzeczy, przyczepka, karton z drobiazgami i stragany na rynku.
+// modele 20 rzeczy, przyczepka i stragany na rynku.
 import * as THREE from 'three';
 import * as K from '/shared/kombajn.js';
 import { Room } from './interiorKit.js';
 import * as IT from './interiorTextures.js';
 import * as P from './interiorProps.js';
 import { walls } from './interiors.js';
-import { box, cyl, mat, bake } from './models.js';
+import { box, cyl, mat, bake, lootModels } from './models.js';
 
 const PI = Math.PI, { light, fill } = P;
 const LOOK = [ // wygląd zależy od domku
@@ -118,10 +118,7 @@ export function buildItem(id) {
   if (!itemCache[id]) { const g = new THREE.Group(); MAKE[id]((o) => g.add(o)); itemCache[id] = bake(g); itemCache[id].traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); }
   return itemCache[id].clone();
 }
-export function buildCarton() {
-  const g = new THREE.Group(); g.add(box(0.44, 0.34, 0.44, 0xb98d5c, 0, 0.17, 0)); g.add(box(0.45, 0.02, 0.08, 0xe0c58f, 0, 0.345, 0)); g.add(box(0.08, 0.35, 0.45, 0xd8b77e, 0, 0.17, 0)); g.add(box(0.16, 0.1, 0.01, 0xf5f3ec, 0.1, 0.22, 0.225));
-  const o = bake(g); o.traverse((q) => { if (q.isMesh) { q.castShadow = true; q.receiveShadow = true; } }); return o;
-}
+lootModels.build = buildItem; // ikona w ekwipunku, w ręce i na ziemi
 
 // ---------------------------------------------------------------- przyczepka: (0,0,0) = oś na ziemi, przód +z
 export function buildTrailer() {

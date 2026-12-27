@@ -69,7 +69,7 @@ function extent(id) {
   return { id, t, b: rx ? [x - w / 2, x + w / 2, y - d / 2, y + d / 2, z - h, z] : [x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2] };
 }
 test('łup na pace i przyczepce: rzeczy się nie przenikają i mieszczą się między burtami', () => {
-  const all = [...Object.keys(K.SLOTS).map(extent), ...K.BOX_SLOTS.map(([t, x, z, y], i) => ({ id: `karton ${i}`, t, b: [x - 0.24, x + 0.24, y, y + 0.35, z - 0.24, z + 0.24] }))];
+  const all = Object.keys(K.SLOTS).map(extent);
   for (const { id, t, b } of all) {
     const [hw, z0, z1] = t ? [K.TRAILER.hw, -K.TRAILER.len / 2, K.TRAILER.len / 2] : [0.88, -2.85, -1.04];
     assert.ok(b[0] > -hw && b[1] < hw && b[4] > z0 && b[5] < z1 && b[2] > -0.02, `${id} mieści się: ${b}`);

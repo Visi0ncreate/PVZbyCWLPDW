@@ -76,7 +76,7 @@ export function setRigWeapon(ch, model, buildFn) {
   const u = ch.userData;
   if (u.weaponModel === model) return;
   if (u.weapon) u.weapon.removeFromParent();
-  u.melee = !model || ['baton', 'crowbar', 'cuffs', 'medkit', 'lockpick', 'key', 'paraglider', 'hangglider'].includes(model) || model.startsWith('jw_');
+  u.melee = !model || ['baton', 'crowbar', 'cuffs', 'medkit', 'lockpick', 'key', 'paraglider', 'hangglider'].includes(model) || model.startsWith('jw_') || model.startsWith('hl_');
   u.mount = u.melee ? u.handMount : u.gunMount;
   u.weapon = model ? buildFn(model) : null;
   const fist = !model ? null : u.melee ? 'melee' : 'long'; // palce: osobna siatka na każdy chwyt (long – obie dłonie zaciśnięte)

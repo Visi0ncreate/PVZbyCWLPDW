@@ -3,6 +3,7 @@
 // Pieniądze NIE są przedmiotem – nie da się ich wyrzucić ani podnieść.
 import { WEAPONS } from './weapons.js';
 import { CRATE_KINDS } from './jeweler.js';
+import { LIGHT_LOOT, lootId } from './houseLoot.js';
 
 export const INV_SIZE = 20;
 export const HOTBAR = 5;
@@ -36,6 +37,9 @@ export const ITEMS = [
   // v42: łup z gablot jubilera – układa się w stosy, zamienia się na gotówkę dopiero w lombardzie.
   ...CRATE_KINDS.map((k) => I({ id: k.id, kind: 'jewel', name: k.item, team: 'thieves', stack: 99, model: 'jw_' + k.id,
     desc: 'Łup od jubilera. Sprzedasz go w dowolnym lombardzie: podejdź do lady i naciśnij [E]. Uważaj – policja odbierze ci go przy zatrzymaniu.' })),
+  // lekkie rzeczy z okradanego domku – od razu w ekwipunku, zostają w nim też po skończonym zleceniu
+  ...LIGHT_LOOT.map(([id, name]) => I({ id: lootId(id), kind: 'loot', name, team: 'thieves', stack: 9, model: 'hl_' + id,
+    desc: 'Łup z okradzionego domu. Sprzedasz go w dowolnym lombardzie: podejdź do lady i naciśnij [E]. Uważaj – policja odbierze ci go przy zatrzymaniu.' })),
 ];
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 
