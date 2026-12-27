@@ -82,19 +82,19 @@ test('cichy skok: rzeczy na pick-upa, po 3/4 zgłoszenie bez blokady, sprzedaż 
   assert.equal(evs('c0', 'missionAlert').length, 0);
   assert.equal(g.snapshotFor(c.P('c0'), g.snapshotCommon()).me.kb.h, undefined, 'policja nie zna domku przed zgłoszeniem');
   door(); assert.ok(K.inHome(H, t.x, t.z));
-  for (let i = 0; i < 10; i++) take('s', i); // szukanie pieniędzy
-  assert.equal(g.kombajn.items.filter((o) => o.at === 'pocket').length, 4);
-  door(); assert.equal(t.money - money, 4000, 'znaleziona gotówka');
-  const objs = K.ITEMS.map((_, i) => i).filter((i) => !K.ITEMS[i].cash); let alertedAt = 0;
+  for (let i = 0; i < 10; i++) take('s', i); // w każdej szafce coś jest: 6 lekkich rzeczy i 4 razy gotówka
+  assert.equal(g.kombajn.items.filter((o) => o.at === 'bag').length, 6); assert.equal(t.money - money, 4000, 'znaleziona gotówka od razu');
+  door();
+  const objs = K.ITEMS.map((_, i) => i).filter((i) => !K.ITEMS[i].hid); let alertedAt = 0;
   for (const i of objs) {
     door(); take('i', i); assert.equal(t.haul ?? null, K.ITEMS[i].big ? i : null, K.ITEMS[i].name);
     if (K.ITEMS[i].big) { g.handle('t0', { t: 'enter', id: c.truck().id }); assert.equal(t.vehicleId, null, 'z łupem w rękach nie wsiada'); }
     door(); assert.ok(!K.inHome(H, t.x, t.z), 'drzwi otwarte'); if (!alertedAt && g.kombajn.alerted) alertedAt = g.kombajn.out.size;
-    stow(); assert.equal(g.kombajn.items[i].at, 'truck');
+    stow(); assert.equal(g.kombajn.items[i].at, K.ITEMS[i].big ? 'truck' : 'bag');
   }
   assert.equal(alertedAt, 15); assert.equal(g.kombajn.awake, false); assert.equal(evs('c0', 'missionAlert').length, 1);
   const pawn = g.map.targets.find((q) => q.type === 'pawn');
-  c.place('t0', pawn.x, pawn.z); g.handle('t0', { t: 'kombajn', a: 'sell' }); assert.equal(g.kombajn.state, 'active', 'bez pick-upa nie ma sprzedaży');
+  c.place('t0', pawn.x, pawn.z); g.handle('t0', { t: 'kombajn', a: 'sell' }); assert.equal(g.kombajn.state, 'active', 'łup z paki dalej czeka'); assert.equal(t.money - money, 11000, 'rzeczy z ekwipunku sprzedane bez pick-upa');
   park(pawn.x + 12, pawn.z); g.handle('t0', { t: 'kombajn', a: 'sell' });
   assert.equal(t.money - money, 20000); assert.equal(g.kombajn.state, 'idle'); assert.equal(g.map.home, null); assert.equal(g.stats.missions, 1);
   c.advance(g.cfg.missionCooldownSec + 1); // pick-up wraca na rynek, zlecenie można wziąć znowu
@@ -118,7 +118,7 @@ test('pobudka: policja od razu dostaje cynk, drzwi blokują się na 25 s, potem 
   take('i', I.tv); assert.equal(g.kombajn.items[I.tv].at, 'house', 'nic więcej nie weźmie');
   c.place('c0', H.outside.x, H.outside.z); g.handle('c0', { t: 'kombajn', a: 'door' }); assert.ok(K.inHome(H, c.P('c0').x, c.P('c0').z), 'policja wchodzi');
   g.kombajn.lockUntil = g.now + 1; c.advance(0.5); door(); assert.ok(K.inHome(H, t.x, t.z)); c.advance(0.6);
-  door(); assert.ok(!K.inHome(H, t.x, t.z)); stow(); assert.equal(g.kombajn.items[I.laptop].at, 'truck');
+  door(); assert.ok(!K.inHome(H, t.x, t.z)); assert.equal(g.kombajn.items[I.laptop].at, 'bag'); assert.ok(t.inv.some((e) => e?.id === 'h_laptop'));
   assert.equal(g.publicSetup().kombajnLockSec, 25);
 });
 
@@ -131,7 +131,7 @@ test('zahaczenie niesioną rzeczą i cios łomem robią hałas, strzelać z łup
   g._kombajn.noteShot(g, t, { melee: true }); assert.ok(g.kombajn.noise > 40);
 });
 
-test('porażki: zniszczony pick-up, zabezpieczenie przez policję, areszt całej ekipy; kieszenie przepadają', () => {
+test('porażki: zniszczony pick-up, zabezpieczenie przez policję, areszt całej ekipy; łup z ekwipunku zabiera policja', () => {
   let c = start(), { g } = c;
   g._vehicles.despawn(g, g.kombajn.vid); c.advance(0.1); assert.equal(g.kombajn.state, 'idle'); assert.ok(g.kombajn.readyAt > g.now); assert.equal(g.map.home, null);
   c.advance(g.cfg.missionFailSec + 1); assert.ok(c.truck(), 'nowy pick-up na rynku');
@@ -141,8 +141,8 @@ test('porażki: zniszczony pick-up, zabezpieczenie przez policję, areszt całej
   g.handle('c0', { t: 'kombajn', a: 'seize' }); assert.equal(g.kombajn.state, 'active', 'złodziej za blisko');
   c.place('t0', b.x + 60, b.z); g.handle('c0', { t: 'kombajn', a: 'seize' }); assert.equal(g.kombajn.state, 'idle'); assert.equal(cop.money - m0, g.cfg.missionStopReward);
 
-  c = start({ thieves: 1 }); g = c.g; c.door(); c.take('i', I.ring); c.take('i', I.tv);
-  g._arrests.arrest(g, c.t, c.P('c0')); assert.equal(g.kombajn.state, 'idle'); assert.equal(c.t.haul, null); assert.equal(c.t.state, 'jailed');
+  c = start({ thieves: 1 }); g = c.g; c.door(); c.take('i', I.laptop); c.take('i', I.tv);
+  g._arrests.arrest(g, c.t, c.P('c0')); assert.ok(!c.t.inv.some((e) => e?.id === 'h_laptop')); assert.equal(g.kombajn.state, 'idle'); assert.equal(c.t.haul, null); assert.equal(c.t.state, 'jailed');
 });
 
 test('powalony złodziej upuszcza rzecz, kolega może ją podnieść; pieniądze za łup dostaje szef misji', () => {

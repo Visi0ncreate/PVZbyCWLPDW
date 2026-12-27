@@ -77,9 +77,9 @@ export function accidentDeath(g, p) {
   g.stats.accidents = (g.stats.accidents || 0) + 1;
   const what = 'Skoczyłeś z wysokości bez lotni i zginąłeś';
   if (p.team === TEAMS.THIEVES) {
-    const jewels = g._jeweler.takeJewels(g, p), lost = (p.money || 0) + jewels; // v42: biżuteria przepada razem z gotówką
+    const jewels = g._jeweler.takeJewels(g, p) + g._kombajn.takeLoot(p), lost = (p.money || 0) + jewels; // v42: biżuteria przepada razem z gotówką
     p.money = 0; p.jwLoot = 0; g.stats.lostLoot += lost;
-    respawnAtBase(g, p, `${what}! ${lost ? `Przepadło ${'$' + Math.round(lost).toLocaleString('pl-PL')} ${jewels ? 'w gotówce i biżuterii' : 'gotówki przy sobie'}. ` : ''}Wracasz do kryjówki.`);
+    respawnAtBase(g, p, `${what}! ${lost ? `Przepadło ${'$' + Math.round(lost).toLocaleString('pl-PL')} ${jewels ? 'w gotówce i łupie' : 'gotówki przy sobie'}. ` : ''}Wracasz do kryjówki.`);
     g.notifyTeam(TEAMS.POLICE, { kind: 'info', text: `${p.name} zginął – upadek z wysokości.` });
   } else respawnAtBase(g, p, `${what}. Wracasz do komendy.`);
   return true;

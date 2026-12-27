@@ -5,6 +5,7 @@ import { heightAt, resolveCircle, isOnRoad } from '/shared/map.js';
 import { dist, wrapAngle, boxHit, clamp } from '/shared/geom.js';
 import { fmtWait } from '/shared/config.js';
 import * as K from '/shared/kombajn.js';
+import { isHouseLoot } from '/shared/houseLoot.js';
 import { driveTrailer, pushTrailer, placeTrailer, clampBend, bendOf, trailerBox, TRAILER_CIRCLES, REV_STEER, REV_MAX } from '/shared/trailer.js';
 import { roadLift } from '/shared/surface.js';
 import { vehicleSize, isAir } from '/shared/vehicles.js';
@@ -12,7 +13,7 @@ import { smashThings } from '/shared/smash.js';
 import { CAR_GRAVITY, CAR_WATER_Y } from '/shared/physics.js';
 import { textSprite } from './world.js';
 import { buildCharacter, setCharacterWeapon, animateCharacter, blobShadow, box } from './models.js';
-import { buildHomeRoom, buildDuvet, buildItem, buildCarton, buildTrailer, buildStall, buildZzz } from './kombajnHome.js';
+import { buildHomeRoom, buildDuvet, buildItem, buildTrailer, buildStall, buildZzz } from './kombajnHome.js';
 import * as sfx from './audio.js';
 import { pin, waypoint, MISSION_PIN } from './mapIcons.js';
 import { isHeld } from './keys.js';
@@ -72,7 +73,7 @@ export class KombajnClient {
   truck() { const c = this.kc; return c && c.vid != null ? this.g.vehicles.get(c.vid) : null; }
   inside(p = this.g.me) { return K.inHome(this.home, p.x, p.z); }
   onTruck() { let n = 0, v = 0; (this.kc?.it || []).forEach((e, i) => { if (e === 3) { n++; v += ITEMS[i].v; } }); return { n, v }; }
-  myPocket() { const my = this.g.myId; return (this.kc?.it || []).map((e, i) => (e[0] === 2 && e[1] === my ? i : -1)).filter((i) => i >= 0); }
+  inBag() { return (this.g.snap?.me?.inv || []).reduce((n, e) => n + (e && isHouseLoot({ id: e[0] }) ? e[1] : 0), 0); } // lekkie rzeczy z domku w ekwipunku
 
   // Domek z serwera: kolizje wnętrza (g.map.home) są potrzebne od razu, wygląd – gdy gracz podejdzie.
   syncHome() {
@@ -116,6 +117,7 @@ export class KombajnClient {
     this.updateTruck(dt, now, kc);
     this.updateItems(kc, inside, cam);
     this.updateDots(now, inside, thief, kc, m);
+    this.updateRing(dt, m);
     // znaczniki
     const show = !!H && this.active && !inside, far = H && dist(me.x, me.z, H.outside.x, H.outside.z);
     this.homeBeam.visible = show && far > 28; this.mark.visible = show && far <= 90;
@@ -168,7 +170,7 @@ export class KombajnClient {
       if (vn < 0) { L.vx -= 1.2 * vn * h.nx; L.vz -= 1.2 * vn * h.nz; L.speed = L.vx * Math.sin(L.yaw) + L.vz * Math.cos(L.yaw); g.onCrash(-vn, now, L.x, L.z); }
       return;
     }
-    driveTrailer(t, L, dt, { wet: g.rainNow.k, load: this.onTruck().n / K.N_OBJ });
+    driveTrailer(t, L, dt, { wet: g.rainNow.k, load: this.onTruck().n / K.N_BIG });
     if (t.jack) { // złożyła się: dalej się nie cofnie, trzeba podjechać do przodu
       const k = Math.exp(-9 * dt); L.vx *= k; L.vz *= k; L.speed *= k; L.yawRate *= k;
       if (!this.jacked) sfx.playThud(0.5);
@@ -218,12 +220,10 @@ export class KombajnClient {
 
   updateItems(kc, inside, cam) {
     const g = this.g, H = this.home, it = this.active ? kc.it || [] : [];
-    let small = 0;
     ITEMS.forEach((def, i) => {
-      if (def.cash) return;
+      if (def.hid) return;
       const e = it[i], st = e === 0 ? 0 : Array.isArray(e) ? e[0] : e ?? 5;
-      if (st === 3 && !def.big) small++;
-      const vis = (st === 0 && inside && !!H) || st === 1 || (st === 3 && def.big) || (st === 4 && (inside || !K.inHome(H, e[1], e[3])));
+      const vis = (st === 0 && inside && !!H) || st === 1 || st === 3 || (st === 4 && (inside || !K.inHome(H, e[1], e[3])));
       let o = this.objs[i];
       if (!vis) { if (o) o.visible = false; return; }
       if (!o) o = this.objs[i] = buildItem(def.id);
@@ -236,9 +236,6 @@ export class KombajnClient {
       } else if (st === 3) { const [t, x, z, y, ry, rx] = K.SLOTS[def.id]; parent = t ? this.cargoT : this.cargo; o.position.set(x, (t ? K.TRAILER.floor : K.BED.y) + y, z); o.rotation.set(rx, ry, 0); } else { o.position.set(e[1], e[2] + g.floorLift(e[1], e[2], e[3]), e[3]); o.rotation.y = e[4]; }
       if (o.parent !== parent) parent.add(o);
     });
-    // drobiazgi: karton na każde cztery
-    const n = Math.min(K.BOX_SLOTS.length, Math.ceil(small / 4)); this.cartons ||= [];
-    for (let k = 0; k < K.BOX_SLOTS.length; k++) { let c = this.cartons[k]; if (k < n && !c) { const [, x, z, y] = K.BOX_SLOTS[k]; c = this.cartons[k] = buildCarton(); c.position.set(x, K.TRAILER.floor + y, z); c.rotation.y = k * 0.2 - 0.15; this.cargoT.add(c); } if (c) c.visible = k < n; }
   }
 
   // rzeczy i schowki, które można teraz wziąć: { k, i, x, y, z }
@@ -246,7 +243,7 @@ export class KombajnClient {
     const kc = this.kc, H = this.home, me = this.g.me, out = []; if (!this.active || !H) return out;
     const inside = this.inside();
     (kc.it || []).forEach((e, i) => {
-      if (e === 0 && inside && !kc.aw && !ITEMS[i].cash) { const s = H.items[i]; out.push({ k: 'i', i, x: s.x, z: s.z, y: H.y + K.FLOOR_Y + s.y + ITEMS[i].h + 0.12 }); } else if (e[0] === 4 && K.inHome(H, e[1], e[3]) === inside && !(inside && kc.aw)) out.push({ k: 'i', i, x: e[1], z: e[3], y: e[2] + ITEMS[i].h + 0.3, ground: true });
+      if (e === 0 && inside && !kc.aw && H.items[i]) { const s = H.items[i]; out.push({ k: 'i', i, x: s.x, z: s.z, y: H.y + K.FLOOR_Y + s.y + ITEMS[i].h + 0.12 }); } else if (e[0] === 4 && K.inHome(H, e[1], e[3]) === inside && !(inside && kc.aw)) out.push({ k: 'i', i, x: e[1], z: e[3], y: e[2] + ITEMS[i].h + 0.3, ground: true });
     });
     if (inside && !kc.aw) H.search.forEach((s, i) => { if (!(kc.se || []).includes(i)) out.push({ k: 's', i, x: s.x, z: s.z, y: H.y + K.FLOOR_Y + s.y + 0.12 }); });
     return out.filter((t) => (inside ? K.roomAt(H, me.x, me.z) === K.roomAt(H, t.x, t.z) : dist(me.x, me.z, t.x, t.z) < 6));
@@ -256,6 +253,16 @@ export class KombajnClient {
     let best = null, bd = Infinity;
     for (const t of this.targets()) { if (inside ? !K.canReach(H, me.x, me.z, t) : dist(me.x, me.z, t.x, t.z) > 2) continue; const d = dist(ax, az, t.x, t.z); if (d < bd) { bd = d; best = t; } }
     return best;
+  }
+  // ładujące się kółko na środku ekranu: płynnie liczy czas, a serwer (m.w) tylko je poprawia
+  updateRing(dt, m) {
+    const R = this.hold && this.ring, el = $('takeRing');
+    if (R) {
+      if (m.w) { R.seen = true; R.t = Math.max(R.t + dt, m.w[2] * R.dur); } else if (R.seen || (R.wait = (R.wait || 0) + dt) > 1) this.ring = null; // skończone, przerwane albo serwer odmówił
+    } else this.ring = null;
+    const on = !!(this.ring && R.seen);
+    if (on !== this.ringOn) { this.ringOn = on; el.classList.toggle('hidden', !on); }
+    if (on) el.style.setProperty('--p', Math.min(1, R.t / R.dur).toFixed(3));
   }
   updateDots(now, inside, thief, kc, m) {
     const on = inside && thief && this.active && m.hl == null, list = on ? this.targets() : [], a = this.dots.geometry.attributes.position;
@@ -289,13 +296,13 @@ export class KombajnClient {
     if (!thief) return this.copContext(H, inside, at, m, kc);
     const v = this.truck();
     const atDoor = H && this.active && at(inside ? H.inside : H.outside, inside ? 1.3 : undefined);
-    if (m.w && this.hold) { const [k, i, pr] = m.w; return { text: `${k === 's' ? `Przeszukujesz ${SEARCH[i].name}` : `Zabierasz: ${ITEMS[i].name}`}… ${Math.round(pr * 100)}% · trzymaj [E] i nie ruszaj się` }; }
-    const load = v && !inside && this.active && !g.rival('kombajn') && this.tr && K.atTruck(me, v, this.tr), mine = this.active ? this.myPocket().filter((i) => !ITEMS[i].cash) : [];
-    const sellCtx = this.sellContext(v, mine);
+    if (m.w && this.hold) { const [k, i] = m.w; return { text: `${k === 's' ? `Przeszukujesz ${SEARCH[i].name}` : `Zabierasz: ${ITEMS[i].name}`} · trzymaj [E] i nie ruszaj się` }; }
+    const load = v && !inside && this.active && !g.rival('kombajn') && this.tr && K.atTruck(me, v, this.tr);
+    const sellCtx = this.sellContext(v);
     if (m.hl != null) {
       const it = ITEMS[m.hl];
       if (sellCtx) return sellCtx;
-      if (load) return { text: `[E] Załaduj na pick-upa: ${it.name}${mine.length ? ` i drobiazgi (${mine.length})` : ''}`, action: () => this.send('load') };
+      if (load) return { text: `[E] Załaduj na pick-upa: ${it.name}`, action: () => this.send('load') };
       if (atDoor) return m.lk ? { text: `{klodka-zamknieta} Drzwi zablokowane jeszcze ${m.lk} s` } : { text: inside ? `[E] Wynieś: ${it.name}` : '[E] Wróć do domku', action: () => this.useDoor() };
       return { text: `Niesiesz: ${it.name} (${fmtM(it.v)}) · ${inside ? 'nie zahacz o ściany i meble' : 'zanieś na pick-upa albo przyczepkę'} · [E] odstaw`, action: () => this.send('load') };
     }
@@ -305,29 +312,30 @@ export class KombajnClient {
       if (!t || dist(me.x + Math.sin(g.camYaw) * 0.75, me.z + Math.cos(g.camYaw) * 0.75, t.x, t.z) > 0.7) return { text: inside ? '[E] Wyjdź z domku' : '[E] Wejdź do domku (po cichu, na kucaka)', action: () => this.useDoor() };
     }
     if (sellCtx) return sellCtx;
-    if (load && mine.length) return { text: `[E] Zapakuj drobiazgi na przyczepkę (${mine.length})`, action: () => this.send('load') };
     const t = this.pickTarget();
     if (t) {
       const it = ITEMS[t.i];
       if (inside && !me.crouch) return { text: 'Kucnij [C], inaczej obudzisz domownika!' };
-      if (t.k === 'i' && !it.big && mine.length >= K.POCKET_MAX) return { text: `Kieszenie pełne (${K.POCKET_MAX}) – zanieś rzeczy na pick-upa` };
-      const take = () => this.send('take', { k: t.k, i: t.i }), hold = () => { this.hold = true; take(); }; // v80
+      const take = () => this.send('take', { k: t.k, i: t.i }), hold = () => { this.hold = true; take(); this.ring = { t: 0, dur: t.k === 's' ? SEARCH[t.i].s : it.s }; }; // v80
       if (t.k === 's') return { text: `Przytrzymaj [E], żeby przeszukać ${SEARCH[t.i].name}`, action: hold };
-      const how = it.big ? ' · w ręce' : ` · kieszeń ${mine.length}/${K.POCKET_MAX}`;
+      const how = it.big ? ' · w ręce, na pakę' : ' · do ekwipunku';
       if (!inside) return { text: `[E] Zabierz: ${it.name} (${fmtM(it.v)})${how}`, action: take }; // leży na dworze – od razu
       return { text: `Przytrzymaj [E], żeby zabrać: ${it.name} (${fmtM(it.v)})${how}`, action: hold };
     }
+    if (inside && g.nearestGroundItem()) return null; // rzecz wyrzucona z ekwipunku – podnosi się ją jak wszędzie
     if (inside) return { text: kc.aw ? 'Domownik cię widzi! Wyjdź drzwiami, gdy się odblokują' : `Żółte kropki to rzeczy i schowki · kucaj [C] i podchodź blisko` };
     if (at(this.M.npc, K.NPC_R)) return { text: '[E] Włamywacz – zlecenie „Skok na domek”', action: () => this.open() };
     return null;
   }
-  sellContext(v, mine) {
-    const g = this.g, me = g.me; if (!this.active || g.rival('kombajn')) return null;
+  onJob() { return this.active && !this.g.rival('kombajn') && !this.g.laptop.block('kombajn', { action: 1 })?.text; } // zlecenie mojej ekipy?
+  sellContext(v) {
+    const g = this.g, me = g.me, bag = this.inBag(), job = this.onJob(); if (!job && !bag) return null;
     const t = g.map.targets.find((q) => q.type === 'pawn' && dist(me.x, me.z, q.x, q.z) <= q.r && Math.abs((q.y ?? me.y) - me.y) < 3); if (!t) return null;
-    const near = v && dist(v.x, v.z, me.x, me.z) <= SELL_R, tr = this.onTruck(), hl = this.me?.hl, own = [...mine, ...(hl != null ? [hl] : [])], n = (near ? tr.n : 0) + own.length;
+    const tr = this.onTruck(), near = job && v && dist(v.x, v.z, me.x, me.z) <= SELL_R && tr.n > 0, own = bag + (job && this.me?.hl != null ? 1 : 0), n = (near ? tr.n : 0) + own;
     if (!n) return tr.n ? { text: `Podjedź pick-upem pod lombard (najwyżej ${SELL_R} m od lady)` } : null;
     if (g.heistByTarget.get(t.id)) return { text: 'Trwa napad na ten lombard, teraz nic tu nie sprzedasz' };
-    return { text: `[E] Sprzedaj łup z domku: ${n} rzeczy za ${fmtM((near ? tr.v : 0) + own.reduce((s, i) => s + ITEMS[i].v, 0))} (kończy zlecenie)`, action: () => this.send('sell') };
+    const sum = fmtM((near ? tr.v : 0) + own * K.ITEM_VALUE);
+    return { free: true, text: near ? `[E] Sprzedaj łup z domku: ${n} rzeczy za ${sum} (kończy zlecenie)` : `[E] Sprzedaj łup z domku: ${n} rzeczy za ${sum}`, action: () => this.send('sell') };
   }
   copContext(H, inside, at, m, kc) {
     const g = this.g, me = g.me;
@@ -357,9 +365,9 @@ export class KombajnClient {
     $('missionBody').innerHTML = `<p class="mission-quote">„Siema. Mam namiar na domek, właściciel śpi jak zabity. Bierzesz mojego pick-upa z przyczepką, wchodzisz na palcach i wynosisz wszystko, co ma jakąś wartość. Potem do lombardu. Tylko go nie obudź, bo cię tam zamknie i zadzwoni po psy.”</p>
       <ul class="mission-list"><li><b>Losowy domek</b> gdzieś na mapie: zielony znacznik i mapa [M]. <b>[E]</b> przy drzwiach – wejście</li>
       <li>W środku tylko <b>na kucaka [C]</b>. Hałasują: chodzenie i bieg, skok, zahaczenie niesioną rzeczą o ścianę lub mebel, cios, strzał. Pasek hałasu pełny = domownik się budzi</li>
-      <li><b>${K.N_ITEMS} rzeczy za ${fmtM(K.TOTAL)}</b>: duże (telewizor, lodówka…) niesiesz w rękach po jednej, drobiazgi do kieszeni (${K.POCKET_MAX}), a gotówki poszukaj w szafkach</li>
-      <li>Rzeczy i szafki: <b>przytrzymaj [E]</b>, aż licznik dojdzie do 100%. Puścisz wcześniej i zaczynasz od nowa</li>
-      <li><b>[E]</b> przy pace albo przyczepce – załadunek. Potem <b>dowolny lombard</b>: pick-up obok, <b>[E]</b> przy ladzie. Sprzedaż kończy zlecenie, całą kasę dostaje szef misji</li>
+      <li><b>${K.N_ITEMS} rzeczy za ${fmtM(K.TOTAL)}</b>: duże (telewizor, lodówka…) niesiesz w rękach po jednej na pakę, a lekkie (laptop, zegarek…) idą do ekwipunku. W każdej szafce coś jest: lekka rzecz albo gotówka</li>
+      <li>Rzeczy i szafki: <b>przytrzymaj [E]</b>, aż kółko się zapełni. Puścisz wcześniej i zaczynasz od nowa</li>
+      <li><b>[E]</b> przy pace albo przyczepce – załadunek. Potem <b>dowolny lombard</b>: pick-up obok, <b>[E]</b> przy ladzie. Sprzedaż łupu z paki kończy zlecenie, całą kasę dostaje szef misji. Rzeczy z ekwipunku sprzedasz też bez pick-upa</li>
       <li>Obudzisz domownika: policja wie od razu, drzwi <b>zablokowane na ${lock} s</b> i nic więcej nie weźmiesz. Cicha robota: policja dostaje cynk dopiero po ${K.ALERT_AT} wyniesionych rzeczach, a dom zostaje otwarty</li></ul>
       <p class="mission-status ${can ? 'ok' : ''}">${status}</p>`;
     const btn = $('missionAccept'); btn.disabled = !can;
@@ -371,10 +379,10 @@ export class KombajnClient {
     const g = this.g, kc = this.kc, m = this.me || {}; if (!this.M || !kc || kc.st !== 1 || g.rival('kombajn')) return null;
     const T = this.onTruck(), n = kc.n || 0;
     if (g.team === 'police') return m.al ? { title: '{alarm} WŁAMANIE DO DOMU', pct: n / K.N_ITEMS, html: `${kc.aw ? 'Domownik nie śpi i zablokował drzwi.' : 'Złodzieje wynoszą rzeczy z domu.'} Dom i pick-up z przyczepką są na mapie [M] (czerwone słupy). Złap złodziei albo <b>[E]</b> zabezpiecz pick-up.` } : null;
-    const pk = this.myPocket(), cash = pk.filter((i) => ITEMS[i].cash).reduce((s, i) => s + ITEMS[i].v, 0);
-    const own = [m.hl != null ? `w rękach: ${ITEMS[m.hl].name}` : '', pk.length ? `w kieszeniach: ${pk.filter((i) => !ITEMS[i].cash).length} szt.${cash ? ` i ${fmtM(cash)}` : ''}` : ''].filter(Boolean).join(', ');
-    const line = kc.aw ? '<b style="color:#e5b1b0">Domownik obudzony, policja jedzie! Sprzedajcie to, co macie na aucie.</b>' : m.al ? '<b style="color:#e5b1b0">Sąsiad wezwał policję!</b> Dom jest dalej otwarty.' : n ? `Policja nic nie wie. Cynk po ${K.ALERT_AT} rzeczach.` : this.inside() ? 'Cicho i na kucaka! Domownik śpi w sypialni. Zanieś rzeczy na pakę albo przyczepkę.' : 'Weź pick-upa z rynku i jedź pod domek (zielony słup, mapa [M]).';
-    return { title: 'SKOK NA DOMEK', pct: n / K.N_ITEMS, html: `Wyniesione: <b>${n}/${K.N_ITEMS}</b> · na pick-upie: <b>${T.n} szt. (${fmtM(T.v)})</b>${own ? `<br>Ty: ${own}` : ''}<br>${line}${T.n ? ' Łup sprzedasz w lombardzie [E].' : ''}` };
+    const bag = this.inBag();
+    const own = [m.hl != null ? `w rękach: ${ITEMS[m.hl].name}` : '', bag ? `w ekwipunku: ${bag} szt. (${fmtM(bag * K.ITEM_VALUE)})` : ''].filter(Boolean).join(', ');
+    const line = kc.aw ? '<b style="color:#e5b1b0">Domownik obudzony, policja jedzie! Sprzedajcie to, co macie.</b>' : m.al ? '<b style="color:#e5b1b0">Sąsiad wezwał policję!</b> Dom jest dalej otwarty.' : n ? `Policja nic nie wie. Cynk po ${K.ALERT_AT} rzeczach.` : this.inside() ? 'Cicho i na kucaka! Domownik śpi w sypialni. Ciężkie rzeczy zanieś na pakę albo przyczepkę.' : 'Weź pick-upa z rynku i jedź pod domek (zielony słup, mapa [M]).';
+    return { title: 'SKOK NA DOMEK', pct: n / K.N_ITEMS, html: `Wyniesione: <b>${n}/${K.N_ITEMS}</b> · na pick-upie: <b>${T.n} szt. (${fmtM(T.v)})</b>${own ? `<br>Ty: ${own}` : ''}<br>${line}${T.n || bag ? ' Łup sprzedasz w lombardzie [E].' : ''}` };
   }
   bar() {
     const m = this.me || {}; if (!this.active || !this.inside()) return null;
@@ -392,6 +400,6 @@ export class KombajnClient {
     const col = thief ? (this.kc.aw ? '#ef4444' : '#22c55e') : '#ef4444';
     if (H) at(H.b.x, H.b.z, () => { ctx.fillStyle = col; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * k; ctx.beginPath(); ctx.moveTo(-7 * k, 0); ctx.lineTo(0, -8 * k); ctx.lineTo(7 * k, 0); ctx.lineTo(5 * k, 0); ctx.lineTo(5 * k, 6 * k); ctx.lineTo(-5 * k, 6 * k); ctx.lineTo(-5 * k, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 0.5 + 0.4 * Math.sin(now * 4); ctx.strokeStyle = col; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(0, -1 * k, 12 * k, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; });
     const v = this.truck(); if (v) at(v.x, v.z, () => waypoint(ctx, k, thief ? '#f59e0b' : '#ef4444', now));
-    if (thief && this.onTruck().n) for (const t of g.map.targets) if (t.type === 'pawn') at(t.x, t.z, () => { ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(0, 0, (9 + 2 * Math.sin(now * 4)) * k, 0, 7); ctx.stroke(); });
+    if (thief && (this.onTruck().n || this.inBag())) for (const t of g.map.targets) if (t.type === 'pawn') at(t.x, t.z, () => { ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.arc(0, 0, (9 + 2 * Math.sin(now * 4)) * k, 0, 7); ctx.stroke(); });
   }
 }

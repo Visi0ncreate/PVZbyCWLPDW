@@ -29,7 +29,7 @@ export function sentenceFor(g, seized) {
 export function settle(g, thief, cop, share, heist = null, heistShare = 0) {
   if (thief.settledLife === thief.life) return null;
   thief.settledLife = thief.life;
-  const jewels = g._jeweler.takeJewels(g, thief); // v42: biżuteria od jubilera przepada i liczy się jak gotówka
+  const jewels = g._jeweler.takeJewels(g, thief) + g._kombajn.takeLoot(thief); // v42: biżuteria od jubilera i rzeczy z domku przepadają i liczą się jak gotówka
   const seized = Math.max(0, Math.floor(thief.money)) + jewels;
   thief.money = 0; thief.jwLoot = 0; thief.heistBroken = null;
   let reward = 0, bonus = 0;
@@ -42,7 +42,7 @@ export function settle(g, thief, cop, share, heist = null, heistShare = 0) {
   g.stats.lostLoot += seized;
   return { seized, jewels, reward, bonus, heistValue: heist?.value || 0 };
 }
-const seizedText = (s) => fmt(s.seized) + (s.jewels ? ` (w tym biżuteria warta ${fmt(s.jewels)})` : '');
+const seizedText = (s) => fmt(s.seized) + (s.jewels ? ` (w tym łup wart ${fmt(s.jewels)})` : '');
 const pct = (v) => Math.round(v * 100) + '%';
 function rewardText(g, s, share, heistShare) {
   if (!s.bonus) return `nagroda ${pct(share)}: +${fmt(s.reward)}`;

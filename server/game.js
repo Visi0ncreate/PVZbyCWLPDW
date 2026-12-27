@@ -210,6 +210,7 @@ export class Game {
       case 'mission': return msg.a === 'deliver' ? job('mission', () => mission.deliver(this, p)) : msg.a === 'start' ? job('mission', () => mission.start(this, p), true) : undefined;
       case 'rotex': return msg.a === 'accept' ? job('rotex', () => rotex.accept(this, p), true) : msg.a === 'stairs' ? rotex.stairs(this, p) : msg.a === 'lift' ? rotex.lift(this, p) : msg.a === 'grab' ? job('rotex', () => rotex.grab(this, p, msg.i | 0)) : msg.a === 'load' ? job('rotex', () => rotex.load(this, p)) : msg.a === 'unpack' ? job('rotex', () => rotex.unpack(this, p)) : undefined; // v29
       case 'kombajn': if (msg.a === 'door' && this.map.home && inHome(this.map.home, p.x, p.z)) return kombajn.handle(this, p, msg); // v48: wyjść z domku można zawsze
+        if (msg.a === 'sell' && !kombajn.onJob(this, p)) return kombajn.sellOwn(this, p); // rzeczy z ekwipunku można sprzedać też po zleceniu
         return job('kombajn', () => kombajn.handle(this, p, msg), msg.a === 'accept'); // v44
       case 'sq': return squads.handle(this, p, msg); // v74: laptop złodziei
       case 'dp': return dispatch.handle(this, p, msg); // v92: tablet policji
