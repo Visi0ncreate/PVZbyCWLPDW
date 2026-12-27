@@ -14,6 +14,7 @@ import { ladderAt, ladderBelow, ladderYaw, CLIMB_SPEED } from './ladders.js';
 import { PALLET_SPEED } from './rotex.js';
 import { HAUL_SPEED, HAUL_CROUCH } from './kombajn.js';
 import { WET } from './weather.js';
+import { NITRO } from './tuning.js';
 import { canRoll, startRoll, rollVelocity, ROLL_FROM } from './stamina.js';
 
 export const FOOT_SPEED = 5.2;
@@ -251,7 +252,7 @@ function groundStep(s, def, input, dt, map) {
   const c = s.air ? 1 - clamp((s.y - groundY - 0.12) / 0.35, 0, 1) : 1;
   const road = isOnRoad(map, s.x, s.z) ? 1 : 0;
   s.rd = s.rd == null ? road : s.rd + clamp(road - s.rd, -3 * dt, 3 * dt); // zjazd na pobocze hamuje płynnie, bez szarpnięcia
-  const vref = def.maxSpeed * KMH, vmax = vref * (def.offroad + ((def.onroad ?? 1) - def.offroad) * s.rd); // onroad < 1: traktor Łysego, na drodze wolniejszy niż po ziemi
+  const vref = def.maxSpeed * KMH, vmax = vref * (def.offroad + ((def.onroad ?? 1) - def.offroad) * s.rd) * (input.nitro ? NITRO.boost : 1); // onroad < 1: traktor Łysego, na drodze wolniejszy niż po ziemi
   const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -fz, rz = fx;
   let vx = s.vx ?? fx * (s.speed || 0), vz = s.vz ?? fz * (s.speed || 0);
   let vF = vx * fx + vz * fz, vR = vx * rx + vz * rz;
@@ -265,6 +266,7 @@ function groundStep(s, def, input, dt, map) {
   if (thr > 0) {
     if (vF < -0.5) accel = 14;
     else if (vF < vmax) accel = def.accel * thr * (1.25 - 0.75 * (vF / vmax)) * (1 - WET.accel * wet);
+    if (input.nitro && accel > 0 && vF > 0) accel += vref * (NITRO.boost - 1) / 1.5 * (1 - WET.accel * wet); // z pełnej prędkości +20% w ok. sekundę
   } else if (thr < 0) {
     if (vF > 0.5) accel = -15 * (1 - WET.brake * wet);
     else if (vF > -vmax * 0.3) accel = -def.accel * 0.6 * -thr;

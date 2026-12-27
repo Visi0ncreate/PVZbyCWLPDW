@@ -1,7 +1,7 @@
 // v25: tuning pojazdów w garażach baz (policja – komenda, złodzieje – każda z 3 kryjówek).
 // Trzy części: silnik (szybciej + lepsze przyspieszenie), pancerz (więcej HP + mniej obrażeń od kul) i lakier.
 // Tuning należy do gracza i modelu z jego garażu – zostaje do końca rundy, także po wybuchu auta.
-// Stan tuningu jednego modelu: { e: poziom silnika 0..3, a: poziom pancerza 0..3, c: lakier 0..PAINTS.length-1 }.
+// Stan tuningu jednego modelu: { e: poziom silnika 0..3, a: poziom pancerza 0..3, c: lakier 0..PAINTS.length-1, n: 1 = ma nitro (pole tylko wtedy) }.
 
 // v38: ceny o połowę niższe (silnik było 6000/12000/22000, pancerz 5000/10000/18000, lakier 1500).
 // v63: silnik daje najwyżej +15% prędkości (było +22%).
@@ -35,6 +35,10 @@ export const PAINTS = [
   { name: 'Grafit', hex: 0x4b5563 },
 ];
 
+// Nitro: kupowane raz. Przez sec sekund auto jedzie do boost × prędkość maksymalna, potem wraca najwyżej do maksymalnej; cooldown – przerwa po dopaleniu.
+export const NITRO = { price: 4000, sec: 3, boost: 1.2, cooldown: 20 };
+export const canNitro = (def) => tunable(def) && (def.kind === 'car' || def.kind === 'moto');
+
 export const MAX_LEVEL = 3;
 export const EMPTY_TUNE = Object.freeze({ e: 0, a: 0, c: 0 });
 
@@ -44,13 +48,13 @@ export const tunable = (def) => !!def && !def.mission;
 export function normTune(t) {
   if (!t) return EMPTY_TUNE;
   const lv = (x) => Math.max(0, Math.min(MAX_LEVEL, x | 0));
-  return { e: lv(t.e), a: lv(t.a), c: Math.max(0, Math.min(PAINTS.length - 1, t.c | 0)) };
+  return { e: lv(t.e), a: lv(t.a), c: Math.max(0, Math.min(PAINTS.length - 1, t.c | 0)), ...(t.n ? { n: 1 } : {}) };
 }
-export const isTuned = (t) => !!t && (t.e > 0 || t.a > 0 || t.c > 0);
-// Zwięzła postać do snapshotu: [e, a, c] albo undefined.
-export const packTune = (t) => (isTuned(t) ? [t.e, t.a, t.c] : undefined);
-export const unpackTune = (a) => (Array.isArray(a) ? normTune({ e: a[0], a: a[1], c: a[2] }) : EMPTY_TUNE);
-export const tuneKey = (t) => (isTuned(t) ? `${t.e}${t.a}.${t.c}` : '');
+export const isTuned = (t) => !!t && (t.e > 0 || t.a > 0 || t.c > 0 || !!t.n);
+// Zwięzła postać do snapshotu: [e, a, c], z nitrem [e, a, c, 1], albo undefined.
+export const packTune = (t) => (isTuned(t) ? [t.e, t.a, t.c, ...(t.n ? [1] : [])] : undefined);
+export const unpackTune = (a) => (Array.isArray(a) ? normTune({ e: a[0], a: a[1], c: a[2], n: a[3] }) : EMPTY_TUNE);
+export const tuneKey = (t) => (isTuned(t) ? `${t.e}${t.a}.${t.c}${t.n ? 'n' : ''}` : '');
 
 // Mnożnik obrażeń od kul dla pancerza.
 export function bulletFactor(t) { return t && t.a > 0 ? ARMOR_LEVELS[t.a - 1].bullet : 1; }
@@ -75,11 +79,12 @@ export function tunedDef(def, t) {
   return d;
 }
 
-// Cena kolejnego kroku tuningu (bez zniżek). part: 'e' | 'a' | 'c'. null = nie da się (max / ten sam lakier).
+// Cena kolejnego kroku tuningu (bez zniżek). part: 'e' | 'a' | 'c' | 'n'. null = nie da się (max / ten sam lakier / nitro już jest).
 export function tunePrice(t, part, value) {
   t = normTune(t);
   if (part === 'e') return t.e < MAX_LEVEL ? ENGINE_LEVELS[t.e].price : null;
   if (part === 'a') return t.a < MAX_LEVEL ? ARMOR_LEVELS[t.a].price : null;
+  if (part === 'n') return t.n ? null : NITRO.price;
   if (part === 'c') {
     const c = value | 0;
     if (c < 0 || c >= PAINTS.length || c === t.c) return null;

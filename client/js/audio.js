@@ -100,6 +100,21 @@ export function playShot(weaponId, vol = 1, pos = null) {
   const [name, gain, rate = 1] = SHOTS[weaponId] || SHOTS.glock;
   play(name, gain * vol ** 1.4, { rate, far: vol, pos, wet: weaponId === 'taser' ? 0.05 : 0.3 });
 }
+// Nitro: krótki syk gazu, a pod nim niski, drgający ryk ognia z wydechu (3 s).
+export function playNitro(vol = 1, pos = null) {
+  if (!ctx || vol < 0.02) return;
+  const t = ctx.currentTime, end = t + 3, pan = ctx.createStereoPanner(); pan.pan.value = panOf(pos); pan.connect(sfxBus);
+  const layer = (type, f0, f1, q, peak, tail) => {
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = loopNoise(); src.loop = true;
+    f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + tail);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak * vol, t + 0.06); g.gain.setTargetAtTime(0.0001, t + tail * 0.6, tail * 0.2);
+    src.connect(f).connect(g).connect(pan); src.start(t, Math.random() * 0.6); src.stop(end + 0.4); return { src, g };
+  };
+  layer('highpass', 5200, 2600, 0.7, 0.16, 0.7);
+  const low = layer('lowpass', 320, 210, 2.5, 0.75, 3), wob = ctx.createOscillator(), depth = ctx.createGain(); // drganie ognia
+  wob.type = 'sawtooth'; wob.frequency.value = 27; depth.gain.value = 0.28 * vol; wob.connect(depth).connect(low.g.gain); depth.gain.setTargetAtTime(0, t + 2.2, 0.25); wob.start(t); wob.stop(end + 0.4);
+  low.src.onended = () => pan.disconnect();
+}
 // Zamach łomem albo pałką: świst powietrza (szum przez przesuwany filtr).
 function playSwing(vol) {
   const t = ctx.currentTime, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = loopNoise();

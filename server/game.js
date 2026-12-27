@@ -203,6 +203,7 @@ export class Game {
       case 'lock': return vehicles.toggleLock(this, p);
       case 'buyVehicle': return economy.buyVehicle(this, p, msg.id);
       case 'tune': return vehicles.tune(this, p, msg.id, msg.part, msg.v); // v25: tuning w garażu bazy
+      case 'nitro': return vehicles.nitro(this, p);
       case 'spawnVehicle': return vehicles.spawnFromGarage(this, p, msg.id);
       case 'cityCar': return vehicles.spawnFromCityGarage(this, p, msg.id); // v24/v36: garaż miejski – auta gracza (bez id: darmowe)
       case 'bail': return arrests.payBail(this, p, msg.target, msg.source === 'bank' ? 'bank' : 'cash');
@@ -253,7 +254,7 @@ export class Game {
     const def = veh ? vehicles.defOf(veh) : null; // v25: z tuningiem silnika
     const real = now - p.lastMoveAt; // v88: prędkość rozlicza server/systems/moveGuard.js
     const flying = !veh && m.gl && (p.glide || deckAt(this.map, p.x, p.z)) && (inventory.hasItem(p, 'paraglider') || inventory.hasItem(p, 'hangglider')); // v43: lotnia w nurkowaniu jest szybsza niż bieg
-    const rate = (flying ? GLIDERS.hang.max * 1.25 : !veh && p.pallet != null ? PALLET_SPEED * 1.5 : !veh && p.haul != null ? HAUL_SPEED * 1.5 : p.bailUntil > p.lastMoveAt - 0.3 && !veh ? 30 : veh ? vehicles.plausibleSpeed(def) : guard.FOOT_RATE); // v29: z wózkiem paletowym wolniej
+    const rate = (flying ? GLIDERS.hang.max * 1.25 : !veh && p.pallet != null ? PALLET_SPEED * 1.5 : !veh && p.haul != null ? HAUL_SPEED * 1.5 : p.bailUntil > p.lastMoveAt - 0.3 && !veh ? 30 : veh ? vehicles.topSpeed(veh, p.lastMoveAt) : guard.FOOT_RATE); // v29: z wózkiem paletowym wolniej
     const d = dist(p.x, p.z, m.x, m.z);
     const lim = this.map.half;
     if (Math.abs(m.x) > lim || Math.abs(m.z) > lim || !guard.spend(p, d, rate, now) || guard.throughWall(this.map, p.x, p.z, p.y, m.x, m.z, guard.nearY(p.y, m.y, !veh ? 0.6 : def.kind === 'heli' || def.kind === 'plane' ? 4 : 1.5), !!veh)) {
@@ -262,7 +263,7 @@ export class Game {
     }
     const prev = { x: p.x, z: p.z };
     p.x = m.x; p.z = m.z; p.yaw = m.yaw; p.lastMoveAt = now;
-    p.speed = Number.isFinite(m.speed) ? Math.min(Math.abs(m.speed), vehicles.plausibleSpeed(def)) : 0;
+    p.speed = Number.isFinite(m.speed) ? Math.min(Math.abs(m.speed), veh ? vehicles.topSpeed(veh, now) : vehicles.plausibleSpeed(def)) : 0;
     if (veh) guard.noteSpeed(p, d, real, now); else p.speed = Math.max(p.speed, Math.min(SPRINT_SPEED, 0.4 * d / Math.max(0.05, real))); // v88: kto idzie, nie udaje, że stoi
     // v20: piętra wieżowca jubilera; v40: przy schodach bazy piętro podaje klient (przy lagu krok przeskakuje całe schody)
     const yHint = !veh && Number.isFinite(m.y) && Math.abs(m.y - p.y) < 6 && nearStairs(this.map, p.x, p.z) ? m.y : p.y;
@@ -602,6 +603,7 @@ export class Game {
         id: v.id, d: v.def, x: r2(v.x), y: r2(v.y), z: r2(v.z), yaw: r2(v.yaw), s: r2(v.speed),
         ln: r2(v.lean || 0), pt: r2(v.pitch || 0), rl: r2(v.roll || 0), wl: v.driver && v.wheelie > 0.02 ? r2(v.wheelie) : undefined,
         hp: Math.round(v.hp), tn: packTune(v.tune), drv: v.driver, occ: trimSeats(v.occupants), gb: v.gb || undefined, sir: v.siren ? 1 : 0, own: v.owner, ci: v.civ, lk: v.locked ? 1 : 0, fl: v.flooded ? 1 : undefined,
+        nt: v.driver && v.nitroUntil > now ? 1 : undefined, // nitro: ogień z wydechu
         tp: v.tip ? r2(v.tip) : undefined,
         kh: v.locked && v.mission && v.lockHits != null ? v.lockHits : undefined, // v19: uderzenia łomem w zamek łodzi / samolotu
       })),
@@ -627,6 +629,7 @@ export class Game {
       (p.crew != null ? this.players.get(q.own)?.crew === p.crew : VEHICLE_BY_ID[q.d]?.team === p.team) || q.id === ms?.vanId || q.id === ms?.boatId || q.id === ms?.planeId || q.id === tid || q.id === rvid || q.id === kvid);
     // v88: rywale (i policjanci NPC) tylko w zasięgu wzroku. Inaczej zmieniona przeglądarka pokazałaby wszystkich na mapie.
     // Wyjątek jak na minimapie: policja widzi złodzieja w reflektorze. Granica dla pieszych ma zapas, żeby nikt na niej nie migał.
+    const mine = p.vehicleId ? this.vehicles.get(p.vehicleId) : null;
     const seen = p._seen || (p._seen = new Set()), far = [];
     const near = common.p.filter((q) => {
       const o = this.players.get(q.id); if (o === p || this.same(o, p)) return true;
@@ -643,6 +646,7 @@ export class Game {
         rl: Math.max(0, r2(p.reloadUntil - this.now)), garage: [...p.garage], tune: p.tuning, own: [...p.owned], av: p.activeVehicle,
         vr: Math.max(0, Math.ceil(p.vehicleReadyAt - this.now)), ch: p.chaseUntil > this.now ? 1 : 0, stun: Math.max(0, r2(p.stunnedUntil - this.now)),
         dl: p.state === 'downed' ? Math.max(0, Math.ceil(p.downedAt + (p.team === TEAMS.THIEVES ? this.cfg.thiefDownedSec : this.cfg.policeDownedSec) - this.now)) : 0,
+        nr: mine?.driver === p.id && mine.tune?.n ? Math.ceil(vehicles.nitroWait(this, mine)) || undefined : undefined, // nitro: sekundy do następnego
         inv: inventory.snapshotInv(p), home: p.homeBase,
         jl: p.state === 'jailed' ? (p.jailUntil ? Math.max(0, Math.ceil(p.jailUntil - this.now)) : -1) : 0,
         eb: this.enemyBaseAccess(p), ms: rival.mission >= 0 ? { st: 0, cd: 0 } : mission.snapshot(this, p), vm: rival.volcano >= 0 ? { cd: 0 } : volcano.snapshot(this, p), rx: rival.rotex >= 0 ? { cd: 0 } : rotex.snapshot(this, p), kb: rival.kombajn >= 0 ? {} : kombajn.snapshot(this, p), mb: this.cfg.crews ? rival : undefined, lt: lysy.copCanClaim(this, p) ? 1 : undefined,

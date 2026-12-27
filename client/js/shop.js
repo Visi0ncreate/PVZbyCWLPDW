@@ -8,7 +8,7 @@ import { magPrice, WEAPON_BY_ID, weaponsForTeam } from '/shared/weapons.js';
 import { ITEM_BY_ID, POLICE_FREE_GEAR, GUN_SHOP_STOCK } from '/shared/items.js';
 import { vehiclesForTeam, VEHICLE_BY_ID, LIMITED_VEHICLES, freeVehicleFor } from '/shared/vehicles.js';
 import { vehicleIcon, itemIcon, Preview } from './icons.js';
-import { tunedDef, normTune, isTuned, tunePrice, tunable, ENGINE_LEVELS, ARMOR_LEVELS, PAINTS, MAX_LEVEL } from '/shared/tuning.js';
+import { tunedDef, normTune, isTuned, tunePrice, tunable, canNitro, NITRO, ENGINE_LEVELS, ARMOR_LEVELS, PAINTS, MAX_LEVEL } from '/shared/tuning.js';
 import { CONFIG } from '/shared/config.js';
 import { TOWN_LOC } from '/shared/island.js';
 import { money, esc } from './hud.js';
@@ -178,8 +178,8 @@ export class Shop {
         ${owned && this.mode === 'vehicle' ? `<button class="btn ghost" disabled>✓ Masz go w garażu ${this.g.team === 'police' ? 'komendy' : 'bazy'}</button>` : ''}
       </div>
       ${owned && me.av && pick ? '<p class="muted">Wyjęcie nowego pojazdu odstawia poprzedni do garażu.</p>' : ''}
-      ${city && owned ? `<p class="muted">${isTuned(tn) ? `Twój tuning: silnik ${tn.e}/${MAX_LEVEL}, pancerz ${tn.a}/${MAX_LEVEL}, lakier: ${esc(PAINTS[tn.c].name)}.` : 'Bez tuningu.'} Tuningować można tylko w garażu ${this.g.team === 'police' ? 'komendy' : 'kryjówki'}.</p>` : ''}
-      ${canTune ? this.tuningHtml(tn, me) : ''}
+      ${city && owned ? `<p class="muted">${isTuned(tn) ? `Twój tuning: silnik ${tn.e}/${MAX_LEVEL}, pancerz ${tn.a}/${MAX_LEVEL}, lakier: ${esc(PAINTS[tn.c].name)}${tn.n ? ' + nitro' : ''}.` : 'Bez tuningu.'} Tuningować można tylko w garażu ${this.g.team === 'police' ? 'komendy' : 'kryjówki'}.</p>` : ''}
+      ${canTune ? this.tuningHtml(tn, me, v0) : ''}
       ${this.mode === 'vehicle' ? `<p class="muted">Model ${this.g.team === 'police' ? 'policyjny – tylko dla policji' : 'złodziejski – tylko dla złodziei'}. Kupiony pojazd wyjmiesz z garażu w ${this.g.team === 'police' ? 'komendzie' : 'kryjówce'} albo z garażu miejskiego i jest twój do końca rundy.</p>` : ''}`;
     $('buyBtn') && ($('buyBtn').onclick = () => this.g.net.send({ t: 'buyVehicle', id: v.id }));
     $('spawnBtn') && ($('spawnBtn').onclick = () => { this.g.net.send({ t: city ? 'cityCar' : 'spawnVehicle', id: v.id }); this.close(); });
@@ -187,7 +187,7 @@ export class Shop {
   }
 
   // v25: tuning w garażu bazy – silnik i pancerz (3 poziomy, kupowane po kolei) oraz lakier.
-  tuningHtml(tn, me) {
+  tuningHtml(tn, me, v0) {
     const pips = (lv) => `<span class="tn-pips">${[1, 2, 3].map((i) => `<i class="${i <= lv ? 'on' : ''}"></i>`).join('')}</span>`;
     const part = (key, label, lv, levels, effect) => {
       const base = tunePrice(tn, key), pr = base == null ? null : this.pr(base);
@@ -201,6 +201,8 @@ export class Shop {
     return `<div class="tuning"><h4>Tuning</h4>
       ${part('e', 'Silnik', tn.e, ENGINE_LEVELS, (l) => `+${Math.round((l.speed - 1) * 100)}% prędkości, +${Math.round((l.accel - 1) * 100)}% przysp.`)}
       ${part('a', 'Pancerz', tn.a, ARMOR_LEVELS, (l) => `+${Math.round((l.hp - 1) * 100)}% HP, −${Math.round((1 - l.bullet) * 100)}% od kul`)}
+      ${canNitro(v0) ? `<div class="tn-row"><span class="tn-lbl">Nitro</span><span class="tn-pips"><i class="${tn.n ? 'on' : ''}"></i></span><span class="tn-eff">+${Math.round((NITRO.boost - 1) * 100)}% na ${NITRO.sec} s, klawisz ‹nitro›, przerwa ${NITRO.cooldown} s</span>
+        ${tn.n ? '<button class="btn small ghost" disabled>Kupione</button>' : `<button class="btn small green" data-tune="n" ${me.money < this.pr(NITRO.price) ? 'disabled' : ''}>Kup · ${money(this.pr(NITRO.price))}</button>`}</div>` : ''}
       <div class="tn-row"><span class="tn-lbl">Lakier</span><span class="tn-eff">${esc(PAINTS[tn.c].name)}</span></div>
       <div class="tn-paints">${sw}</div>
       <p class="muted">Tuning zostaje w tym modelu do końca rundy – także po wybuchu auta. Pojazd wyjęty z garażu zmienia się od razu. Płacisz gotówką przy sobie (lakier ${money(paintPr)}, powrót do fabrycznego za darmo).</p></div>`;

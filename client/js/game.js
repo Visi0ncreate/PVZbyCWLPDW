@@ -18,6 +18,7 @@ import { GloomLife } from './gloomLife.js';
 import { stepFoot, stepVehicle, knock, PLANE_CRASH, HARD_LANDING, GLIDERS, isSwimming } from '/shared/physics.js';
 import { roadLift } from '/shared/surface.js';
 import { VEHICLE_BY_ID, vehicleRadius, vehicleSize, isAir, MISSION_BOAT, MISSION_PLANE, canWindowShoot, windowSeat, windowPos, windowAimOk, showsSeats, seatPos, seatHit, PANE, underCar } from '/shared/vehicles.js';
+import { Nitro, setFlames } from './nitro.js';
 import { tunedDef, unpackTune, tuneKey } from '/shared/tuning.js';
 import { WEAPON_BY_ID } from '/shared/weapons.js';
 import { ITEM_BY_ID, HOTBAR } from '/shared/items.js';
@@ -188,6 +189,7 @@ export class GameClient {
     this.shake = 0; this.npcHitT = new Map();
     this.buildBaseNpcs();
     this.interiors = new Interiors(this); // v35: wnętrza sklepów i baz, widoczne z bliska
+    this.nitro = new Nitro();
     this.volcano = new VolcanoClient(this);
     this.lysy = new LysyClient(this);
     this.jeweler = new JewelerClient(this); // v20: napad na jubilera w Wieży Wschodniej
@@ -477,7 +479,7 @@ export class GameClient {
         if (def.taxi) v.obj.userData.body?.add(taxiSign());
         this.scene.add(v.obj); this.vehicles.set(sv.id, v);
       }
-      Object.assign(v, { tx: sv.x, ty: sv.y, tz: sv.z, tyaw: sv.yaw, s: sv.s, ln: sv.ln, pt: sv.pt, rl: sv.rl, twl: sv.wl || 0, hp: sv.hp, drv: sv.drv, occ: sv.occ, sir: sv.sir, own: sv.own, lk: sv.lk, tp: sv.tp, kh: sv.kh, fl: sv.fl, gb: sv.gb || 0 });
+      Object.assign(v, { tx: sv.x, ty: sv.y, tz: sv.z, tyaw: sv.yaw, s: sv.s, ln: sv.ln, pt: sv.pt, rl: sv.rl, twl: sv.wl || 0, hp: sv.hp, drv: sv.drv, occ: sv.occ, sir: sv.sir, own: sv.own, lk: sv.lk, tp: sv.tp, kh: sv.kh, fl: sv.fl, gb: sv.gb || 0, nt: sv.nt });
       v.track.push(ts, sv.x, sv.y, sv.z, sv.yaw);
     }
     for (const [id, v] of this.vehicles) if (!vseen.has(id)) { this.scene.remove(v.obj); disposeMaterials(v.obj); this.vehicles.delete(id); }
@@ -775,6 +777,7 @@ export class GameClient {
     if (is('vehicle')) this.toggleVehicle();
     if (is('siren') && this.myVehicle) this.net.send({ t: 'siren' });
     if (is('horn') && this.myVehicle) this.net.send({ t: 'horn' });
+    if (is('nitro')) this.fireNitro();
     if (is('tip')) this.volcano.onKeyY(); // v15: wywrotka – podnieś / opuść pakę
     if (is('lock')) this.net.send({ t: 'lock' }); // v12: kluczyki – zamknij / otwórz auto
     if (is('interact', 'vehicle', 'reload')) this.dancing = false;
@@ -782,6 +785,18 @@ export class GameClient {
     if (is('fwd', 'back', 'left', 'right', 'crouch', 'roll', 'jump')) this.doorRun.cancel(); // v68: własny ruch przerywa bieg do drzwi
     // E: akcja; w pojeździe – wysiadanie (w helikopterze w powietrzu E to ruch w bok)
     if (is('interact') && !(this.driving && this.local && isAir(VEHICLE_BY_ID[this.local.defId]) && this.local.y - heightAt(this.map, this.local.x, this.local.z) > 1.5)) this.interact();
+  }
+
+  fireNitro() {
+    const v = this.driving && this.myVehicle;
+    if (!v?.def.tune?.n || v.fl || this.snap?.me.st !== 'alive' || !this.nitro.fire(v.id, this.gameSec(), this.snap.me.nr)) return;
+    this.net.send({ t: 'nitro' }); sfx.playNitro(1); this.shake = Math.max(this.shake, 0.25);
+  }
+  // ogień z wydechu: mój od razu, u innych z serwera
+  nitroFx(v, now) {
+    const mine = this.driving && v.id === this.local.vid, on = mine ? this.nitro.active(v.id, now) : !!v.nt;
+    if (on && !v.nitroOn && !mine) sfx.playNitro(Math.max(0, 1 - dist(v.x, v.z, this.me.x, this.me.z) / 120), v);
+    v.nitroOn = on; setFlames(v.obj, v.def, on);
   }
 
   // czy gracz przypisał Ctrl albo Alt do czegoś poza lataniem
@@ -1282,6 +1297,7 @@ export class GameClient {
         const px = this.local.x, pz = this.local.z, wasWet = this.local.splash;
         inp.dead = !!myVeh.fl; // v46: zalany silnik
         this.kombajn.towInput(inp); // v50: przyczepka
+        inp.nitro = this.nitro.active(myVeh.id, now);
         this.endBrake(inp, def);
         const impact = stepVehicle(this.local, def, inp, dt, this.map);
         if (def.tipper && (myVeh.tp || 0) > 0.05 && Math.abs(this.local.speed) > 2.5) { // podniesiona paka: tylko powolutku
@@ -1387,6 +1403,7 @@ export class GameClient {
       if (W) { const k = mine ? this.local : { wPitch: W.pitch, wRoll: W.roll }; v.wP = k.wPitch || 0; v.wR = k.wRoll || 0; }
       const gm = v.gb | (v.leanMask || 0); setGlass(v.obj, gm); v.leanMask = 0; // v52: czarne szyby – do środka zagląda się tylko przez wybitą szybę, opuszczone okno albo otwarte drzwi
       v.seeIn = !!gm || !!v.doorSw || !!v.boardN; v.boardN = 0; vehicleDetail(v.obj, Math.hypot(v.x - cam.x, v.z - cam.z), v.seeIn);
+      this.nitroFx(v, now);
       if (v.doorSw) { const t = (now - v.doorSw.t0) / 0.75; setDoor(v.obj, v.doorSw.k, t >= 1 ? 0 : Math.sin(Math.PI * Math.sqrt(Math.max(0, t)))); if (t >= 1) v.doorSw = null; }
       v.animAcc += dt;
       if (mine || W && near || v.animAcc >= animStep(Math.hypot(v.x - cam.x, v.z - cam.z))) {
@@ -1895,7 +1912,7 @@ export class GameClient {
     const wcur = WEAPON_BY_ID[this.snap.me.cur], scope = !!wcur && wcur.id === 'sniper'; // !! – toggle(x, undefined) przełączał lunetę co klatkę
     // pole widzenia: przybliżenie przy celowaniu, lekko szersze przy dużej prędkości (wrażenie pędu)
     const spd = this.driving ? Math.abs(this.local.speed || 0) : 0;
-    const fov = (settings().fov || 70) + Math.min(14, spd * 0.28) - this.zoom * (scope ? 55 : 24);
+    const fov = (settings().fov || 70) + Math.min(14, spd * 0.28) + 7 * (this.nitroCam = (this.nitroCam || 0) + ((v?.nitroOn ? 1 : 0) - (this.nitroCam || 0)) * Math.min(1, dt * 5)) - this.zoom * (scope ? 55 : 24);
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); this.effects.resize(window.innerHeight * this.renderer.getPixelRatio(), fov); this.mood.resize(window.innerHeight * this.renderer.getPixelRatio(), fov); }
     $('scope')?.classList.toggle('on', scope && this.zoom > 0.85);
     document.body.classList.toggle('ads', this.zoom > 0.5);
