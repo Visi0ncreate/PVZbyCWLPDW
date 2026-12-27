@@ -1,7 +1,7 @@
 // Punkt postawiony kliknięciem na mapie pod [M] i trasa do niego (duża mapa i minimapa). Widzi ją tylko ten gracz.
 import { findRoute, distText } from './route.js';
 
-const COL = '#ff4fd8', DARK = 'rgba(20,6,24,.75)'; // róż – trasy misji są pomarańczowe, fioletowe i czerwone
+const COL = '#fff', DARK = 'rgba(8,12,20,.8)'; // biel z ciemnym brzegiem – trasy misji są pomarańczowe, fioletowe i czerwone
 const REACH = 22;   // m od punktu, przy których trasa znika
 const FONT = 'Rajdhani, system-ui, sans-serif';
 
@@ -50,11 +50,11 @@ export class MapRoute {
       ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-6 * k, -8 * k); ctx.lineTo(-6 * k, 8 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); return;
     }
     upright(x, y, () => {
-      const r = (full ? 8 : 6.5) * k; ctx.fillStyle = COL; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * k;
+      const r = (full ? 8 : 6.5) * k; ctx.fillStyle = COL; ctx.strokeStyle = DARK; ctx.lineWidth = 2 * k;
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-r * 0.86, -r * 1.5); ctx.arc(0, -r * 2, r, Math.PI * 0.83, Math.PI * 2.17); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, -r * 2, r * 0.38, 0, 7); ctx.fill();
+      ctx.fillStyle = '#10151f'; ctx.beginPath(); ctx.arc(0, -r * 2, r * 0.38, 0, 7); ctx.fill();
       if (!full || !this.route) return;
-      const t = distText(this.route.len); ctx.font = `700 ${15 * k}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round';
+      const t = distText(this.route.len); ctx.fillStyle = COL; ctx.font = `700 ${15 * k}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round';
       ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 4 * k; ctx.strokeText(t, 0, 4 * k); ctx.fillText(t, 0, 4 * k); ctx.textBaseline = 'alphabetic';
     });
   }
