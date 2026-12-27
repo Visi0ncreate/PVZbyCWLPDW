@@ -512,7 +512,8 @@ Kod, serwer i dane są po polsku, a tekst zamienia się na angielski dopiero u g
 - **Kliknięcie na mapie pod [M]** stawia biały punkt i rysuje do niego najkrótszą trasę po drogach, z długością przy punkcie. Trasa jest też na minimapie (poza jej zasięgiem: strzałka przy krawędzi) i na mapie w tablecie policji. Widzi ją tylko ten gracz.
 - Odcinki poza drogą są kropkowane, a w helikopterze, samolocie i łodzi trasa to linia prosta. Liczy się na nowo w czasie jazdy i znika około 22 m od celu.
 - Kliknięcie pinezki wybiera jej miejsce. Prawy klik albo kliknięcie punktu usuwa trasę, przeciąganie i podwójny klik go nie stawiają.
-- Kod: `client/js/route.js` (graf dróg), `client/js/mapRoute.js` (rysowanie). Testy: `tests/trasa-na-mapie.test.js`.
+- Mapa otwarta zaraz po zamknięciu tabletu, laptopa albo innego okna zawsze dostaje kursor. Wcześniej na wolniejszym komputerze gra łapała mysz już po otwarciu mapy i klikanie nie działało (`lock` w `client/js/game.js`).
+- Kod: `client/js/route.js` (graf dróg), `client/js/mapRoute.js` (rysowanie). Testy: `tests/trasa-na-mapie.test.js`, `tests/mapa-kursor.test.js`.
 
 ### Nowości v92 – nicki i latające napisy
 
