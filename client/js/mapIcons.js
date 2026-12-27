@@ -7,7 +7,6 @@ export const MISSION_PIN = JEWELER_PIN;
 const IMG = {};
 for (const n of NAMES) { const im = new Image(); im.src = `img/map/${n}.png`; IMG[n] = im; }
 
-export const pinImage = (name) => IMG[name]; // obrazek pinezki (znaki w świecie gry – signs.js)
 
 let track = null;
 export const trackPins = (list) => { track = list; }; // lista [x, y, wysokość] pinezek narysowanych od tej chwili (piksele płótna)

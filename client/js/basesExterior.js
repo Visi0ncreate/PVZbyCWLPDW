@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as TX from './textures.js';
 import { Geo } from './geo.js';
 import { lam, worldNoise } from './materials.js';
-import { textSprite, placeSign, UNLIT_WHITE } from './signs.js';
+import { textSprite, UNLIT_WHITE } from './signs.js';
 import { canvasTexture, neonTexture, badgeTexture, posterTexture, FONT } from './interiorTextures.js';
 import { DENS } from './baseRooms.js';
 import { YARD, PADS, HELIPAD } from '/shared/bases.js';
@@ -278,11 +278,8 @@ export function buildBaseExterior(root, map, b, myTeam) {
   const K = new Kit(), G = new THREE.Group(); K.seed = 11 + b.index * 97;
   if (pol) policeHouse(K, P); else thiefHouse(K, P, b, S);
   yard(K, b, P, S); K.build(G); G.position.set(b.x, Y, b.z); G.rotation.y = b.rot; root.add(G);
-  // znaki nad bazą i kręgi miejsc, w których coś się robi
-  const top = P.F + P.H2, mark = (name, icon, sub, col, p, yy, scale) => { const s = placeSign(name, { icon, sub, accent: col, scale }); s.position.set(p.x, Y + yy, p.z); root.add(s); };
+  // podpisy w środku i kręgi miejsc, w których coś się robi
   const lbl = (text, p, yy, bg, scale) => { const s = textSprite(text, { size: 40, bg, scale, world: true }); s.position.set(p.x, Y + yy, p.z); root.add(s); };
-  mark(b.name, pol ? 'policja' : 'baza', pol ? 'KOMENDA GŁÓWNA' : 'KRYJÓWKA ZŁODZIEI', pol ? '#6cb1ff' : '#ff6b5e', b.local(4, P.back + P.D / 2), top + 6.4, 4.2);
-  mark('Garaż', 'garaz', '', '#ffb020', b.local(P.garageZone[0], P.back + P.D + 1), P.F + 3.4, 1.9);
   const zones = [b.npc, b.garage.zone];
   if (b.safe) { zones.push(b.safe.zone); lbl('{pieniadze} SEJF', b.safe, 3.1, 'rgba(120,90,0,0.92)', 0.4); }
   if (b.jailDoor) { zones.push(b.jailDoor); lbl('{klodka-otwarta} DRZWI ARESZTU', b.jailDoor, 2.6, 'rgba(60,60,60,0.85)', 0.4); }
